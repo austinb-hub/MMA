@@ -67,7 +67,7 @@ export class Ground {
     if (p.standing) return (top ? 1 : -1) * p.dominance * (0.55 + 0.5 * (st.clinchBias + st.takedownBias));
     if (top) return p.dominance * (0.35 + 0.75 * floor) + (isRear(pos) ? 0.3 * st.subBias : 0);
     // Everyone without a guard game wants the same thing from down here: up.
-    return -p.dominance + (isGuard(pos) ? 0.55 * st.subBias : 0) + (UPNESS[pos as Pos] ?? 0) * (1 - 0.8 * st.subBias);
+    return -p.dominance + (isGuard(pos) ? 0.55 * st.subBias + 1.6 * Math.max(0, st.subBias - 0.7) : 0) + (UPNESS[pos as Pos] ?? 0) * (1 - 0.8 * st.subBias);
   }
   private decide(s: MatchState, finish: boolean): AvailableMove | null {
     const g = s.grapple, me = s.fighters[this.who], top = g.top === this.who, here = this.like(g.pos, top || POSITIONS[g.pos].neutral), st = this.def.style, a = this.def.attr, k = this.k;

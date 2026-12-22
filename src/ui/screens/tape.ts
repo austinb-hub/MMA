@@ -40,7 +40,7 @@ export function tapeScreen(first: TapeModel, act: { confirm(): void; back(): voi
   let model = first;
   const hooks = [h('div', { class: 'slab' }), h('div', { class: 'slab red' })] as const;
   const [a, b] = first.fighters.map((i) => ROSTER[i]), wc = WEIGHT_CLASSES[a.weightClass];
-  const name = (f: FighterDef, tag?: string): HTMLElement => h('div', {}, h('small', {}, tag ? `${f.first} (${tag})` : f.first), h('h2', { class: 'fit', data: { max: 6.2 } }, f.last));
+  const name = (f: FighterDef, tag?: string): HTMLElement => h('div', {}, h('small', {}, tag ? `${f.first} (${tag})` : f.first), h('h2', { class: 'fit', data: { max: 5.1 } }, f.last));
   // Bars start from a floor value so that real differences of a few centimetres can be seen.
   const measure = (what: string, x: number, y: number, floor: number, top: number, text: (v: number) => string): HTMLElement => {
     const len = (v: number): string => `--len:${Math.round(18 + 54 * ((v - floor) / (top - floor)))}`;

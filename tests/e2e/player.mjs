@@ -67,5 +67,12 @@ await section('lesson', async () => {
   for (let k = 0; k < 12 && (await at()) < 3; k++) { await p.keyboard.press('KeyJ', { delay: 40 }); await p.waitForTimeout(600); } ok((await at()) === 3, 'three jabs complete step 2'); await shot(p, 'lesson-3');
   await p.context().close();
 });
+await section('open gym', async () => {
+  const p = await openPage(b, 'gym', errors, size);
+  await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Open gym' }).click(); await p.getByRole('button', { name: 'Lock in' }).click(); await p.getByRole('button', { name: 'Lock in' }).click(); await p.waitForSelector('.gymbox', { timeout: 90000 });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300); await shot(p, 'gym-menu'); await p.getByRole('button', { name: 'Half guard' }).click(); await p.getByRole('button', { name: 'Resume' }).click();
+  await p.waitForSelector('.hint', { timeout: 10000 }); ok((await p.locator('.hint').count()) >= 3, 'the gym starts from a chosen position and shows what can be done there'); await p.waitForTimeout(2000); await shot(p, 'gym-half-guard');
+  await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave the gym' }).click(); await p.waitForTimeout(300); ok(await p.locator('.title').count() === 1, 'leaving the gym goes to the main menu'); await p.context().close();
+});
 await b.close();
 console.log(errors.length ? `\n${errors.join('\n')}` : 'ok'); process.exit(errors.length ? 1 : 0);
