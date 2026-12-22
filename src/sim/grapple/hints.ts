@@ -9,7 +9,7 @@ import { Dir, Fam, MOVE_DEFS, POSITIONS, activeEdge, edgesFrom } from './graph';
 import { advantage, oddsFrom, roleOf } from './contest';
 import { ST, subAdvantage } from './subs';
 import { SUB_DEFS, chainTarget, subsFrom } from './subTable';
-import { strikeFor } from './strikes';
+import { ready, strikeFor } from './strikes';
 import { WEIGHT_CLASSES } from '../../data/roster';
 
 export interface AvailableMove {
@@ -28,6 +28,8 @@ export interface AvailableMove {
   cost: number;
   /** 0..1 how bad it is if it fails. */
   danger?: number;
+  /** Ticks before this can be started. Absent or 0 = now. A press in the last 14 is remembered. */
+  wait?: number;
 }
 export const NEAR_FENCE = 0.45;
 const dx = (d: Dir): number => (d === Dir.Toward ? 1 : d === Dir.Away ? -1 : 0), dz = (d: Dir): number => (d === Dir.Side ? 1 : 0);
@@ -66,21 +68,22 @@ export function availableMoves(s: MatchState, who: number): AvailableMove[] {
     const e = activeEdge(g.pos, g.move, g.to, 1 - role);
     if (!e || g.success === 1) return out;
     out.push({ kind: 'defend', id: g.move, label: `Stop it: ${e.label.toLowerCase()}`, b: Btn.Guard, mx: dx(e.stop), mz: dz(e.stop), hold: true, chance: clamp01(0.5 - 0.6 * (g.contest - 0.2)), cost: 0.02 });
-    if (g.cd[who] === 0) for (const c of edgesFrom(g.pos, role)) if (c.counter) {
-      out.push({ kind: 'move', id: c.move, label: c.label, b: famBtn(c.fam), mx: dx(c.dir), mz: dz(c.dir), hold: false, chance: oddsFrom(advantage(s, who, c) - 0.4 * g.contest), cost: MOVE_DEFS[c.move].cost * wc.staminaCost, danger: risk(c) });
+    for (const c of edgesFrom(g.pos, role)) if (c.counter) {
+      out.push({ wait: g.cd[who], kind: 'move', id: c.move, label: c.label, b: famBtn(c.fam), mx: dx(c.dir), mz: dz(c.dir), hold: false, chance: oddsFrom(advantage(s, who, c) - 0.4 * g.contest), cost: MOVE_DEFS[c.move].cost * wc.staminaCost, danger: risk(c) });
     }
     return out;
   }
-  if (g.cd[who] > 0) return out;
+  // a punch still coming back has to finish first, whatever is wanted next
+  const a = s.fighters[who].action, busy = ready(s, who) ? 0 : Math.ceil(a.startup + a.active + a.recovery * 0.6 - a.t), wait = Math.max(g.cd[who], busy);
   const near = g.fence > NEAR_FENCE;
   let scoot = false;
   for (const e of edgesFrom(g.pos, role)) {
     if (e.fence && !near) continue;
     if (e.fam === Fam.D) { if (scoot) continue; scoot = true; } // near the fence the first Disengage row wins
-    out.push({ kind: 'move', id: e.move, label: e.label, b: famBtn(e.fam), mx: dx(e.dir), mz: dz(e.dir), hold: false, chance: oddsFrom(advantage(s, who, e)), cost: MOVE_DEFS[e.move].cost * wc.staminaCost, danger: risk(e) });
+    out.push({ wait, kind: 'move', id: e.move, label: e.label, b: famBtn(e.fam), mx: dx(e.dir), mz: dz(e.dir), hold: false, chance: oddsFrom(advantage(s, who, e)), cost: MOVE_DEFS[e.move].cost * wc.staminaCost, danger: risk(e) });
   }
   for (const e of subsFrom(g.pos, role)) {
-    out.push({ kind: 'sub', id: e.sub, label: SUB_DEFS[e.sub].name, b: Btn.Sub | (e.alt ? Btn.Mod : 0), mx: dx(e.dir), mz: dz(e.dir), hold: false, chance: clamp01(0.3 + 0.55 * subAdvantage(s, who, e.sub, e.ease)), cost: 0.016 * wc.staminaCost, danger: e.out ? 0.6 : 0.25 });
+    out.push({ wait, kind: 'sub', id: e.sub, label: SUB_DEFS[e.sub].name, b: Btn.Sub | (e.alt ? Btn.Mod : 0), mx: dx(e.dir), mz: dz(e.dir), hold: false, chance: clamp01(0.3 + 0.55 * subAdvantage(s, who, e.sub, e.ease)), cost: 0.016 * wc.staminaCost, danger: e.out ? 0.6 : 0.25 });
   }
   const st = POSITIONS[g.pos].strikes;
   if (role === 0 ? st.top : st.bottom) {
@@ -88,7 +91,7 @@ export function availableMoves(s: MatchState, who: number): AvailableMove[] {
     for (const [b, mods] of STRIKE_KEYS) {
       const id = strikeFor(g.pos, role, b, mods, g.posture);
       if (id === StrikeId.None || out.some((m) => m.kind === 'strike' && m.id === id)) continue;
-      out.push({ kind: 'strike', id, label: STRIKES[id].name, b: b | mods, mx: 0, mz: 0, hold: false, chance: 0.7, cost: STRIKES[id].stamina * wc.staminaCost, danger: 0.15 });
+      out.push({ wait: busy, kind: 'strike', id, label: STRIKES[id].name, b: b | mods, mx: 0, mz: 0, hold: false, chance: 0.7, cost: STRIKES[id].stamina * wc.staminaCost, danger: 0.15 });
       if (++seen > 6) break;
     }
   }

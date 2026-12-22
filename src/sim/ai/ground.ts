@@ -71,7 +71,7 @@ export class Ground {
   }
   private decide(s: MatchState, finish: boolean): AvailableMove | null {
     const g = s.grapple, me = s.fighters[this.who], top = g.top === this.who, here = this.like(g.pos, top || POSITIONS[g.pos].neutral), st = this.def.style, a = this.def.attr, k = this.k;
-    const list = availableMoves(s, this.who); if (!list.length) return null;
+    const list = availableMoves(s, this.who); if (!list.length || g.cd[this.who] > 0) return null;
     const tired = fatigueOf(me), ground = !POSITIONS[g.pos].standing;
     // Good fighters rest where it is safe to rest, and hold a position while they get their breath.
     const breath = finish ? 0 : me.stamina < 0.18 ? 0.85 : me.stamina < 0.32 ? 0.6 : me.stamina < 0.45 ? 0.25 : 0;
@@ -150,7 +150,7 @@ export class Ground {
     if (seen.move !== g.move || seen.mover !== g.mover) { out.b = this.k.defend > 0.5 ? Btn.Guard : 0; return out; }
     if (this.answered !== g.move) {
       this.answered = g.move;
-      const list = availableMoves(s, this.who), stop = list.find((m) => m.kind === 'defend'), other = list.filter((m) => m.kind === 'move');
+      const list = availableMoves(s, this.who), stop = list.find((m) => m.kind === 'defend'), other = list.filter((m) => m.kind === 'move' && !m.wait);
       // Feeling which way a man underneath you is going is harder than seeing a shot come.
       const over = !POSITIONS[g.pos].standing && g.top === this.who;
       const d = this.dice, up = POSITIONS[g.pos].standing, good = over ? (0.25 + 0.72 * this.k.grapple) * HOLDING : up ? 0.35 + 0.63 * this.k.grapple : 0.25 + 0.72 * this.k.grapple;

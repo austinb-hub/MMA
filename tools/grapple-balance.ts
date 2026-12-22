@@ -46,7 +46,7 @@ class Bot {
       if (ground && !top) { out.b = Btn.Guard; out.mx = -127; } else if (ground && this.mode === 'ride') out.mx = 127;
       return out;
     }
-    const ms = availableMoves(s, me).filter((m) => this.wants(s, m));
+    const ms = availableMoves(s, me).filter((m) => !m.wait && this.wants(s, m));
     this.wait = this.seen + 40 + R() * 80;
     if (!ms.length) return out;
     const w = ms.map((m) => (0.05 + m.chance) ** 3); let r = R() * w.reduce((a, b) => a + b, 0), i = 0;

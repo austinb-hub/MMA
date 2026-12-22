@@ -528,7 +528,7 @@ for (let p = 0; p < P.COUNT; p++) for (let role = 0; role < 2; role++) {
 /** Everything a role (0 top, 1 bottom) can choose from a position. */
 export const edgesFrom = (p: number, role: number): readonly Edge[] => byRole[p * 2 + role];
 
-/** The edge a button family + direction means here. Falls back to Toward for a direction with no row, then to nothing. */
+/** The edge a button family + direction means here. Mod falls back to the plain technique, then to nothing. */
 export function findEdge(p: number, role: number, fam: Fam, dir: Dir, nearFence: boolean): Edge | null {
   const es = byRole[p * 2 + role];
   let any: Edge | null = null;
@@ -538,6 +538,8 @@ export function findEdge(p: number, role: number, fam: Fam, dir: Dir, nearFence:
     if (e.dir === dir) return e;
     if (!any) any = e;
   }
+  // Where there is no alternate technique, Mod changes nothing: better the plain one than a button that does nothing.
+  if (fam === Fam.Alt) return findEdge(p, role, Fam.G, dir, nearFence);
   // Disengage has one meaning per position, whatever the stick is doing. Everything else must be asked for exactly.
   return fam === Fam.D ? any : null;
 }

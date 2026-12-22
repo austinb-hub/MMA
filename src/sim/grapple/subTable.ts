@@ -103,8 +103,10 @@ export const subsFrom = (p: number, role: number): readonly SubEntry[] => byRole
 export function findSub(p: number, role: number, dir: Dir, alt: boolean): SubEntry | null {
   const es = byRole[p * 2 + role];
   for (let k = 0; k < es.length; k++) if (es[k].dir === dir && es[k].alt === alt) return es[k];
-  return null;
+  return alt ? findSub(p, role, dir, false) : null; // no alternate here: the plain one
 }
+/** Only one submission here at all: that one, wherever the stick is. Asked last, after moves that share the button. */
+export const onlySub = (p: number, role: number): SubEntry | null => { const es = byRole[p * 2 + role]; return es.length === 1 ? es[0] : null; };
 /** Entry row for a submission already on (also after a chain, when the exact row may not exist here). */
 export function subEntry(p: number, role: number, sub: number): SubEntry | null {
   const es = byRole[p * 2 + role];

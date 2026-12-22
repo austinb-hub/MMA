@@ -19,7 +19,7 @@ import { GT, advantage, attrOf, exposed, roleOf, tire } from './contest';
 import { advanceFrame, cageFrame, driveFrame, moveRoots, rootTarget } from './bodies';
 import { ready, stepStrikes } from './strikes';
 import { SubResult, clearSub, lockSub, startSub, stepSub } from './subs';
-import { findSub, subEntry } from './subTable';
+import { findSub, onlySub, subEntry } from './subTable';
 import { NEAR_FENCE } from './hints';
 
 export { moveFrames } from './bodies';
@@ -222,6 +222,7 @@ function automatic(s: MatchState, inputs: readonly [InputFrame, InputFrame], emi
   if (p.standing && g.pos !== P.FenceClinch && g.fence > 0.6) for (let i = 0; i < 2; i++) {
     // walked backwards until the mesh stops you
     const v = s.fighters[1 - i];
+    if (g.cmd[i] !== 0 && g.cd[i] === 0) continue; // he has asked for something: that comes first, the fence can wait
     if (inputs[i].mx < 64 || fenceDistance(v.x, v.z).dist > 0.44 || facingOut(s, 1 - i)) continue;
     const e = autoEdge(g.pos, roleOf(s, i), M.PushToFence);
     if (!e) continue;
@@ -243,7 +244,7 @@ function command(s: MatchState, who: number, emit: Emit): boolean {
   g.cmd[who] = 0; g.cmdT[who] = 0;
   const role = roleOf(s, who), fam = cmdFam(c), dir = cmdDir(c);
   if (fam === Fam.S) {
-    const u = findSub(g.pos, role, dir, cmdAlt(c));
+    const u = findSub(g.pos, role, dir, cmdAlt(c)) ?? (findEdge(g.pos, role, fam, dir, false) ? null : onlySub(g.pos, role));
     if (u) { smother(s, 1 - who); startSub(s, who, u, 0, emit); g.stall = Math.max(0, g.stall - 240); g.unanswered[who] = 0; return true; }
   }
   const e = findEdge(g.pos, role, fam, dir, g.fence > NEAR_FENCE);
@@ -502,16 +503,27 @@ export interface RefView {
   busy: boolean;
 }
 const rv: RefView = { stall: 0, standUp: false, separate: false, unanswered: [0, 0], busy: false };
-const CLINCH_LIMIT = 32 * 60, CLINCH_LIMIT_FENCE = 48 * 60;
+const CLINCH_LIMIT = 32 * 60, CLINCH_LIMIT_FENCE = 48 * 60, CLINCH_STALL = 660;
+const clinchLimit = (g: GrappleState): number => (g.fence > 0.5 ? CLINCH_LIMIT_FENCE : CLINCH_LIMIT);
+const standAfter = (pos: number): number => 900 + 600 * POSITIONS[pos].dominance;
 /** Shared object, valid until the next call. */
 export function refView(s: MatchState): RefView {
   const g = s.grapple, p = POSITIONS[g.pos];
   rv.stall = g.stall; rv.unanswered = g.unanswered; rv.busy = g.sub.id !== Sub.None || g.move !== M.None;
   // Dominant positions earn more patience.
-  rv.standUp = g.pos !== P.None && !p.standing && !rv.busy && g.stall > 900 + 600 * p.dominance;
+  rv.standUp = g.pos !== P.None && !p.standing && !rv.busy && g.stall > standAfter(g.pos);
   // Knees and short elbows keep a clinch honest, but not for ever: in open space half a minute of it is a stalemate,
   // and a man pinned on the fence gets a little longer.
-  rv.separate = g.pos !== P.None && p.standing && !rv.busy && (g.stall > 660 || g.clinchT > (g.fence > 0.5 ? CLINCH_LIMIT_FENCE : CLINCH_LIMIT));
+  rv.separate = g.pos !== P.None && p.standing && !rv.busy && (g.stall > CLINCH_STALL || g.clinchT > clinchLimit(g));
   return rv;
+}
+/**
+ * Ticks until the referee breaks this up or stands them up if nothing changes, 0 = as soon as the exchange in progress is over,
+ * -1 = nobody is tied up. The same limits refView uses, so what the screen counts down is what happens.
+ */
+export function breakIn(s: MatchState): number {
+  const g = s.grapple;
+  if (g.pos === P.None) return -1;
+  return Math.max(0, POSITIONS[g.pos].standing ? Math.min(CLINCH_STALL - g.stall, clinchLimit(g) - g.clinchT) : standAfter(g.pos) - g.stall);
 }
 export { edgesFrom };
