@@ -33,7 +33,7 @@
 /* Sits exactly where the referee's words appear; they take its place for the second they are up. */
 .soon { position: absolute; top: 1.1rem; left: 50%; transform: translateX(-50%); background: var(--tape); color: var(--ink); font-weight: 680; font-size: 1.1rem; padding: 0.34rem 1rem 0.4rem; visibility: hidden; } .soon.on { visibility: visible; } .refsays { z-index: 1; }
 /* Both stand on the condition figures, inside the side strips the camera leaves free (SAFE_AREA in shared/renderer.ts). */
-.hints { position: absolute; left: 1.5rem; bottom: 11.4rem; display: grid; grid-template-columns: auto auto auto; gap: 0.2rem 0; max-width: 18rem; }
+.hints { position: absolute; left: 1.5rem; bottom: 11.4rem; display: grid; grid-template-columns: auto auto auto; gap: 0.2rem 0; max-width: 17.3rem; }
 .hint { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 0.6rem; background: var(--chalk); padding: 0.24rem 0.6rem 0.24rem 0.35rem; font-weight: 580; font-size: 0.93rem; line-height: 1.25; }
 .hint small { font-size: 0.8em; font-weight: 500; margin-left: 0.45rem; opacity: 0.75; }
 .hints.standing .hint { font-size: 0.9rem; padding-block: 0.16rem; }
@@ -88,7 +88,7 @@
 .lesson .wrong { background: var(--tape); padding: 0.35rem 0.6rem; font-weight: 600; margin-bottom: 0.5rem; }
 .lesson .steps { display: flex; gap: 0.25rem; margin-top: 0.4rem; } .lesson .steps i { height: 0.5rem; flex: 1; background: var(--canvas-worn); } .lesson .steps i.done { background: var(--tape); } .lesson .steps i.now { background: var(--ink); }
 .overlay .pick { flex-wrap: wrap; } .overlay .pick .btn { flex: 1 1 auto; font-size: 0.92rem; padding-inline: 0.7rem; } .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; } .grid2 .btn { padding: 0.35rem 0.7rem; min-height: 2.1rem; font-size: 0.92rem; }
-@media (max-width: 959px), (max-height: 539px) { .bug { width: calc(100% - 1.2rem); bottom: 0.6rem; } .man .sil { height: 6.6rem; width: 3.8rem; } .hints { bottom: 9.2rem; left: 0.6rem; } .subpad { bottom: 9.2rem; right: 0.6rem; width: 15rem; } .subpad .ring { grid-template-rows: auto 7rem auto; } .breakpanel { left: 0.6rem; right: 0.6rem; bottom: 1rem; grid-template-columns: 10rem 1fr 15rem; gap: 1.2rem; padding: 0.9rem 1rem; } }
+@media (max-width: 959px), (max-height: 539px) { .refsays, .soon { top: 0.35rem; font-size: 1.1rem; padding-block: 0.25rem 0.3rem; } .hints { max-width: 15.2rem; } .hint { column-gap: 0.4rem; font-size: 0.88rem; } .bug { width: calc(100% - 1.2rem); bottom: 0.6rem; } .man .sil { height: 6.6rem; width: 3.8rem; } .hints { bottom: 9.2rem; left: 0.6rem; } .subpad { bottom: 9.2rem; right: 0.6rem; width: 15rem; } .subpad .ring { grid-template-rows: auto 7rem auto; } .breakpanel { left: 0.6rem; right: 0.6rem; bottom: 1rem; grid-template-columns: 10rem 1fr 15rem; gap: 1.2rem; padding: 0.9rem 1rem; } }
 .overlay .box { max-height: calc(100vh - 2rem); overflow-y: auto; }
 /* The gym adds a partner and a starting position to the menu: beside the buttons, not under them. */
 .overlay .box:has(.grid2) { width: 48rem; } .overlay:has(.grid2) { padding-left: 4rem; }
