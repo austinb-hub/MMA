@@ -6,6 +6,7 @@ import { EXTRA_AT } from './extra';
 import { GROUND, GROUND_AT } from './ground';
 import { TAKEDOWNS } from './moves';
 export { POSES } from './positions';
+export { POSES_UP } from './ground';
 /** SUBS_AT key: `${Sub}:${Pos}:${'top'|'bottom'}` first (some can be done by either man), then `${Sub}:${Pos}`, then SUBS[Sub]. */
 export { SUBS, SUBS_AT } from './submissions';
 export type { SubPoses } from './submissions';

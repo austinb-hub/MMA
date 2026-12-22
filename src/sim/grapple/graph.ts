@@ -49,41 +49,64 @@ const list: PosDef[] = [
   pos(P.DoubleUnderhooks, 'Double underhooks', 'Both underhooks', 'Overhooking', true, false, 0, [0, -0.23, 0], [0, 0.23, F], [1, 1], 0.35, 0.5, 0.5),
   pos(P.BodyLock, 'Body lock', 'Hands locked', 'Locked up', true, false, 0, [0, -0.2, 0], [0, 0.2, F], [1, 1], 0.45, 0.5, 0.5),
   pos(P.ThaiClinch, 'Thai clinch', 'Double collar tie', 'Head controlled', true, false, 0, [0, -0.32, 0], [0, 0.32, F], [1, 1], 0.45, 0.6, 0.55),
-  pos(P.FrontHeadlock, 'Front headlock', 'Has the head', 'Bent over', true, false, 0, [0, -0.32, 0], [0, 0.5, F], [1, 0], 0.5, 0.75, 0.6),
+  pos(P.FrontHeadlock, 'Front headlock', 'Has the head', 'Bent over', true, false, 0, [0.02, -0.5, 0], [0, 0.5, F], [1, 0], 0.5, 0.75, 0.6),
   pos(P.RearStanding, 'Standing back control', 'Behind', 'Back taken', true, false, 0, [0, -0.17, 0], [0, 0.13, 0], [1, 0], 0.6, 0.5, 0.5),
   pos(P.SingleLegHold, 'Single leg', 'Has the leg', 'On one leg', true, false, 480, [0.08, -0.36, 0], [0, 0.22, F], [0, 1], 0.4, 0.5, 0.6),
   pos(P.FenceClinch, 'Clinch on the fence', 'Pressing', 'Back to the fence', true, false, 0, [0, -0.2, 0], [0, 0.2, F], [1, 1], 0.35, 0.48, 0.55),
   pos(P.DoubleLegShot, 'Double leg', 'In on the hips', 'Defending', true, false, 110, [0, -0.46, 0], [0, 0.16, F], [0, 1], 0.4, 0.45, 0.8),
   pos(P.SingleLegShot, 'Single leg shot', 'In on the leg', 'Defending', true, false, 60, [0.08, -0.46, 0], [0, 0.18, F], [0, 1], 0.35, 0.45, 0.8),
-  pos(P.SprawlPos, 'Sprawl', 'Sprawled on top', 'Shot stuffed', false, false, 0, [0, -0.42, 0], [0, 0.62, F], [1, 0], 0.55, 0.95, 1.2),
+  pos(P.SprawlPos, 'Sprawl', 'Sprawled on top', 'Shot stuffed', false, false, 0, [0.05, -0.6, 0], [0, 0.62, F], [1, 0], 0.55, 0.95, 1.2),
   pos(P.Scramble, 'Scramble', 'Scrambling', 'Scrambling', false, true, 80, [0, -0.34, 0], [0, 0.34, F], [0, 0], 0, 0.75, 0.75),
   pos(P.FullGuard, 'Full guard', 'In the guard', 'Playing guard', false, false, 0, [0, -0.36, 0], [0, 0, F], [1, 1], 0.3, 0.95, 0.85),
   pos(P.ClosedGuard, 'Closed guard', 'In closed guard', 'Guard closed', false, false, 0, [0, -0.3, 0], [0, 0, F], [1, 1], 0.2, 0.95, 0.85),
   pos(P.HalfGuard, 'Half guard', 'Half passed', 'Holding half guard', false, false, 0, [0.12, -0.12, 0], [0, 0, F], [1, 1], 0.5, 0.95, 1),
-  pos(P.SideControl, 'Side control', 'Across the body', 'Pinned', false, false, 0, [0.46, 0.24, -PI / 2], [0, 0, F], [1, 0], 0.75, 0.95, 0.95),
-  pos(P.NorthSouth, 'North-south', 'Over the head', 'Pinned', false, false, 0, [0, 0.98, PI], [0, 0, 0], [1, 0], 0.7, 1.5, 0.95),
-  pos(P.KneeOnBelly, 'Knee on belly', 'Knee on belly', 'Pinned', false, false, 0, [0.3, 0.08, -PI / 2], [0, 0, F], [1, 0], 0.75, 0.95, 0.95),
+  pos(P.SideControl, 'Side control', 'Across the body', 'Pinned', false, false, 0, [0.58, 0.28, -PI / 2], [0, 0, F], [1, 0], 0.75, 0.95, 0.95),
+  pos(P.NorthSouth, 'North-south', 'Over the head', 'Pinned', false, false, 0, [0, 1.14, PI], [0, 0, 0], [1, 0], 0.7, 1.7, 0.95),
+  pos(P.KneeOnBelly, 'Knee on belly', 'Knee on belly', 'Pinned', false, false, 0, [0.35, 0.2, -PI / 2], [0, 0, F], [1, 0], 0.75, 0.95, 0.95),
   pos(P.Mount, 'Mount', 'Mounted', 'Under mount', false, false, 0, [0, 0.2, 0], [0, 0, F], [1, 0], 0.95, 0.95, 0.95),
   pos(P.BackControl, 'Back control', 'Hooks in', 'Back taken', false, false, 0, [0, -0.24, 0], [0, 0.05, 0], [1, 0], 1, 0.95, 0.8),
   pos(P.BackMount, 'Back mount', 'Flattened them', 'Flattened out', false, false, 0, [0, 0.04, 0], [0, 0, 0], [1, 0], 1, 0.95, 0.95),
-  pos(P.Turtle, 'Turtle', 'Riding', 'On hands and knees', false, false, 0, [0.14, -0.26, 0], [0, 0, 0], [1, 0], 0.6, 0.8, 0.75),
+  pos(P.Turtle, 'Turtle', 'Riding', 'On hands and knees', false, false, 0, [0.2, -0.38, 0], [0, 0, 0], [1, 0], 0.6, 0.8, 0.75),
   pos(P.SeatedFence, 'Seated on the fence', 'Pinning to the fence', 'Sat against the fence', false, false, 0, [0, -0.42, 0], [0, 0.1, F], [1, 1], 0.32, 0.4, 1),
   pos(P.OpenGuardStanding, 'Standing over the guard', 'Standing over', 'On their back', false, false, 0, [0, -0.72, 0], [0, 0, F], [1, 1], 0.2, 0.95, 1),
   pos(P.ButterflyGuard, 'Butterfly guard', 'In butterfly guard', 'Hooks in', false, false, 0, [0, -0.44, 0], [0, 0, F], [1, 1], 0.2, 0.7, 0.85),
 ];
 const nonePos: PosDef = pos(P.None, '', '', '', true, true, 0, [0, -0.45, 0], [0, 0.45, F], [0, 0], 0, 0.6, 0.6);
 export const POSITIONS: readonly PosDef[] = (() => { const t: PosDef[] = new Array(P.COUNT).fill(nonePos); for (const p of list) t[p.id] = p; return t; })();
-/** Roughly where each head is in the frame (side 0, 1.80 m body). Index pos * 2 + role. Strikes are aimed at it. */
-export const HEADS: readonly { x: number; y: number; z: number }[] = (() => {
-  const t: { x: number; y: number; z: number }[] = [];
-  for (let p = 0; p < P.COUNT; p++) for (let r = 0; r < 2; r++) {
-    const d = POSITIONS[p], b = r === 0 ? d.top : d.bottom;
-    if (d.standing) t.push({ x: b.x, y: 1.6, z: b.z + 0.1 * dcos(b.yaw) });
-    else if (r === 1 && d.bottom.yaw === F) t.push({ x: 0, y: 0.13, z: 0.72 });
-    else t.push({ x: b.x, y: 0.8, z: b.z + 0.3 * dcos(b.yaw) });
-  }
-  return t;
-})();
+/**
+ * Where each head is in the frame (side 0, 1.80 m body): strikes are aimed at it. Measured from the solved pose library
+ * (mean of eight pairings), one row per position in enum order, top then bottom. tests/unit/grapplePoses.test.ts keeps it honest.
+ */
+const HEAD_ROWS: readonly (readonly [number, number, number])[] = [
+  [0, 1.6, 0], [0, 1.6, 0], // None
+  [-0.01, 1.52, -0.16], [0.01, 1.52, 0.16],
+  [-0.15, 1.52, -0.12], [0.15, 1.52, 0.12],
+  [-0.12, 1.50, -0.13], [0.09, 1.61, 0.07],
+  [-0.14, 1.49, -0.13], [0.05, 1.59, 0.13],
+  [-0.00, 1.62, -0.21], [0.00, 1.41, -0.06],
+  [0.10, 1.26, 0.10], [-0.06, 0.89, -0.13],
+  [0.14, 1.45, 0.15], [-0.03, 1.46, 0.49],
+  [-0.02, 1.29, -0.13], [-0.06, 1.53, -0.12],
+  [-0.06, 1.51, -0.17], [0.05, 1.63, 0.06],
+  [0.24, 1.16, -0.16], [-0.03, 1.27, -0.33],
+  [0.11, 1.17, -0.17], [-0.04, 1.33, -0.25],
+  [0.08, 0.60, 0.07], [-0.01, 0.44, -0.03],
+  [-0.08, 1.14, -0.05], [0.08, 1.14, 0.05],
+  [-0.01, 0.94, -0.01], [0.01, 0.54, 0.51],
+  [0.01, 0.85, 0.14], [-0.00, 0.54, 0.54],
+  [0.05, 0.53, 0.53], [0.00, 0.32, 0.68],
+  [-0.13, 0.42, 0.42], [0.03, 0.21, 0.74],
+  [0.03, 0.51, 0.43], [-0.03, 0.21, 0.80],
+  [-0.07, 0.93, 0.31], [0.12, 0.21, 0.82],
+  [0.00, 0.87, 0.67], [0.00, 0.24, 0.74],
+  [0.08, 0.86, -0.29], [-0.14, 0.77, 0.05],
+  [-0.00, 0.81, 0.59], [0.02, 0.20, 0.77],
+  [0.17, 0.87, 0.26], [-0.00, 0.17, 0.68],
+  [-0.12, 1.06, -0.18], [0.04, 0.88, -0.07],
+  [-0.00, 1.31, -0.37], [0.00, 0.63, 0.56],
+  [-0.08, 0.98, -0.13], [0.08, 0.86, -0.14],
+];
+export const HEADS: readonly { x: number; y: number; z: number }[] = HEAD_ROWS.map(([x, y, z]) => ({ x, y, z }));
 /** Positions where the bottom fighter's hips are free: legs can fight, strikes from the bottom matter. */
 export const isGuard = (p: number): boolean => p === P.FullGuard || p === P.ClosedGuard || p === P.ButterflyGuard || p === P.HalfGuard || p === P.OpenGuardStanding || p === P.SeatedFence;
 /** Top is behind. */
@@ -396,9 +419,9 @@ const R: readonly [P, By, Fam, Dir, M, P, boolean, string, Opt?][] = [
   [P.NorthSouth, T, G, sd, M.ToMount, P.Mount, me, 'Spin to mount', { ease: -0.2 }],
   [P.NorthSouth, T, D, aw, M.LetUp, P.None, me, 'Stand up, let them up'],
   [P.NorthSouth, B, G, tw, M.BridgeAndRoll, P.SideControl, me, 'Bridge and roll', { ease: -0.05 }],
-  [P.NorthSouth, B, G, aw, M.RecoverGuard, P.FullGuard, op, 'Swing the legs back to guard'],
-  [P.NorthSouth, B, G, sd, M.GranbyRoll, P.Scramble, op, 'Roll out'],
-  [P.NorthSouth, B, D, aw, M.ToTurtle, P.Turtle, op, 'Turn to the knees', { ease: 0.05 }],
+  [P.NorthSouth, B, G, aw, M.RecoverGuard, P.FullGuard, op, 'Swing the legs back to guard', { rot: PI }],
+  [P.NorthSouth, B, G, sd, M.GranbyRoll, P.Scramble, op, 'Roll out', { rot: PI }],
+  [P.NorthSouth, B, D, aw, M.ToTurtle, P.Turtle, op, 'Turn to the knees', { ease: 0.05, dz: -0.7, arc: 0.5 }],
 
   [P.KneeOnBelly, T, G, tw, M.ToMount, P.Mount, me, 'Slide to mount', { ease: 0.15 }],
   [P.KneeOnBelly, T, G, aw, M.PostureUp, P.KneeOnBelly, me, 'Posture up to strike'],
@@ -538,23 +561,25 @@ for (const e of EDGES) if (e.move === M.HipThrow || e.move === M.LateralDrop) {
 export interface FrameDelta { x: number; z: number; yaw: number }
 const deltas: FrameDelta[] = [];
 /**
- * The non-mover's root stays where it is in the world (they are the one being acted on), plus the edge's own travel.
+ * As a rule the non-mover's root stays where it is in the world (they are the one being acted on), plus the edge's own travel.
  * Index: edge * 8 + moverRole * 4 + fromSide * 2 + toSide.
  */
 for (const e of EDGES) for (let mr = 0; mr < 2; mr++) for (let fs = 0; fs < 2; fs++) for (let ts = 0; ts < 2; ts++) {
   const flip = e.by === By.Either && mr === 1 ? PI : 0;
   // The mirrored variant turns the other way round, half turns included.
   const yaw = wrapAngle(flip + e.rot) * (fs === 1 ? -1 : 1);
-  const a = POSITIONS[e.from], b = POSITIONS[e.to];
-  const fromRoot = mr === 0 ? a.bottom : a.top;                  // the non-mover before
-  const toRoot = e.moverTop ? b.bottom : b.top;                  // the non-mover after
-  const fx = fs === 1 ? -fromRoot.x : fromRoot.x, tx = ts === 1 ? -toRoot.x : toRoot.x;
-  const s = dsin(yaw), c = dcos(yaw);
-  // rotate the end-frame offset into the start frame: +Z -> (s, c), +X -> (c, -s)
-  const rx = tx * c + toRoot.z * s, rz = -tx * s + toRoot.z * c;
-  const travel = e.by === By.Either && mr === 1 ? -e.dz : e.dz;
-  const out = e.to === P.None;
-  deltas.push(out ? { x: 0, z: 0, yaw: 0 } : { x: fx - rx, z: fromRoot.z - rz + travel, yaw });
+  const a = POSITIONS[e.from], b = POSITIONS[e.to], s = dsin(yaw), c = dcos(yaw);
+  /** Frame shift that leaves this fighter (0 = was top, 1 = was bottom) exactly where they were. */
+  const keep = (was: number): [number, number] => {
+    const from = was === 0 ? a.top : a.bottom, to = (was === mr) === e.moverTop ? b.top : b.bottom;
+    const fx = fs === 1 ? -from.x : from.x, tx = ts === 1 ? -to.x : to.x;
+    // rotate the end-frame offset into the start frame: +Z -> (s, c), +X -> (c, -s)
+    return [fx - (tx * c + to.z * s), from.z - (-tx * s + to.z * c)];
+  };
+  let [x, z] = keep(1 - mr);
+  // Working free from underneath moves both men; nobody slides a metre along the canvas alone.
+  if (mr === 1 && !a.standing && !b.standing) { const own = keep(1); x = (x + own[0]) / 2; z = (z + own[1]) / 2; }
+  deltas.push(e.to === P.None ? { x: 0, z: 0, yaw: 0 } : { x, z: z + (e.by === By.Either && mr === 1 ? -e.dz : e.dz), yaw });
 }
 export const frameDelta = (e: Edge, moverRole: number, fromSide: number, toSide: number): FrameDelta =>
   deltas[e.i * 8 + moverRole * 4 + fromSide * 2 + toSide];
