@@ -12,8 +12,8 @@ export const ROSTER: readonly FighterDef[] = [
     bio: 'Kickboxing champion who scores in combinations and always ends on a kick. Reads rhythm, then breaks it.',
     strengths: ['Combinations into low kicks', 'Range control', 'Clean defence'], weaknesses: ['Flat on his back', 'Slow starter in the clinch'],
     physique: { heightM: 1.81, reachM: 1.85, massKg: 70.3, legM: 1.02, muscle: 0.62, fat: 0.12, shoulders: 0.5, limbLength: 0.62 },
-    attr: attr({ handSpeed: 84, kickSpeed: 90, handPower: 76, kickPower: 85, accuracy: 88, headMovement: 78, blocking: 84, footwork: 86, chin: 78, bodyToughness: 74, legToughness: 86, cardio: 82, recovery: 72, strength: 60, explosiveness: 72, balance: 84, clinch: 62, takedowns: 48, takedownDefense: 78, topControl: 45, guardWork: 46, getUps: 80, submissions: 34, submissionDefense: 58, gnp: 55 }),
-    style: { archetype: 'Technical kickboxer', stanceWidth: 0.4, crouch: 0.15, bounce: 0.6, handHeight: 0.9, leadHandExtend: 0.35, bladed: 0.4, rhythm: 1.05, swagger: 0.2, aggression: 0.37, counter: 0.5, clinchBias: 0.1, takedownBias: 0.03, kickBias: 0.6, subBias: 0.05 },
+    attr: attr({ handSpeed: 84, kickSpeed: 90, handPower: 71, kickPower: 81, accuracy: 85, headMovement: 78, blocking: 84, footwork: 86, chin: 75, bodyToughness: 74, legToughness: 86, cardio: 82, recovery: 72, strength: 60, explosiveness: 72, balance: 84, clinch: 62, takedowns: 48, takedownDefense: 78, topControl: 45, guardWork: 46, getUps: 80, submissions: 34, submissionDefense: 58, gnp: 55 }),
+    style: { archetype: 'Technical kickboxer', stanceWidth: 0.4, crouch: 0.15, bounce: 0.6, handHeight: 0.9, leadHandExtend: 0.35, bladed: 0.4, rhythm: 1.05, swagger: 0.2, aggression: 0.33, counter: 0.5, clinchBias: 0.1, takedownBias: 0.03, kickBias: 0.6, subBias: 0.05 },
     look: { skin: [0.87, 0.68, 0.56], ethnicity: { african: 0, asian: 0, caucasian: 1 }, age: 29, hair: 'short', hairColor: [0.55, 0.42, 0.24], beard: 'stubble', brokenNose: 0.35, cauliflowerEars: 0.05, tattoo: 'geoSleeveLeft', shorts: { cut: 'muayThai', main: '#e8681a', trim: '#f4efe6' }, gloves: '#1b1c20', kneeSleeves: false, ankleSupports: true },
   },
   {
@@ -22,7 +22,7 @@ export const ROSTER: readonly FighterDef[] = [
     bio: 'Short, square and always in front of you. Walks men to the fence and takes their ribs apart.',
     strengths: ['Body punching', 'Relentless pace', 'Iron chin'], weaknesses: ['Short reach', 'Eats low kicks on the lead leg'],
     physique: { heightM: 1.70, reachM: 1.74, massKg: 70.3, legM: 0.92, muscle: 0.78, fat: 0.2, shoulders: 0.72, limbLength: 0.3 },
-    attr: attr({ handSpeed: 85, kickSpeed: 52, handPower: 72, kickPower: 48, accuracy: 75, headMovement: 82, blocking: 72, footwork: 78, chin: 80, bodyToughness: 88, legToughness: 56, cardio: 90, recovery: 88, strength: 72, explosiveness: 74, balance: 78, clinch: 74, takedowns: 46, takedownDefense: 66, topControl: 60, guardWork: 47, getUps: 82, submissions: 33, submissionDefense: 60, gnp: 74 }),
+    attr: attr({ handSpeed: 85, kickSpeed: 52, handPower: 72, kickPower: 48, accuracy: 75, headMovement: 82, blocking: 72, footwork: 78, chin: 82, bodyToughness: 88, legToughness: 61, cardio: 90, recovery: 88, strength: 72, explosiveness: 74, balance: 78, clinch: 74, takedowns: 46, takedownDefense: 66, topControl: 60, guardWork: 47, getUps: 82, submissions: 33, submissionDefense: 60, gnp: 74 }),
     style: { archetype: 'Pressure boxer', stanceWidth: 0.35, crouch: 0.6, bounce: 0.3, handHeight: 0.85, leadHandExtend: 0.05, bladed: 0.3, rhythm: 1.2, swagger: 0.35, aggression: 0.92, counter: 0.3, clinchBias: 0.2, takedownBias: 0.06, kickBias: 0.08, subBias: 0.03 },
     look: { skin: [0.76, 0.56, 0.42], ethnicity: { african: 0.05, asian: 0.15, caucasian: 0.8 }, age: 32, hair: 'buzz', hairColor: [0.09, 0.07, 0.06], beard: 'full', brokenNose: 0.8, cauliflowerEars: 0.15, tattoo: 'chestBand', shorts: { cut: 'board', main: '#7a1420', trim: '#d9b36a' }, gloves: '#1b1c20', kneeSleeves: false, ankleSupports: false },
   },
@@ -42,7 +42,7 @@ export const ROSTER: readonly FighterDef[] = [
     bio: 'All limbs and patience. Happy to be taken down, happier once you are inside his guard. Cipó means vine.',
     strengths: ['Triangles and armbars off his back', 'Back takes', 'Long frame'], weaknesses: ['Thin chin', 'Weak takedown defence'],
     physique: { heightM: 1.85, reachM: 1.93, massKg: 70.3, legM: 1.06, muscle: 0.45, fat: 0.1, shoulders: 0.35, limbLength: 0.85 },
-    attr: attr({ handSpeed: 74, kickSpeed: 72, handPower: 64, kickPower: 78, accuracy: 78, headMovement: 68, blocking: 74, footwork: 72, chin: 76, bodyToughness: 64, legToughness: 66, cardio: 86, recovery: 70, strength: 62, explosiveness: 70, balance: 66, clinch: 76, takedowns: 78, takedownDefense: 48, topControl: 80, guardWork: 97, getUps: 62, submissions: 97, submissionDefense: 96, gnp: 58 }),
+    attr: attr({ handSpeed: 74, kickSpeed: 72, handPower: 64, kickPower: 78, accuracy: 78, headMovement: 71, blocking: 77, footwork: 72, chin: 79, bodyToughness: 64, legToughness: 66, cardio: 86, recovery: 70, strength: 62, explosiveness: 70, balance: 66, clinch: 76, takedowns: 78, takedownDefense: 48, topControl: 80, guardWork: 97, getUps: 62, submissions: 97, submissionDefense: 96, gnp: 58 }),
     style: { archetype: 'Jiu-jitsu specialist', stanceWidth: 0.45, crouch: 0.3, bounce: 0.2, handHeight: 0.7, leadHandExtend: 0.6, bladed: 0.45, rhythm: 0.85, swagger: 0.25, aggression: 0.5, counter: 0.35, clinchBias: 0.8, takedownBias: 0.6, kickBias: 0.35, subBias: 0.95 },
     look: { skin: [0.5, 0.32, 0.21], ethnicity: { african: 0.5, asian: 0.1, caucasian: 0.4 }, age: 30, hair: 'curly', hairColor: [0.05, 0.035, 0.03], beard: 'goatee', brokenNose: 0.1, cauliflowerEars: 0.75, tattoo: 'backVine', shorts: { cut: 'board', main: '#0f5b41', trim: '#e9e3d2' }, gloves: '#1b1c20', kneeSleeves: false, ankleSupports: false },
   },
@@ -107,7 +107,7 @@ export interface WeightClassDef {
   weight: number;         // multiplier on what lying under them costs, and on how settled a top position gets
 }
 export const WEIGHT_CLASSES: readonly WeightClassDef[] = [
-  { id: WeightClass.Lightweight, name: 'Lightweight', limit: '155 lb', moveSpeed: 1.95, accel: 13, strikeTime: 1, power: 1, staminaCost: 1, grappleTime: 1, scramble: 1, getUp: 1, chin: 1.1, trunk: 1, legs: 1, shove: 1, turn: 1, weight: 1 },
+  { id: WeightClass.Lightweight, name: 'Lightweight', limit: '155 lb', moveSpeed: 1.95, accel: 13, strikeTime: 1, power: 1, staminaCost: 1, grappleTime: 1, scramble: 1, getUp: 1, chin: 1.03, trunk: 1, legs: 1, shove: 1, turn: 1, weight: 1 },
   { id: WeightClass.Heavyweight, name: 'Heavyweight', limit: '265 lb', moveSpeed: 1.5, accel: 8.5, strikeTime: 1.14, power: 1.45, staminaCost: 1.35, grappleTime: 1.22, scramble: 0.6, getUp: 0.75, chin: 1.25, trunk: 1.38, legs: 1.42, shove: 0.62, turn: 0.8, weight: 1.25 },
 ];
 export const fightersIn = (w: WeightClass): number[] => ROSTER.map((f, i) => (f.weightClass === w ? i : -1)).filter((i) => i >= 0);

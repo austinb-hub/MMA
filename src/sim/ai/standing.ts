@@ -254,7 +254,8 @@ export class Standing {
         r.b = Btn.Head; r.until = lands + 5;
         if (straight) { if (dice.chance(0.75)) r.mz = dice.chance(0.5) ? 127 : -127; else r.mx = -127; }
         else if (d.limb >= Limb.LeadLeg) r.mx = -127;                                                                    // nobody ducks into a head kick on purpose
-        else r.mx = dice.chance(0.7) ? 127 : -127;
+        else if (dice.chance(0.45)) { r.mx = 127; r.mz = dice.chance(0.5) ? 127 : -127; } // roll under and come up on the other side
+        else r.mx = dice.chance(0.6) ? 127 : -127;
       }
     }
     this.react = r;

@@ -13,7 +13,7 @@ const arg = (k: string, d: string): string => process.argv.find((a) => a.startsW
 const wc = +arg('wc', '0'), iters = +arg('iters', '40'), n = +arg('n', '8'), seed0 = +arg('seed', '0'), ids = fightersIn(wc);
 const cpu = (seed: number): Bot => { let c: ReturnType<typeof createCpu> | null = null; return (s, me) => (c ??= createCpu(me as 0 | 1, 2, seed)).think(s); };
 const KNOBS: [string, number, number, number][] = [ // field, step, lowest, highest relative to where the roster starts
-  ['chin', 3, -10, 10], ['blocking', 3, -10, 10], ['headMovement', 3, -10, 10], ['handPower', 3, -8, 8], ['accuracy', 3, -8, 8], ['takedownDefense', 4, -12, 12], ['getUps', 4, -12, 12], ['cardio', 3, -8, 8], ['takedowns', 3, -8, 8], ['submissions', 3, -6, 3], ['topControl', 3, -8, 8], ['guardWork', 3, -8, 8],
+  ['chin', 3, -10, 10], ['blocking', 3, -10, 10], ['headMovement', 3, -10, 10], ['handPower', 3, -8, 8], ['accuracy', 3, -8, 8], ['handSpeed', 3, -6, 6], ['kickPower', 3, -8, 8], ['footwork', 3, -8, 8], ['bodyToughness', 3, -8, 8], ['legToughness', 3, -8, 8], ['takedownDefense', 4, -12, 12], ['getUps', 4, -12, 12], ['cardio', 3, -8, 8], ['takedowns', 3, -8, 8], ['submissions', 3, -6, 3], ['topControl', 3, -8, 8], ['guardWork', 3, -8, 8],
   ['takedownBias', 0.08, -0.25, 0.3], ['clinchBias', 0.08, -0.25, 0.3], ['aggression', 0.06, -0.2, 0.2],
 ];
 const field = (id: number, f: string): Record<string, number> => (f in ROSTER[id].attr ? ROSTER[id].attr : ROSTER[id].style) as unknown as Record<string, number>;
@@ -29,7 +29,7 @@ function score(): { v: number; text: string } {
     if (last.finish === Finish.KO || last.finish === Finish.TKO) kos++; else if (last.finish === Finish.Submission || last.finish === Finish.TechnicalSubmission) subs++;
   }
   const w = wins.map((x, i) => x / played[i]), ko = kos / t.fights, sub = subs / t.fights;
-  const v = w.reduce((a, x) => a + (x - 0.5) * (x - 0.5) * 4, 0) + 1.5 * (ko - TARGET.ko) ** 2 * 4 + 1.5 * (sub - TARGET.sub) ** 2 * 4 + 0.3 * Math.max(0, t.kd / t.fights - 1.2) ** 2;
+  const v = w.reduce((a, x) => a + (x - 0.5) * (x - 0.5) * 4, 0) + 1.5 * (ko - TARGET.ko) ** 2 * 4 + 1.5 * (sub - TARGET.sub) ** 2 * 4 + 0.3 * 4 * Math.max(0, t.kd / t.fights - 0.85) ** 2;
   return { v, text: `wins ${w.map((x) => (x * 100).toFixed(0)).join('/')}  ko ${(ko * 100).toFixed(0)} sub ${(sub * 100).toFixed(0)} kd ${(t.kd / t.fights).toFixed(2)}` };
 }
 const dump = (): string => [...base].filter(([k, v]) => v !== orig.get(k)).map(([k, v]) => { const [id, f] = k.split('.'); return `${ROSTER[+id].id}.${f}:${+v.toFixed(2)}`; }).join(',');

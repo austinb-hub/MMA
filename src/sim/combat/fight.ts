@@ -300,7 +300,7 @@ function coverage(s: MatchState, victim: number, d: StrikeDef, zone: number, sid
     c -= 0.08 * Math.max(0, o.action.power - 0.5) * 2;
     if (side !== 0) c *= 1 - 0.35 * v.swelling[side < 0 ? Spot.LeftEye : Spot.RightEye]; // nobody covers what he cannot see coming
   }
-  c *= (1 - 0.35 * armDamage(v, side === 0 ? true : (side < 0) === (v.stance === 0))) * (1 - 0.25 * fatigueOf(v)) * (v.body.stunTicks > 0 ? 0.62 : 1);
+  c *= (1 - 0.7 * armDamage(v, side === 0 ? true : (side < 0) === (v.stance === 0))) * (1 - 0.25 * fatigueOf(v)) * (v.body.stunTicks > 0 ? 0.62 : 1);
   c += 0.055 * staleness(o, d) * (v.guard !== Guard.None ? 1 : 0.6);      // he has seen this one
   return clamp(c * front + randRange(s, -0.07, 0.07), 0, 0.92);
 }

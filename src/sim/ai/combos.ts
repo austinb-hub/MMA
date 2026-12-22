@@ -1,7 +1,7 @@
 /** What each fighter likes to throw, and how to ask for it with buttons. */
 import type { FighterDef } from '../../shared/fighter';
 import { Btn } from '../../shared/input';
-import { StrikeId as S } from '../../shared/ids';
+import { StrikeId as S, Zone } from '../../shared/ids';
 import { STRIKES, isKick, isLegStrike } from '../combat/strikes';
 import { STRIKE_MAP, mapStrike } from '../combat/strikemap';
 
@@ -27,16 +27,16 @@ export interface Combo { beats: readonly Beat[]; weight: number }
 /** Bread and butter. Everyone knows these; attributes and bias decide how often they come out. */
 const COMMON: readonly Beat[][] = [
   [S.Jab], [S.Jab, S.Jab], [S.Jab, S.Cross], [S.Cross], [S.Jab, S.Cross, S.LeadHook], [S.Jab, S.BodyCross], [S.LeadHook, S.Cross], [S.Cross, S.LeadHook],
-  [S.RearLowKick], [S.CalfKick], [S.LeadLowKick], [S.Jab, S.RearLowKick], [S.LeadTeep], [S.RearBodyKick], [S.Overhand], [S.Jab, S.Overhand], [S.LeadBodyHook, S.LeadHook], [S.RearUppercut, S.LeadHook],
+  [S.RearLowKick], [S.CalfKick], [S.LeadLowKick], [S.Jab, S.RearLowKick], [S.Jab, S.LeadLowKick], [S.Cross, S.LeadLowKick], [S.Jab, S.CalfKick], [S.LeadTeep], [S.RearBodyKick], [S.Overhand], [S.Jab, S.Overhand], [S.LeadBodyHook, S.LeadHook], [S.RearUppercut, S.LeadHook],
 ];
 /** What you would recognise them by with the sound off. */
 const SIGNATURE: Record<string, readonly Beat[][]> = {
-  achterberg: [[S.Jab, S.Cross, S.RearLowKick], [S.Jab, S.Cross, S.LeadHook, S.RearLowKick], [S.LeadHook, S.RearLowKick], [S.Cross, S.LeadHook, S.RearBodyKick], [S.Jab, S.RearHeadKick], [S.LeadTeep, S.Cross], [S.Jab, S.LeadBodyKick], [S.RearLowKick]],
+  achterberg: [[S.Jab, S.Cross, S.RearLowKick], [S.Jab, S.Cross, S.LeadHook, S.RearLowKick], [S.LeadHook, S.RearLowKick], [S.Cross, S.LeadHook, S.RearBodyKick], [S.Jab, S.RearHeadKick], [S.LeadTeep, S.Cross], [S.Jab, S.LeadBodyKick], [S.RearLowKick], [S.Cross, S.LeadHeadKick], [S.RearLowKick, S.SpinningBackKick]],
   quintanal: [[S.Jab, S.LeadBodyHook, S.LeadHook], [S.RearBodyHook, S.LeadHook], [S.LeadBodyHook, S.RearUppercut], [S.Jab, S.Cross, S.LeadBodyHook, S.RearHook], [S.BodyJab, S.Overhand], [S.Jab, S.RearBodyHook, S.LeadBodyHook], [S.LeadBodyHook, S.LeadHook, S.Cross]],
   varnhagen: [[S.Jab, Entry.Double], [S.Cross, Entry.Double], [S.Jab, S.Cross, Entry.Single], [S.Overhand, Entry.Double], [Entry.Single], [S.Jab, S.Jab, Entry.Double], [S.Jab, S.Overhand]],
-  valadao: [[S.LeadTeep], [S.RearBodyKick], [S.FrontKickHead], [S.Jab, Entry.TieUp], [S.Jab, S.Cross, Entry.TieUp], [S.Cross, Entry.Single], [S.LeadTeep, S.Cross], [S.LeadLowKick]],
-  obiora: [[S.Cross], [S.Cross, S.LeadHook], [S.Jab], [S.RearHeadKick], [S.LeadHook], [S.SupermanPunch], [S.RearTeep]],
-  vaskelis: [[S.RearLowKick], [S.Jab, S.Cross, S.RearBodyKick], [S.LeadTeep, S.RearLowKick], [S.Jab, Entry.Plum], [S.Cross, Entry.Plum], [S.LeadElbow, S.RearElbow], [S.RearKnee], [S.Jab, S.RearElbow], [S.RearBodyKick], [Entry.Plum]],
+  valadao: [[S.LeadTeep], [S.RearBodyKick], [S.FrontKickHead], [S.Jab, Entry.TieUp], [S.Jab, S.Cross, Entry.TieUp], [S.Cross, Entry.Single], [S.LeadTeep, S.Cross], [S.LeadLowKick], [S.Jab, S.FlyingKnee], [S.LeadHeadKick]],
+  obiora: [[S.Cross], [S.Cross, S.LeadHook], [S.Jab], [S.RearHeadKick], [S.LeadHook], [S.SupermanPunch], [S.RearTeep], [S.SpinningBackfist], [S.SpinningBackKick], [S.LeadHeadKick], [S.SpinningHeelKick], [S.FlyingKnee]],
+  vaskelis: [[S.RearLowKick], [S.Jab, S.Cross, S.RearBodyKick], [S.LeadTeep, S.RearLowKick], [S.Jab, Entry.Plum], [S.Cross, Entry.Plum], [S.LeadElbow, S.RearElbow], [S.RearKnee], [S.Jab, S.RearElbow], [S.RearBodyKick], [Entry.Plum], [S.LeadKnee], [S.Jab, S.SpinningElbow], [S.FlyingKnee]],
   rawhiti: [[S.Jab, S.Cross, S.RearLowKick], [S.Jab, S.Cross, Entry.Double], [S.Overhand, S.LeadHook], [S.Jab, S.RearBodyKick], [S.LeadHook, Entry.TieUp], [S.Jab, S.LeadBodyHook], [S.Cross, S.LeadHook, S.RearLowKick], [S.LeadTeep]],
   kobakhia: [[Entry.TieUp], [S.Overhand, Entry.TieUp], [S.Jab, Entry.TieUp], [S.LeadHook, Entry.TieUp], [S.Overhand], [S.RearHook, Entry.TieUp], [S.LeadHook, S.RearHook]],
 };
@@ -54,7 +54,9 @@ function fit(f: FighterDef, b: Beat): number {
   // Tying up is a plan, not a habit: people who do not want to be there do not go there.
   if (isEntry(b)) return b === Entry.Plum ? 0.75 * st.clinchBias * a.clinch * 0.01 : b === Entry.TieUp ? (st.clinchBias < 0.2 ? 0 : 0.6 * st.clinchBias + 0.25 * st.subBias) : st.takedownBias < 0.1 ? 0 : 1.35 * st.takedownBias * a.takedowns * 0.01 + 0.2 * st.subBias;
   const d = STRIKES[b];
-  if (isLegStrike(d)) return (isKick(d) ? 0.3 + 1.9 * st.kickBias : 0.3 + 0.8 * st.clinchBias) * (a.kickSpeed + a.kickPower) * 0.006;
+  // The spectacular ones are thrown by men who like being watched, and seldom.
+  if (d.spinning || d.airborne) return 0.08 + 0.4 * st.swagger;
+  if (isLegStrike(d)) return (isKick(d) ? (d.zone === Zone.Legs ? 1.1 : 0.3) + 1.9 * st.kickBias : 0.3 + 0.8 * st.clinchBias) * (a.kickSpeed + a.kickPower) * 0.006;
   return (0.35 + 0.9 * (1 - st.kickBias)) * (a.handSpeed + a.handPower) * 0.006;
 }
 export function repertoire(f: FighterDef, maxBeats: number): Combo[] {

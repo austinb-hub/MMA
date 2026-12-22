@@ -20,7 +20,7 @@ export const TUNE = {
   noise: 0.13,
   /** What finding the button is worth. */
   flush: 1.6,
-  trauma: 0.017, head: 0.018, body: 0.032, leg: 0.06, arm: 0.022,
+  trauma: 0.017, head: 0.018, body: 0.034, leg: 0.075, arm: 0.022,
   /** Chin: resistance = chinBase + attr * chinSlope. */
   chinBase: 0.46, chinSlope: 0.0075,
   /** A liver or solar shot this hard folds a man after a beat. */
@@ -58,7 +58,7 @@ export interface Timing { startup: number; active: number; recovery: number }
 export function resolveStrikeTiming(s: MatchState, who: number, strike: number, power: number, out: Timing): Timing {
   const f = s.fighters[who], d = STRIKES[strike], at = ROSTER[f.def].attr, leg = isLegStrike(d);
   const speed = 1 - 0.2 * (skill(leg ? at.kickSpeed : at.handSpeed) - 0.5);
-  const cond = 1 + 0.36 * fatigueOf(f) + 0.22 * limbDamage(f, d.limb) + (leg ? 0.12 * limbDamage(f, d.limb === Limb.LeadLeg ? Limb.RearLeg : Limb.LeadLeg) : 0) + (f.body.stunTicks > 0 ? 0.25 : 0);
+  const cond = 1 + 0.36 * fatigueOf(f) + (leg ? 0.22 : 0.45) * limbDamage(f, d.limb) + (leg ? 0.12 * limbDamage(f, d.limb === Limb.LeadLeg ? Limb.RearLeg : Limb.LeadLeg) : 0) + (f.body.stunTicks > 0 ? 0.25 : 0);
   const k = speed * WEIGHT_CLASSES[s.weightClass].strikeTime * cond, load = Math.max(0, power - 0.5) * 2;
   out.startup = Math.round(d.startup * k * (1 + 0.16 * load));
   out.active = d.active;
@@ -70,7 +70,7 @@ export function resolveStrikeTiming(s: MatchState, who: number, strike: number, 
 /** All exertion goes through here. `amount` is in units of the short-term pool for an average lightweight (a cross is 0.014). */
 export function spendStamina(s: MatchState, who: number, amount: number): void {
   const f = s.fighters[who], at = ROSTER[f.def].attr;
-  const c = amount * TUNE.staminaCost * WEIGHT_CLASSES[s.weightClass].staminaCost * (1.6 - 0.008 * at.cardio) * (1 + 0.5 * f.body.body);
+  const c = amount * TUNE.staminaCost * WEIGHT_CLASSES[s.weightClass].staminaCost * (1.6 - 0.008 * at.cardio) * (1 + 0.9 * f.body.body);
   f.stamina = Math.max(0, f.stamina - c);
   // Going to the well when it is already dry costs far more in the long run.
   f.staminaMax = Math.max(0.3, f.staminaMax - c * TUNE.longTerm * (1 + 1.5 * clamp01(1 - f.stamina * 2)));
@@ -85,7 +85,7 @@ export function stepCondition(s: MatchState, who: number, effort: number): void 
   const f = s.fighters[who], b = f.body, at = ROSTER[f.def].attr;
   if (f.react.t < 9999) f.react.t++;
   if (f.mode === Mode.Unconscious) { b.wind = Math.max(0.15, b.wind - DT * 0.1); f.breath += DT * 0.22; if (f.breath >= 1) f.breath -= 1; return; }
-  const regen = TUNE.regen * (0.55 + 0.6 * at.cardio * 0.01) * (1 - 0.5 * b.body) * (1 - 0.85 * clamp01(effort));
+  const regen = TUNE.regen * (0.55 + 0.6 * at.cardio * 0.01) * (1 - 0.75 * b.body) * (1 - 0.85 * clamp01(effort));
   f.stamina = Math.min(f.staminaMax, f.stamina + regen * DT);
   const want = clamp01((1 - f.stamina) * 1.05 + b.body * 0.2);
   b.wind += (want - b.wind) * DT * (want > b.wind ? 0.9 : 0.22);
@@ -179,8 +179,9 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
 
   // --- energy delivered
   let e = def.damage * lerpAttr(leg ? da.attr.kickPower : da.attr.handPower, 0.62, 1.28) * wc.power * (0.84 + 0.32 * power) * quality * (o.boost ?? 1);
-  e *= (1 - 0.52 * fatigueOf(a)) * (1 - 0.32 * limbDamage(a, def.limb)) * (a.body.stunTicks > 0 ? 0.75 : 1);
+  e *= (1 - 0.52 * fatigueOf(a)) * (1 - (leg ? 0.32 : 0.5) * limbDamage(a, def.limb)) * (a.body.stunTicks > 0 ? 0.75 : 1);
   if (leg) e *= 1 - 0.2 * limbDamage(a, def.limb === Limb.LeadLeg ? Limb.RearLeg : Limb.LeadLeg); // nothing to stand on
+  else e *= 1 - 0.2 * legDamage(a, false) - 0.08 * legDamage(a, true); // punches are thrown with the back leg
   const result = o.result ?? (defended > 0.5 ? HitResult.Blocked : quality * (1 - defended) > 0.55 ? HitResult.Clean : HitResult.Partial);
   let impact = e * (1 - defended);
   if (result === HitResult.Parried || result === HitResult.Slipped || result === HitResult.Miss) impact = 0;
