@@ -55,6 +55,16 @@ Cage: eight panels, apothem 4.57 m, `src/sim/cage.ts`.
 - Practice changes state only from outside the simulation, between ticks, through `LocalSession.replace` and `afterTick` (`src/app/situations.ts`). Online sessions have no such door.
 - The CPU (`src/sim/ai`, `docs/AI.md`) is an input source like a player. It never runs online.
 
+- The fight does not depend on the picture. When the graphics context is lost, `runFight` in `app.ts` builds a new renderer on a new canvas while the session goes on (a fight against the CPU waits). Losing focus pauses local fights and silences a hidden page; an online fight goes on.
+- `SAFE_AREA` (`src/shared/renderer.ts`) divides the picture between camera and graphics. The camera frames to it, the HUD is laid out to it, `tests/e2e/sizes.mjs` checks it at seven window sizes.
+- What the screen says comes from the simulation: strikes from `strikeFor`, grappling from `availableMoves`, the referee's countdown from `breakIn`, submission coaching from `subAdvice` (`src/ui/subPad.ts`), results from `announce` (`src/ui/announce.ts`).
+
+## Loading and frame time
+- `gfx/download.ts` counts bytes, retries three times and gives up on a line silent for 12 s. File sizes are written in at build time.
+- The roughly 1,600 pair poses of a couple are solved in a worker (`anim/grapple/poseWorker.ts`) while the fight loads and kept for the replay and the rematch (`poseStore.ts`, last two couples). A pose that is not there yet is solved on the spot. A pose the grapple layer can ask for must be reachable from `poseJobs()`; a test checks it.
+- `gfx/governor.ts` lowers the quality when frames come slower than 48 a second, and takes it back if that did not help.
+- Decoded textures of every fighter seen stay in memory: 246 MB when all eight and the referee have been loaded, none of it on the JavaScript heap.
+
 ## Input
 `src/input` turns keys and pads into `InputFrame`s, once per simulation tick. Standing, screen directions are converted with `renderer.cameraYaw`. While `mode === Grappling` the frame is fixed (right = toward, down = own right), because "toward the opponent" flips when bodies roll. UI hints and the controls screen read `STRIKE_MAP` and `availableMoves()`; there is no second copy of the control scheme.
 
@@ -63,8 +73,9 @@ WebRTC data channel (unordered, no retransmit) when available, WebSocket otherwi
 
 ## Tooling
 - `npm run dev` client + server with reload; `npm run build`; `npm start` serves game and sockets on one port (`PORT`, default 8080).
-- `npm run check` typecheck + unit and integration tests (`tests/integration/game.test.ts` covers behaviour no single folder owns).
-- `npm run test:e2e` every browser script in `tests/e2e`. Each builds the game and serves it on a free port by itself; `--base=URL` tests a server that is already running. `npm run test:browser` is the two-browser network test.
+- `npm run check` typecheck + unit and integration tests. `tests/integration/game.test.ts` covers behaviour no single folder owns; its whole fights run through `tests/bundled/run.ts`, compiled and in worker threads, because the test runner makes a fight several times slower than it is in the game. Test processes and workers are capped by memory (`vitest.config.ts`): two of each on 4 GB.
+- `npm run test:e2e` every browser script in `tests/e2e`, one after another (`all.mjs`; `-- --only=lessons,robust`, `--jobs=3` on a bigger machine). Each script builds the current source into `node_modules/.cache/cagework-e2e/<source hash>` (never `dist/`; an unchanged tree is built once) and serves it on a free port; `--base=URL` tests a server that is already running. `npm run test:browser` is the two-browser network test.
+- `tools/perf`: `page.mjs` (JavaScript per frame in the real page, every shader and texture made after the bell, `--profile=1` for a call profile), `load.mjs` (first visit on a given line), `anim.ts` (processor time of the animation layer, with a pose checksum).
 - `tools/probe`: `coverage.ts` (what CPU fights actually use), `contact.ts`, `latency.ts`, `tune.ts` (balance search).
-- Address options `?cpu=a,b` (with `auto`, `level`, `speed`, `seed`, `intro`), `res` and `drawms` exist for tests. They are safe in production: `cpu` starts a fight that never leaves the browser, `speed` exists only there, `res` and `drawms` change how often and how finely this browser draws and nothing a server or opponent sees. `secs` and `rounds` are requests the server refuses unless started with `CAGEWORK_DEV=1`.
+- Address options (`cpu`, `auto`, `level`, `speed`, `seed`, `secs`, `rounds`, `intro`, `res`, `drawms`) are read in `src/app/debug.ts` and nowhere else, and only when the page comes from localhost. Anywhere else the address carries a room code and nothing more. `secs` and `rounds` are requests that the server limits unless started with `CAGEWORK_DEV=1`. `?rtc=0` (`src/net`) works everywhere and only picks the transport. `tests/unit/debug.test.ts` holds this.
 - Headless browser: only through `tools/browser-lock.sh` (2 cores, no GPU). Chromium lives at `/opt/pw-browsers/chromium`; launch via `playwright-core` with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.

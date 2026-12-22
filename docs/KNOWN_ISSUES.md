@@ -13,17 +13,18 @@
 - A player whose page freezes stands still and can be hit. That is deliberate: the alternative stops the fight for the other one.
 - A sleeping free host answers the very first visit with its own waiting page, which the game cannot influence.
 
-## Match flow, CPU, input, UI (A5)
-- CPU balance at level 2 is inside its target after integration (every fighter 45 to 57% over several hundred fights; figures in `docs/AI.md`), but only at level 2 and only CPU against CPU. The ladder of levels was not measured again; before the attribute changes champion beat contender only 29 of 48.
-- Nobody has played it. All tuning is CPU against CPU; the difficulty names are guesses about how it feels to a person.
+## Match flow, CPU, input, UI
+- No person has played it. Lessons, hints and submission coaching were followed to the letter by a script, which shows they are true and sufficient, not that they are pleasant or that people read them in time.
+- Everything was run in headless Chromium with software rendering, mostly at reduced picture size and rate. **Frame rate on a real GPU is unmeasured.** The step-down in quality was tested only against simulated machines.
+- **Firefox and Safari were never opened.** Reviewed by reading and prepared for: key names without a layout API, `createImageBitmap` without options, no `keyboard.lock`, prefixed audio, 30 Hz low-power mode. Needed at least: Safari 16 (CSS subgrid), Firefox 114 (module workers; without them poses are solved on the drawing thread) and, for the layout of the gym's pause menu, Firefox 121 (`:has`). Known difference: older Safari has no blur in 2D canvases, so the crowd is drawn sharp. A pad that Firefox does not report with the standard mapping will have its buttons in the wrong places until rebound.
 - The gamepad was tested with an emulated standard pad, never real hardware. Only Xbox button names are shown.
-- Browser tests ran in headless Chromium with software rendering at reduced picture size and rate (`res`, `drawms`). Frame rate on a real GPU, and how the HUD reads over smooth motion, are unmeasured.
-- Lessons: every step can be done with the keys it shows (unit test, scripted partner); in the browser only the first two steps of lesson one were played. Lessons two to six have never been played in a browser.
-- Sound is wired up and silent failures are logged, but nobody has listened to it in the game.
-- `tests/e2e/dropout.mjs` drives a reload mid-fight and a forfeit through the page. `tests/e2e/net.mjs` drives the lost link, coming back, not coming back and a restarted server.
+- Alt-tab, context loss and a hidden tab were provoked by script (events and `WEBGL_lose_context`), not by a real window manager or driver. Silence in a hidden tab was checked by reading only, and so was full screen.
+- Nobody has listened to the game.
+- Graphics can still cover part of a fighter while tied up in narrow windows (4:3 and smaller): the side strips are then more than half of the picture.
+- Between rounds the panel hides the resting fighter from the ribs down.
+- The CPU presses "ready" at once, so against it every introduction and break is skipped by one press; two CPUs skip them all.
 - Text contrast was calculated for the palette (soft text 5.3:1 or better on every light ground). Colour-blind safety is by design (shape, position, light-to-dark damage) and was not simulated. No screen-reader pass.
 - Judging, doctor and referee thresholds were set by reasoning and CPU fights, not compared with real scorecards.
-- `?cpu=`, `speed`, `secs`, `rounds`, `res`, `drawms` in the address are test options that also work in production. They cannot affect an online fight (reasons in `docs/ARCHITECTURE.md`, Tooling); this is by reading the code, there is no test that tries to abuse them.
 
 ## Animation and picture (A3)
 - Frame rate on a real GPU is unmeasured: every picture came from headless Chromium with software rendering. The budget was held by counts only (45 to 56 draw calls and about 240,000 to 266,000 triangles at medium).
@@ -51,7 +52,6 @@ Numbers are from `tools/probe` and `tools/assets/fight.ts audit` on 22 December.
 - Ground strikes look improvised: the top man in mount sits bolt upright with the idle arm raised, and hooks and elbows on the floor still turn the upper arm 130 to 177 degrees in one tick (`GnpHook` in the sprawl, `GnpElbow` in turtle, half guard and mount). Straight and body punches were fixed.
 - Leg and trunk snaps in transitions remain: knee to the body from side control 142 degrees, half guard to side control 99, rear trip to back mount 81 (leg) and 32 (trunk), take the back from half guard 77.
 - Bodies overlap by 17 to 20 cm in half guard to back control, scramble to side control, the omoplata, and underhook get-ups.
-- The clinch time limit is a hard number (32 s, 48 s on the fence). Nothing on screen warns the players that a break is coming, except the referee's earlier "work".
 - The CPU does not use a third of the position graph (see `docs/AI.md`); those routes are covered only by the scripted unit tests.
 
 ### Animation and picture
@@ -63,7 +63,7 @@ Numbers are from `tools/probe` and `tools/assets/fight.ts audit` on 22 December.
 - Nothing here was seen moving: every judgement of animation is from film strips and stills at 1 to 15 tick intervals, software-rendered.
 
 ### Overall and performance
-- Animation costs 1.6 ms a frame in Node while grappling (0.25 standing). Frame rate on a GPU is still unmeasured.
+- Animation costs about 1 ms of processor time a frame while grappling and 0.2 standing (`tools/perf/anim.ts --ahead`, busy machine). Frame rate on a GPU is still unmeasured.
 - Balance was fitted with a search (`tools/probe/tune.ts`) on CPU-against-CPU results. It says nothing about how the fighters feel in a person's hands, and small attribute changes move win rates by ten points.
 - Jiu-jitsu specialist Valadão was given serviceable kickboxing and a hunger for the clinch to reach 47%; he still wins almost only by submission.
 - `git stash` was used once by the integrator against the working rules (to read an old file); nothing was lost.

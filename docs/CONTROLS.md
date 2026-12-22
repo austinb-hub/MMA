@@ -1,9 +1,9 @@
 # Controls
 
-Everything can be changed under Controls, Change keys and buttons. The full list of techniques with your own keys is on the same screen, read from the simulation's strike table, so it is always right. The technique table itself is in `docs/COMBAT.md`; every grappling option by position is in `docs/GRAPPLING.md`.
+In a fight the left side of the screen lists what you can do now with your own keys: strikes at this distance on the feet, moves with their odds when tied up or on the floor (dimmed ones are not possible for a moment). Settings has it on always, only when tied up, or never. Everything can be changed under Controls, Change keys and buttons. The full list of techniques with your own keys is on the same screen, read from the simulation's strike table, so it is always right. The technique table itself is in `docs/COMBAT.md`; every grappling option by position is in `docs/GRAPPLING.md`.
 
 ## Keyboard
-Keys are physical positions, so the layout works the same on AZERTY and QWERTZ. The game shows your keyboard's own letters where the browser tells it (Chrome and Edge).
+Keys are physical positions, so the layout works the same on AZERTY and QWERTZ. The game shows your keyboard's own letters: Chrome and Edge tell it, elsewhere it learns each key's name the first time you press it.
 
 | Left hand | | Right hand | |
 |---|---|---|---|
@@ -43,7 +43,9 @@ In the clinch and on the floor the mapping is fixed: **right = advance, left = b
 7. `L` + `H`: shoot. Do it behind a punch, never from far away.
 8. `F` or left + `H` when he shoots: sprawl.
 9. On your back: hold `Space` and left to make space, then left + `H` or left + `F`. Keep holding the direction until it is done: it helps the move along.
-10. In a submission: attacker moves away from the ring, waits, holds `Y`. Defender puts the ring on the square and taps `E`.
+10. In a submission the display on the right lights the keys to press and says what to do. The idea: the attacker moves the square away from the ring, keeps it there and holds `Y`. The defender puts the ring on the square and taps `E`.
+
+On the floor and in the clinch, keep the direction held down until the move is finished. Letting go half way loses it.
 
 Learn to fight, on the main menu, teaches all of this in six short sessions.
 
@@ -52,6 +54,7 @@ Arrow keys, W A S D or the d-pad move. Enter, Space or A confirms. Esc or B goes
 
 ## Details
 - Input is sampled 60 times a second. A tap shorter than one sample is still delivered as one tick down and one tick up (`src/input/latch.ts`).
-- Everything is released when the window loses focus.
+- Everything is released when the window loses focus, and a fight against the CPU pauses. An online fight goes on.
+- The referee breaks a clinch that goes nowhere and stands up a stalled pair; the last eight seconds are counted down at the top of the screen.
 - Ctrl, Alt, the Windows or Command key, Tab, Esc and the function keys cannot be bound, because browsers use them (Ctrl+W closes the tab).
 - Bindings are kept in this browser only.
