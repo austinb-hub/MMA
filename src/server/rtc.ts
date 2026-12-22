@@ -5,7 +5,7 @@ import type { C2S, S2C } from '../net/protocol';
 type Lib = typeof import('node-datachannel');
 let lib: Lib | null = null;
 export async function loadRtc(): Promise<boolean> {
-  if (process.env.CAGEWORK_RTC === '0') return false;
+  if (process.env.HEADKICKED_RTC === '0') return false;
   try { const l = await import('node-datachannel'); l.initLogger('Fatal', () => {}); lib = l; return true; }
   catch (e) { console.warn(`WebRTC unavailable, using WebSocket only: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`); return false; }
 }

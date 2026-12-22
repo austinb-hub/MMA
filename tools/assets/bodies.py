@@ -338,7 +338,7 @@ def main():
     with open(f'{OUT}/shared.bin', 'wb') as fh:
         fh.write(index.astype(np.uint16).tobytes()); fh.write(pos_of.astype(np.uint16).tobytes())
         fh.write((uv * 65535).round().astype(np.uint16).tobytes()); fh.write(wi[pos_of].tobytes()); fh.write(ww[pos_of].tobytes())
-    np.savez('/tmp/cagework_shared.npz', quads=quads, inv=inv, pos_of=pos_of, uv=uv, W=W)
+    np.savez('/tmp/headkicked_shared.npz', quads=quads, inv=inv, pos_of=pos_of, uv=uv, W=W)
     for sid, S in SHAPES.items():
         f = R.get(sid); v = fit(sid, S, f); v = head_size(v, v[:NB, 1].max(), S.get('head', 1.)); v = traps(vault(v, S), S.get('traps', .010 + .010 * max(0, S['neck']))); v = define(v, S.get('define', .95) * (1.25 - (f['p']['fat'] if f else .5) * 1.6))
         if f: v = cauliflower(v, f['l']['cauliflowerEars'], sum(map(ord, sid)))
@@ -350,6 +350,6 @@ def main():
         eye = {s: dict(c=mh.joint(v, f'eye.{s}').round(5).tolist(), r=round(float(np.ptp(v[np.unique(F[f'helper-{s.lower()}-eye'][:, :, 0]), 0]) / 2), 5)) for s in 'LR'}
         meta['bodies'][sid] = dict(lo=lo.round(6).tolist(), hi=hi.round(6).tolist(), joints=J.round(5).tolist(), eye=eye, anchors=anchors(v, J, W), spots=spots(v, J, eye, quads[:, :, 0], inv, uv), capsules=capsules(v, J, W),
                                    tip={s: mh.joint(v, f'finger3-3.{s}', 'tail').round(5).tolist() for s in 'LR'}, toeTip={s: mh.joint(v, f'toe1-2.{s}', 'tail').round(5).tolist() for s in 'LR'})
-        np.save(f'/tmp/cagework_{sid}.npy', v)
+        np.save(f'/tmp/headkicked_{sid}.npy', v)
     json.dump(meta, open(f'{OUT}/bodies.json', 'w'), separators=(',', ':'))
 if __name__ == '__main__': main()

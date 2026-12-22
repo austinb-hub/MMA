@@ -117,7 +117,7 @@ function workerEvery(ms: number, f: () => void): () => void {
   } catch { const id = setInterval(f, ms); return () => clearInterval(id); }
 }
 
-const KEY = 'cagework.seat';
+const KEY = 'headkicked.seat';
 const read = (s: Storage): { code: string; token: string } | null => { try { const v = JSON.parse(s.getItem(KEY) ?? 'null') as { code: string; token: string } | null; return v?.code && v.token ? v : null; } catch { return null; } };
 
 export function browserEnv(url: string | undefined): LobbyEnv {

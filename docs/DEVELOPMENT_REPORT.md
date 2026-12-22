@@ -1,4 +1,4 @@
-# CAGEWORK: development report, first release
+# HEADKICKED: development report, first release
 
 Built in four phases: five Claude Opus 5.6 agents (systems), one Claude Fable 5.2 agent (integration), five Opus 5.6 agents (QA), five Opus 5.6 agents (realism and detail), with a lead reviewing and running regression between phases.
 

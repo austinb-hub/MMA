@@ -6,7 +6,7 @@ export interface Settings {
   name: string; /** 'auto': the game finds out what the card can do. See graphics.ts. */ picture: Quality | 'auto'; master: number; crowd: number;
   motion: 'system' | 'reduced' | 'full'; /** Only how it looks here: the fight is the same for both. */ blood: 'full' | 'reduced' | 'off'; units: 'metric' | 'imperial'; hints: HintLevel;
 }
-const STORE = 'cagework.settings.v1';
+const STORE = 'headkicked.settings.v1';
 const guessUnits = (): Settings['units'] => { try { return /-(US|LR|MM)$/i.test(navigator.language) ? 'imperial' : 'metric'; } catch { return 'metric'; } };
 const fresh = (): Settings => ({ name: '', picture: 'auto', master: 0.8, crowd: 0.7, motion: 'system', blood: 'full', units: guessUnits(), hints: 'all' });
 

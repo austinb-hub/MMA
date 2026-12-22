@@ -58,7 +58,7 @@ const KEY_LABEL: Record<string, string> = {
  * Physical keys print differently on AZERTY, QWERTZ and Dvorak. Chrome and Edge tell us what is on them. Firefox and
  * Safari do not, so there every key pressed teaches us its own name, and what was learned is kept for next time.
  */
-const layout = new Map<string, string>(), KEYS_STORE = 'cagework.keycaps.v1'; let told = false;
+const layout = new Map<string, string>(), KEYS_STORE = 'headkicked.keycaps.v1'; let told = false;
 export async function learnKeyboardLayout(): Promise<void> {
   try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(KEYS_STORE) ?? '{}') as Record<string, unknown>)) if (typeof v === 'string' && v.length === 1) layout.set(k, v); } catch { /* Nothing learned yet. */ }
   try {
@@ -78,7 +78,7 @@ export function codeLabel(code: string): string {
   return layout.get(code) ?? KEY_LABEL[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
 }
 
-const STORE = 'cagework.bindings.v1';
+const STORE = 'headkicked.bindings.v1';
 /** Keys the browser or the game shell needs. */
 export const RESERVED = new Set(['Escape', 'F5', 'F11', 'F12', 'MetaLeft', 'MetaRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'Tab', 'b9']);
 

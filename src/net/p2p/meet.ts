@@ -9,11 +9,11 @@ import { joinRoom } from 'trystero';
 export interface Line { readonly id: string; text(s: string): void; fast(b: Uint8Array): void; onText: (s: string) => void; onFast: (b: Uint8Array) => void; onClosed: () => void; readonly open: boolean }
 export interface Meeting { readonly lines: ReadonlyMap<string, Line>; leave(): void }
 
-const APP = 'cagework.fight', STUN = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
+const APP = 'headkicked.fight', STUN = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
 /** More than this waiting to go out and a fight packet is skipped: each repeats what the last ones said. */
 const BACKLOG = 16384;
 /** Only tests on this machine set this: message boards of their own. */
-const boards = (): string[] | undefined => { try { const v = /^(localhost|127\.)/.test(location.hostname) ? sessionStorage.getItem('cagework.boards') : null; return v ? v.split(',') : undefined; } catch { return undefined; } };
+const boards = (): string[] | undefined => { try { const v = /^(localhost|127\.)/.test(location.hostname) ? sessionStorage.getItem('headkicked.boards') : null; return v ? v.split(',') : undefined; } catch { return undefined; } };
 
 function lineOver(pc: RTCPeerConnection, id: string, ready: (l: Line) => void): { close(): void } {
   // Both ends create the same two channels under agreed numbers, so nothing has to be negotiated again.

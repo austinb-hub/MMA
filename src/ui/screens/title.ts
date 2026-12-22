@@ -12,7 +12,7 @@ export function titleScreen(go: TitleActions, preview: PreviewHost, pair: [numbe
   const el = h('main', { class: 'screen title' }, mat(),
     h('div', { class: 'poster' }, hooks, h('div', { class: 'billing' }, pair.map((i) => h('div', {}, h('small', {}, ROSTER[i].first), h('span', { class: 'fit', data: { max: 5.4 } }, ROSTER[i].last))))),
     h('div', { class: 'stack', style: 'justify-content:space-between;z-index:1' },
-      h('div', {}, h('h1', { class: 'wordmark' }, 'CAGE', h('br'), 'WORK'), h('p', { style: 'margin-top:1rem;max-width:19rem' }, 'Mixed martial arts, one on one, in the browser. Send a friend a link and fight.')),
+      h('div', {}, h('h1', { class: 'wordmark' }, 'HEAD', h('br'), 'KICKED'), h('p', { style: 'margin-top:1rem;max-width:19rem' }, 'Mixed martial arts, one on one, in the browser. Send a friend a link and fight.')),
       h('nav', { class: 'menu stack', 'aria-label': 'Main menu' },
         notice && h('p', { class: 'alert', role: 'alert' }, notice),
         button(['Fight now', h('small', {}, 'Against the computer')], go.now, { class: 'main', data: { first: 1 } }),

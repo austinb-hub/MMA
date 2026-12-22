@@ -2,7 +2,7 @@
  * What happened to the picture on this computer, for whoever has to find out why. Kept in the browser and sent nowhere:
  * the player copies it and passes it on himself. No names, no room codes.
  */
-const STORE = 'cagework.report.v1', MOST = 70;
+const STORE = 'headkicked.report.v1', MOST = 70;
 export class Report {
   private lines: string[] = []; private readonly from = performance.now();
   constructor() { try { const v = JSON.parse(localStorage.getItem(STORE) ?? '[]') as unknown; if (Array.isArray(v)) this.lines = v.filter((x): x is string => typeof x === 'string').slice(-MOST); } catch { /* none kept */ } }

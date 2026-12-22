@@ -1,10 +1,10 @@
 #!/bin/bash
-# Double-click this to play CAGEWORK with a friend from this Mac.
+# Double-click this to play HEADKICKED with a friend from this Mac.
 cd "$(dirname "$0")" || exit 1
 # A window opened by double-click does not know what a shell profile adds.
 export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.volta/bin:$HOME/.local/share/fnm/aliases/default/bin"
 [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1
-printf '\033]0;CAGEWORK\007'
+printf '\033]0;HEADKICKED\007'
 if ! command -v node >/dev/null 2>&1; then
   echo
   echo "  This needs Node.js, a free program that runs the game. It is not on this Mac yet."

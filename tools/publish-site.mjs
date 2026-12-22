@@ -16,7 +16,7 @@ writeFileSync(join(dir, '.nojekyll'), '');
 const domain = process.argv.find((a) => a.startsWith('--domain='))?.slice(9);
 if (domain) writeFileSync(join(dir, 'CNAME'), `${domain}\n`);
 else try { git(['fetch', '-q', 'origin', 'site'], {}, 'ignore'); writeFileSync(join(dir, 'CNAME'), `${git(['show', 'FETCH_HEAD:CNAME'], {}, 'ignore')}\n`); } catch { /* no branch yet, or no domain */ }
-const tmp = mkdtempSync(join(tmpdir(), 'cagework-site-')), env = { GIT_INDEX_FILE: join(tmp, 'index') };
+const tmp = mkdtempSync(join(tmpdir(), 'headkicked-site-')), env = { GIT_INDEX_FILE: join(tmp, 'index') };
 try {
   git(['--work-tree', dir, 'add', '-A', '-f', '.'], env);
   const commit = git(['commit-tree', git(['write-tree'], env), '-m', `Website built from ${git(['rev-parse', '--short', 'HEAD'])}`]);

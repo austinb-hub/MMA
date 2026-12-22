@@ -1,7 +1,7 @@
 @echo off
-rem Double-click this to play CAGEWORK with a friend from this computer.
+rem Double-click this to play HEADKICKED with a friend from this computer.
 setlocal
-title CAGEWORK
+title HEADKICKED
 cd /d "%~dp0"
 if not exist "tools\host.mjs" goto zipped
 where node >nul 2>nul

@@ -10,12 +10,12 @@ import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { startServer } from '../../../src/server/start';
 
-const dir = mkdtempSync(join(tmpdir(), 'cagework-'));
+const dir = mkdtempSync(join(tmpdir(), 'headkicked-'));
 await build({ entryPoints: ['tests/integration/net/page.ts'], bundle: true, format: 'esm', outfile: join(dir, 'page.js'), logLevel: 'error' });
 writeFileSync(join(dir, 'index.html'), '<!doctype html><link rel="icon" href="data:,"><script type="module" src="/page.js"></script>');
 const server = await startServer({ port: 5140, clientDir: dir, stun: [], game: { minRoundSeconds: 5, intro: false } });
 // Playwright tells every page that it is visible and focused, which is exactly what must not happen here: speak to the browser directly.
-const CDP = 5148, profile = mkdtempSync(join(tmpdir(), 'cagework-profile-'));
+const CDP = 5148, profile = mkdtempSync(join(tmpdir(), 'headkicked-profile-'));
 const chrome = spawn('/opt/pw-browsers/chromium', ['--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', `--user-data-dir=${profile}`, `--remote-debugging-port=${CDP}`, 'about:blank'], { stdio: 'ignore' });
 class Tab {
   private n = 0; private waiting = new Map<number, (v: unknown) => void>();

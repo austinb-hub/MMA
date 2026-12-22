@@ -69,7 +69,7 @@ export function openGym(host: PracticeHost): void {
   });
 }
 
-const DONE = 'cagework.lessons.v1';
+const DONE = 'headkicked.lessons.v1';
 const loadDone = (): string[] => { try { const v = JSON.parse(localStorage.getItem(DONE) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
 const markDone = (id: string): void => { try { localStorage.setItem(DONE, JSON.stringify([...new Set([...loadDone(), id])])); } catch { /* Private mode: progress lasts for this visit. */ } };
 

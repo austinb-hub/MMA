@@ -1,6 +1,6 @@
 // GitHub Codespaces: a computer in the cloud that runs the game. When it has started, the terminal prints the link to send.
 {
-  "name": "CAGEWORK",
+  "name": "HEADKICKED",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
   "hostRequirements": { "cpus": 2 },
   "onCreateCommand": "npm ci --no-audit --no-fund",

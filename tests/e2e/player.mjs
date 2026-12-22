@@ -5,7 +5,7 @@ const base = await serve(), out = args.out ?? '/tmp/player', errors = [], soft =
 mkdirSync(out, { recursive: true });
 const b = await launch(), ok = (cond, what) => { console.log(`${cond ? 'pass' : 'FAIL'}  ${what}`); if (!cond) errors.push(what); };
 const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: 60000 }).catch(() => {});
-const S = (p, f) => p.evaluate(`(() => { const s = window.cagework?.view().curr; return s ? (${f})(s) : null; })()`);
+const S = (p, f) => p.evaluate(`(() => { const s = window.headkicked?.view().curr; return s ? (${f})(s) : null; })()`);
 const section = async (name, f) => { try { await f(); } catch (e) { errors.push(`${name}: ${e.message.slice(0, 500)}`); console.log(`FAIL  ${name} stopped`); } };
 const size = { width: 900, height: 540 };
 

@@ -2,7 +2,7 @@
 # Free plan. The instance sleeps after 15 minutes without visitors; the next visitor then waits about a minute.
 services:
   - type: web
-    name: cagework
+    name: headkicked
     runtime: node
     plan: free
     # Where the server stands. Pick the one nearest to both players before deploying; it cannot be changed afterwards:

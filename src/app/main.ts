@@ -1,3 +1,4 @@
+import './moved';
 import "../ui/styles.css";
 import "../ui/hud.css";
 import { App } from './app';

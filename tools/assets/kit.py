@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mh
 from skins import BONES, ID, META, NB, QUADS, ROOT, W, beard_region, coverage, earzone, hexc, landmarks, roster, rows, scalp, sm
 OUT = f'{ROOT}/public/assets/kit'
-_, _, F = mh.base(); ALLW = np.load('/tmp/cagework_shared.npz')['W']
+_, _, F = mh.base(); ALLW = np.load('/tmp/headkicked_shared.npz')['W']
 fingers = lambda s, j=None: [b for b in BONES if b[0] == 'f' and b[1].isdigit() and b.endswith(s) and (j is None or b[2] == str(j))]
 wsum = lambda ns: W[:, [ID[n] for n in ns]].sum(1)
 
@@ -146,7 +146,7 @@ def eyes(B):
 HAIR = {  # shells: top length, side length (m), clump size, wave; the fragment shader turns these into strands
  'bald': None, 'buzz': dict(top=.0055, side=.003, kind=0), 'short': dict(top=.014, side=.006, kind=1), 'curly': dict(top=.016, side=.010, kind=2), 'cornrows': dict(top=.008, side=.007, kind=3), 'topknot': dict(top=.010, side=.007, kind=4), 'mohawk': dict(top=.020, side=.0015, kind=1), 'long-tied': dict(top=.010, side=.007, kind=4)}
 BEARD = {'none': 0, 'stubble': 0, 'goatee': .0062, 'full': .0075, 'moustache': .0045}  # the undercoat only: single hairs reach further
-_SH = np.load('/tmp/cagework_shared.npz'); RV_POS, RV_UV, RV_INV = _SH['pos_of'], _SH['uv'], _SH['inv']
+_SH = np.load('/tmp/headkicked_shared.npz'); RV_POS, RV_UV, RV_INV = _SH['pos_of'], _SH['uv'], _SH['inv']
 def hair(L, B, J, b, n, A):
     """Scalp and beard patches with length per vertex. Drawn as shells."""
     hi = np.array(B['hi']); h = HAIR[L['hair']]; ln = np.zeros(NB); kind = np.zeros(NB); head = wsum(['head', 'neck', 'jaw']); noear = 1 - earzone(b, J, hi)
@@ -251,14 +251,14 @@ def atlas(sid, L):
         stitch([(480, top + bh), (480, 512)], rgb(main, .8)); stitch([(160, top + bh), (160, 170)], rgb(main, .8)); hem_ = HEM[sid] - 13; stitch([(0, hem_), (640, hem_)], thread, 1.0, 4); g.line(P2([(0, hem_ + 6), (640, hem_ + 6)]), fill=146, width=int(7 * Q))
         d.rectangle(X(0, 0, 640, top + bh), fill=rgb(trim)); g.rectangle(X(0, 0, 640, top + bh), fill=150)
         for y in range(0, int(top + bh), 4): g.line(P2([(0, y), (640, y)]), fill=112, width=Q); d.line(P2([(0, y), (640, y)]), fill=rgb(trim, .88), width=Q)
-        stitch([(0, top + bh + 1.5), (640, top + bh + 1.5)], rgb(trim, .7), 1., 4); d.text(X(160, top + bh / 2), 'CAGEWORK', font=font({'muayThai': 22, 'board': 16, 'vale': 12}[cut]), fill=rgb(main) if apart else (225, 225, 220), anchor='mm')
+        stitch([(0, top + bh + 1.5), (640, top + bh + 1.5)], rgb(trim, .7), 1., 4); d.text(X(160, top + bh / 2), 'HEADKICKED', font=font({'muayThai': 18, 'board': 14, 'vale': 11}[cut]), fill=rgb(main) if apart else (225, 225, 220), anchor='mm')
         # on the outside of the thigh the cloth lies flat; across the seat it would be pulled apart
         if cut == 'board':
-            t = Image.new('L', (200 * Q, 40 * Q), 0); ImageDraw.Draw(t).text(X(100, 20), 'CAGEWORK', font=font(31), fill=255, anchor='mm'); t = t.rotate(90, expand=True); im.paste(ink, (238 * Q, 210 * Q), t); d.text(X(66, 330), 'CW', font=font(34), fill=ink, anchor='mm')
+            t = Image.new('L', (200 * Q, 40 * Q), 0); ImageDraw.Draw(t).text(X(100, 20), 'HEADKICKED', font=font(26), fill=255, anchor='mm'); t = t.rotate(90, expand=True); im.paste(ink, (238 * Q, 210 * Q), t); d.text(X(66, 330), 'HK', font=font(34), fill=ink, anchor='mm')
             for x in (108, 212): g.line(P2([(x, top + bh), (x - (x - 160) * .1, top + bh + 16)]), fill=108, width=int(2 * Q))
             for e in (-1, 1): q = P2([(160 + e * 3, top + bh * .8), (160 + e * 7, top + bh + 30)]); d.line(q, fill=(225, 222, 212), width=int(2.4 * Q)); g.line(q, fill=225, width=int(2.6 * Q))
-        elif cut == 'muayThai': [d.text(X(x, top + bh + (hem_ - 20 - top - bh) * .5), 'CW', font=font(34), fill=ink, anchor='mm') for x in (244, 76)]; d.rectangle(X(0, hem_ - 18, 640, hem_ - 13), fill=rgb(trim))
-        else: d.text(X(250, top + bh + (hem_ - top - bh) * .55), 'CW', font=font(26), fill=ink, anchor='mm')
+        elif cut == 'muayThai': [d.text(X(x, top + bh + (hem_ - 20 - top - bh) * .5), 'HK', font=font(34), fill=ink, anchor='mm') for x in (244, 76)]; d.rectangle(X(0, hem_ - 18, 640, hem_ - 13), fill=rgb(trim))
+        else: d.text(X(250, top + bh + (hem_ - top - bh) * .55), 'HK', font=font(26), fill=ink, anchor='mm')
         im.paste(im.crop((0, 0, 32 * Q, 512 * Q)), (640 * Q, 0)); hh.paste(hh.crop((0, 0, 32 * Q, 512 * Q)), (640 * Q, 0))
         # gloves: x = 832 is the middle of the back of the hand, 1.5 px a millimetre; y = 40 + (from the wrist + 60 mm)
         gl = hexc(L['gloves']); hi_, lo_ = rgb(gl, 1.75), rgb(gl, .62); d.rectangle(X(672, 0, 1023, 392), fill=rgb(gl)); g.rectangle(X(672, 0, 1023, 392), fill=128)
@@ -268,7 +268,7 @@ def atlas(sid, L):
                 d.rounded_rectangle(X(x0, y0, x1, y1), 6 * Q, outline=lo_, width=Q)
         stitch([(764, 142), (900, 142), (900, 306)], hi_, .9, 4); stitch([(764, 142), (764, 306)], hi_, .9, 4); stitch([(764, 210), (900, 210)], hi_, .8, 4)
         for x in range(700, 1000, 40): g.line(P2([(x, 104), (x + 18, 128)]), fill=118, width=Q)
-        t = Image.new('L', (60 * Q, 26 * Q), 0); ImageDraw.Draw(t).text(X(30, 13), 'CW', font=font(23), fill=255, anchor='mm'); im.paste((206, 206, 200), (802 * Q, 112 * Q), t.rotate(180))
+        t = Image.new('L', (60 * Q, 26 * Q), 0); ImageDraw.Draw(t).text(X(30, 13), 'HK', font=font(23), fill=255, anchor='mm'); im.paste((206, 206, 200), (802 * Q, 112 * Q), t.rotate(180))
         # wrist: strap, then tape in the corner's colour, wound at a slant
         g.rectangle(X(672, 26, 1023, 100), fill=138); [g.line(P2([(672, y), (1023, y + 9)]), fill=108, width=int(1.6 * Q)) for y in range(20, 98, 13)]
         for y in range(300, 392, 5): g.line(P2([(672, y), (1023, y)]), fill=116, width=Q)
@@ -331,7 +331,7 @@ def pack(sid, kit, extra, skip):
 def main():
     os.makedirs(OUT, exist_ok=True); R = roster(); meta = {}
     for sid in (sys.argv[1:] or META['bodies']):
-        B = META['bodies'][sid]; J = {x: np.array(B['joints'][i]) for i, x in enumerate(BONES)}; v = np.load(f'/tmp/cagework_{sid}.npy'); b = v[:NB]; n = mh.vnormals(b, QUADS); f = R.get(sid); L = f['l'] if f else None; kit = Kit(); A = landmarks(v, J); skip = np.zeros(NB, bool)
+        B = META['bodies'][sid]; J = {x: np.array(B['joints'][i]) for i, x in enumerate(BONES)}; v = np.load(f'/tmp/headkicked_{sid}.npy'); b = v[:NB]; n = mh.vnormals(b, QUADS); f = R.get(sid); L = f['l'] if f else None; kit = Kit(); A = landmarks(v, J); skip = np.zeros(NB, bool)
         for part, sw in (('helper-upper-teeth', 0), ('helper-lower-teeth', 2)):
             q = F[part][:, :, 0]; u, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); tv = v[u].copy(); fr = tv[:, 2] > tv[:, 2].max() - .012  # the rows end in tall blocks at the back teeth: cut both to the height of the front, or they stand in the open mouth
             if 'lower' in part: tv[:, 1] = np.minimum(tv[:, 1], tv[fr, 1].max())

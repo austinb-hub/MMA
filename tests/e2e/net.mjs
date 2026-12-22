@@ -8,7 +8,7 @@ import { args, bothReady, launch, openPage, serve, together } from './lib.mjs';
 import { proxy } from './proxy.mjs';
 const out = args.out ?? '/tmp/net-e2e', errors = [], failed = [];
 mkdirSync(out, { recursive: true });
-const game = await serve({ CAGEWORK_DEV: '0' });
+const game = await serve({ HEADKICKED_DEV: '0' });
 const PA = await proxy(game, { tls: true, delay: 40, jitter: 3, address: '203.0.113.7' }), PB = await proxy(game, { tls: true, delay: 90, jitter: 5, address: '198.51.100.9' });
 const b = await launch(), size = { width: 960, height: 540 }, ctx = { ignoreHTTPSErrors: true };
 const res = `res=0.3&drawms=${args.drawms ?? 2500}&rtc=0`, button = (p, t) => p.getByRole('button', { name: t }).first();
@@ -66,7 +66,7 @@ await step('fight over HTTPS and WSS', async () => {
 });
 
 await step('restarted server', async () => {
-  const { A, B, close } = await fight(); process.kill(serve.child.pid, 'SIGTERM'); await new Promise((r) => serve.child.once('exit', r)); await linkSays(A, /Your connection dropped/, 10000); await A.waitForTimeout(1500); await serve({ CAGEWORK_DEV: '0', PORT: new URL(game).port, CAGEWORK_SERVER_PORT: new URL(game).port });
+  const { A, B, close } = await fight(); process.kill(serve.child.pid, 'SIGTERM'); await new Promise((r) => serve.child.once('exit', r)); await linkSays(A, /Your connection dropped/, 10000); await A.waitForTimeout(1500); await serve({ HEADKICKED_DEV: '0', PORT: new URL(game).port, HEADKICKED_SERVER_PORT: new URL(game).port });
   for (const [n, p] of [['host', A], ['guest', B]]) { await p.waitForFunction(() => /server was restarted/.test(document.body.innerText), null, { timeout: 20000 }); check(true, `the ${n} is told that the server was restarted`); } await shot(A, 'restarted');
   await button(A, 'Main menu').click(); await button(A, 'Play a friend').click(); await A.waitForSelector('.roomcode', { timeout: 15000 }); check(true, 'and can open a new room at once'); await close();
 });

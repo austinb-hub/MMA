@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 function certificate() {
-  const key = join(tmpdir(), 'cagework-test.key'), cert = join(tmpdir(), 'cagework-test.crt');
+  const key = join(tmpdir(), 'headkicked-test.key'), cert = join(tmpdir(), 'headkicked-test.crt');
   if (!existsSync(cert)) execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '365', '-subj', '/CN=localhost'], { stdio: 'ignore' });
   return { key: readFileSync(key), cert: readFileSync(cert) };
 }

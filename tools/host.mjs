@@ -62,7 +62,7 @@ async function show(link, note) {
 
 // ------------------------------------------------------------------ the way in from outside
 const { MANUAL, findCloudflared, offer, fetchCloudflared } = await import('./host/cloudflared.mjs');
-const LINK = new RegExp(process.env.CAGEWORK_TUNNEL_LINK ?? 'https://(?!api\\.)[a-z0-9-]+\\.trycloudflare\\.com'), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const LINK = new RegExp(process.env.HEADKICKED_TUNNEL_LINK ?? 'https://(?!api\\.)[a-z0-9-]+\\.trycloudflare\\.com'), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const ask = (q) => new Promise((ok) => { if (has('--yes')) return ok(true); if (!process.stdin.isTTY) return ok(null); const r = createInterface({ input: process.stdin, output: process.stdout }); r.on('close', () => ok(null)); r.question(q, (a) => { ok(/^\s*(y|yes|)\s*$/i.test(a)); r.close(); }); });
 const elsewhere = (why) => [why, '', `Without a public address your friend can still play from the same home network${lan ? ', with the link above' : ''}.`, 'To play over the internet, one of these:', `  - install cloudflared yourself and start this again:  ${MANUAL[process.platform] ?? MANUAL.linux}`, '  - put the game on a free host, no program needed: PLAY.md, "Without your computer"'];
 async function program() {

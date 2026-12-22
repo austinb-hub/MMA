@@ -89,25 +89,25 @@ The seat is a random token in `sessionStorage`, with a copy in `localStorage` th
 ### Limits
 Per address (IPv6: per /64 network): 32 connections, 40 new connections then one a second, 6 rooms (a deserted one makes way for a new one), 20 join attempts then one every 2 s, 24 WebRTC offers then one every 2 s. Server: 400 rooms. Per connection: 160 binary packets/s, 15 text messages/s, 1200 bytes binary, 16 kB text; 50 violations in a short time disconnect. A client that lets 1 MB pile up unread is dropped. A connection without a room is closed after 60 s; the client closes its own when it leaves a room. Empty seats are held 60 s, or 10 min for a host still waiting for their friend; rooms without activity close after 15 min, or 60 min while waiting for a friend.
 
-Player addresses come from `src/server/address.ts`: a header that the host's own proxy is expected to overwrite (`CAGEWORK_IP_HEADER`; set by itself on Fly.io, Render and `npm run host`), else the last public address in `X-Forwarded-For`. The first address in that list is whatever the client claims. Names lose control and direction characters and stacks of accents, and are only ever put into the page as text.
+Player addresses come from `src/server/address.ts`: a header that the host's own proxy is expected to overwrite (`HEADKICKED_IP_HEADER`; set by itself on Fly.io, Render and `npm run host`), else the last public address in `X-Forwarded-For`. The first address in that list is whatever the client claims. Names lose control and direction characters and stacks of accents, and are only ever put into the page as text.
 
 **Not prevented:** bots and input macros; reading the opponent's exact stamina and damage from memory (both clients simulate the whole fight, so it cannot be hidden); pausing up to eight times by pulling the plug.
 
 ## Running
 | Command | What |
 |---|---|
-| `npm run dev` | Vite on `PORT` (5150) and the game server on `CAGEWORK_SERVER_PORT` (8080). Saving server or sim code restarts the server and closes its rooms. |
+| `npm run dev` | Vite on `PORT` (5150) and the game server on `HEADKICKED_SERVER_PORT` (8080). Saving server or sim code restarts the server and closes its rooms. |
 | `npm run build`, `npm start` | production, one port: `PORT`, default 8080 |
 | `npm run host` | needs only Node: installs, builds, serves, opens a public address, prints one link. `-- --port 9000 --no-build --no-tunnel --no-open --yes` |
 
-Environment: `PORT`, `HOST`, `CAGEWORK_PUBLIC_URL` (address used in invites), `TRUST_PROXY=1` (take player addresses from proxy headers; set it only behind a proxy; not needed when the proxy connects from a private address), `CAGEWORK_IP_HEADER`, `CAGEWORK_STUN` (comma-separated, empty for none; default is Google's public STUN server), `CAGEWORK_UDP_PORTS=50000-50100`, `CAGEWORK_RTC=0`, `CAGEWORK_DEV=1` (rounds down to 10 s, 4 s of silence tolerated, no pause limits).
+Environment: `PORT`, `HOST`, `HEADKICKED_PUBLIC_URL` (address used in invites), `TRUST_PROXY=1` (take player addresses from proxy headers; set it only behind a proxy; not needed when the proxy connects from a private address), `HEADKICKED_IP_HEADER`, `HEADKICKED_STUN` (comma-separated, empty for none; default is Google's public STUN server), `HEADKICKED_UDP_PORTS=50000-50100`, `HEADKICKED_RTC=0`, `HEADKICKED_DEV=1` (rounds down to 10 s, 4 s of silence tolerated, no pause limits).
 
 ### Hosting
 Rooms live in memory: run exactly **one** instance. A restart ends all fights.
 - **Render** (free): the button in `README.md`, or New > Blueprint > this repository. `render.yaml` does the rest; steps, cost and the slow first visit are in `README.md`. A player whose tab outlived the server sees "Waking the server up" and gets in when it answers (up to 90 s). Render passes no UDP, so play runs over the WebSocket.
 - **GitHub Codespaces**: `.devcontainer/devcontainer.json` installs, and `tools/host.mjs` opens the public address from inside, so nobody has to change the visibility of a port.
 - **Fly.io**: `fly launch --copy-config --now`, then `fly scale count 1`.
-- **Any Docker host**: `docker build -t cagework . && docker run -p 8080:8080 cagework`.
+- **Any Docker host**: `docker build -t headkicked . && docker run -p 8080:8080 headkicked`.
 - **Own computer**: `npm run host`, or a double click on `play-windows.bat`, `play-mac.command` or `play-linux.sh`.
 
 How `npm run host` works (`tools/host.mjs`, plain JavaScript because it runs before anything is installed): packages and build are redone only when `package-lock.json` or the sources changed. `cloudflared` is used if installed, else fetched after a question from the newest release at github.com/cloudflare/cloudflared into `.cache/host`, and run only if its SHA-256 equals the digest GitHub gives for that file. (The checksum list in Cloudflare's release notes is a second choice: for the macOS archives of 2026.10.7 it did not match the published files.) It opens a [quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/), waits until the new name exists at Cloudflare's resolver, because asking the computer's own too early makes it remember "no such name", then until the game answers on it, and only then prints the link. If the first way out is blocked it tries `--protocol http2`; if the tunnel is lost it opens another, up to three times. The link carries the code of a house room (`GameServerOptions.house`) that is opened whenever somebody asks for it, so one link serves host and friend for the whole evening.

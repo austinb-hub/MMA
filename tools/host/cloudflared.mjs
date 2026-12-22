@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } f
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
-const RELEASE = process.env.CAGEWORK_CLOUDFLARED_API ?? 'https://api.github.com/repos/cloudflare/cloudflared/releases/latest';
+const RELEASE = process.env.HEADKICKED_CLOUDFLARED_API ?? 'https://api.github.com/repos/cloudflare/cloudflared/releases/latest';
 export const MANUAL = { darwin: 'brew install cloudflared', win32: 'winget install --id Cloudflare.cloudflared', linux: 'https://github.com/cloudflare/cloudflared/releases/latest' };
 
 /** Which file of a release runs here, or null. */
@@ -36,7 +36,7 @@ export function untar(b, name) {
 }
 class Problem extends Error {}
 const get = async (url, what, ms) => {
-  const r = await fetch(url, { headers: { 'user-agent': 'cagework-host', accept: url === RELEASE ? 'application/vnd.github+json' : '*/*' }, signal: AbortSignal.timeout(ms) }).catch((e) => { throw new Problem(`${what} could not be reached (${e.cause?.code ?? e.name}). Are you online, or is a firewall in the way?`); });
+  const r = await fetch(url, { headers: { 'user-agent': 'headkicked-host', accept: url === RELEASE ? 'application/vnd.github+json' : '*/*' }, signal: AbortSignal.timeout(ms) }).catch((e) => { throw new Problem(`${what} could not be reached (${e.cause?.code ?? e.name}). Are you online, or is a firewall in the way?`); });
   if (r.status === 403 || r.status === 429) throw new Problem(`${what} is refusing requests from your address for now. Try again in an hour, or install cloudflared yourself.`);
   if (!r.ok) throw new Problem(`${what} answered with error ${r.status}.`); return r;
 };

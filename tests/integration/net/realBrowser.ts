@@ -12,7 +12,7 @@ import { hashState } from '../../../src/shared/stateCodec';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Net = any;
-const dir = mkdtempSync(join(tmpdir(), 'cagework-'));
+const dir = mkdtempSync(join(tmpdir(), 'headkicked-'));
 await build({ entryPoints: ['tests/integration/net/page.ts'], bundle: true, format: 'esm', outfile: join(dir, 'page.js'), logLevel: 'error' });
 writeFileSync(join(dir, 'index.html'), '<!doctype html><link rel="icon" href="data:,"><title>net test</title><script type="module" src="/page.js"></script>');
 const server = await startServer({ port: 5140, clientDir: dir, stun: [], game: { minRoundSeconds: 5, intro: false } });

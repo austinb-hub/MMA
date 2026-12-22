@@ -1,5 +1,5 @@
 #!/bin/sh
-# Play CAGEWORK with a friend from this computer:  ./play-linux.sh   (or double-click it and choose "Run in Terminal")
+# Play HEADKICKED with a friend from this computer:  ./play-linux.sh   (or double-click it and choose "Run in Terminal")
 cd "$(dirname "$0")" || exit 1
 [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1
 if ! command -v node >/dev/null 2>&1; then

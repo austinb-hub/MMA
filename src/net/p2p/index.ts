@@ -18,7 +18,7 @@ import { meet, type Line, type Meeting } from './meet';
  */
 const KNOCK = '\u0001knock', WELCOME = '\u0001welcome', BYE = '\u0001bye', /** The host has left for good: nobody is coming back to this room. */ GONE = '\u0001gone';
 const KNOCK_MS = 250;
-const HOSTING = 'cagework.hosting';
+const HOSTING = 'headkicked.hosting';
 const bare: Pick<Link, 'control' | 'transport'> = { control: (_: S2C) => {}, transport: () => 'webrtc' };
 
 /** The worker with the match in it, and everybody connected to it. */

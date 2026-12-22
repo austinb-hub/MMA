@@ -12,7 +12,7 @@ const TITLES = { striking: 'Hands and feet', defence: 'Not getting hit', clinch:
 const CODE = { ';': 'Semicolon', Space: 'Space', Shift: 'ShiftLeft' }, code = (l) => CODE[l] ?? `Key${l}`;
 const b = await launch(), p = await openPage(b, 'lessons', errors, { width: 900, height: 540 });
 const look = () => p.evaluate(() => {
-  const s = window.cagework.view().curr, [me, him] = s.fighters, a = him.action, box = document.querySelector('.lesson'), pad = document.querySelector('.subpad'), txt = (e) => e?.textContent ?? '';
+  const s = window.headkicked.view().curr, [me, him] = s.fighters, a = him.action, box = document.querySelector('.lesson'), pad = document.querySelector('.subpad'), txt = (e) => e?.textContent ?? '';
   return {
     step: Number(/Step (\d+)/.exec(txt(box?.querySelector('.num')))?.[1] ?? 0), done: /: done$|^That is all six/.test(txt(box?.querySelector('h2'))), good: /^Good/.test(txt(box?.querySelectorAll('p')[0])),
     fix: txt(box?.querySelector('.wrong')), groups: [...(box?.querySelectorAll('.lkeys .keys') ?? [])].map((g) => [...g.querySelectorAll('kbd')].map(txt)), say: txt(box?.querySelectorAll('p')[0]),
@@ -53,14 +53,14 @@ async function play(id) {
     beat++; await chord(g, 90 + 60 * (beat % 7), /Keep the direction held/.test(s.fix) ? g.filter((k) => 'WASD'.includes(k)) : []); await p.waitForTimeout(40 + 45 * (beat % 5));
   }
   await hold([]);
-  if (!(await p.evaluate((l) => JSON.parse(localStorage.getItem('cagework.lessons.v1') ?? '[]').includes(l), id))) errors.push(`${TITLES[id]} finished but was not marked done`);
+  if (!(await p.evaluate((l) => JSON.parse(localStorage.getItem('headkicked.lessons.v1') ?? '[]').includes(l), id))) errors.push(`${TITLES[id]} finished but was not marked done`);
   console.log(`pass  ${TITLES[id]}: ${times.length} steps in ${((Date.now() - t0) / 1000).toFixed(0)} s (${times.join(' ')})`);
   return times;
 }
 try {
   for (const id of (args.only ?? Object.keys(TITLES).join()).split(',')) {
     await p.goto(`${base}/?res=0.3&drawms=2500`); await p.getByRole('button', { name: 'Learn to fight' }).click(); await p.getByRole('button', { name: TITLES[id] }).click();
-    await p.waitForSelector('.lesson .lkeys', { timeout: 90000 }); await p.waitForFunction(() => window.cagework); await play(id); await p.screenshot({ path: `${out}/${id}.png`, timeout: 60000 }).catch(() => {});
+    await p.waitForSelector('.lesson .lkeys', { timeout: 90000 }); await p.waitForFunction(() => window.headkicked); await play(id); await p.screenshot({ path: `${out}/${id}.png`, timeout: 60000 }).catch(() => {});
   }
 } catch (e) { errors.push(`stopped: ${e.message.slice(0, 700)}`); }
 await b.close(); console.log(errors.length ? errors.join('\n') : 'ok'); process.exit(errors.length ? 1 : 0);

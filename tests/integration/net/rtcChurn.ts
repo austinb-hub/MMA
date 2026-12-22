@@ -10,7 +10,7 @@ import { PROTOCOL, type S2C } from '../../../src/net/protocol';
 const rounds = Number(process.argv[2] ?? 20), peers = Number(process.argv[3] ?? 12), PORT = 5145, sim = simFingerprint(), sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const codes: Record<string, number> = {}; let churned = 0, opened = 0, died = 0;
 for (let r = 0; r < rounds; r++) {
-  const srv = spawn(process.execPath, [`${process.env.DIST ?? 'dist'}/server/index.js`], { env: { ...process.env, PORT: String(PORT), CAGEWORK_SERVER_PORT: String(PORT), CAGEWORK_STUN: '', TRUST_PROXY: '1' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  const srv = spawn(process.execPath, [`${process.env.DIST ?? 'dist'}/server/index.js`], { env: { ...process.env, PORT: String(PORT), HEADKICKED_SERVER_PORT: String(PORT), HEADKICKED_STUN: '', TRUST_PROXY: '1' }, stdio: ['ignore', 'ignore', 'inherit'] });
   let stopping = false; const gone = new Promise<string>((ok) => srv.once('exit', (c, s) => { if (!stopping) died++; ok(String(s ?? c)); }));
   while (srv.exitCode === null && !(await fetch(`http://127.0.0.1:${PORT}/healthz`).then((x) => x.ok, () => false))) await sleep(50);
   const all = Array.from({ length: peers }, (_, i) => {

@@ -25,7 +25,7 @@ export interface DebugOptions {
   fight: LocalFight | null;
   /** Rounds to ask the server for after opening a room. */
   ask: { roundSeconds: number; rounds?: 1 | 3 | 5 } | null;
-  /** Put the running local session on `window.cagework`, for the browser tests. */
+  /** Put the running local session on `window.headkicked`, for the browser tests. */
   probe: boolean;
   /** Peer to peer, as on the public website. */
   p2p: boolean;

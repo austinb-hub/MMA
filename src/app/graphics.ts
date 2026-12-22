@@ -30,7 +30,7 @@ interface Memory {
   /** Failures at the lightest level. */ hopeless: number;
   /** Things in the picture that stopped this driver, and are left out since. */ skip: string[];
 }
-const STORE = 'cagework.graphics.v2', FRESH: Memory = { best: null, cap: 'high', trying: null, strikes: 0, hopeless: 0, skip: [] };
+const STORE = 'headkicked.graphics.v2', FRESH: Memory = { best: null, cap: 'high', trying: null, strikes: 0, hopeless: 0, skip: [] };
 export interface Shelf { getItem(k: string): string | null; setItem(k: string, v: string): void }
 
 export class Graphics {

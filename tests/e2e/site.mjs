@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { extname, join } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { args, launch, openPage } from './lib.mjs';
-const out = args.out ?? '/tmp/site', errors = [], dir = args.dir ?? '/tmp/cagework-site'; mkdirSync(out, { recursive: true });
+const out = args.out ?? '/tmp/site', errors = [], dir = args.dir ?? '/tmp/headkicked-site'; mkdirSync(out, { recursive: true });
 if (!args.dir) execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--mode', 'site', '--outDir', dir, '--logLevel', 'error'], { stdio: 'inherit' });
 /** Served from a folder, as GitHub Pages does. */
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg' };
@@ -20,7 +20,7 @@ const board = new WebSocketServer({ port: 0, host: '127.0.0.1' }), subs = new Ma
 board.on('connection', (ws) => { const mine = new Map(); subs.set(ws, mine); ws.on('close', () => subs.delete(ws)); ws.on('message', (d) => { const [k, a, ...f] = JSON.parse(d); if (k === 'REQ') { mine.set(a, f); ws.send(JSON.stringify(['EOSE', a])); } else if (k === 'CLOSE') mine.delete(a); else if (k === 'EVENT') { ws.send(JSON.stringify(['OK', a.id, true, ''])); for (const [w, m] of subs) for (const [id, fs] of m) if (fs.some((x) => (!x.kinds || x.kinds.includes(a.kind)) && Object.entries(x).every(([n, v]) => n[0] !== '#' || a.tags.some((t) => t[0] === n[1] && v.includes(t[1]))))) w.send(JSON.stringify(['EVENT', id, a])); } }); });
 const browsers = [await launch(), await launch()], ok = (c, what) => { console.log(`${c ? 'pass' : 'FAIL'}  ${what}`); if (!c) errors.push(what); };
 const [A, B] = await Promise.all(browsers.map((b, i) => openPage(b, i ? 'guest' : 'host', args.real ? [] : errors, { width: 960, height: 540 }, { permissions: ['clipboard-read', 'clipboard-write'] })));
-if (!args.real) for (const p of [A, B]) await p.addInitScript((u) => sessionStorage.setItem('cagework.boards', u), `ws://127.0.0.1:${board.address().port}`);
+if (!args.real) for (const p of [A, B]) await p.addInitScript((u) => sessionStorage.setItem('headkicked.boards', u), `ws://127.0.0.1:${board.address().port}`);
 const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: 60000 }).catch(() => {}), button = (p, t) => p.getByRole('button', { name: t }).first(), soft = `gfx=lite&res=0.4&drawms=${args.drawms ?? 2500}`;
 const since = (t) => `${((Date.now() - t) / 1000).toFixed(1)} s`;
 const play = async (tag, trouble) => {

@@ -63,7 +63,7 @@ const newSeed = (): number => (Math.random() * 0xffffffff) >>> 0;
 
 interface FightExtras { tags?: [string, string]; onOver(final: MatchState): void; quit(): void; overlay?: (el: HTMLElement) => { frame?(s: MatchState, events: SimEvent[], dt: number): void; dispose?(): void; menu?: [string, () => void][]; settings?: () => HTMLElement }; practice?: boolean; /** Overrides the player's setting: a lesson shows its own keys. */ hints?: HintLevel }
 
-const FOUGHT = 'cagework.fought.v1', LAST_CPU = 'cagework.cpu.v1';
+const FOUGHT = 'headkicked.fought.v1', LAST_CPU = 'headkicked.cpu.v1';
 /** Has to draw for this long, ms, before the level counts as one this computer can take. */
 const PROVEN_MS = 10000;
 interface Pairing extends CpuSetup { fighter: number }
@@ -222,7 +222,7 @@ export class App {
     }, this.preview, [a, b], notice, this.newcomer()));
   }
   /** Has never finished a lesson or a fight here. */
-  private newcomer(): boolean { try { return !localStorage.getItem('cagework.lessons.v1') && !localStorage.getItem(FOUGHT); } catch { return false; } }
+  private newcomer(): boolean { try { return !localStorage.getItem('headkicked.lessons.v1') && !localStorage.getItem(FOUGHT); } catch { return false; } }
   /** One click: his last fighter, or anyone, against somebody new from the same division. */
   private fightNow(): void {
     const me = this.cpu.fighter >= 0 ? this.cpu.fighter : pickOne(fightersIn(WeightClass.Lightweight));
@@ -298,8 +298,8 @@ export class App {
   }
   private runFight(session: MatchSession, x: FightExtras): void {
     const el = h('main', { class: 'fight' }, this.stage!.canvas);
-    if (this.debug.probe && session instanceof LocalSession) Object.assign(window, { cagework: session });
-    if (this.debug.probe) Object.assign(window, { cageworkStage: () => this.stage?.renderer });
+    if (this.debug.probe && session instanceof LocalSession) Object.assign(window, { headkicked: session });
+    if (this.debug.probe) Object.assign(window, { headkickedStage: () => this.stage?.renderer });
     const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: () => x.hints ?? this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice, photograph: (...a) => this.stage?.renderer.portrait?.(...a) });
     el.append(hud.el);
     const extra = x.overlay?.(el);
@@ -454,7 +454,7 @@ export class App {
   }
   /** Load the new version, once: if that did not help, the player should read why instead of watching a page reload for ever. */
   private renew(): boolean {
-    try { const at = Number(sessionStorage.getItem('cagework.renewed')); if (Date.now() - at < 60000) return false; sessionStorage.setItem('cagework.renewed', String(Date.now())); } catch { return false; }
+    try { const at = Number(sessionStorage.getItem('headkicked.renewed')); if (Date.now() - at < 60000) return false; sessionStorage.setItem('headkicked.renewed', String(Date.now())); } catch { return false; }
     location.reload(); return true;
   }
   private closeRoom(): void {

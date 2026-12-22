@@ -1,4 +1,4 @@
-# CAGEWORK
+# HEADKICKED
 
 One-on-one mixed martial arts in the browser. Striking, clinch, wrestling, ground and submissions are one continuous simulation, not separate mini-games, and two people on two computers fight in the same one. Eight fictional fighters in two divisions, three judges, a referee who has to walk over before he can stop it. Nothing to install: one person opens a room, the other opens the link.
 
@@ -64,8 +64,8 @@ A referee neither player owns: nobody can cheat by changing his own copy, and it
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/austinb-hub/MMA)
 
 1. Press the button and sign in to Render (GitHub, Google or an email address).
-2. It reads `render.yaml` and shows one web service, "cagework", on the **Free** plan. Approve it.
-3. The first build takes a few minutes. When it says **Live**, open the address at the top, `https://cagework-….onrender.com`.
+2. It reads `render.yaml` and shows one web service, "headkicked", on the **Free** plan. Approve it.
+3. The first build takes a few minutes. When it says **Live**, open the address at the top, `https://headkicked-….onrender.com`.
 4. **Play a friend**, send the link. The address stays the same for good.
 
 - **Cost**: nothing. The free plan includes [750 hours a month](https://render.com/docs/free) for all your free services together and [5 GB of traffic](https://render.com/pricing). A fight is about 1 MB a minute for two players; the first visit of each player is the big one (about 5 MB). Without a payment method on file Render suspends the service when the allowance is used up; with one it charges for the extra traffic.

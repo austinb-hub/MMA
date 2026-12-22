@@ -56,11 +56,11 @@ class Bot {
 }
 const DIST = process.env.DIST ?? 'dist', CPU = Number(process.env.CPU ?? 0), MB = Number(process.env.MB ?? 0), VISITORS = Number(process.env.VISITORS ?? 0);
 const groups: string[] = [];
-const group = (kind: string, file: string, value: number): void => { const d = `/sys/fs/cgroup/${kind}/cagework-load`; if (!existsSync(d)) mkdirSync(d); writeFileSync(`${d}/${file}`, String(value)); groups.push(d); };
+const group = (kind: string, file: string, value: number): void => { const d = `/sys/fs/cgroup/${kind}/headkicked-load`; if (!existsSync(d)) mkdirSync(d); writeFileSync(`${d}/${file}`, String(value)); groups.push(d); };
 if (CPU) group('cpu', 'cpu.cfs_quota_us', Math.round(CPU * 100000));
 if (MB) group('memory', 'memory.limit_in_bytes', MB * 1048576);
 const born = performance.now();
-const srv = spawn('sh', ['-c', `${groups.map((g) => `echo $$ > ${g}/cgroup.procs; `).join('')}exec "$0" "$1"`, process.execPath, join(DIST, 'server/index.js')], { env: { ...process.env, PORT: String(PORT), TRUST_PROXY: '1', CAGEWORK_STUN: '', CAGEWORK_RTC: process.env.RTC ?? '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
+const srv = spawn('sh', ['-c', `${groups.map((g) => `echo $$ > ${g}/cgroup.procs; `).join('')}exec "$0" "$1"`, process.execPath, join(DIST, 'server/index.js')], { env: { ...process.env, PORT: String(PORT), TRUST_PROXY: '1', HEADKICKED_STUN: '', HEADKICKED_RTC: process.env.RTC ?? '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
 process.on('exit', () => { srv.kill('SIGKILL'); });
 srv.on('exit', (c, s) => { console.log(`the server stopped: ${c ?? s}`); process.exit(1); });
 while (!(await fetch(`http://127.0.0.1:${PORT}/healthz`).then((r) => r.ok, () => false))) await sleep(50);

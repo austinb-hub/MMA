@@ -26,9 +26,9 @@ function matTexture(size: number): THREE.CanvasTexture {
   // widths of cloth never match exactly
   const wide = 1.52; for (let i = -4; i < 4; i++) { c.save(); oct(CAGE_APOTHEM - 0.42); c.clip(); c.fillStyle = `rgba(${r() > 0.5 ? '255,250,238' : '92,88,80'},${0.02 + r() * 0.035})`; c.fillRect(i * wide, -5, wide, 10); c.restore(); }
   c.strokeStyle = '#7d1b22'; c.lineWidth = 0.05; oct(CAGE_APOTHEM - 0.5); c.stroke(); c.strokeStyle = '#30343c'; c.lineWidth = 0.075; c.beginPath(); c.arc(0, 0, 1.28, 0, 6.3); c.stroke(); c.lineWidth = 0.018; c.beginPath(); c.arc(0, 0, 1.16, 0, 6.3); c.stroke();
-  c.textAlign = 'center'; c.textBaseline = 'middle'; const word = (t: string, x: number, y: number, h: number, a: number, col: string): void => { c.save(); c.translate(x, y); c.rotate(a); c.scale(h / 100, h / 100); c.font = `800 100px ${FACE}`; c.fillStyle = col; c.fillText(t, 0, 0); c.restore(); };
-  word('CAGEWORK', 0, 0, 0.42, Math.PI / 2, '#24272d'); // reads left to right from the broadcast side
-  for (let i = 0; i < 8; i++) { const t = (i * Math.PI) / 4; word(i % 2 ? 'CAGEWORK' : 'EIGHT SIDES', Math.sin(t) * (CAGE_APOTHEM - 0.2), Math.cos(t) * (CAGE_APOTHEM - 0.2), 0.2, -t, i % 2 ? '#c2beb4' : '#8f8b82'); }
+  c.textAlign = 'center'; c.textBaseline = 'middle'; const word = (t: string, x: number, y: number, h: number, a: number, col: string, most = 1e9): void => { c.save(); c.font = `800 100px ${FACE}`; h = Math.min(h, (most / c.measureText(t).width) * 100); c.translate(x, y); c.rotate(a); c.scale(h / 100, h / 100); c.font = `800 100px ${FACE}`; c.fillStyle = col; c.fillText(t, 0, 0); c.restore(); };
+  word('HEADKICKED', 0, 0, 0.42, Math.PI / 2, '#24272d', 2.0); // reads left to right from the broadcast side
+  for (let i = 0; i < 8; i++) { const t = (i * Math.PI) / 4; word(i % 2 ? 'HEADKICKED' : 'EIGHT SIDES', Math.sin(t) * (CAGE_APOTHEM - 0.2), Math.cos(t) * (CAGE_APOTHEM - 0.2), 0.2, -t, i % 2 ? '#c2beb4' : '#8f8b82'); }
   c.fillStyle = 'rgba(24,62,150,.88)'; c.fillRect(-0.95, -(CAGE_APOTHEM - 0.42), 1.9, 0.16); c.fillStyle = 'rgba(158,22,28,.88)'; c.fillRect(-0.95, CAGE_APOTHEM - 0.58, 1.9, 0.16);
   // the paint is walked off where the fights are
   c.globalCompositeOperation = 'source-over'; for (let i = 0; i < 2600; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 3.6, x = Math.sin(a) * d, y = Math.cos(a) * d, l = 0.012 + r() * 0.05; c.fillStyle = `rgba(178,174,165,${0.10 + r() * 0.22})`; c.beginPath(); c.ellipse(x, y, l, l * (0.2 + r() * 0.5), r() * 3.14, 0, 6.3); c.fill(); }

@@ -39,7 +39,7 @@ function sourceKey() {
  * once without testing each other's builds. An unchanged tree is built once: a full pass of every script shares it.
  */
 export function buildGame() {
-  const store = join(root, 'node_modules/.cache/cagework-e2e'), dir = join(store, sourceKey());
+  const store = join(root, 'node_modules/.cache/headkicked-e2e'), dir = join(store, sourceKey());
   if (existsSync(join(dir, 'ready'))) return dir;
   mkdirSync(store, { recursive: true });
   for (const old of readdirSync(store)) if (Date.now() - statSync(join(store, old)).mtimeMs > 6 * 3600e3) rmSync(join(store, old), { recursive: true, force: true });
@@ -59,7 +59,7 @@ export function buildGame() {
  */
 export async function serve(env = {}) {
   if (args.base) return args.base;
-  const child = spawn(process.execPath, [join(buildGame(), 'server/index.js')], { cwd: root, env: { ...process.env, PORT: '0', CAGEWORK_SERVER_PORT: '0', CAGEWORK_DEV: '1', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const child = spawn(process.execPath, [join(buildGame(), 'server/index.js')], { cwd: root, env: { ...process.env, PORT: '0', HEADKICKED_SERVER_PORT: '0', HEADKICKED_DEV: '1', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
   serve.child = child;
   const stop = () => { child.kill('SIGTERM'); };
   process.on('exit', stop); for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1));

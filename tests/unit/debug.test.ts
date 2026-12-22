@@ -9,8 +9,8 @@ const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p =
 
 describe('address options', () => {
   it('do nothing at all away from this machine, whatever they say', () => {
-    const plain = readDebug('', 'cagework.example', 8); expect(plain).toEqual({ res: 1, drawGap: 0, fight: null, ask: null, probe: false, p2p: false, gfx: null });
-    for (const host of ['cagework.onrender.com', 'cagework.fly.dev', 'abc.trycloudflare.com', '192.168.1.20', 'localhost.evil.com', '127.0.0.1.evil.com', 'notlocalhost', '']) expect(readDebug(HOSTILE, host, 8), host).toEqual(plain);
+    const plain = readDebug('', 'headkicked.example', 8); expect(plain).toEqual({ res: 1, drawGap: 0, fight: null, ask: null, probe: false, p2p: false, gfx: null });
+    for (const host of ['headkicked.onrender.com', 'headkicked.fly.dev', 'abc.trycloudflare.com', '192.168.1.20', 'localhost.evil.com', '127.0.0.1.evil.com', 'notlocalhost', '']) expect(readDebug(HOSTILE, host, 8), host).toEqual(plain);
     expect(roomInAddress(HOSTILE)).toBe('ABCDE'); expect(roomInAddress('?room=../<a>bcdefg')).toBe('ABCDE'); expect(roomInAddress('')).toBe('');
   });
   it('work on this machine, inside sane limits', () => {

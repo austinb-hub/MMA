@@ -1,6 +1,6 @@
 # fly launch --copy-config --now, then: fly scale count 1
 # Rooms live in memory, so there must be exactly one machine.
-app = "cagework"
+app = "headkicked"
 primary_region = "ams"
 
 [env]

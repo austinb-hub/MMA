@@ -10,7 +10,7 @@ from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mh
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(f'{HERE}/../..'); OUT = f'{ROOT}/public/assets/skin'; NB = 13380; SIZE = 2048
-SH = np.load('/tmp/cagework_shared.npz'); META = json.load(open(f'{ROOT}/public/assets/bodies/bodies.json')); BONES = [b['name'] for b in META['bones']]; ID = {n: i for i, n in enumerate(BONES)}
+SH = np.load('/tmp/headkicked_shared.npz'); META = json.load(open(f'{ROOT}/public/assets/bodies/bodies.json')); BONES = [b['name'] for b in META['bones']]; ID = {n: i for i, n in enumerate(BONES)}
 W = SH['W'][:NB]; QUADS = SH['quads'][:, :, 0]; INV = SH['inv']; UV = SH['uv']; TRI = np.concatenate([QUADS[:, [0, 1, 2]], QUADS[:, [0, 2, 3]]]); TUV = np.concatenate([INV[:, [0, 1, 2]], INV[:, [0, 2, 3]]])
 
 def roster():
@@ -256,9 +256,9 @@ def detail():
     Image.fromarray(np.stack([(n[..., 0] * .5 + .5) * 255, (n[..., 1] * .5 + .5) * 255, hh * 255], -1).astype(np.uint8)).save(f'{OUT}/detail_n.webp', quality=88, method=6)
 
 def main():
-    R = roster(); ids = [x for x in sys.argv[1:] if x[0] != '-'] or list(META['bodies']); exe = '/tmp/cagework_ao'; os.path.exists(exe) or subprocess.run(['g++', '-O3', '-o', exe, f'{HERE}/ao.cpp'], check=True); os.makedirs(OUT, exist_ok=True)
+    R = roster(); ids = [x for x in sys.argv[1:] if x[0] != '-'] or list(META['bodies']); exe = '/tmp/headkicked_ao'; os.path.exists(exe) or subprocess.run(['g++', '-O3', '-o', exe, f'{HERE}/ao.cpp'], check=True); os.makedirs(OUT, exist_ok=True)
     for sid in ids:
-        v = np.load(f'/tmp/cagework_{sid}.npy'); b = v[:NB]; n = mh.vnormals(b, QUADS); T = f'/tmp/ao_{sid}_'; b.astype(np.float32).tofile(T + 'v'); n.astype(np.float32).tofile(T + 'n'); TRI.astype(np.uint32).tofile(T + 't'); subprocess.run([exe, T + 'v', T + 'n', T + 't', T + 'o', '160', '.35'], check=True)
+        v = np.load(f'/tmp/headkicked_{sid}.npy'); b = v[:NB]; n = mh.vnormals(b, QUADS); T = f'/tmp/ao_{sid}_'; b.astype(np.float32).tofile(T + 'v'); n.astype(np.float32).tofile(T + 'n'); TRI.astype(np.uint32).tofile(T + 't'); subprocess.run([exe, T + 'v', T + 'n', T + 't', T + 'o', '160', '.35'], check=True)
         paint(sid, R.get(sid), np.fromfile(T + 'o', np.float32), v)
     detail()
 if __name__ == '__main__': main()

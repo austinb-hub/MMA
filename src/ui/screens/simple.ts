@@ -62,6 +62,6 @@ export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => vo
 }
 export function touchScreen(proceed: () => void): Screen {
   return { el: h('main', { class: 'screen', style: 'display:grid;align-content:center;gap:1.2rem' }, mat(), h('h1', { style: 'font-size:2.6rem' }, 'You need a keyboard or a gamepad'),
-    h('p', { class: 'note' }, 'CAGEWORK uses fourteen buttons and a stick, and there is no touch version. Open this page on a computer, or connect a gamepad or keyboard to this device.'),
+    h('p', { class: 'note' }, 'HEADKICKED uses fourteen buttons and a stick, and there is no touch version. Open this page on a computer, or connect a gamepad or keyboard to this device.'),
     h('div', {}, button('I have connected one', proceed, { class: 'main' }))) };
 }

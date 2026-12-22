@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { args, launch, openPage } from './lib.mjs';
 import { assetName } from '../../tools/host/cloudflared.mjs';
-const root = join(dirname(fileURLToPath(import.meta.url)), '../..'), dir = mkdtempSync(join(tmpdir(), 'cagework-host-')), errors = [], fail = (t) => { errors.push(t); console.log(`  FAILED: ${t}`); };
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..'), dir = mkdtempSync(join(tmpdir(), 'headkicked-host-')), errors = [], fail = (t) => { errors.push(t); console.log(`  FAILED: ${t}`); };
 cpSync(join(root, 'tools'), join(dir, 'tools'), { recursive: true, filter: (s) => !/tools\/(assets|probe|perf|audio-check)/.test(s) }); for (const f of ['package.json', 'package-lock.json', 'index.html', 'vite.config.ts', 'tsconfig.json']) cpSync(join(root, f), join(dir, f)); for (const f of ['src', 'public']) cpSync(join(root, f), join(dir, f), { recursive: true }); symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'));
 /** Stands in for cloudflared: prints what it prints and passes visitors on. FAKE=die|limit|quicdies|mute */
 const program = `#!${process.execPath}
@@ -34,7 +34,7 @@ const asset = (x = {}) => ({ tag_name: '2099.1.0', body: '', assets: [{ name, si
 const own = join(dir, '.cache/host/cloudflared');
 /** Starts it and collects what it says until `until` shows up. */
 async function host(flags, { env = {}, until = /Ctrl\+C ends it/, ms = 90000, pty = '' } = {}) {
-  const cmd = [join(dir, 'tools/host.mjs'), '--no-open', ...flags], e = { ...process.env, CAGEWORK_CLOUDFLARED_API: `${store}/api`, CAGEWORK_TUNNEL_LINK: 'http://127\\.0\\.0\\.1:\\d+', HOME: dir, SSH_CONNECTION: '', CODESPACES: '', ...env };
+  const cmd = [join(dir, 'tools/host.mjs'), '--no-open', ...flags], e = { ...process.env, HEADKICKED_CLOUDFLARED_API: `${store}/api`, HEADKICKED_TUNNEL_LINK: 'http://127\\.0\\.0\\.1:\\d+', HOME: dir, SSH_CONNECTION: '', CODESPACES: '', ...env };
   // `script` gives it a terminal, so that it asks.
   const c = pty ? spawn('script', ['-qec', [process.execPath, ...cmd].map((x) => `'${x}'`).join(' '), '/dev/null'], { env: e, cwd: dir }) : spawn(process.execPath, cmd, { env: e, cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
   const h = { text: '', c, code: null, said: (re, t = ms) => new Promise((ok, bad) => { const go = () => { if (re.test(h.text)) ok(); else if (h.code !== null || (t -= 100) < 0) bad(new Error(`never said ${re}; it said:\n${h.text}`)); else setTimeout(go, 100); }; go(); }), stop: () => new Promise((ok) => { if (h.code !== null) return ok(); c.on('exit', ok); c.kill('SIGTERM'); }) };
@@ -47,7 +47,7 @@ try {
   await step('answering no', async () => { const h = await host([], { pty: 'n\n' }); want(h, /as you wish/, 'reason'); if (fetched) fail('downloaded after a no'); await h.stop(); });
   await step('a file that is not the published one', async () => { release = asset({ digest: `sha256:${'0'.repeat(64)}` }); const h = await host(['--yes']); want(h, /does not match its published checksum/, 'refusal'); if (existsSync(own) || existsSync(`${own}.part`)) fail('kept a file that failed its checksum'); await h.stop(); });
   await step('no checksum anywhere', async () => { release = asset({ digest: null }); fetched = 0; const h = await host(['--yes']); want(h, /No checksum is published/, 'refusal'); if (fetched) fail('downloaded a file nobody vouches for'); await h.stop(); });
-  await step('GitHub refuses or is not there', async () => { release = { status: 403 }; let h = await host(['--yes']); want(h, /refusing requests/, 'limit'); await h.stop(); h = await host(['--yes'], { env: { CAGEWORK_CLOUDFLARED_API: 'http://127.0.0.1:9/api' } }); want(h, /could not be reached/, 'offline'); await h.stop(); });
+  await step('GitHub refuses or is not there', async () => { release = { status: 403 }; let h = await host(['--yes']); want(h, /refusing requests/, 'limit'); await h.stop(); h = await host(['--yes'], { env: { HEADKICKED_CLOUDFLARED_API: 'http://127.0.0.1:9/api' } }); want(h, /could not be reached/, 'offline'); await h.stop(); });
   await step('yes: downloaded, checked, opened', async () => {
     release = asset({ digest: null }); release.body = `SHA256 Checksums:\n\`\`\`\nother: ${'1'.repeat(64)}\n${name}: ${sha(body)}\n\`\`\``; fetched = 0; const h = await host([], { pty: 'y\n' }); want(h, /Downloaded and checked/, 'download'); want(h, /works from anywhere/, 'link'); const u = link(h), code = new URL(u).searchParams.get('room'); if (!/^[A-Z0-9]{5}$/.test(code ?? '')) fail(`no room in the link ${u}`);
     // One link, two people. The host's own browser uses localhost; the friend comes in through the tunnel.

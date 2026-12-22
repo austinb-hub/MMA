@@ -1,4 +1,4 @@
-# CAGEWORK architecture
+# HEADKICKED architecture
 
 A browser game. Players open a link, share a room code, and fight. No install.
 
@@ -76,9 +76,9 @@ WebRTC data channel (unordered, no retransmit) when available, WebSocket otherwi
 ## Tooling
 - `npm run dev` client + server with reload; `npm run build`; `npm start` serves game and sockets on one port (`PORT`, default 8080).
 - `npm run check` typecheck + unit and integration tests. `tests/integration/game.test.ts` covers behaviour no single folder owns; its whole fights run through `tests/bundled/run.ts`, compiled and in worker threads, because the test runner makes a fight several times slower than it is in the game. Test processes and workers are capped by memory (`vitest.config.ts`): two of each on 4 GB.
-- `npm run test:e2e` every browser script in `tests/e2e`, one after another (`all.mjs`; `-- --only=lessons,robust`, `--jobs=3` on a bigger machine). Each script builds the current source into `node_modules/.cache/cagework-e2e/<source hash>` (never `dist/`; an unchanged tree is built once) and serves it on a free port; `--base=URL` tests a server that is already running. `npm run test:browser` is the two-browser network test.
+- `npm run test:e2e` every browser script in `tests/e2e`, one after another (`all.mjs`; `-- --only=lessons,robust`, `--jobs=3` on a bigger machine). Each script builds the current source into `node_modules/.cache/headkicked-e2e/<source hash>` (never `dist/`; an unchanged tree is built once) and serves it on a free port; `--base=URL` tests a server that is already running. `npm run test:browser` is the two-browser network test.
 - `tools/perf`: `page.mjs` (JavaScript per frame in the real page, every shader and texture made after the bell, `--profile=1` for a call profile), `load.mjs` (first visit on a given line), `anim.ts` (processor time of the animation layer, with a pose checksum).
 - `tools/film/run.mjs`: MP4 of any stretch of a CPU fight, with its sound. `tools/audio-check/bank.ts`: every sound measured.
 - `tools/probe`: `sides.ts` (own man on the left?), `coverage.ts` (what CPU fights actually use), `contact.ts`, `latency.ts`, `tune.ts` (balance search).
-- Address options (`cpu`, `auto`, `level`, `speed`, `seed`, `secs`, `rounds`, `intro`, `res`, `drawms`) are read in `src/app/debug.ts` and nowhere else, and only when the page comes from localhost. Anywhere else the address carries a room code and nothing more. `secs` and `rounds` are requests that the server limits unless started with `CAGEWORK_DEV=1`. `?rtc=0` (`src/net`) works everywhere and only picks the transport. `tests/unit/debug.test.ts` holds this.
+- Address options (`cpu`, `auto`, `level`, `speed`, `seed`, `secs`, `rounds`, `intro`, `res`, `drawms`) are read in `src/app/debug.ts` and nowhere else, and only when the page comes from localhost. Anywhere else the address carries a room code and nothing more. `secs` and `rounds` are requests that the server limits unless started with `HEADKICKED_DEV=1`. `?rtc=0` (`src/net`) works everywhere and only picks the transport. `tests/unit/debug.test.ts` holds this.
 - Headless browser: only through `tools/browser-lock.sh` (2 cores, no GPU). Chromium lives at `/opt/pw-browsers/chromium`; launch via `playwright-core` with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.

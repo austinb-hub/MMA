@@ -1,8 +1,8 @@
 {
-  "name": "cagework",
+  "name": "headkicked",
   "version": "0.1.0",
   "private": true,
-  "description": "CAGEWORK - a realistic online 1v1 MMA simulation",
+  "description": "HEADKICKED - a realistic online 1v1 MMA simulation",
   "type": "module",
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
