@@ -1,0 +1,161 @@
+/**
+ * Paired poses: PairPose data (anim/grapple/poses) -> goals for both bodies, with grips that stay on the
+ * other body. Frame: see grapple/poseSpec.ts. Pure TypeScript, runs in Node.
+ */
+import { type Quat, type Vec, cross, len, norm, perp, q4, qbasis, qconj, qcopy, qlook, qmul, qrot, qset, qslerp, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
+import type { BodyPose, LimbGoal, PairPose, V3 } from './grapple/poseSpec';
+import { CURL, FL, Goals, L_QW, THUMB, lo } from './goals';
+import { type BodySolver, type CapsuleSet } from './solver';
+import { closest, segSeg } from './collide';
+import type { Rig } from '../body/rig';
+
+export interface Frame { x: number; z: number; yaw: number }
+/** A limb held to a point on a body: 0 none, 1 own body, 2 the opponent. */
+export interface Hold { who: 0 | 1 | 2; anchor: string; off: Vec; hasOff: boolean; dir: Vec | null; planted: boolean }
+export interface BodyGoals { g: Goals; hold: Hold[] }
+export const GRIPS: Record<string, [curl: number, thumb: number]> = { open: [0.16, 0.12], fist: [1, 1], cup: [0.34, 0.1], hook: [0.6, 0.05], clasp: [0.62, 0.55], post: [0.06, 0.1] };
+const swapLR = (n: string): string => (n.endsWith('L') ? n.slice(0, -1) + 'R' : n.endsWith('R') ? n.slice(0, -1) + 'L' : n);
+const A = v3(), B = v3(), C = v3(), D = v3(), E3 = v3(), Q1 = q4(), Q2 = q4(), HIT = closest();
+
+export const newBodyGoals = (): BodyGoals => ({ g: new Goals(), hold: [0, 1, 2, 3].map(() => ({ who: 0, anchor: '', off: v3(), hasOff: false, dir: null, planted: false })) });
+
+/** Author data -> goals in the grapple frame. `mirror` = side 1. */
+export function poseToGoals(p: BodyPose, rig: Rig, mirror: boolean, out: BodyGoals): BodyGoals {
+  const m = mirror ? -1 : 1, k = rig.k, g = out.g, set = (o: Vec, v: V3, s = 1): Vec => vset(o, v[0] * m * s, v[1] * s, v[2] * s);
+  set(g.pelvis, p.pelvis.at, k); qlook(g.pelvisQ, set(A, p.pelvis.fwd), set(B, p.pelvis.up)); qlook(g.chestQ, set(A, p.chest.fwd), set(B, p.chest.up));
+  set(A, p.head.look); if (p.head.up) set(B, p.head.up); else set(B, p.chest.up); qlook(g.headQ, A, B);
+  const L: LimbGoal[] = mirror ? [p.handR, p.handL, p.footR, p.footL] : [p.handL, p.handR, p.footL, p.footR];
+  for (let i = 0; i < 4; i++) {
+    const s = L[i], h = out.hold[i], q = lo(i) + L_QW, side = i & 1, e = side ? -1 : 1; h.dir = s.dir ? set(v3(), s.dir) : null; h.planted = false;
+    if (Array.isArray(s.at)) { h.who = 0; set(g.pos[i], s.at, k); h.planted = i >= FL && s.at[1] * k < 0.11; }
+    else { const [who, name] = s.at.on.split('.'); h.who = who === 'own' ? 1 : 2; h.anchor = mirror ? swapLR(name) : name; h.hasOff = !!s.at.off; if (s.at.off) set(h.off, s.at.off); else vset(h.off, 0, 0, 0); vset(g.pos[i], 0, 0, 0); }
+    // unspecified elbows hang down and out, unspecified knees go with the hips
+    if (s.pole) { set(g.pole[i], s.pole); norm(g.pole[i]); }
+    else if (i < 2) { vset(A, 0.55 * e, -0.75, -0.35); qrot(g.pole[i], g.chestQ, A); } else { vset(A, 0.3 * e, 0, 1); qrot(g.pole[i], g.pelvisQ, A); norm(g.pole[i]); }
+    g.d[q] = h.dir || h.who === 2 && i < 2 ? 1 : 0;
+    if (i < 2) { const c = GRIPS[s.grip ?? (h.who ? 'cup' : 'open')]; g.d[CURL + i] = c[0]; g.d[THUMB + i] = c[1]; }
+  }
+  return out;
+}
+/** Grapple frame -> world. */
+export function toWorld(l: Goals, f: Frame, out: Goals): void {
+  if (out !== l) out.copy(l); const c = Math.cos(f.yaw), s = Math.sin(f.yaw); Q1[0] = 0; Q1[1] = Math.sin(f.yaw / 2); Q1[2] = 0; Q1[3] = Math.cos(f.yaw / 2);
+  const pt = (v: Vec, x: number, z: number): void => { const a = v[0], b = v[2]; v[0] = a * c + b * s + x; v[2] = -a * s + b * c + z; };
+  pt(out.pelvis, f.x, f.z); for (const q of [out.pelvisQ, out.chestQ, out.headQ, ...out.q]) qmul(q, Q1, q);
+  for (let i = 0; i < 4; i++) { pt(out.pos[i], f.x, f.z); pt(out.pole[i], 0, 0); }
+}
+export function dirToWorld(o: Vec, d: Vec, yaw: number): Vec { const c = Math.cos(yaw), s = Math.sin(yaw); return vset(o, d[0] * c + d[2] * s, d[1], -d[0] * s + d[2] * c); }
+
+/** World rotation that points the palm along n with the fingers continuing the forearm. */
+export function handFromPalm(o: Quat, rig: Rig, s: number, n: Vec, forearm: Vec): Quat {
+  const y = vmul(C, n, -1); norm(y); const z = vcopy(D, forearm); if (perp(z, y) < 0.2) { vset(E3, 0, 1, 0); vmad(z, z, E3, 0.3); perp(z, y); } cross(E3, y, z); qbasis(Q1, E3, y, z); qconj(Q2, rig.handFrame[s]); return qmul(o, Q1, Q2);
+}
+
+const HP = v3(), HQ4 = q4();
+/** Where one hold wants a limb right now: position into HP, orientation into HQ4, returns the orientation weight. */
+function holdTarget(h: Hold, i: number, g: Goals, me: BodySolver, opp: BodySolver, dirYaw: number): number {
+  const s = i & 1, limb = i < 2 ? me.rig.arm[s] : me.rig.leg[s], P = me.pose; vcopy(HP, g.pos[i]);
+  if (h.who) {
+    const t = h.who === 1 ? me : opp, an = t.rig.anchors[h.anchor]; vadd(A, an.off, h.off); t.pose.point(HP, an.bone, A);
+    if (i >= FL && h.who === 2 && !h.hasOff) { surfaceNormal(B, t, h.anchor); vmad(HP, HP, B, 0.045); } // an ankle hooked on somebody sits its own radius off the skin
+  }
+  vsub(D, P.P[limb.end], P.P[limb.mid]); norm(D); qset(HQ4, 0, 0, 0, 1);
+  if (i < 2) {
+    if (h.dir) { dirToWorld(A, h.dir, dirYaw); vcopy(B, D); handFromPalm(HQ4, me.rig, s, A, B); return 1; }
+    if (h.who) { surfaceNormal(A, h.who === 1 ? me : opp, h.anchor); vmul(A, A, -1); vcopy(B, D); handFromPalm(HQ4, me.rig, s, A, B); return h.who === 2 ? 0.85 : 0.6; }
+  } else if (h.dir) {
+    dirToWorld(A, h.dir, dirYaw); norm(A); vmul(B, D, -1);
+    if (h.planted && Math.abs(A[1]) < 0.35 && P.P[limb.mid][1] > 0.25) { A[1] = 0; norm(A); vset(B, 0, 1, 0); }
+    qlook(HQ4, A, B); return 1;
+  }
+  return 0;
+}
+/** Put anchored limbs where the live bodies are, and orient hands and feet. dirYaw = rotation of the grapple frame. */
+export function updateHolds(b: BodyGoals, me: BodySolver, opp: BodySolver, dirYaw: number): void {
+  for (let i = 0; i < 4; i++) { b.g.d[lo(i) + L_QW] = holdTarget(b.hold[i], i, b.g, me, opp, dirYaw); vcopy(b.g.pos[i], HP); qcopy(b.g.q[i], HQ4); }
+}
+const AX = v3();
+/** Outward direction of the skin at an anchor (away from the bone it sits on). */
+export function surfaceNormal(o: Vec, b: BodySolver, name: string): Vec {
+  const a = b.rig.anchors[name], r = b.rig.rest, i = a.bone; let child = -1; for (let j = i + 1; j < b.rig.n; j++) if (b.rig.parent[j] === i && /^(hand|farm|shin|foot|neck|head|spine|chest|upper)/.test(b.rig.names[j])) { child = j; break; }
+  vcopy(o, a.off); if (child >= 0) { vset(AX, r[child * 3] - r[i * 3], r[child * 3 + 1] - r[i * 3 + 1], r[child * 3 + 2] - r[i * 3 + 2]); norm(AX); if (perp(o, AX) < 0.012) vset(o, 0, 0, 1); } else norm(o);
+  return qrot(o, b.pose.W[i], o);
+}
+
+/** Push torsos apart and off the canvas. Returns the largest overlap found. */
+export function separate(top: BodySolver, bot: BodySolver, gt: Goals, gb: Goals, slack = 0.02): number {
+  let worst = 0; vset(A, 0, 0, 0); let n = 0;
+  for (const p of top.caps.torso) for (const q of bot.caps.torso) {
+    if (p.name === 'neck' || q.name === 'neck') continue; segSeg(HIT, p.a, p.b, q.a, q.b); const d = p.r + q.r - slack - HIT.d; if (d > 0) { if (d > worst) worst = d; vmad(A, A, HIT.n, d); n++; }
+  }
+  if (n) { norm(A); const share = Math.max(0.5, Math.abs(A[1])); vmad(gt.pelvis, gt.pelvis, A, Math.min(worst, 0.08) * share); if (share < 1) vmad(gb.pelvis, gb.pelvis, A, -Math.min(worst, 0.08) * (1 - share)); }
+  for (const [s, g] of [[top, gt], [bot, gb]] as const) { const f = floorPush(s.caps); if (f > 0) g.pelvis[1] += f; }
+  return worst;
+}
+/** How far any torso volume is below the canvas. */
+export function floorPush(c: CapsuleSet): number { let f = 0; for (const t of c.torso) { const y = t.r * (t.name === 'head' ? 0.9 : 1) - 0.012 - Math.min(t.a[1], t.b[1]); if (y > f) f = y; } return f; }
+
+/** Solve one static pair pose into both solvers. Goals come back in world space inside `gt`/`gb`. */
+export function solvePair(pose: PairPose, mirror: boolean, f: Frame, top: BodySolver, bot: BodySolver, gt = newBodyGoals(), gb = newBodyGoals(), passes = 6): { top: BodyGoals; bottom: BodyGoals } {
+  poseToGoals(pose.top, top.rig, mirror, gt); poseToGoals(pose.bottom, bot.rig, mirror, gb); toWorld(gt.g, f, gt.g); toWorld(gb.g, f, gb.g);
+  const moved = [v3(), v3()], S = [top, bot], G = [gt, gb];
+  top.trunk(gt.g); bot.trunk(gb.g); top.caps.update(); bot.caps.update();
+  for (let it = 0; it < passes; it++) {
+    updateHolds(gt, top, bot, f.yaw); updateHolds(gb, bot, top, f.yaw); top.limbs(gt.g, bot.caps); bot.limbs(gb.g, top.caps);
+    if (it >= passes - 2) continue; // the last passes only settle grips
+    for (let b = 0; b < 2; b++) { // a hold that is out of reach pulls the body in, within reason
+      vset(B, 0, 0, 0); let w = 0;
+      for (let i = 0; i < 4; i++) { const miss = S[b].miss[i]; if (miss < 0.004 || G[b].hold[i].who !== 2) continue; const l = i < 2 ? S[b].rig.arm[i & 1] : S[b].rig.leg[i & 1]; vsub(C, G[b].g.pos[i], S[b].pose.P[l.root]); norm(C); vmad(B, B, C, miss); w++; }
+      if (!w) continue; vmul(B, B, 0.7 / w); const left = 0.16 - len(moved[b]); if (left <= 0) continue; const m = len(B); if (m > left) vmul(B, B, left / m); B[1] *= 0.6; vadd(moved[b], moved[b], B); vadd(G[b].g.pelvis, G[b].g.pelvis, B);
+    }
+    separate(top, bot, gt.g, gb.g); top.trunk(gt.g); bot.trunk(gb.g); top.caps.update(); bot.caps.update();
+  }
+  updateHolds(gt, top, bot, f.yaw); updateHolds(gb, bot, top, f.yaw); top.limbs(gt.g, bot.caps); bot.limbs(gb.g, top.caps);
+  return { top: gt, bottom: gb };
+}
+
+/** A pose solved once for a given couple, in the grapple frame. by[i] = goals of FIGHTER i. */
+export interface PairKeyGoals { by: [BodyGoals, BodyGoals] }
+const ORIGIN: Frame = { x: 0, z: 0, yaw: 0 };
+/**
+ * Plays between two pair keys on live bodies. Trunks blend, grips are re-aimed at the bodies as they are
+ * this frame, so hands stay on the wrist they hold all the way through a transition.
+ */
+export class PairPlayer {
+  private readonly cache = new Map<string, PairKeyGoals>();
+  readonly out: [BodyGoals, BodyGoals] = [newBodyGoals(), newBodyGoals()];
+  private readonly wa: [BodyGoals, BodyGoals] = [newBodyGoals(), newBodyGoals()]; private readonly wb: [BodyGoals, BodyGoals] = [newBodyGoals(), newBodyGoals()];
+  constructor(readonly s: [BodySolver, BodySolver]) {}
+  key(id: string, pose: PairPose, top: number, mirror: boolean): PairKeyGoals {
+    const k = `${id}|${top}|${mirror ? 1 : 0}`; let r = this.cache.get(k);
+    if (!r) { const t = newBodyGoals(), b = newBodyGoals(); solvePair(pose, mirror, ORIGIN, this.s[top], this.s[1 - top], t, b); r = { by: top === 0 ? [t, b] : [b, t] }; this.cache.set(k, r); }
+    return r;
+  }
+  /** Goals only: u = 0 at a, 1 at b. Call finish() afterwards (possibly after adding motion on top). */
+  mix(a: PairKeyGoals, fa: Frame, b: PairKeyGoals, fb: Frame, u: number): void {
+    for (let i = 0; i < 2; i++) { toWorld(a.by[i].g, fa, this.wa[i].g); this.wa[i].hold = a.by[i].hold; toWorld(b.by[i].g, fb, this.wb[i].g); this.wb[i].hold = b.by[i].hold; this.out[i].g.blend(this.wa[i].g, this.wb[i].g, u); }
+    this.fa = fa; this.fb = fb; this.u = u;
+  }
+  private fa: Frame = ORIGIN; private fb: Frame = ORIGIN; private u = 0;
+  /** Re-aim grips and solve both bodies. */
+  finish(top: number, passes = 3): void {
+    const S = this.s, G = this.out;
+    for (let i = 0; i < 2; i++) { S[i].trunk(G[i].g); S[i].caps.update(); }
+    separate(S[top], S[1 - top], G[top].g, G[1 - top].g); for (let i = 0; i < 2; i++) { S[i].trunk(G[i].g); S[i].caps.update(); }
+    for (let p = 0; p < passes; p++) for (let i = 0; i < 2; i++) { this.aim(i); S[i].limbs(G[i].g, S[1 - i].caps); }
+  }
+  private aim(i: number): void {
+    const me = this.s[i], opp = this.s[1 - i], g = this.out[i].g, u = this.u;
+    for (let l = 0; l < 4; l++) {
+      const ha = this.wa[i].hold[l], hb = this.wb[i].hold[l]; let w: number;
+      if (u <= 0 || ha === hb) { w = holdTarget(ha, l, this.wa[i].g, me, opp, this.fa.yaw); vcopy(g.pos[l], HP); qcopy(g.q[l], HQ4); }
+      else if (u >= 1) { w = holdTarget(hb, l, this.wb[i].g, me, opp, this.fb.yaw); vcopy(g.pos[l], HP); qcopy(g.q[l], HQ4); }
+      else {
+        const wa = holdTarget(ha, l, this.wa[i].g, me, opp, this.fa.yaw); vcopy(KP, HP); qcopy(KQ, HQ4); const wb = holdTarget(hb, l, this.wb[i].g, me, opp, this.fb.yaw);
+        for (let k = 0; k < 3; k++) g.pos[l][k] = KP[k] + (HP[k] - KP[k]) * u; if (!wa) qcopy(KQ, HQ4); else if (!wb) qcopy(HQ4, KQ); qslerp(g.q[l], KQ, HQ4, u); w = wa + (wb - wa) * u;
+      }
+      g.d[lo(l) + L_QW] = w;
+    }
+  }
+}
+const KP = v3(), KQ = q4();
