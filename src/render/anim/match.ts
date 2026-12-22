@@ -23,6 +23,7 @@ export function fillView(o: FView, p: MatchState, c: MatchState, i: number, al: 
   o.tx = same ? L(a.action.tx, b.action.tx) : b.action.tx; o.ty = same ? L(a.action.ty, b.action.ty) : b.action.ty; o.tz = same ? L(a.action.tz, b.action.tz) : b.action.tz;
   o.breath = a.breath + (b.breath - a.breath - Math.round(b.breath - a.breath)) * k; o.tick = c.tick - (1 - k) * Math.max(1, c.tick - p.tick); return o;
 }
+/** Ticks men tied up need to stand where their hold wants them, from nothing. */ const SETTLE = 40;
 export class MatchAnim {
   readonly f: [FighterAnim, FighterAnim]; readonly v: [FView, FView] = [newView(), newView()];
   readonly head: [Vec, Vec] = [v3(), v3()]; private readonly lx = [0, 0]; private readonly lz = [0, 0]; private readonly blow = [0, 0]; private readonly seam = [0, 0]; private started = false; private readonly pair: GrappleLayer; private n = 0;
@@ -64,7 +65,10 @@ export class MatchAnim {
       // pictures that were never drawn: their ticks happened all the same, and the state before this one says where to
       if (this.started && gap > 1 && gap <= 40 && this.past) for (let k = 1; k < gap; k++) { const u = k / (gap - 1); this.step(this.past, p, u); }
       else if (gap > 40) this.started = false;
-      this.step(p, c, 1); this.tick = c.tick; this.past = cloneState(c);
+      const anew = !this.started; this.step(p, c, 1);
+      // Picked up in the middle of a hold (a reload, a hidden tab): the feet have no history, so they find their places before anybody looks.
+      if (anew && GrappleLayer.active(c)) for (let k = 0; k < SETTLE; k++) this.step(c, c, 1);
+      this.tick = c.tick; this.past = cloneState(c);
     }
     const a = frozen ? 1 : alpha; for (let i = 0; i < 2; i++) { const f = this.f[i]; (f.drawn ??= new Pose(f.rig)).between(this.was[i], f.solver.pose, a); if (!frozen) { fillView(this.v[i], p, c, i, alpha); this.besides(i); } f.headCentre(this.head[i], f.drawn); }
     if (this.liftBy !== -1) { const f = this.f[this.liftBy], p2 = f.pose, q = p2.P[p2.rig.id[f.mood.lifted ? 'handR' : 'handL']]; vset(this.lifted, q[0], q[1] - 0.05, q[2]); }
