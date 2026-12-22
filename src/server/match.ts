@@ -50,6 +50,8 @@ const LINGER_MS = 300;
 
 class Seat {
   connected = true; ready = false; absent = false;
+  /** Took the seat back and is loading the fight again. */
+  returning = false;
   frames: (InputFrame | null)[] = new Array(RING).fill(null);
   /** Highest tick such that every input after the epoch base up to it has arrived. */
   contiguous = 0;
@@ -107,7 +109,7 @@ export class MatchHost {
     const s = this.seats[p];
     if (k.tag !== this.tag || !s.connected) return;
     s.heardAt = s.inputAt = now; s.echo = k.time; s.echoAt = now; s.rtt = k.rtt;
-    if (k.ready) s.ready = true;
+    if (k.ready) { s.ready = true; s.returning = false; }
     if (k.ack > s.ack && k.ack <= this.tick) s.ack = k.ack;
     if (k.epoch !== this.epoch || this.mode !== 'live' || this.ended) return;
     for (let i = 0; i < k.frames.length; i++) {
@@ -136,13 +138,13 @@ export class MatchHost {
   detach(p: 0 | 1, now: number): void {
     const s = this.seats[p];
     if (!s.connected) return;
-    s.connected = false; s.goneAt = now;
+    s.connected = s.returning = false; s.goneAt = now;
     if (this.mode === 'live' && !s.absent) this.pause(p, now);
   }
   /** Seat taken back. The caller sends a fresh snapshot. */
   attach(p: 0 | 1, now: number): void {
     const s = this.seats[p];
-    s.connected = true; s.ready = false; s.heardAt = s.inputAt = now; s.echo = -1; s.ack = this.tick;
+    s.connected = s.returning = true; s.ready = false; s.heardAt = s.inputAt = now; s.echo = -1; s.ack = this.tick;
   }
   needsSnapshot(p: 0 | 1): boolean { return this.tick - this.seats[p].ack > MAX_RECORDS; }
   /** The client was given a snapshot of the current tick. */
@@ -167,7 +169,7 @@ export class MatchHost {
   }
   private pause(p: 0 | 1, now: number): void {
     const s = this.seats[p];
-    this.mode = 'paused'; s.goneAt = now; s.pauses++; s.ready = false;
+    this.mode = 'paused'; s.goneAt = now; s.pauses++; s.ready = s.returning = false;
     this.newEpoch();
   }
   private go(now: number, delay: number): void {
@@ -178,7 +180,7 @@ export class MatchHost {
     const s = this.seats[p], t = this.timing;
     if (!s.goneAt) return 0;
     if (s.pauses > t.maxPauses) return 0;
-    return Math.max(0, Math.min(t.graceMs, t.graceBudgetMs - s.graceUsed) + (s.connected && !s.ready ? t.loadGraceMs : 0) - (now - s.goneAt));
+    return Math.max(0, Math.min(t.graceMs, t.graceBudgetMs - s.graceUsed) + (s.returning ? t.loadGraceMs : 0) - (now - s.goneAt));
   }
   private here(p: 0 | 1): boolean { const s = this.seats[p]; return s.absent || (s.connected && s.ready); }
 

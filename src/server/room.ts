@@ -34,6 +34,11 @@ export class Room {
 
   constructor(readonly code: string, readonly ownerIp: string, private o: RoomOptions, now: number) { this.activeAt = this.emptyAt = now; }
 
+  /** Nobody connected and no fight: kept only in case its host comes back. */
+  get deserted(): boolean { return this.stage !== 'fighting' && !this.players.some((p) => p?.member); }
+  /** Since when it has been deserted. */
+  get desertedAt(): number { return this.emptyAt; }
+
   // ------------------------------------------------------------ seats
   private indexOf(m: Member): 0 | 1 | null { return this.players[0]?.member === m ? 0 : this.players[1]?.member === m ? 1 : null; }
 

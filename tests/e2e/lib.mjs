@@ -45,10 +45,12 @@ export function buildGame() {
  * The address to test. With --base=URL that server is used as it is. Otherwise the game is built from the current
  * source and served on a free port for as long as this script lives, so a script never tests a stale build or
  * somebody else's server.
+ * `serve.child` is the process, for tests that take it away.
  */
 export async function serve(env = {}) {
   if (args.base) return args.base;
   const child = spawn(process.execPath, [join(buildGame(), 'server/index.js')], { cwd: root, env: { ...process.env, PORT: '0', CAGEWORK_SERVER_PORT: '0', CAGEWORK_DEV: '1', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+  serve.child = child;
   const stop = () => { child.kill('SIGTERM'); };
   process.on('exit', stop); for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1));
   return new Promise((ok, bad) => {

@@ -310,7 +310,7 @@ export class App {
     this.closeRoom();
     const s: JoinScreen = joinScreen(this.settings.name, code, {
       create: (name) => { this.change({ name }); s.busy('Opening a room'); void this.connect(s, (l) => l.create(name)); },
-      join: (c, name) => { this.change({ name }); s.busy(`Joining ${c}`); void this.connect(s, (l) => l.join(c, name)); },
+      join: (c, name) => { this.change({ name }); s.busy(`Joining ${c}`); this.setUrl(c); void this.connect(s, (l) => l.join(c, name)); },
       back: () => this.title(),
     });
     this.show(s);
@@ -320,7 +320,7 @@ export class App {
   private async openRoom(code: string): Promise<void> {
     this.join(code);
     if (!this.settings.name) return;
-    const s = this.screen as JoinScreen; s.busy(`Joining ${code}`);
+    const s = this.screen as JoinScreen; s.busy(`Joining ${code}`); this.setUrl(code);
     await this.connect(s, (l) => l.join(code, this.settings.name));
   }
   private async connect(s: JoinScreen, how: (l: LobbyClient) => Promise<LobbyView>): Promise<void> {

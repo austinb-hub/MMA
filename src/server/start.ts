@@ -68,7 +68,9 @@ export async function startServer(o: StartOptions): Promise<Running> {
     let onFast: (b: Uint8Array) => void = () => {};
     const signalOut = (m: object): void => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
     const conn: Conn & { peer: RtcPeer | null } = {
-      ip: clientIp(req), host: String(req.headers['x-forwarded-host'] ?? req.headers.host ?? ''),
+      ip: clientIp(req),
+      // Behind a proxy or a tunnel the page's own address is the one that works, whatever name it goes by.
+      host: req.headers['x-forwarded-for'] || req.headers['x-forwarded-proto'] ? '' : String(req.headers.host ?? ''),
       peer: null,
       sendText: (s) => { if (ws.readyState !== WebSocket.OPEN) return; if (ws.bufferedAmount > MAX_UNREAD) { ws.terminate(); return; } ws.send(s); },
       sendFast: (b) => {

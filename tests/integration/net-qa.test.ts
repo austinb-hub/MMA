@@ -41,6 +41,9 @@ describe('connections are given back', () => {
     const w = new World(12), a = new Machine(w, net(200), 'Anna'); let fail = ''; void a.lobby.create('Anna').catch((e: { code: string }) => { fail = e.code; });
     await w.run(620); a.lobby.leave(); await w.run(3000); expect(fail).toBe('server-unreachable'); expect(a.lobby.view).toBe(null); expect(a.connected).toBe(false); expect(w.server.clients.size).toBe(0); expect(w.server.rooms.size).toBe(0);
   });
+  it('rooms left by closing the tab do not lock their owner out', async () => {
+    const w = new World(13); for (let i = 0; i < 12; i++) { const m = new Machine(w, net(20), `P${i}`, '1.2.3.4'); void m.lobby.create('X'); await w.run(500); expect(m.lobby.view?.stage).toBe('waiting'); m.kill(); await w.run(200); } expect(w.server.rooms.size).toBe(6);
+  });
   it('a connection without a room is closed after a minute', () => {
     const s = new GameServer(), c = raw(s); c.say(hello(s)); s.update(30000); expect(c.closed).toEqual([]); s.update(70000); expect(c.closed).toEqual([1000]);
   });
@@ -81,6 +84,10 @@ describe('a slow machine costs only its owner', () => {
   it('a pulled cable still pauses at once, worker or not', async () => {
     const w = new World(8), a = new Machine(w, net(60), 'Anna'), b = new Machine(w, net(60), 'Benno'), code = await startFight(w, a, b, { roundSeconds: 60 }); await w.run(3000);
     b.frozenUntil = w.now + 8000; b.unplugged = true; await w.run(1700); expect(w.server.rooms.get(code)!.match!.mode).toBe('paused');
+  });
+  it('somebody whose line is dead gets the plain 20 s, not the extra time for loading', async () => {
+    const w = new World(14), a = new Machine(w, net(60), 'Anna'), b = new Machine(w, net(60), 'Benno'), code = await startFight(w, a, b, { roundSeconds: 60 }), host = w.server.rooms.get(code)!.match!; await w.run(3000);
+    b.unplugged = true; await w.run(1600); expect(a.session!.status.graceSeconds).toBeLessThanOrEqual(20); expect(host.state.finish).toBe(0); await w.run(20500); expect(host.state.finish).toBe(Finish.Disconnect);
   });
   it('a player who is back but still loading is not timed out at 20 s', async () => {
     const w = new World(9), a = new Machine(w, net(60), 'Anna'), b = new Machine(w, net(60), 'Benno'), code = await startFight(w, a, b, { roundSeconds: 60 }); await w.run(3000);

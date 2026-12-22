@@ -147,8 +147,10 @@ export class GameServer {
     if (!c.greeted) return c.offence(now);
     if (m.k === 'create') {
       if (c.room) this.exit(c, now);
-      let mine = 0; for (const r of this.rooms.values()) if (r.ownerIp === c.conn.ip) mine++;
-      if (this.rooms.size >= this.o.maxRooms || mine >= this.o.maxRoomsPerIp) { c.send({ k: 'error', code: 'server-full' }); return; }
+      const mine = [...this.rooms.values()].filter((r) => r.ownerIp === c.conn.ip);
+      // A room somebody walked away from by closing the tab must not stand in the way of their next one.
+      if (mine.length >= this.o.maxRoomsPerIp) { const old = mine.filter((r) => r.deserted).sort((a, b) => a.desertedAt - b.desertedAt)[0]; if (old) { this.rooms.delete(old.code); mine.splice(mine.indexOf(old), 1); } }
+      if (this.rooms.size >= this.o.maxRooms || mine.length >= this.o.maxRoomsPerIp) { c.send({ k: 'error', code: 'server-full' }); return; }
       const room = new Room(this.newCode(), c.conn.ip, {
         timing: this.o.timing, minRoundSeconds: this.o.minRoundSeconds, intro: this.o.intro, seatHoldMs: this.o.seatHoldMs, waitHoldMs: this.o.waitHoldMs, idleMs: this.o.idleMs, waitIdleMs: this.o.waitIdleMs,
         random32: this.o.random32, newToken: () => randomUUID(),
