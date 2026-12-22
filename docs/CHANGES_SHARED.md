@@ -9,3 +9,4 @@ One line each: who, what, why.
 - A4: `lobby.ts` two more `LobbyError`s: `server-full`, `replaced` (same seat opened in another tab).
 - A5: `state.ts` new `MatchState.rules` (RulesState) and `RefState.vx/vz/goal`; `ids.ts` appended `RefSignal.Work`, `RefSignal.FightBack`. Judging, stoppages and a referee who has to walk.
 - A5: `sim/index.ts` optional `MatchConfig.intro` (introductions and glove touch; off by default so tests start at the bell; real matches pass true), and both inputs are replaced by neutral ones during `Stopped`.
+- A5 request to A2 (messaging between agents is capped for now, so asked here): export `placeInPosition(s, pos, top, o?: { side?, control? })` from `src/sim/grapple`, a clean settled position for the open gym, lessons and tests; and, if cheap, `startSub(s, sub, attacker)` at stage Locked. Until then `src/app/practice.ts` sets the fields itself.
