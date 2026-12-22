@@ -23,12 +23,13 @@ const limbAt = (b: number, seg: number, vol: number): number => ((b * SEGS + seg
 /** How far flesh gives before it pushes back, metres. */ const GIVE = { trunk: 0.022, limb: 0.018, shin: 0.012 };
 
 interface Side { s: BodySolver; vol: WorldCapsule[]; bone: number[]; seg: number[]; /** root, elbow or knee, wrist or ankle of each limb */ j: Vec[]; goal: Vec[]; was: Vec[]; hold: number[]; dP: Vec; dR: Vec; dH: Vec; kP: Vec; kR: Vec; kH: Vec; lying: number; mass: number }
-/** The keys lead below the first share of the reach, the shortest way above the second. */ const LEAD = (typeof process !== 'undefined' && process.env.LEAD ? process.env.LEAD.split(',').map(Number) : [0.5, 0.95]);
-const CAP = +(globalThis as any).process?.env.CAP || 0.11;
+/** The keys lead below the first share of the reach, the shortest way above the second. */ const LEAD = [0.5, 0.95] as const;
+const CAP = 0.11;
 const HIT = closest(), A = v3(), B = v3(), C = v3(), D = v3(), N = v3(), X = v3(), Y = v3(), Q: Quat = q4();
 
 export class Press {
   readonly m: readonly [Side, Side];
+  /** 1 while no movement is under way: then a man on his back rests on it, however high he carries his hips to choke somebody with his legs. */ calm = 0;
   constructor(s: readonly [BodySolver, BodySolver]) {
     this.m = s.map((o) => {
       const c = o.caps, id = o.rig.id, n = ['pelvis', 'belly', 'chest', 'shoulders', 'head'], bone = n.map((x) => o.rig.capsules.find((q) => q.name === x)!.bone);
@@ -123,7 +124,7 @@ export class Press {
     }
   }
   project(G: readonly [Goals, Goals], aim: (b: number) => void, tight: readonly (readonly number[])[], outer = 4, inner = 3, world = true): void {
-    const M = this.m; for (let b = 0; b < 2; b++) { const o = M[b], k = o.s.rig.k; o.lying = 1 - smooth(0.19, 0.3, G[b].pelvis[1] / k); o.mass = 1 - 0.65 * o.lying; o.dP.fill(0); o.dR.fill(0); o.dH.fill(0); this.volumes(o); this.joints(o); this.start(b, G[b], tight[b]); }
+    const M = this.m; for (let b = 0; b < 2; b++) { const o = M[b], k = o.s.rig.k; const y = G[b].pelvis[1] / k, q = G[b].chestQ, up = 2 * (q[1] * q[2] - q[3] * q[0]); o.lying = Math.max(1 - smooth(0.19, 0.3, y), this.calm * smooth(0.3, 0.6, up) * (1 - smooth(0.42, 0.58, y))); o.mass = 1 - 0.65 * o.lying; o.dP.fill(0); o.dR.fill(0); o.dH.fill(0); this.volumes(o); this.joints(o); this.start(b, G[b], tight[b]); }
     for (let it = 0; it < outer; it++) {
       this.trunks(-1, world);
       for (let n = 0; n < inner; n++) { for (let b = 0; b < 2; b++) this.limbs(b, n === 0); this.legs(); for (let b = 0; b < 2; b++) this.bones(b, G[b]); }

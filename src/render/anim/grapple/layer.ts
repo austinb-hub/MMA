@@ -52,11 +52,11 @@ export class GrappleLayer {
       const t = sat((p - ta) / Math.max(1e-4, tb - ta)), ease = last ? undefined : K[i].ease, u = ease ? EASE[ease](t) : through(t, i > 0 ? 1 : 0, last ? 0 : 1);
       if (!ka) pp.mixStanding(this.stand, kb ?? from, fb, u); else if (!kb) pp.mixStanding(this.stand, ka, fa, 1 - u); else pp.mix(ka, fa, kb, fb, u);
     } else this.settled(curr, from);
-    this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); pp.finish(moving && p > 0.5 ? g.toTop : g.top, 3, dt);
+    this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); pp.calm = this.calm; this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); pp.finish(moving && p > 0.5 ? g.toTop : g.top, 3, dt);
     for (let i = 0; i < 2; i++) this.blows[i].play(this.f[i], v[i], this.f[1 - i].solver, !POSITIONS[g.pos].standing, dt, () => { pp.clear(i as 0 | 1); }); this.was = true; return true;
   }
   /** The hold on the picture: its four keys (from, setup, locked, finishing), which submission it is and how deep, 0..3. Outlives the submission until the grip has been let go. */
-  private hold: PairKeyGoals[] | null = null; private holdId = 0; private depth = 0;
+  private calm = 0; private hold: PairKeyGoals[] | null = null; private holdId = 0; private depth = 0;
   /** Where the bodies really are when something new begins, if that is not the bare position: sat up to punch, or still in a hold. */
   private away: PairKeyGoals | null = null; private at = -1;
   private settled(s: MatchState, from: PairKeyGoals): void {

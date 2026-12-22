@@ -170,6 +170,7 @@ export class PairPlayer {
     P.play(G, aim, this.tight, dt);
     for (let p = 1; p < passes; p++) for (let i = 0; i < 2; i++) { aim(i); this.bend(G[i], P, i, S[i]); S[i].limbs(G[i], S[1 - i].caps); }
   }
+  set calm(v: number) { this.press.calm = v; }
   /** They were not holding each other: nothing carries over. */ forget(): void { this.press.forget(); }
   private readonly tight = [[0, 0, 0, 0], [0, 0, 0, 0]];
   /** A man who has leaned into a blow, taken back out of the man he hits. */

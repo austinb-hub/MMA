@@ -7,7 +7,7 @@
 import { type Quat, type Vec, clampN, cross, len, q4, qbasis, qconj, qcopy, qexp, qlog, qmul, qrot, v3, vcopy, vset } from '../../core/q';
 import { Offset, absorb } from '../inertia';
 
-/** How fast a limb may carry on through a seam, rad/s. Little: past the seam it is another man it would carry on into. */ const COAST = +(globalThis as any).process?.env.COAST || 4;
+/** How fast a limb may carry on through a seam, rad/s. Little: past the seam it is another man it would carry on into. */ const COAST = 4;
 const F: Quat = q4(), Q: Quat = q4(), V = v3(), X = v3(), Y = v3(), D = v3(), J = v3();
 export class HeldLimb {
   /** As in LimbSeam. In: where the solver put it, seen from `root` in the same axes. Out: the same with jumps smoothed. */ readonly end = v3(); readonly knee = v3(); readonly turn = q4(); busy = false;
