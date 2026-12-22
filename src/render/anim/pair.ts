@@ -2,12 +2,13 @@
  * Paired poses: PairPose data (anim/grapple/poses) -> goals for both bodies, with grips that stay on the
  * other body. Frame: see grapple/poseSpec.ts. Pure TypeScript, runs in Node.
  */
-import { type Quat, type Vec, cross, len, norm, perp, q4, qbasis, qconj, qcopy, qlook, qmul, qrot, qset, qslerp, smooth, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
+import { type Quat, type Vec, cross, len, norm, perp, q4, qbasis, qconj, qcopy, qlook, qmul, qrot, qrotInv, qset, qslerp, smooth, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
 import type { BodyPose, LimbGoal, PairPose, V3 } from './grapple/poseSpec';
 import { CURL, FL, Goals, L_QW, THUMB, lo } from './goals';
 import { BodySolver, type CapsuleSet } from './solver';
 import { closest, segSeg } from './collide';
 import type { Rig } from '../body/rig';
+import { Press } from './grapple/press';
 
 export interface Frame { x: number; z: number; yaw: number }
 /** A limb held to a point on a body: 0 none, 1 own body, 2 the opponent. */
@@ -118,7 +119,7 @@ export function solvePair(pose: PairPose, mirror: boolean, f: Frame, top: BodySo
 }
 
 /** A pose solved once for a given couple, in the grapple frame. by[i] = goals of FIGHTER i. */
-export interface PairKeyGoals { by: [BodyGoals, BodyGoals] }
+export interface PairKeyGoals { by: [BodyGoals, BodyGoals]; /** which side of each other's trunk everything lies on (grapple/press.ts); missing = standing men */ sides?: Float32Array }
 /** Solved keys by pose, then by role assignment and side. Shared between players of the same couple. */
 export type KeyCache = Map<PairPose, PairKeyGoals[]>;
 const ORIGIN: Frame = { x: 0, z: 0, yaw: 0 };
@@ -129,34 +130,48 @@ const ORIGIN: Frame = { x: 0, z: 0, yaw: 0 };
 export class PairPlayer {
   /** Keys nobody had solved when they were needed: each one cost a frame. */ late = 0;
   private readonly wa: [BodyGoals, BodyGoals] = [newBodyGoals(), newBodyGoals()]; private readonly wb: [BodyGoals, BodyGoals] = [newBodyGoals(), newBodyGoals()];
-  readonly out: [Goals, Goals]; /** keys are solved on spare bodies: the live ones hold the picture on screen */ private readonly ks: [BodySolver, BodySolver];
+  readonly out: [Goals, Goals]; private readonly press: Press; private readonly kpress: Press; /** keys are solved on spare bodies: the live ones hold the picture on screen */ private readonly ks: [BodySolver, BodySolver];
   /** `out`: the fighters' own goal buffers, so whatever acts on a standing man (blows, breath) also acts on a held one. */
-  constructor(readonly s: [BodySolver, BodySolver], out: [Goals, Goals] = [new Goals(), new Goals()], private readonly cache: KeyCache = new Map()) { this.out = out; this.ks = [new BodySolver(s[0].rig), new BodySolver(s[1].rig)]; for (const k of this.ks) k.close = true; }
+  constructor(readonly s: [BodySolver, BodySolver], out: [Goals, Goals] = [new Goals(), new Goals()], private readonly cache: KeyCache = new Map()) { this.out = out; this.ks = [new BodySolver(s[0].rig), new BodySolver(s[1].rig)]; for (const k of this.ks) k.close = true; this.press = new Press(s); this.kpress = new Press(this.ks); }
   /** Solved once per pose object, role assignment and side. `_id` is only for the caller's own readability. */
   key(_id: string, pose: PairPose, top: number, mirror: boolean): PairKeyGoals {
     let c = this.cache.get(pose); if (!c) this.cache.set(pose, (c = [])); const k = top * 2 + (mirror ? 1 : 0); let r = c[k];
-    if (!r) { this.late++; for (const k of this.ks) k.forget(); const t = newBodyGoals(), b = newBodyGoals(); solvePair(pose, mirror, ORIGIN, this.ks[top], this.ks[1 - top], t, b); r = { by: top === 0 ? [t, b] : [b, t] }; c[k] = r; }
+    if (!r) { this.late++; for (const k of this.ks) k.forget(); const t = newBodyGoals(), b = newBodyGoals(); solvePair(pose, mirror, ORIGIN, this.ks[top], this.ks[1 - top], t, b); r = { by: top === 0 ? [t, b] : [b, t] }; this.firm(r); c[k] = r; }
     return r;
   }
+  /** A solved key: nobody inside anybody, and a note of who is on which side of what. */
+  private firm(r: PairKeyGoals): void {
+    const K = this.ks, by = r.by, P = this.kpress, G: [Goals, Goals] = [by[0].g, by[1].g], aim = (i: number): void => { updateHolds(by[i], K[i], K[1 - i], 0); roomy(G[i], K[i]); }; P.between(null, null, 0);
+    P.project(G, aim, by.map((x) => x.hold.map((h, l) => firmness(h, l, x.g.pos[l]))), 5, 3, false);
+    // free limbs keep what the bodies made of them; what is held is found again on the live bodies every frame
+    for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) if (!by[i].hold[l].who) { vadd(G[i].pos[l], G[i].pos[l], P.off[i][l]); P.off[i][l].fill(0); }
+    for (let p = 0; p < 3; p++) for (let i = 0; i < 2; i++) { aim(i); this.bend(G[i], P, i, K[i]); K[i].limbs(G[i], K[1 - i].caps); } r.sides = P.sides(); for (const k of K) k.led.fill(false);
+  }
+  private bend(g: Goals, P: Press, i: number, s: BodySolver): void { for (let l = 0; l < 4; l++) { vadd(g.pos[l], g.pos[l], P.off[i][l]); const b = P.bend[i][l], on = b[0] !== 0 || b[1] !== 0 || b[2] !== 0; s.led[l] = on; if (on) vcopy(g.pole[l], b); } roomy(g, s); }
   /** Goals only: u = 0 at a, 1 at b. Call finish() afterwards (possibly after adding motion on top). */
   mix(a: PairKeyGoals, fa: Frame, b: PairKeyGoals, fb: Frame, u: number): void {
     for (let i = 0; i < 2; i++) { toWorld(a.by[i].g, fa, this.wa[i].g); this.wa[i].hold = a.by[i].hold; toWorld(b.by[i].g, fb, this.wb[i].g); this.wb[i].hold = b.by[i].hold; }
-    this.start(fa, fb, u);
+    this.press.between(a.sides ?? null, b.sides ?? null, u); this.start(fa, fb, u);
   }
-  private start(fa: Frame, fb: Frame, u: number): void { this.fa = fa; this.fb = fb; this.u = u; for (let i = 0; i < 2; i++) this.out[i].blend(this.wa[i].g, this.wb[i].g, u); }
+  private start(fa: Frame, fb: Frame, u: number): void { this.fa = fa; this.fb = fb; this.u = u; for (let i = 0; i < 2; i++) { const o = this.out[i], a = this.wa[i].g, b = this.wb[i].g; o.blend(a, b, u); if (u > 0 && u < 1) for (let l = 0; l < 4; l++) turnPole(o.pole[l], a, b, o, l, u); } }
   /** Coming together or letting go: one end of the blend is the standing layer (world goals), the other a pair key. */
   mixStanding(stand: [Goals, Goals], b: PairKeyGoals, fb: Frame, u: number): void {
-    for (let i = 0; i < 2; i++) { this.wa[i].g.copy(stand[i]); this.wa[i].hold = RAW; toWorld(b.by[i].g, fb, this.wb[i].g); this.wb[i].hold = b.by[i].hold; } this.start(fb, fb, u);
+    for (let i = 0; i < 2; i++) { this.wa[i].g.copy(stand[i]); this.wa[i].hold = RAW; toWorld(b.by[i].g, fb, this.wb[i].g); this.wb[i].hold = b.by[i].hold; } this.press.between(null, b.sides ?? null, u); this.start(fb, fb, u);
   }
   private fa: Frame = ORIGIN; private fb: Frame = ORIGIN; private u = 0;
   /** Re-aim grips and solve both bodies. */
-  finish(top: number, passes = 3): void {
-    const S = this.s, G = this.out;
+  finish(top: number, passes = 3, dt = 0): void {
+    const S = this.s, G = this.out, P = this.press; void top;
     for (let i = 0; i < 2; i++) { S[i].trunk(G[i]); S[i].caps.update(); }
-    // two trunks touch at several places at once: pushing them out of the worst one can press them into the next
-    for (let k = 0; k < 4; k++) { const deep = separate(S[top], S[1 - top], G[top], G[1 - top], 0.03); for (let i = 0; i < 2; i++) { S[i].trunk(G[i]); S[i].caps.update(); } if (deep < 0.004) break; }
-    for (let p = 0; p < passes; p++) for (let i = 0; i < 2; i++) { this.aim(i); for (let s = 0; s < 2; s++) if (this.feet?.[i][s]) this.feet[i][s]!(G[i]); S[i].limbs(G[i], S[1 - i].caps); }
+    const aim = (i: number): void => { this.aim(i); for (let s = 0; s < 2; s++) if (this.feet?.[i][s]) this.feet[i][s]!(G[i]); roomy(G[i], S[i]); }, u = this.u;
+    for (let i = 0; i < 2; i++) { aim(i); S[i].led.fill(true); S[i].limbs(G[i], S[1 - i].caps); for (let l = 0; l < 4; l++) this.tight[i][l] = l >= FL && this.feet?.[i][l - FL] ? 1 : firmness(this.wa[i].hold[l], l, this.wa[i].g.pos[l]) * (1 - u) + firmness(this.wb[i].hold[l], l, this.wb[i].g.pos[l]) * u; }
+    P.play(G, aim, this.tight, dt);
+    for (let p = 1; p < passes; p++) for (let i = 0; i < 2; i++) { aim(i); this.bend(G[i], P, i, S[i]); S[i].limbs(G[i], S[1 - i].caps); }
   }
+  /** They were not holding each other: nothing carries over. */ forget(): void { this.press.forget(); }
+  private readonly tight = [[0, 0, 0, 0], [0, 0, 0, 0]];
+  /** A man who has leaned into a blow, taken back out of the man he hits. */
+  clear(i: 0 | 1): number { return this.press.clear(i, this.out[i]); }
   /** Overrides for planted feet: [fighter][foot] writes the foot goal after grips are aimed. */
   feet: (((g: Goals) => void) | null)[][] | null = null;
   /**
@@ -180,6 +195,32 @@ export class PairPlayer {
       g.d[lo(l) + L_QW] = w;
     }
   }
+}
+/** How firmly a limb stays where the pose puts it when bodies push: a post or a grip a good deal, a limb in the air hardly. */
+const firmness = (h: Hold, l: number, p: Vec): number => (h.raw ? 0.3 : h.who ? 0.85 : h.planted || p[1] < 0.11 ? 0.75 : 0.25);
+/**
+ * A hand cannot be at its own shoulder nor a foot at its own hip: closer than a folded limb it slides past on the front of the body.
+ * Going through the joint is what makes an arm whip round. `least` as shares of the limb's length.
+ */
+const FOLD = [0.44, 0.5];
+function roomy(g: Goals, S: BodySolver): void {
+  for (let l = 0; l < 4; l++) {
+    const arm = l < 2, d = arm ? S.rig.arm[l] : S.rig.leg[l - 2], m = (d.a + d.b) * FOLD[arm ? 0 : 1], q = arm ? g.chestQ : g.pelvisQ, e = l & 1 ? -1 : 1; vsub(PA, g.pos[l], S.pose.P[d.root]);
+    if (arm) { // across his own body a hand passes in front of it, and above the shoulder it is not behind the back
+      qrotInv(PC, q, PA); const in_ = smooth(0.06, -0.1, PC[0] * e), high = smooth(-0.1, 0.08, PC[1]), z = Math.max((0.15 * S.rig.k + 0.3) * in_ - 0.3, 0.26 * high - 0.3); if (PC[2] < z) { PC[2] = z; qrot(PA, q, PC); vadd(g.pos[l], S.pose.P[d.root], PA); }
+    } const r2 = PA[0] * PA[0] + PA[1] * PA[1] + PA[2] * PA[2]; if (r2 >= m * m) continue;
+    if (arm) vset(PB, 0.25 * e, -0.3, 0.92); else vset(PB, 0.15 * e, -0.6, 0.78); qrot(PB, q, PB); norm(PB); const c = PA[0] * PB[0] + PA[1] * PB[1] + PA[2] * PB[2]; vmad(g.pos[l], g.pos[l], PB, -c + Math.sqrt(Math.max(0, m * m - r2 + c * c)));
+  }
+}
+const PA = v3(), PB = v3(), PC = v3();
+/**
+ * Which way an elbow or knee points between two poses: turned with the ribcage or the hips from the one to the other, never blended
+ * through nothing. Half a turn apart it goes the way joints go: elbows down and out, knees forward.
+ */
+function turnPole(o: Vec, a: Goals, b: Goals, now: Goals, l: number, u: number): void {
+  const arm = l < 2, e = l & 1 ? -1 : 1; qrotInv(PA, arm ? a.chestQ : a.pelvisQ, a.pole[l]); qrotInv(PB, arm ? b.chestQ : b.pelvisQ, b.pole[l]); if (norm(PA) < 1e-4 || norm(PB) < 1e-4) return;
+  const c = Math.max(-1, Math.min(1, PA[0] * PB[0] + PA[1] * PB[1] + PA[2] * PB[2])), w = smooth(-0.3, -0.9, c) * 4 * u * (1 - u); if (arm) vset(PC, 0.7 * e, -0.7, 0.1); else vset(PC, 0.35 * e, 0, 0.95);
+  const th = Math.acos(c), sn = Math.sin(th), ka = sn > 0.05 ? Math.sin((1 - u) * th) / sn : 1 - u, kb = sn > 0.05 ? Math.sin(u * th) / sn : u; for (let i = 0; i < 3; i++) PA[i] = PA[i] * ka + PB[i] * kb; if (norm(PA) < 1e-3) vcopy(PA, PC); for (let i = 0; i < 3; i++) PA[i] += (PC[i] - PA[i]) * w; norm(PA); qrot(o, arm ? now.chestQ : now.pelvisQ, PA);
 }
 const KP = v3(), KQ = q4();
 const RAW: Hold[] = [0, 1, 2, 3].map(() => ({ who: 0, anchor: '', off: v3(), hasOff: false, dir: null, planted: false, raw: true }));

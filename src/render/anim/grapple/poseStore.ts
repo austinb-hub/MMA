@@ -26,7 +26,7 @@ export function poseJobs(): readonly PoseJob[] {
 }
 /** What a worker needs to rebuild a man, and what it sends back: [job, goals of fighter 0, of fighter 1]. */
 export interface PoseOrder { bones: { name: string; parent: number }[]; bodies: [Rig['body'], Rig['body']]; part: number; parts: number }
-export interface PoseAnswer { i: number; d: [Float64Array, Float64Array]; hold: [Hold[], Hold[]] }
+export interface PoseAnswer { i: number; d: [Float64Array, Float64Array]; hold: [Hold[], Hold[]]; sides: Float32Array }
 export const slot = (top: number, mirror: boolean): number => top * 2 + (mirror ? 1 : 0);
 
 export class PoseStore {
@@ -48,9 +48,9 @@ export class PoseStore {
   get busy(): boolean { return this.workers.length > 0; }
   private take(got: PoseAnswer[]): void {
     const jobs = poseJobs();
-    for (const { i, d, hold } of got) {
+    for (const { i, d, hold, sides } of got) {
       const [pose, top, mirror] = jobs[i], k = slot(top, mirror); let c = this.cache.get(pose); if (!c) this.cache.set(pose, (c = [])); if (c[k]) continue;
-      const g = d.map((x) => { const y = new Goals(); y.d.set(x); return y; }); c[k] = { by: [{ g: g[0], hold: hold[0] }, { g: g[1], hold: hold[1] }] };
+      const g = d.map((x) => { const y = new Goals(); y.d.set(x); return y; }); c[k] = { by: [{ g: g[0], hold: hold[0] }, { g: g[1], hold: hold[1] }], sides };
     }
   }
   /** The next pose nobody has solved yet, for spare moments when there is no worker. */
