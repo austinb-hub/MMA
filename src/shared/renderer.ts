@@ -1,4 +1,5 @@
 import type { MatchState, SimEvent } from './state';
+import type { Night } from '../sim/night';
 /** Implemented by src/render (Agent 3). Consumed by src/app and src/ui (Agent 5). Nothing else in render is public. */
 export type CameraMode = 'broadcast' | 'corner' | 'overhead' | 'replay' | 'intro';
 export type Quality = 'low' | 'medium' | 'high';
@@ -36,6 +37,8 @@ export interface MatchRenderer {
   project(x: number, y: number, z: number): { x: number; y: number; visible: boolean };
   /** Camera yaw this frame, so src/input can turn screen directions into fighter-relative ones. */
   readonly cameraYaw: number;
+  /** What the building remembers (marks on the canvas, the crowd), from the session. Left unset, the renderer keeps one of its own from what it is shown. */
+  night?: Night | null;
   /** What is on screen is the finish being shown again, not the present. */
   readonly replaying: boolean;
   dispose(): void;
