@@ -32,11 +32,14 @@ const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.P
  * the camera are followed. But when the two run past each other, or the picture cuts to the other side, left and right
  * change places in a moment: a key that was already down then goes on meaning what it meant when it was pressed, and
  * the new picture counts from the next press.
+ * That starts with the bell. The cameras of the introductions and the breaks look from anywhere, so a key that was already
+ * down then takes its meaning from the first picture of the round.
  */
 export class HeldFrame {
   private key = ''; private at = 0;
   /** Camera direction to read this screen direction with. */
-  yaw(sx: number, sy: number, cameraYaw: number, fighterYaw: number): number {
+  yaw(sx: number, sy: number, cameraYaw: number, fighterYaw: number, live = true): number {
+    if (!live) { this.key = ''; return cameraYaw; }
     const key = Math.hypot(sx, sy) < 0.3 ? '' : String(Math.round(Math.atan2(sy, sx) / (Math.PI / 4)) & 7), now = wrap(cameraYaw - fighterYaw); // an eighth of a turn: a stick is never quite still
     if (key !== this.key) { this.key = key; this.at = now; }
     return key === '' || Math.abs(wrap(now - this.at)) < TURNED ? cameraYaw : fighterYaw + this.at;

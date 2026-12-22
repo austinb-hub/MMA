@@ -25,6 +25,8 @@ export function cameraFor(s: MatchState): CameraMode {
 /** Drives one fight: session, renderer and sound in step. Owns the session, borrows the rest. */
 export class FightRunner {
   private over = false;
+  /** A picture of the running round has been drawn. */
+  private shown = false;
   private camera: CameraMode | null = null;
   /** Milliseconds between 3D pictures. 0 draws every frame. Raised only by tests on machines that draw in software. */
   drawGap = 0;
@@ -35,6 +37,8 @@ export class FightRunner {
     const { session, renderer, input } = this, me = session.localIndex;
     const before = session.view().curr;
     if (renderer) { input.cameraYaw = renderer.cameraYaw; renderer.night = session.night; }
+    // The camera of an introduction or a break may look from anywhere: directions count once the round has been on the screen.
+    if (before.phase !== MatchPhase.Fighting) this.shown = false; input.live = this.shown;
     input.fighterYaw = before.fighters[me].yaw;
     input.grappling = before.fighters[me].mode === Mode.Grappling;
     session.update(nowMs, input.sample);
@@ -43,7 +47,7 @@ export class FightRunner {
     this.owed += dt;
     if (!renderer) { this.owed = 0; this.undrawn = []; }
     // A frame's own time can lie before the end of the last, slow one. Without a gap to keep, every frame is drawn.
-    else if (!this.drawGap || nowMs - this.drawn >= this.drawGap) { renderer.frame(v, this.undrawn.length ? this.undrawn.concat(events) : events, this.owed, me); this.drawn = performance.now(); this.owed = 0; this.undrawn = []; }
+    else if (!this.drawGap || nowMs - this.drawn >= this.drawGap) { this.shown = v.curr.phase === MatchPhase.Fighting; renderer.frame(v, this.undrawn.length ? this.undrawn.concat(events) : events, this.owed, me); this.drawn = performance.now(); this.owed = 0; this.undrawn = []; }
     else this.undrawn.push(...events);
     const audio = this.audio(); if (audio) audio.night = session.night;
     audio?.update(v.prev, v.curr, events, dt, me);

@@ -27,5 +27,9 @@ describe('a held key keeps its meaning', () => {
     expect(at(h, 1, 0, -P / 2, P).mx).toBe(127); expect(at(h, 0, 0, -P / 2, P)).toEqual({ mx: 0, mz: 0 }); expect(at(h, 1, 0, -P / 2, P).mx).toBe(127); expect(at(h, -1, 0, -P / 2, P).mx).toBe(-127);
   });
   it('a press while the sides are wrong follows the picture, and is not turned over by the cut', () => { const h = new HeldFrame(); expect(at(h, 1, 0, P / 2, P).mx).toBe(-127); expect(at(h, 1, 0, -P / 2, P).mx).toBe(-127); });
+  it('a direction held since before the bell takes its meaning from the round, not from the camera of the introduction', () => {
+    const h = new HeldFrame(), read = (cam: number, live: boolean): number => toFighterFrame(1, 0, h.yaw(1, 0, cam, 0, live), 0, true).mx; // he faces +Z; the round is seen along +X
+    read(-P / 2, false); read(2.6, false); expect(read(P / 2, true)).toBe(127); expect(read(P / 2 + 0.3, true)).toBe(127); expect(read(-P / 2, true)).toBe(127); // and from there on it is held as before
+  });
   it('small turns of the camera are followed', () => { const h = new HeldFrame(); at(h, 0, 1, P / 2, 0); expect(h.yaw(0, 1, P / 2 + 0.4, 0)).toBeCloseTo(P / 2 + 0.4); });
 });

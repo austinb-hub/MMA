@@ -29,6 +29,8 @@ export class InputManager {
   capture: ((device: Device, code: string) => void) | null = null;
   /** When false, keys reach menus and text fields; when true the fight owns them. */
   fighting = false;
+  /** A round is on. Before the bell a held direction means nothing yet. */
+  live = false;
   cameraYaw = 0;
   private readonly held = new HeldFrame();
   fighterYaw = 0;
@@ -162,7 +164,7 @@ export class InputManager {
     if (!digital && Math.hypot(sx, sy) > 0.9) digital = true;
     // Screen right is right(cameraYaw); a fighter facing that way has yaw = cameraYaw - 90 degrees.
     const facing = this.grappling ? this.cameraYaw - Math.PI / 2 : this.fighterYaw;
-    return { b, ...toFighterFrame(sx, sy, this.held.yaw(sx, sy, this.cameraYaw, facing), facing, digital) };
+    return { b, ...toFighterFrame(sx, sy, this.held.yaw(sx, sy, this.cameraYaw, facing, this.live), facing, digital) };
   };
 
   setBindings(d: Device, b: Bindings): boolean { this.bindings[d] = b; return saveBindings(this.bindings); }
