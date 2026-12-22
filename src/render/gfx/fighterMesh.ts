@@ -18,6 +18,8 @@ import { Swell } from './swell';
 const IRIS: Record<string, [number, number, number]> = { achterberg: [0.33, 0.45, 0.55], quintanal: [0.24, 0.14, 0.07], varnhagen: [0.3, 0.42, 0.36], valadao: [0.2, 0.11, 0.05], obiora: [0.13, 0.07, 0.04], vaskelis: [0.42, 0.52, 0.6], rawhiti: [0.17, 0.1, 0.05], kobakhia: [0.3, 0.24, 0.12] };
 /** How far each man's lids hang at rest: nobody walks in startled. */
 const LIDS: Record<string, number> = { valadao: 0.24, obiora: 0.16, rawhiti: 0.14, achterberg: 0.12, varnhagen: 0.14, quintanal: 0.1, vaskelis: 0.08, kobakhia: 0.12 };
+/** A lid closes late: puffy at half the swelling, a slit near the end, shut only at the worst. */
+const shut = (v: number): number => { const s = Math.min(1, v); return s * (0.3 + 0.7 * s * s); };
 const lin = (c: number[]): THREE.Color => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
 
 /** Sweat beads, one tile for everybody. */
@@ -39,7 +41,7 @@ const CREASES = /* glsl */`if (vKit.y > .7) { vec3 q = vAt; float a = sin(q.y * 
 /** Blood lying on cloth, leather and tape. Shared by kit and referee. `uKitBlood`: left glove, right glove, shorts front, shorts back; `uKitWet` the same. */
 const KIT_BLOOD = /* glsl */`
 float kn3(vec3 p){ return texture2D(uDetail, p.xy * 2.1 + p.z).z * .5 + texture2D(uDetail, p.zy * 5.3 + p.x * 1.7).z * .3 + texture2D(uDetail, p.xz * 11. + p.y).z * .2; }
-float stainOf(float a, float n){ return a <= .004 ? 0. : smoothstep(1. - a * .95, 1.12 - a * .7, n + .18) * (.4 + .6 * a); }`;
+float stainOf(float a, float n){ n = (n - .5) * 2.4 + .5; return a <= .004 ? 0. : smoothstep(1.02 - .55 * a, 1.45 - .5 * a, n) * (.34 + .36 * a); } // in patches, and never the whole garment: after three rounds one can still see what colour it was`;
 const Q = new THREE.Quaternion();
 /** Nothing bulges, nothing is pressed. three.js starts a Vector4 with w = 1, and w is a height in metres here: whoever is never updated, like the referee, would be blown up. */
 const still = (): THREE.Vector4 => new THREE.Vector4(0, 0, 0, 0);
@@ -165,7 +167,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
   update(p: Pose, dt: number, f: FighterState | null, look: Look, face: Face): void {
     this.bones.update(p); this.clock += dt; this.pose = p; const u = this.u; u.uTime.value = this.clock; u.uSweat.value = Math.pow(Math.min(1, Math.max(0, (look.sweat - 0.14) / 0.8)), 1.25); /* he walks in dry */ u.uFlush.value = look.flush;
     let sl = 0, sr = 0; const br = Math.sin(((f?.breath ?? this.clock * 0.25) % 1) * 6.283), hard = f ? Math.min(1, 0.25 + f.body.wind + (1 - f.stamina) * 0.8) : 0.25, B = u.uBreath.value as THREE.Vector4[]; B[0].w = 0.0045 * hard * br + 0.002; B[1].w = 0.007 * hard * -br;
-    if (f) { this.puff(f); sl = f.swelling[Spot.LeftEye]; sr = f.swelling[Spot.RightEye]; this.flex(p); this.swing(p, dt); const tired = Math.min(0.5, (1 - f.stamina) * 0.4 + f.body.head * 0.3); (u.uRed.value as THREE.Vector2).set(Math.min(1, tired + f.bruises[Spot.LeftEye] * 0.8), Math.min(1, tired + f.bruises[Spot.RightEye] * 0.8)); }
+    if (f) { this.puff(f); sl = shut(f.swelling[Spot.LeftEye]); sr = shut(f.swelling[Spot.RightEye]); this.flex(p); this.swing(p, dt); const tired = Math.min(0.5, (1 - f.stamina) * 0.4 + f.body.head * 0.3); (u.uRed.value as THREE.Vector2).set(Math.min(1, tired + f.bruises[Spot.LeftEye] * 0.8), Math.min(1, tired + f.bruises[Spot.RightEye] * 0.8)); }
     const rest = this.def ? LIDS[this.a.id] ?? 0.12 : 0.12; (u.uFace.value as THREE.Vector4).set(Math.max(face.lidL, rest, sl * 0.95), Math.max(face.lidR, rest, sr * 0.95), face.brow, face.lips); (u.uMood.value as THREE.Vector3).set(face.pain, face.raise, face.blow);
   }
   private pose: Pose | null = null;

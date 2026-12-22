@@ -111,10 +111,10 @@ export function loadFighter(id: string): Promise<FighterAssets> {
   })();
   cache.set(id, p); p.catch(() => cache.delete(id)); return p;
 }
-/** Skin under the shorts lies 11 mm deeper than it is, from a finger's width inside each edge: what the cloth hides cannot come through it when a hip folds. */
+/** Skin under the shorts lies 14 mm deeper than it is, right up to each edge, where the band presses into him: what the cloth hides cannot come through it when a hip folds. */
 function tuck(pos: Float32Array, nor: Float32Array, S: Shared, [waist, hem]: readonly number[]): void {
   if (!waist) return; const own = S.raw.bones.map((b) => /^(hips|spine|glute|thigh|shin)/.test(b.name)), step = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  for (let i = 0; i < S.raw.verts; i++) { let w = 0; for (let c = 0; c < 4; c++) if (own[S.bi[i * 4 + c]]) w += S.bw[i * 4 + c] / 255; const y = pos[i * 3 + 1], k = 0.011 * w * step(hem, hem + 0.012, y) * step(waist, waist - 0.012, y); if (k > 0) for (let c = 0; c < 3; c++) pos[i * 3 + c] -= nor[i * 3 + c] * k; }
+  for (let i = 0; i < S.raw.verts; i++) { let w = 0; for (let c = 0; c < 4; c++) if (own[S.bi[i * 4 + c]]) w += S.bw[i * 4 + c] / 255; const y = pos[i * 3 + 1], k = 0.014 * w * step(hem - 0.004, hem + 0.006, y) * step(waist + 0.007, waist - 0.004, y); if (k > 0) for (let c = 0; c < 3; c++) pos[i * 3 + c] -= nor[i * 3 + c] * k; }
 }
 const raw = (S: Shared): number => S.raw.tris / 2;
 export const rosterId = (i: number): string => ROSTER[i].id;

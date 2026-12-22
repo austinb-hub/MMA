@@ -50,7 +50,7 @@ uniform sampler2D uMask, uDetail, uRelief, uBeads; uniform float uSweat, uFlush;
 vec4 skinMask; vec3 skinRel; vec3 skinN; float skinFilm = .3; vec4 dm = vec4(0.); vec2 dmSlope = vec2(0.); float gore = 0., open = 0., gShade = 1.;
 ${dmg ? `uniform sampler2D uFaceDmg, uBodyDmg;
 vec4 dmgAt(vec2 uv){ vec2 q = (uv - vec2(${R[0]}, ${R[1]})) / vec2(${R[2]}, ${R[3]}); vec4 b = texture2D(uBodyDmg, uv), f = texture2D(uFaceDmg, q); vec2 e = step(vec2(.004), q) * step(q, vec2(.996)); return mix(b, f, e.x * e.y); }
-float dmgH(vec4 d){ return smoothstep(.15, .9, d.b) * .45 - smoothstep(.72, .95, d.g) * 1.3; }` : ''}`)
+float dmgH(vec4 d){ return smoothstep(.15, .9, d.b) * .45 - smoothstep(.72, .95, d.g) * .6; }` : ''}`)
   .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
   skinMask = texture2D(uMask, vMapUv); skinRel = texture2D(uRelief, vMapUv).xyz; float rep = abs(vTan.w), hot = texture2D(uDetail, vMapUv * rep * .11).z;
   diffuseColor.rgb *= 1. - vec3(.05, .075, .085) * skinRel.b;
@@ -68,7 +68,7 @@ float dmgH(vec4 d){ return smoothstep(.15, .9, d.b) * .45 - smoothstep(.72, .95,
   float oil = smoothstep(.45, .95, skinMask.g), bare = 1. - smoothstep(.05, .5, skinMask.b), wetness = uSweat * (.45 + .55 * skinMask.g) * (1. - .85 * gore), bead = max(smoothstep(1. - .55 * uSweat, 1.02 - .45 * uSweat, bd.z), .8 * smoothstep(1. - .6 * uSweat, 1.02 - .5 * uSweat, bd2.z)) * smoothstep(.25, .6, uSweat) * bare * (1. - gore);
   float roughnessFactor = mix(.68, .46, oil) + .16 * (.5 - dt.z) + .1 * (.5 - dt2.z) + .12 * skinMask.b; roughnessFactor = mix(roughnessFactor, .34 + .12 * (.5 - dt.z), wetness * .8); roughnessFactor = mix(roughnessFactor, .13, bead);
   skinFilm = mix(.03 + .24 * oil, .38, wetness); skinFilm = mix(skinFilm, .9, bead);
-  ${dmg ? 'roughnessFactor = mix(roughnessFactor, mix(.66, .2, wetB), gore); roughnessFactor = mix(roughnessFactor, .2, open * .8); skinFilm = mix(skinFilm, wetB * .9, gore);' : ''}`)
+  ${dmg ? 'roughnessFactor = mix(roughnessFactor, mix(.66, .2, wetB), gore); roughnessFactor = mix(roughnessFactor, .42, smoothstep(.70, .86, dm.g)); /* torn edges are ragged: a mirror there breaks up into bright crumbs */ skinFilm = mix(skinFilm, wetB * .9, gore); skinFilm *= 1. - .85 * smoothstep(.70, .86, dm.g);' : ''}`)
   .replace('#include <normal_fragment_maps>', /* glsl */`{
   skinN = normal; vec2 fw = fwidth(vMapUv) * rep; float px = max(fw.x, fw.y), near = 1. - smoothstep(.003, .013, px), near2 = 1. - smoothstep(.003, .013, px * 2.7);
   vec2 dn = (dt.xy - .5) * .85 * near * (1. - .4 * wetness) + (dt2.xy - .5) * .55 * near2 + (skinRel.xy - .502) * 1.0; dn = mix(dn, dn * .35, gore * .8) - dmSlope * 1.1; dn += ((bd.xy - .5) * 1.6 + (bd2.xy - .5)) * bead * (1. - smoothstep(.004, .02, px));
