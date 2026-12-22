@@ -5,7 +5,7 @@ import { networkInterfaces } from 'node:os';
 import { WebSocket, WebSocketServer } from 'ws';
 import { MAX_TEXT } from '../net/protocol';
 import { GameServer, type Conn, type GameServerOptions } from './game';
-import { RtcPeer, loadRtc, stopRtc } from './rtc';
+import { RtcPeer, loadRtc } from './rtc';
 import { staticHandler } from './static';
 
 export interface StartOptions {
@@ -113,7 +113,6 @@ export async function startServer(o: StartOptions): Promise<Running> {
       stopped = true; clearTimeout(timer);
       for (const ws of wss.clients) ws.close(1001, 'server restarting');
       await new Promise<void>((ok) => { http.close(() => ok()); setTimeout(() => { for (const ws of wss.clients) ws.terminate(); http.closeAllConnections(); }, 300); });
-      stopRtc();
     },
   };
 }

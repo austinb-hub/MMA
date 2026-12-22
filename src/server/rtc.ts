@@ -9,7 +9,7 @@ export async function loadRtc(): Promise<boolean> {
   try { const l = await import('node-datachannel'); l.initLogger('Fatal', () => {}); lib = l; return true; }
   catch (e) { console.warn(`WebRTC unavailable, using WebSocket only: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`); return false; }
 }
-export function stopRtc(): void { try { lib?.cleanup(); } catch { /* exiting anyway */ } }
+// The module's cleanup() is not called on the way out: with players still connected it crashes the process (tests/integration/net/rtcChurn.ts).
 
 /** Trust in the channel depends on when the client was last heard on it. See RTC_FRESH_MS in net/browser.ts. */
 const FRESH_MS = 150, LOST_MS = 500;
