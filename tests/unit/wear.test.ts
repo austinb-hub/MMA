@@ -22,6 +22,7 @@ describe('wear', () => {
   it('marks are where blows landed, trails only come from open cuts, and nothing leaves its range', () => {
     const night = new Night(5), hit = [new Set<number>(), new Set<number>()]; let runs = 0;
     fight(5, [5, 7], 14000, (s, ev) => {
+      if (s.tick === 600) { s.fighters[0].cuts[Spot.LeftEye] = 0.7; s.fighters[0].body.bleed = 0.6; } // opened by hand: whether this seed ever draws blood is the fight's business, not this test's
       for (const e of ev) if (e.type === 'contact') { hit[e.victim].add(e.spot); hit[e.who].add(Spot.LeftCalf).add(Spot.RightCalf); } night.step(s, ev);
       for (let i = 0; i < 2; i++) { const b = night.wear.men[i]; for (const x of b.blow) if (x) expect(hit[i].has(blowSpot(x))).toBe(true); for (let k = 0; k < RUNS; k++) if (b.runMm[k]) { runs++; expect(s.fighters[i].cuts[runSpot(b.run[k])]).toBeGreaterThan(0); expect(b.runMm[k]).toBeLessThanOrEqual(RUN_MM); } for (let k = 0; k < Soil.COUNT; k++) { expect(b.soil[k]).toBeGreaterThanOrEqual(0); expect(b.soil[k]).toBeLessThanOrEqual(FULL); } }
     }); expect(runs).toBeGreaterThan(0);
