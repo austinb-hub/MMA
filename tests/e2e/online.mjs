@@ -1,6 +1,6 @@
 /**
  * Two browsers, one room: create, join by link, lock in, accept, fight, result, rematch, back to select, leave.
- * Only what a player can see and press. --out=DIR --secs=20 --rounds=1
+ * Only what a player can see and press. --out=DIR --secs=45 --rounds=1
  */
 import { mkdirSync } from 'node:fs';
 import { args, launch, openPage, serve } from './lib.mjs';
@@ -31,7 +31,7 @@ const fight = async (tag) => {
   await A.waitForTimeout(800); await shot(A, `${tag}-results-host`);
 };
 try {
-  await step('create a room', async () => { await A.goto(`${base}/?res=${res}&secs=${args.secs ?? 20}&rounds=${args.rounds ?? 1}`); await button(A, 'Play a friend').click(); await A.getByLabel('Your name').fill('Marit'); await A.keyboard.press('Enter'); await A.waitForSelector('.roomcode', { timeout: 20000 }); await A.waitForTimeout(300); await shot(A, '1-room'); });
+  await step('create a room', async () => { await A.goto(`${base}/?res=${res}&secs=${args.secs ?? 45}&rounds=${args.rounds ?? 1}`); await button(A, 'Play a friend').click(); await A.getByLabel('Your name').fill('Marit'); await A.keyboard.press('Enter'); await A.waitForSelector('.roomcode', { timeout: 20000 }); await A.waitForTimeout(300); await shot(A, '1-room'); });
   const link = await A.getByLabel('Invite link').inputValue(), code = await A.locator('.roomcode').innerText();
   if (!link.includes(code)) errors.push(`invite link ${link} does not carry code ${code}`);
   await step('join by link', async () => { await B.goto(`${base}/?res=${res}&room=${code}`); await B.getByLabel('Your name').fill('Jonas'); await shot(B, '2-invited'); await B.getByLabel('Your name').press('Enter'); await Promise.all([A, B].map((p) => p.waitForSelector('.select', { timeout: 20000 }))); });
