@@ -18,11 +18,12 @@ import { controlsScreen } from '../ui/screens/controls';
 import { joinScreen, lobbyScreen, type JoinScreen, type LobbyScreen } from '../ui/screens/online';
 import { resultsScreen, type ResultsModel, type ResultsScreen } from '../ui/screens/results';
 import { selectScreen, type SelectModel, type SelectScreen } from '../ui/screens/select';
-import { cpuScreen, loadingScreen, settingsScreen, touchScreen, type CpuSetup, type Level } from '../ui/screens/simple';
+import { cpuScreen, loadingScreen, settingsScreen, touchScreen, type CpuSetup } from '../ui/screens/simple';
 import { tapeScreen, type TapeScreen } from '../ui/screens/tape';
 import { titleScreen } from '../ui/screens/title';
 import { makeAudio, makeLobby, warmLobby, makeRenderer, type GameAudio } from './deps';
 import { FightRunner } from './fight';
+import { readDebug, roomInAddress, type LocalFight } from './debug';
 import { LocalSession } from './localSession';
 import type { Screen } from './screen';
 import { loadSettings, reducedMotion, saveSettings, type HintLevel, type Settings } from './settings';
@@ -60,7 +61,7 @@ export class App {
   private readonly layer = h('div');
   private readonly toast = h('p', { class: 'toast', role: 'alert', hidden: true });
   private toastTimer = 0;
-  private readonly preview = new PreviewHost(() => this.settings.quality, () => this.dpr(), (e) => console.warn('fighter preview unavailable', e), () => this.drawGap());
+  private readonly preview = new PreviewHost(() => this.settings.quality, () => this.dpr(), (e) => console.warn('fighter preview unavailable', e), () => this.debug.drawGap);
   private last = 0;
   /** Kept between a fight and its rematch, so running it back does not reload anything. */
   private stage: { canvas: HTMLCanvasElement; renderer: MatchRenderer; fighters: string } | null = null;
@@ -68,7 +69,7 @@ export class App {
   private trip = 0;
 
   private cpu: CpuSetup = { level: 1, rounds: DEFAULT_ROUNDS as 3, roundSeconds: 300 };
-  private readonly query = new URLSearchParams(location.search);
+  private readonly debug = readDebug(location.search, location.hostname, ROSTER.length);
 
   // --- online
   private lobby: LobbyClient | null = null;
@@ -98,9 +99,9 @@ export class App {
     };
     requestAnimationFrame(tick);
 
-    const room = this.query.get('room')?.toUpperCase().replace(/[^A-Z0-9]/g, '') ?? '';
+    const room = roomInAddress(location.search);
     const enter = (): void => {
-      if (this.query.get('cpu')) this.debugFight();
+      if (this.debug.fight) this.debugFight(this.debug.fight);
       else if (room) void this.openRoom(room);
       else this.title();
     };
@@ -121,10 +122,8 @@ export class App {
     this.resize();
   }
   private dropStage(): void { this.stage?.renderer.dispose(); this.stage?.canvas.remove(); this.stage = null; }
-  /** Pixels per CSS pixel for 3D. `?res=0.4` draws a coarser picture, for tests on machines without a GPU. */
-  private dpr(): number { const r = Number(this.query.get('res')); return Math.min(devicePixelRatio || 1, 2) * (r > 0 && r < 1 ? r : 1); }
-  /** `?drawms=2500`: milliseconds between 3D pictures, for the same machines. The fight itself runs at full speed. */
-  private drawGap(): number { return Math.max(0, Number(this.query.get('drawms')) || 0); }
+  /** Pixels per CSS pixel for 3D. */
+  private dpr(): number { return Math.min(devicePixelRatio || 1, 2) * this.debug.res; }
   private resize(): void { this.screen?.resize?.(innerWidth, innerHeight, this.dpr()); }
   private applyMotion(): void { document.documentElement.classList.toggle('calm', reducedMotion(this.settings)); }
   private applyVolume(): void { this.audio?.setVolume('master', this.settings.master); this.audio?.setVolume('crowd', this.settings.crowd); }
@@ -234,7 +233,7 @@ export class App {
       onFrame: (s, events, dt) => { hud.update(s, events, dt); extra?.frame?.(s, events, dt); },
       onOver: (final) => { if (this.screen === screen) x.onOver(final); },
     });
-    run.drawGap = this.drawGap();
+    run.drawGap = this.debug.drawGap;
     const pause = (): void => {
       if (session instanceof LocalSession) session.paused = true;
       this.input.setFighting(false);
@@ -274,7 +273,7 @@ export class App {
       const blue = o.auto ? createCpu(0, this.cpu.level, seed) : null;
       const session = new LocalSession(config, { opponent: (s) => red.think(s), speed: o.speed, self: blue ? (s) => blue.think(s) : undefined });
       // Tests read the state on screen. Only ever set for fights started from the debug address.
-      if (this.query.has('cpu')) (window as unknown as { cagework: unknown }).cagework = session;
+      if (this.debug.fight) (window as unknown as { cagework: unknown }).cagework = session;
       return session;
     };
     const back = (): void => this.pickBoth(() => this.cpuSetup(), 'The CPU', (x) => this.cpuTape(x));
@@ -296,14 +295,8 @@ export class App {
     };
   }
 
-  /** `?cpu=0,1` for development and tests: straight into a local fight. Speed never applies online. */
-  private debugFight(): void {
-    const q = this.query, num = (k: string, d: number): number => { const v = Number(q.get(k)); return q.has(k) && Number.isFinite(v) ? v : d; };
-    const [a, b] = q.get('cpu')!.split(',').map(Number), ok = (i: number): boolean => Number.isInteger(i) && i >= 0 && i < ROSTER.length;
-    if (!ok(a) || !ok(b)) { this.title(); return; }
-    this.cpu = { level: Math.max(0, Math.min(3, num('level', 1))) as Level, rounds: num('rounds', 3) as 1 | 3 | 5, roundSeconds: Math.max(5, num('secs', 300)) };
-    void this.cpuFight([a, b], num('seed', 7), { auto: q.has('auto'), intro: q.has('intro'), speed: Math.max(0.1, Math.min(40, num('speed', 1))) });
-  }
+  /** Development and tests: straight into a local fight. See debug.ts. */
+  private debugFight(d: LocalFight): void { this.cpu = { level: d.level, rounds: d.rounds, roundSeconds: d.roundSeconds }; void this.cpuFight(d.fighters, d.seed, d); }
 
   // ------------------------------------------------------------------------------------ online
   private join(code: string, problem?: string): void {
@@ -335,8 +328,7 @@ export class App {
       if (trip !== this.trip && this.lobby !== lobby) { lobby.leave(); return; }
       this.onView(v);
       // Tests ask for very short rounds. The server refuses unless it was started for development.
-      const secs = Number(this.query.get('secs')), rounds = Number(this.query.get('rounds'));
-      if (secs > 0 && v.you === 0) lobby.configure({ roundSeconds: secs, ...([1, 3, 5].includes(rounds) ? { rounds: rounds as 1 | 3 | 5 } : {}) });
+      if (this.debug.ask && v.you === 0) lobby.configure(this.debug.ask);
     } catch (e) {
       if (this.lobby === lobby) { this.lobbyOff.forEach((f) => f()); this.lobbyOff = []; this.lobby = null; }
       if (trip !== this.trip) return;
