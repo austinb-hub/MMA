@@ -69,7 +69,9 @@ export class Standing {
       if (dist < 1.1 && st.clinchBias + st.takedownBias > 0.3 && dice.chance(0.05 * this.k.punish) ) { out.b = Btn.Grapple; return out; }
       out.b = Btn.Guard; out.mx = -127; out.mz = this.roomSide(s) * 90; return out;
     }
-    if (seen.hurt && !this.plan.length && dist < 2.4) { this.nextAttack = Math.min(this.nextAttack, dice.range(4, 16)); }
+    // A sparring partner covers up when he is hit and does not pour it on when you are.
+    if (this.easy && me.react.t < 40) this.nextAttack = Math.max(this.nextAttack, 25);
+    if (seen.hurt && !this.easy && !this.plan.length && dist < 2.4) { this.nextAttack = Math.min(this.nextAttack, dice.range(4, 16)); }
 
     this.feet(s, seen, o, dist, tired, out);
     if (this.plan.length) return this.press(s, seen, dist, out);
@@ -92,7 +94,7 @@ export class Standing {
     if (--this.nextAttack <= 0) {
       // Swinging into the middle of his combination is how you get knocked out. Let it pass, then go.
       if (seen.kind === ActionKind.Strike && seen.phase !== Phase.Recovery && dist < 1.6 && dice.chance(this.k.reads)) { this.nextAttack = dice.range(8, 20); return out; }
-      const swarm = seen.hurt === 1;
+      const swarm = seen.hurt === 1 && !this.easy;
       this.begin(swarm ? this.choose(SWARM, dist) : this.pickCombo(seen, dist, tired), now);
       this.nextAttack = this.interval(s, tired, swarm) * waiting;
       // Show him something first.
@@ -106,6 +108,7 @@ export class Standing {
 
   // ---------------------------------------------------------------------------------------------- attack
   private low = false;
+  private get easy(): boolean { return this.k.reads === 0; }
   private drop(): void { this.plan = []; this.sent = false; this.feint = 0; }
   private begin(beats: readonly Beat[], now: number): void { this.plan = beats.slice(); this.planT = now; this.planAt = now; this.sent = false; }
   private choose(list: readonly (readonly Beat[])[], dist: number): readonly Beat[] {
@@ -130,6 +133,7 @@ export class Standing {
       const leg = !isEntry(first) && isLegStrike(STRIKES[first]), sc = dist / (leg ? this.legS : this.armS);
       // Prefer what can be thrown from about here; being a step short is fine, being smothered is not.
       if (sc < minReach(first) * 0.95) v *= 0.1; else if (sc > firstReach(first) + 0.9) v *= 0.4;
+      if (this.easy && !isEntry(last) && Math.max(...c.beats.map((b) => (isEntry(b) ? 0 : STRIKES[b].damage))) > 0.98) v *= 0.3;
       if (tired > 0.25 && c.beats.length > 2) v *= 1 - 0.7 * this.k.reads;
       if (!isEntry(last)) {
         const z = STRIKES[last].zone;
@@ -184,7 +188,7 @@ export class Standing {
       if ((me.prevButtons & (Btn.Grapple | Btn.Sub)) !== 0) return out;
       out.b = ENTRY_BITS[beat]; out.mx = beat === Entry.TieUp ? 0 : 100; this.plan.shift(); this.planAt = now; return out;
     }
-    const load = !seen.hurt ? this.dice.chance(0.08) && me.stamina > 0.6 : this.dice.chance(0.35);
+    const load = this.easy ? false : !seen.hurt ? this.dice.chance(0.08) && me.stamina > 0.6 : this.dice.chance(0.35);
     const bits = pressFor(beat, sc, load), button = bits & (Btn.LeadPunch | Btn.RearPunch | Btn.LeadKick | Btn.RearKick);
     if (!bits) { this.drop(); return out; }
     if ((me.prevButtons & button) !== 0) return out; // let go before pressing again
@@ -307,6 +311,7 @@ export class Standing {
     const goIn = floor > 0.42;
     if (dist > (goIn ? 1.35 : 0.8)) { if (goIn || seen.hurt || st.aggression > 0.5) out.mx = 120; return out; }
     if (me.action.kind !== ActionKind.None) return out;
+    if (this.easy && this.dice.chance(0.985)) return out;
     if (goIn && this.dice.chance(0.12)) out.b = Btn.Grapple;
     else if (this.dice.chance((seen.hurt ? 0.16 : 0.06) * this.k.pace)) out.b = this.dice.chance(0.6) ? Btn.RearPunch : this.dice.chance(0.5) ? Btn.LeadPunch : Btn.RearPunch | Btn.Mod;
     if ((me.prevButtons & out.b) !== 0) out.b = 0;

@@ -15,7 +15,7 @@ import { limbSide, strikePoint, vec3 } from './body';
 /** Every global dial in one place. tools/balance.ts sweeps these; nothing else writes them. */
 export const TUNE = {
   /** Head impact (after chin, trauma, fatigue) needed to buzz / rock / take the legs without dropping him / drop / switch off. */
-  buzz: 0.95, rock: 1.55, wobble: 2, drop: 2.6, ko: 3.15,
+  buzz: 0.92, rock: 1.45, wobble: 1.85, drop: 2.35, ko: 2.85,
   /** Seeded spread on head impact, +-. */
   noise: 0.13,
   /** What finding the button is worth. */

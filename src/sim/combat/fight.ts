@@ -338,7 +338,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
     if (va.kind === ActionKind.Strike) boost *= va.phase !== Phase.Recovery ? 1.13 + 0.38 * STRIKES[va.strike].commit : va.resolved >= HitResult.Checked ? 1.2 + 0.36 * STRIKES[va.strike].commit : va.resolved <= HitResult.Miss ? 1.08 + 0.34 * STRIKES[va.strike].commit : 1.05;
     else if (va.kind === ActionKind.Shoot || va.kind === ActionKind.TieUp) boost *= 1.25;
     else if (va.kind === ActionKind.SwitchStance) boost *= 1.15;
-    if (d.arcUp >= 0.3 && zone === Zone.Head && v.hy < -0.2) { boost *= d.zone === Zone.Body ? 1.35 : 1.4; unseen = true; quality = Math.max(quality, 0.85); flush += 0.14; } // ducked into it
+    if (d.arcUp >= 0.3 && zone === Zone.Head && v.hy < -0.2) { boost *= d.zone === Zone.Body ? 1.3 : 1.25; unseen = true; quality = Math.max(quality, 0.85); flush += 0.08; } // ducked into it
     if (fenceGap(v) < 0.12 && zone !== Zone.Legs) boost *= 1.07; // nowhere for the head to go
   }
   if (unseen) flush += 0.12;
