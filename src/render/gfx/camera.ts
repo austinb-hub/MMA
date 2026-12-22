@@ -33,6 +33,7 @@ export class Operator {
   readonly cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 90); mode: CameraMode = 'broadcast'; reduced = false;
   /** Look direction in the shared yaw convention, for the input layer. */ yaw = Math.PI / 2;
   /** True for the one frame after a cut: whatever eases with the picture should jump with it. */ cutNow = true;
+  /** The camera stands in the hall and shows all of it. */ open = false; /** Below 1 the picture fades to black. */ dim = 1; /** How far out of focus the hall is, share of the picture height. */ soft = 0.0085;
   private vYaw = 0; private readonly at = new THREE.Vector3(0, 1, 0); private readonly vAt = new THREE.Vector3(); private readonly want = new THREE.Vector3(); private readonly was = new THREE.Vector3(); private readonly flow = new THREE.Vector3();
   private d = 6; private vd = 0; private pitch = 0.13; private shot = Math.PI / 2; private t = 0; private kick = 0; private first = true; private replayYaw = 0; private modeT = 0; private lastBeat = '';
   private readonly R = new THREE.Vector3(); private readonly U = new THREE.Vector3(); private readonly F = new THREE.Vector3(); private readonly M = new THREE.Matrix4();
