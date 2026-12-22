@@ -3,8 +3,8 @@ import { createMatch, DEFAULT_CONFIG, stepMatch, type MatchConfig } from '../../
 import { BREAK, INTRO, decide, endByForfeit, scoreRound, JUDGE_EYES, STOPPED_TICKS } from '../../src/sim/match';
 import { refereeOk } from '../../src/sim/match/referee';
 import { Btn, NEUTRAL_INPUT, type InputFrame } from '../../src/shared/input';
-import { Finish, MatchPhase, Mode, Pos, RefSignal, Region, Spot } from '../../src/shared/ids';
-import { placeInPosition } from '../../src/sim/grapple';
+import { Finish, MatchPhase, Mode, Pos, RefSignal, Region, Spot, Sub } from '../../src/shared/ids';
+import { placeInPosition, placeSubmission } from '../../src/sim/grapple';
 import type { MatchState, SimEvent } from '../../src/shared/state';
 import { flatten, hashState } from '../../src/shared/stateCodec';
 
@@ -161,6 +161,18 @@ describe('referee', () => {
       const s = createMatch(cfg({ roundSeconds: 120 })); placeInPosition(s, pos, 0); s.grapple.stall = bell ? 0 : 5000; if (bell) s.clock = 3; let step = 0, up = 0;
       for (let t = 0; t < 200; t++) { const was = s.fighters.map((f) => [f.x, f.z]); stepMatch(s, [N, N]); s.fighters.forEach((f, i) => { step = Math.max(step, Math.hypot(f.x - was[i][0], f.z - was[i][1])); }); if (!up && !s.grapple.pos) up = t; }
       expect(step, `${Pos[pos]} ${bell ? 'bell' : 'referee'}`).toBeLessThan(0.05); expect(up, Pos[pos]).toBeGreaterThan(0); const [a, b] = s.fighters; expect(Math.hypot(a.x - b.x, a.z - b.z), Pos[pos]).toBeGreaterThan(bell ? 0.8 : 1.2);
+    }
+  });
+  it('lets a man in the air land and a choke go at the bell, then has both walk to their corners', () => {
+    for (const [what, set] of [
+      ['takedown, late', (s) => { placeInPosition(s, Pos.BodyLock, 0); stepMatch(s, [{ ...N, b: Btn.Grapple, mz: 0, mx: 127 }, N]); for (let t = 0; t < 45; t++) stepMatch(s, [N, N]); }],
+      ['takedown, early', (s) => { placeInPosition(s, Pos.BodyLock, 0); stepMatch(s, [{ ...N, b: Btn.Grapple, mz: 0, mx: 127 }, N]); for (let t = 0; t < 6; t++) stepMatch(s, [N, N]); }],
+      ['choke', (s) => { placeInPosition(s, Pos.BackControl, 0); expect(placeSubmission(s, Sub.RearNakedChoke, 0, () => {})).toBe(true); }],
+    ] as [string, (s: MatchState) => void][]) {
+      const s = createMatch(cfg({ roundSeconds: 120 })); set(s); expect(s.grapple.pos !== 0 && (s.grapple.move !== 0 || s.grapple.sub.id !== 0), what).toBe(true); s.clock = 1;
+      const td = s.fighters.map((f) => f.stats.tdLanded); let step = 0;
+      for (let t = 0; t < 60 * 9; t++) { const was = s.fighters.map((f) => [f.x, f.z]); stepMatch(s, [N, N]); s.fighters.forEach((f, i) => { step = Math.max(step, Math.hypot(f.x - was[i][0], f.z - was[i][1])); }); if (t === 240) expect(s.grapple.pos, what).toBe(0); }
+      expect(step, what).toBeLessThan(0.06); expect(s.fighters.map((f) => f.stats.tdLanded)).toEqual(td); s.fighters.forEach((f, i) => { expect(f.mode).toBe(Mode.Walkout); expect(Math.abs(f.z - (i ? 3.65 : -3.65)), what).toBeLessThan(0.1); });
     }
   });
   it('tells stalled grapplers to work, then separates them', () => {

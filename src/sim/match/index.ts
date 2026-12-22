@@ -13,10 +13,10 @@ import { chance } from '../../shared/rng';
 import type { MatchConfig } from '../index';
 import { decide, judgeRound, markRound, MARKS, totals } from './judges';
 import { isGround, signal, stepReferee } from './referee';
-import { CORNER_Z, MARK_Z, TOUCH_Z, placeAt, settle, stepApart, walkBoth } from './staging';
+import { CORNER_Z, MARK_Z, TOUCH_Z, placeAt, settle, walkBoth } from './staging';
 import { BREAK, DECISION, INTRO, SKIP_AFTER, STOPPED_TICKS } from './timing';
 import { legGone, recoverBetweenRounds } from '../combat';
-import { bellBreak, refView, refereeBreak } from '../grapple';
+import { letGo, refView, refereeBreak } from '../grapple';
 
 export { BREAK, DECISION, INTRO, STOPPED_TICKS, introBeat, type IntroBeat } from './timing';
 export { decide, effective, roundWork, scoreRound, totals, JUDGE_EYES } from './judges';
@@ -35,7 +35,7 @@ export function createMatchFields(c: MatchConfig): Omit<MatchState, 'fighters' |
     finish: 0, finishStrike: 0, finishSub: 0, winner: -1,
     scoreA: new Array(JUDGES * MAX_ROUNDS).fill(0), scoreB: new Array(JUDGES * MAX_ROUNDS).fill(0),
     intelligentDefense: 0, readyMask: 0,
-    rules: { roundTicks, intro: c.intro ? 1 : 0, worry: [0, 0], sigSeen: [0, 0], hurtTicks: [0, 0], subThreat: [0, 0], mark: new Array(2 * MARKS).fill(0), towel: [0, 0], doctor: 0, warned: 0, idle: 0, stopIn: 0, untangle: 0 },
+    rules: { roundTicks, intro: c.intro ? 1 : 0, worry: [0, 0], sigSeen: [0, 0], hurtTicks: [0, 0], subThreat: [0, 0], mark: new Array(2 * MARKS).fill(0), towel: [0, 0], doctor: 0, warned: 0, idle: 0, stopIn: 0 },
   };
 }
 /** Called once by createMatch, when the fighters exist. */
@@ -54,7 +54,7 @@ function startRound(s: MatchState, emit: Emit): void {
   s.clock = s.rules.roundTicks;
   const r = s.rules;
   for (let i = 0; i < 2; i++) { settle(s.fighters[i], Mode.Standing); r.worry[i] = 0; r.sigSeen[i] = s.fighters[i].stats.sigLanded; r.towel[i] = 0; }
-  r.warned = r.idle = r.stopIn = r.doctor = r.untangle = 0;
+  r.warned = r.idle = r.stopIn = r.doctor = 0;
   s.intelligentDefense = 0;
   markRound(s);
   signal(s, RefSignal.Fight);
@@ -161,7 +161,6 @@ function stepFighting(s: MatchState, emit: Emit): void {
   s.clock = 0;
   emit({ type: 'bell', tick: s.tick, kind: 'end' });
   judgeRound(s);
-  r.untangle = 0; if (g.pos !== 0) { r.untangle = isGround(g.pos) ? UNTANGLE.ground : UNTANGLE.clinch; bellBreak(s, emit); }
   for (const f of s.fighters) settle(f, Mode.Walkout);
   r.stopIn = 0; r.worry[0] = r.worry[1] = 0; s.intelligentDefense = 0;
   signal(s, RefSignal.Stop);
@@ -202,24 +201,23 @@ function stepIntro(s: MatchState, inputs: readonly [InputFrame, InputFrame], emi
 }
 
 /** The bell caught them holding each other: first they come apart and get up, then they walk. */
-const UNTANGLE = { ground: secs(1.6), clinch: secs(0.5) };
-function leaveEachOther(s: MatchState, z: number): void {
-  if (s.rules.untangle <= 0) return walkBoth(s, z);
-  s.rules.untangle--; stepApart(s);
+function leaveEachOther(s: MatchState, z: number, emit: Emit): void {
+  if (s.grapple.pos === 0) return walkBoth(s, z);
+  if (!letGo(s, emit)) for (const f of s.fighters) settle(f, Mode.Walkout);
 }
 function stepBreak(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit: Emit): void {
-  const r = s.rules, skip = s.phaseT < BREAK.walkOut && takeReady(s, inputs);
+  const r = s.rules, free = s.grapple.pos === 0, skip = free && s.phaseT < BREAK.walkOut && takeReady(s, inputs);
   const patient = r.doctor >= 4 ? 1 : 0;
   if ((r.doctor & 3) === 2 && (skip || s.phaseT >= BREAK.doctor)) return finish(s, Finish.DoctorStoppage, 1 - patient, emit);
   for (let i = 0; i < 2; i++) {
-    r.towel[i] = held(inputs[i], Btn.Disengage) && s.phaseT > SKIP_AFTER ? r.towel[i] + 1 : 0;
+    r.towel[i] = free && held(inputs[i], Btn.Disengage) && s.phaseT > SKIP_AFTER ? r.towel[i] + 1 : 0;
     if (r.towel[i] >= TOWEL_TICKS) return finish(s, Finish.CornerStoppage, 1 - i, emit);
   }
   if (skip) {
     for (let i = 0; i < 2; i++) placeAt(s.fighters[i], i, CORNER_Z);
     s.phaseT = BREAK.walkOut;
   }
-  leaveEachOther(s, s.phaseT < BREAK.walkOut ? CORNER_Z : MARK_Z);
+  leaveEachOther(s, s.phaseT < BREAK.walkOut ? CORNER_Z : MARK_Z, emit);
   if (s.phaseT === BREAK.end) {
     // The minute is always worth a minute, even when both agreed not to sit through it.
     for (let i = 0; i < 2; i++) recoverBetweenRounds(s, i, ROUND_BREAK_SECONDS);
@@ -236,7 +234,7 @@ export function stepRules(s: MatchState, inputs: readonly [InputFrame, InputFram
     case MatchPhase.RoundBreak: stepBreak(s, inputs, emit); break;
     case MatchPhase.Stopped: if (s.phaseT >= STOPPED_TICKS || (s.phaseT > secs(3) && takeReady(s, inputs))) go(s, MatchPhase.Over); break;
     case MatchPhase.Decision:
-      leaveEachOther(s, 0.8);
+      leaveEachOther(s, 0.8, emit);
       if (s.phaseT < DECISION.reveal && takeReady(s, inputs)) { s.phaseT = DECISION.reveal; s.readyMask = 0; }
       if (s.phaseT === DECISION.reveal) emit({ type: 'finish', tick: s.tick, finish: s.finish, winner: s.winner });
       if (s.phaseT >= DECISION.end) go(s, MatchPhase.Over);

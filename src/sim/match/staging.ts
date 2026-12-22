@@ -38,13 +38,6 @@ export function walkTo(f: FighterState, x: number, z: number, faceZ: number): bo
   f.yaw += clamp(angleDelta(f.yaw, want), -TURN * DT, TURN * DT);
   return there;
 }
-/** Two men who lay on each other make room: slowly apart along the line between them, until each has space to stand in. */
-export function stepApart(s: MatchState): void {
-  const [a, b] = s.fighters; let dx = b.x - a.x, dz = b.z - a.z; const d = Math.sqrt(dx * dx + dz * dz);
-  if (d < 0.02) { dx = 0; dz = 1; } else { dx /= d; dz /= d; }
-  const v = clamp((1.1 - d) * 1.6, 0, 0.55);
-  for (let i = 0; i < 2; i++) { const f = s.fighters[i], e = i === 0 ? -1 : 1; f.vx = approach(f.vx, dx * v * e, WALK_ACCEL * DT); f.vz = approach(f.vz, dz * v * e, WALK_ACCEL * DT); f.x += f.vx * DT; f.z += f.vz * DT; }
-}
 /** Both walk to `z` on their own side of the cage and face the middle. */
 export function walkBoth(s: MatchState, z: number): void {
   for (let i = 0; i < 2; i++) walkTo(s.fighters[i], 0, sideOf(i) * z, -sideOf(i) * 0.01);

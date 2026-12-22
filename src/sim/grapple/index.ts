@@ -469,7 +469,7 @@ function dropped(s: MatchState, victim: number, emit: Emit): void {
 
 // ================================================================================================ for the rules, HUD and AI
 export const controlYaw = (s: MatchState, who: number): number => s.fighters[who].yaw;
-/** Whatever is happening stops, both on their feet 1.6 m apart at once, facing each other. For setting up situations in the gym; in a fight see refereeBreak and bellBreak. */
+/** Whatever is happening stops, both on their feet 1.6 m apart at once, facing each other. For setting up situations in the gym; in a fight see refereeBreak and letGo. */
 export function forceStandUp(s: MatchState, emit: Emit): void {
   const g = s.grapple, a = s.fighters[0], b = s.fighters[1];
   if (g.pos !== P.None) emit({ type: 'grapple', tick: s.tick, who: g.top, move: M.LetUp, from: g.pos, to: 0, outcome: 'success' });
@@ -480,12 +480,6 @@ export function forceStandUp(s: MatchState, emit: Emit): void {
   leave(s);
   a.x = x - sx; a.z = z - sz; b.x = x + sx; b.z = z + sz;
   a.yaw = yaw; b.yaw = wrapAngle(yaw + PI); a.vx = a.vz = b.vx = b.vz = 0;
-}
-/** The bell: nobody holds anybody any more, and both are where they are. How they get up from there is for `sim/match` and the picture. */
-export function bellBreak(s: MatchState, emit: Emit): void {
-  const g = s.grapple; if (g.pos === P.None) return;
-  emit({ type: 'grapple', tick: s.tick, who: g.top, move: M.LetUp, from: g.pos, to: 0, outcome: 'success' });
-  leave(s);
 }
 /**
  * The referee has seen enough: they let go or get up, uncontested, and end 1.6 m apart. False if there is nothing to break.
@@ -499,6 +493,24 @@ export function refereeBreak(s: MatchState, emit: Emit): boolean {
   for (let i = 0; i < 2; i++) { smother(s, i); g.cmd[i] = 0; g.cmdT[i] = 0; }
   beginMove(s, out, T, false, g.side, 1.2, emit);
   g.success = 1; g.burst = BROKEN; g.mdur = POSITIONS[g.pos].standing ? 44 : 84;
+  return true;
+}
+/**
+ * The bell caught them tied up: one tick of coming apart, true while they still hold each other. A movement under way is finished or
+ * taken back, whichever is nearer (a man in the air has to land), a submission is let go, and then it is the referee's break. Nothing counts any more.
+ */
+export function letGo(s: MatchState, emit: Emit): boolean {
+  const g = s.grapple; if (g.pos === P.None) return false;
+  for (const f of s.fighters) { f.modeT++; if (f.action.kind !== 0) clearAction(f); }
+  if (g.sub.id !== Sub.None) clearSub(s);
+  if (g.move === M.None) refereeBreak(s, emit);
+  const e = activeEdge(g.pos, g.move, g.to, roleOf(s, g.mover)); if (!e) { leave(s); return false; }
+  const p0 = clamp01(g.mt / g.mdur), on = g.burst === BROKEN || g.entry === 1 || p0 >= 0.5;
+  g.mt = clamp(g.mt + (on ? 1 : -1.5), 0, g.mdur); const p1 = clamp01(g.mt / g.mdur);
+  if (e.to !== P.None) advanceFrame(g, e, p0, p1);
+  if (p1 >= 1 && e.to === P.None) { commit(s, e, emit); if (s.grapple.pos === P.None) return false; }
+  else if (p1 >= 1 || p1 <= 0) { if (p1 >= 1) { g.pos = e.to; g.top = g.toTop; g.side = g.toSide; } g.t = 0; g.move = M.None; g.mt = 0; g.entry = 0; g.burst = 0; g.success = -1; }
+  const next = g.move !== M.None ? e : null; cageFrame(s, next); moveRoots(s, next);
   return true;
 }
 /** Open gym, lessons and tests: a clean, settled position where the two of them already are. */

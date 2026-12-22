@@ -27,7 +27,7 @@ import { cloneState } from '../src/shared/stateCodec';
 import { ROSTER, WEIGHT_CLASSES } from '../src/data/roster';
 import { By, EDGES, MOVE_DEFS, POSITIONS, isGuard, type Edge } from '../src/sim/grapple/graph';
 import { SUB_ENTRIES } from '../src/sim/grapple/subTable';
-import { placeInPosition, tryEnterGrapple, type GrappleEntry } from '../src/sim/grapple';
+import { placeInPosition, tryEnterGrapple, type GrappleEntry, placeSubmission } from '../src/sim/grapple';
 import { startSub } from '../src/sim/grapple/subs';
 import { MatchAnim } from '../src/render/anim/match';
 import { nodeClips, nodeRig } from '../src/render/body/loadNode';
@@ -135,6 +135,10 @@ export function cases(kind: string): Case[] {
     if (!tryEnterGrapple(r.s, who, e, () => {})) { r.clear(); return; } r.s.grapple.edge = 1.2; for (let t = 0; t < 110; t++) { if (r.s.grapple.move) r.s.grapple.edge = 1.2; r.tick([IDLE, IDLE]); }
   } });
   if (kind === 'holds') for (const p of POSITIONS) if (p.id && !p.limit) for (const side of [0, 1]) for (const [n, pr, po] of [['heavy', 1, -0.9], ['light', 0, 0.9], ['mid', 0.5, 0]] as const) out.push({ name: `hold ${Pos[p.id]} s${side} ${n}`, run: (r) => { settle(r, p.id, 0, side); const g = r.s.grapple; for (let t = 0; t < 90; t++) { g.pressure = pr; g.posture = po; r.tick([IDLE, IDLE]); } } });
+  if (kind === 'bells') for (const p of POSITIONS) if (p.id) for (const side of [0, 1]) for (const during of ['still', ...(p.id === Pos.BodyLock ? ['takedown early', 'takedown late'] : []), ...(p.id === Pos.BackControl ? ['choke'] : [])]) out.push({ name: `bell ${Pos[p.id]} s${side} ${during}`, run: (r) => {
+    settle(r, p.id, 0, side); const e = EDGES.find((q) => q.from === Pos.BodyLock && q.move === Move.BodyLockTakedown); if (during.startsWith('takedown') && e) { begin(r.s, e, 0, side); for (let t = 0; t < (during.endsWith('late') ? 200 : 12) && r.s.grapple.mt < r.s.grapple.mdur * 0.6; t++) { r.s.grapple.edge = 1.2; r.tick([IDLE, IDLE]); } } else if (during === 'choke') placeSubmission(r.s, Sub.RearNakedChoke, 0, () => {});
+    r.s.clock = 1; for (let t = 0; t < 230; t++) r.tick([IDLE, IDLE]);
+  } });
   return out;
 }
 const KEYS: [string, number][] = [['punchR', Btn.RearPunch], ['punchL', Btn.LeadPunch], ['elbowR', Btn.RearPunch | Btn.Mod], ['elbowL', Btn.LeadPunch | Btn.Mod], ['bodyR', Btn.RearPunch | Btn.Body], ['bodyL', Btn.LeadPunch | Btn.Body], ['kickR', Btn.RearKick], ['kickL', Btn.LeadKick], ['stomp', Btn.LeadKick | Btn.Body], ['powerKick', Btn.RearKick | Btn.Power]];
