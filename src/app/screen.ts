@@ -10,5 +10,7 @@ export interface Screen {
   /** Return true if handled. Unhandled directions move focus; unhandled confirm clicks the focused control. */
   nav?(n: NavIntent, repeat: boolean): boolean;
   resize?(w: number, h: number, dpr: number): void;
+  /** The player looked away: another window, another tab, out of full screen. */
+  away?(): void;
   dispose?(): void;
 }

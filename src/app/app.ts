@@ -52,6 +52,9 @@ const newSeed = (): number => (Math.random() * 0xffffffff) >>> 0;
 
 interface FightExtras { tags?: [string, string]; onOver(final: MatchState): void; quit(): void; overlay?: (el: HTMLElement) => { frame?(s: MatchState, events: SimEvent[], dt: number): void; dispose?(): void; menu?: [string, () => void][]; settings?: () => HTMLElement }; practice?: boolean; /** Overrides the player's setting: a lesson shows its own keys. */ hints?: HintLevel }
 
+/** One drawn arena and the two men in it. */
+interface Stage { canvas: HTMLCanvasElement; renderer: MatchRenderer; fighters: string }
+
 export class App {
   private readonly input = new InputManager();
   private settings: Settings = loadSettings();
@@ -64,7 +67,7 @@ export class App {
   private readonly preview = new PreviewHost(() => this.settings.quality, () => this.dpr(), (e) => console.warn('fighter preview unavailable', e), () => this.debug.drawGap);
   private last = 0;
   /** Kept between a fight and its rematch, so running it back does not reload anything. */
-  private stage: { canvas: HTMLCanvasElement; renderer: MatchRenderer; fighters: string } | null = null;
+  private stage: Stage | null = null;
   /** Bumped on every navigation. Async work checks it before touching the screen. */
   private trip = 0;
 
@@ -86,6 +89,12 @@ export class App {
     void learnKeyboardLayout();
     this.input.onNav = (n, r) => this.nav(n, r);
     addEventListener('resize', () => this.resize());
+    // Dragging the window to a screen with another pixel density does not count as a resize everywhere.
+    const density = (): void => { matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.('change', () => { this.resize(); density(); }, { once: true }); }; density();
+    addEventListener('blur', () => this.screen?.away?.());
+    // A hidden page gets no frames, so whatever was sounding would hang there: breathing, a roar. Silence it until he is back.
+    document.addEventListener('visibilitychange', () => { this.applyVolume(); if (document.hidden) this.screen?.away?.(); else void this.audio?.resume(); });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) this.screen?.away?.(); });
     // Browsers only allow sound after the player has done something.
     const wake = (): void => { void this.audio?.resume(); };
     addEventListener('pointerdown', wake); addEventListener('keydown', wake);
@@ -126,7 +135,7 @@ export class App {
   private dpr(): number { return Math.min(devicePixelRatio || 1, 2) * this.debug.res; }
   private resize(): void { this.screen?.resize?.(innerWidth, innerHeight, this.dpr()); }
   private applyMotion(): void { document.documentElement.classList.toggle('calm', reducedMotion(this.settings)); }
-  private applyVolume(): void { this.audio?.setVolume('master', this.settings.master); this.audio?.setVolume('crowd', this.settings.crowd); }
+  private applyVolume(): void { this.audio?.setVolume('master', document.hidden ? 0 : this.settings.master); this.audio?.setVolume('crowd', this.settings.crowd); }
   private change(p: Partial<Settings>): void {
     this.settings = { ...this.settings, ...p }; saveSettings(this.settings);
     this.applyMotion(); this.applyVolume();
@@ -197,6 +206,8 @@ export class App {
   /** Loads if needed, then runs `session` until it is over. */
   private async fight(f: [number, number], make: () => MatchSession, x: FightExtras): Promise<void> {
     const key = f.join();
+    // A picture lost on the results screen, where nothing is watching it, is no good for the rematch.
+    if (this.stage?.canvas.getContext('webgl2')?.isContextLost()) this.dropStage();
     if (this.stage?.fighters !== key) {
       const load = loadingScreen(`${ROSTER[f[0]].last} against ${ROSTER[f[1]].last}`, pickOne(TIPS));
       this.show(load);
@@ -204,17 +215,9 @@ export class App {
       try {
         await this.preview.release();
         if (stale()) return;
-        const canvas = h('canvas', { 'aria-label': 'The fight' });
-        // The renderer measures its canvas, so it has to be in the page from the start.
-        canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;visibility:hidden';
-        load.el.append(canvas);
-        const renderer = await makeRenderer(canvas, { quality: this.settings.quality, reducedMotion: reducedMotion(this.settings) });
-        if (stale()) { renderer.dispose(); return; }
-        renderer.resize(innerWidth, innerHeight, this.dpr());
-        await renderer.load(f, (p) => { if (!stale()) load.progress(p); });
-        if (stale()) { renderer.dispose(); return; }
-        canvas.style.cssText = '';
-        this.stage = { canvas, renderer, fighters: key };
+        const stage = await this.build(f, load.el, load.progress, stale);
+        if (!stage) return;
+        this.stage = stage;
       } catch (e) {
         console.error(e);
         const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext();
@@ -224,18 +227,47 @@ export class App {
     }
     this.runFight(make(), x);
   }
+  /** A canvas with both fighters loaded, or null when nobody wants it any more. Leaves nothing behind when it fails. */
+  private async build(f: [number, number], host: HTMLElement, progress: (p: number) => void, stale: () => boolean): Promise<Stage | null> {
+    const canvas = h('canvas', { 'aria-label': 'The fight' }); let renderer: MatchRenderer | null = null;
+    // The renderer measures its canvas, so it has to be in the page from the start.
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;visibility:hidden'; host.append(canvas);
+    try {
+      renderer = await makeRenderer(canvas, { quality: this.settings.quality, reducedMotion: reducedMotion(this.settings) });
+      if (!stale()) { renderer.resize(innerWidth, innerHeight, this.dpr()); await renderer.load(f, (p) => { if (!stale()) progress(p); }); }
+      if (stale()) { renderer.dispose(); canvas.remove(); return null; }
+      canvas.style.cssText = ''; return { canvas, renderer, fighters: f.join() };
+    } catch (e) { renderer?.dispose(); canvas.remove(); throw e; }
+  }
   private runFight(session: MatchSession, x: FightExtras): void {
-    const { canvas, renderer } = this.stage!, el = h('main', { class: 'fight' }, canvas);
+    const el = h('main', { class: 'fight' }, this.stage!.canvas);
     if (this.debug.probe && session instanceof LocalSession) (window as unknown as { cagework: unknown }).cagework = session;
-    const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: x.hints ?? this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice });
+    const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: () => x.hints ?? this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice });
     el.append(hud.el);
     const extra = x.overlay?.(el);
-    const run = new FightRunner(session, renderer, this.input, () => this.audio, {
+    const run = new FightRunner(session, this.stage!.renderer, this.input, () => this.audio, {
       onFrame: (s, events, dt) => { hud.update(s, events, dt); extra?.frame?.(s, events, dt); },
       onOver: (final) => { if (this.screen === screen) x.onOver(final); },
     });
     run.drawGap = this.debug.drawGap;
+    // The graphics driver can take the picture away at any moment: a driver update, a laptop switching cards, too many
+    // tabs. The fight is not in the picture, so it goes on (or waits, against the CPU) while a new one is built.
+    const lost = h('section', { class: 'linkdown', role: 'alert', hidden: true }); el.append(lost); let gone = false, off = (): void => {};
+    const note = (head: string, text: string, ...more: HTMLElement[]): void => { lost.hidden = false; lost.replaceChildren(h('h2', {}, head), h('p', {}, text), ...more); };
+    const watch = (): void => { const c = this.stage!.canvas, f = (e: Event): void => { e.preventDefault(); void rebuild(); }; c.addEventListener('webglcontextlost', f); off = () => c.removeEventListener('webglcontextlost', f); };
+    const rebuild = async (): Promise<void> => {
+      if (gone) return; const local = session instanceof LocalSession && !session.paused ? session : null, stale = (): boolean => gone;
+      off(); run.renderer = null; if (local) local.paused = true; note('The picture was lost', 'Your graphics driver stopped it. Bringing it back.'); this.dropStage();
+      // The browser refuses a new context for a moment after a driver has gone down.
+      for (const ms of [300, 1500, 4000]) {
+        await new Promise((ok) => setTimeout(ok, ms)); if (gone) return;
+        try { const s = await this.build(session.config.fighters, el, () => {}, stale); if (!s) return; el.prepend(s.canvas); this.stage = s; run.renderer = s.renderer; watch(); lost.hidden = true; if (local) local.paused = false; return; } catch (e) { console.warn('no picture yet', e); }
+      }
+      note('The picture will not come back', session.status.online ? 'Reload the page. The fight goes on and you will walk straight back into it.' : 'Reload the page to start again.'); // no button: the fight owns the keyboard, and F5 always works
+    };
+    watch();
     const pause = (): void => {
+      if (this.pauseEl) return;
       if (session instanceof LocalSession) session.paused = true;
       this.input.setFighting(false);
       const resume = (): void => { this.pauseEl?.remove(); this.pauseEl = null; if (session instanceof LocalSession) session.paused = false; this.input.setFighting(true); };
@@ -260,8 +292,10 @@ export class App {
       el,
       frame: (now, dt) => run.frame(now, dt),
       nav: (n) => { if (n === 'pause') { pause(); return true; } return true; },
-      resize: (w, hh, d) => renderer.resize(w, hh, d),
-      dispose: () => { extra?.dispose?.(); run.dispose(); },
+      resize: (w, hh, d) => this.stage?.renderer.resize(w, hh, d),
+      // Walking away from a fight nobody else is in stops it. Online it would only hide what is happening.
+      away: () => { if (session instanceof LocalSession && !this.debug.fight?.auto && !gone) pause(); },
+      dispose: () => { gone = true; off(); extra?.dispose?.(); run.dispose(); },
     };
     this.show(screen, true);
     this.input.setFighting(true);

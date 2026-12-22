@@ -18,7 +18,7 @@ import { subPad } from './subPad';
 import { clockText, lengthText, reachText, weightText } from './text';
 import { JUDGE_NAMES } from './officials';
 
-export interface HudOptions { input: InputManager; units: 'metric' | 'imperial'; hints: HintLevel; moves: (s: MatchState, who: number) => AvailableMove[]; tags?: [string, string]; online: boolean; practice?: boolean }
+export interface HudOptions { input: InputManager; units: 'metric' | 'imperial'; /** Asked every time, so the pause menu takes effect at once. */ hints: () => HintLevel; moves: (s: MatchState, who: number) => AvailableMove[]; tags?: [string, string]; online: boolean; practice?: boolean }
 const REF_SAYS: Partial<Record<RefSignal, string>> = {
   [RefSignal.Fight]: 'Fight', [RefSignal.Stop]: 'Stop', [RefSignal.StandUp]: 'Stand up', [RefSignal.Separate]: 'Break', [RefSignal.WaveOff]: 'It is over', [RefSignal.Work]: 'Work', [RefSignal.FightBack]: 'Show me something',
 };
@@ -95,7 +95,7 @@ export class Hud {
   }
 
   private hints(s: MatchState, dt: number): void {
-    const held = s.fighters[this.me].mode === Mode.Grappling, on = s.phase === MatchPhase.Fighting && (this.o.hints === 'all' || (this.o.hints === 'grappling' && held));
+    const held = s.fighters[this.me].mode === Mode.Grappling, on = s.phase === MatchPhase.Fighting && (this.o.hints() === 'all' || (this.o.hints() === 'grappling' && held));
     if (!on) { if (this.hintKey) { this.hintKey = ''; this.hintBox.replaceChildren(); } return; }
     // A few times a second is plenty, and lets the eye settle on a list. Danger does not wait.
     const rows = held ? [] : standingRows(s, this.me), alarm = rows.some((r) => r.urgent);

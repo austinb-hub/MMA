@@ -28,19 +28,20 @@ export class FightRunner {
   /** Milliseconds between 3D pictures. 0 draws every frame. Raised only by tests on machines that draw in software. */
   drawGap = 0;
   private drawn = -1e9; private undrawn: SimEvent[] = []; private owed = 0;
-  constructor(readonly session: MatchSession, private readonly renderer: MatchRenderer, private readonly input: InputManager, private readonly audio: () => GameAudio | null, private readonly hooks: FightHooks) {}
+  constructor(readonly session: MatchSession, /** Null while a lost picture is being rebuilt: the fight goes on without one. */ public renderer: MatchRenderer | null, private readonly input: InputManager, private readonly audio: () => GameAudio | null, private readonly hooks: FightHooks) {}
 
   frame(nowMs: number, dt: number): void {
     const { session, renderer, input } = this, me = session.localIndex;
     const before = session.view().curr;
-    input.cameraYaw = renderer.cameraYaw;
+    if (renderer) input.cameraYaw = renderer.cameraYaw;
     input.fighterYaw = before.fighters[me].yaw;
     input.grappling = before.fighters[me].mode === Mode.Grappling;
     session.update(nowMs, input.sample);
     const v = session.view(), events = session.drainEvents(), cam = cameraFor(v.curr);
-    if (cam !== this.camera) { this.camera = cam; renderer.setCamera(cam); }
+    if (!renderer) this.camera = null; else if (cam !== this.camera) { this.camera = cam; renderer.setCamera(cam); }
     this.owed += dt;
-    if (nowMs - this.drawn >= this.drawGap) { renderer.frame(v, this.drawGap ? this.undrawn.concat(events) : events, this.owed, me); this.drawn = performance.now(); this.owed = 0; this.undrawn = []; }
+    if (!renderer) { this.owed = 0; this.undrawn = []; }
+    else if (nowMs - this.drawn >= this.drawGap) { renderer.frame(v, this.drawGap ? this.undrawn.concat(events) : events, this.owed, me); this.drawn = performance.now(); this.owed = 0; this.undrawn = []; }
     else this.undrawn.push(...events);
     this.audio()?.update(v.prev, v.curr, events, dt, me);
     this.hooks.onFrame(v.curr, events, dt);

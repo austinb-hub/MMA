@@ -34,11 +34,16 @@ export class PreviewHost {
   private open(): void {
     if (this.canvas) return;
     const canvas = (this.canvas = h('canvas', { class: 'preview', 'aria-hidden': 'true' })), gen = ++this.gen;
+    // Lost to the graphics driver: build it again in the same place. After release() the count has moved on and this is ours.
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (gen === this.gen) setTimeout(() => { if (gen === this.gen) this.reopen(); }, 800); });
     this.starting = makePreview(canvas, { quality: this.quality() }).then((v) => {
       if (gen !== this.gen) { v.dispose(); return; }
       this.view = v; this.fit();
       this.shown.forEach((f, i) => { if (f !== null) void v.show(i as 0 | 1, f).catch(this.fail); });
     }).catch(this.fail);
+  }
+  private reopen(): void {
+    const box = this.box; this.gen++; this.view?.dispose(); this.canvas?.remove(); this.view = null; this.canvas = null; this.open(); if (box) box.append(this.canvas!);
   }
   show(slot: 0 | 1, index: number | null): void {
     if (this.shown[slot] === index) return;

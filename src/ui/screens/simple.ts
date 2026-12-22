@@ -38,6 +38,11 @@ export function loadingScreen(title: string, tip: string): LoadingScreen {
   };
 }
 
+/** Esc normally leaves full screen; where the browser lets us keep it, it goes on meaning pause. */
+async function goFull(): Promise<void> {
+  await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+  await (navigator as unknown as { keyboard?: { lock?(k: string[]): Promise<void> } }).keyboard?.lock?.(['Escape']).catch(() => {});
+}
 export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => void, back: () => void): Screen {
   const slider = (name: string, v: number, f: (v: number) => void): HTMLElement => {
     const out = h('span', { class: 'num', style: 'width:3rem' }, String(Math.round(v * 100)));
@@ -50,6 +55,7 @@ export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => vo
   return { el: h('main', { class: 'screen scroll' }, mat(), header('Settings', back),
     h('dl', { class: 'options' },
       h('dt', {}, 'Picture quality'), h('dd', { class: 'stack' }, pick('Picture quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, s.quality, (v) => { about.textContent = qual[v]; change({ quality: v }); }), about),
+      document.fullscreenEnabled && [h('dt', {}, 'Screen'), h('dd', {}, pick('Screen', [['window', 'In the window'], ['full', 'Full screen']] as const, document.fullscreenElement ? 'full' : 'window', (v) => void (v === 'full' ? goFull() : document.exitFullscreen()).catch(() => {})))],
       h('dt', {}, 'Volume'), h('dd', {}, slider('Volume', s.master, (v) => change({ master: v }))),
       h('dt', {}, 'Crowd'), h('dd', {}, slider('Crowd', s.crowd, (v) => change({ crowd: v }))),
       h('dt', {}, 'Camera and menu motion'), h('dd', {}, pick('Camera and menu motion', [['system', 'Follow my device'], ['reduced', 'Reduced'], ['full', 'Full']] as const, s.motion, (v) => change({ motion: v }))),

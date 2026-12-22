@@ -1,0 +1,58 @@
+/**
+ * The bad days: the graphics driver takes the picture away, files do not arrive, there is no WebGL 2, the player looks
+ * at another window, and an evening of changing fighters. --out=DIR --only=context,files
+ */
+import { mkdirSync } from 'node:fs';
+import { args, launch, openPage, serve } from './lib.mjs';
+const base = await serve(), out = args.out ?? '/tmp/robust', errors = [], soft = 'res=0.2&drawms=1200', only = args.only?.split(',');
+mkdirSync(out, { recursive: true });
+const b = await launch(), ok = (cond, what) => { console.log(`${cond ? 'pass' : 'FAIL'}  ${what}`); if (!cond) errors.push(what); };
+const tick = (p) => p.evaluate(() => window.cagework?.view().curr.tick ?? -1), shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: 60000 }).catch(() => {});
+const section = async (name, f) => { if (only && !only.includes(name)) return; const p = await openPage(b, name, name === 'files' || name === 'nogl' ? [] : errors, { width: 900, height: 540 }); try { await f(p); } catch (e) { errors.push(`${name}: ${e.message.slice(0, 400)}`); console.log(`FAIL  ${name} stopped`); await shot(p, `${name}-stuck`); } await p.context().close(); };
+/** Every WebGL context the page ever made and has not lost. */
+const count = (p) => p.addInitScript(() => { const o = HTMLCanvasElement.prototype.getContext, live = (window.__gl = new Set()); HTMLCanvasElement.prototype.getContext = function (k, ...r) { const c = o.call(this, k, ...r); if (c && /webgl/.test(k) && !live.has(c) && !c.isContextLost()) { live.add(c); this.addEventListener('webglcontextlost', () => live.delete(c)); } return c; }; });
+const lose = (p, sel) => p.evaluate((q) => document.querySelector(q).getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(), sel);
+const inFight = (p, q = 'cpu=0,1&level=0') => p.goto(`${base}/?${q}&${soft}`).then(() => p.waitForSelector('.hud', { state: 'attached', timeout: 120000 }));
+
+await section('context', async (p) => {
+  await count(p); await inFight(p); await p.waitForTimeout(1500); const t0 = await tick(p);
+  await lose(p, '.fight canvas'); await p.waitForSelector('.linkdown:not([hidden])', { timeout: 3000 }); ok((await p.innerText('.linkdown:not([hidden])')).includes('picture was lost'), 'losing the graphics context says so'); const held = await tick(p); await p.waitForTimeout(150); ok((await tick(p)) - held < 3, 'a fight against the CPU waits meanwhile');
+  await p.waitForFunction(() => document.querySelector('.fight canvas')?.style.visibility !== 'hidden' && [...document.querySelectorAll('.linkdown')].every((e) => e.hidden), null, { timeout: 60000 }); await p.waitForTimeout(1500);
+  ok((await tick(p)) > t0 + 20, 'the picture comes back and the fight goes on'); ok(await p.evaluate(() => window.__gl.size) === 1, 'one graphics context alive afterwards'); await shot(p, 'context-back');
+  await p.keyboard.press('KeyJ', { delay: 60 }); await p.waitForTimeout(700); ok(await p.evaluate(() => window.cagework.view().curr.fighters[0].stats.thrown) > 0, 'and still listens to the keys');
+});
+await section('menu', async (p) => {
+  await count(p); await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Fight the CPU' }).click(); await p.getByRole('button', { name: 'Choose fighters' }).click(); await p.waitForSelector('.stage canvas'); await p.waitForTimeout(2500);
+  await lose(p, '.stage canvas'); await p.waitForFunction(() => { const c = document.querySelector('.stage canvas'); return c && !c.getContext('webgl2')?.isContextLost() && window.__gl.size === 1; }, null, { timeout: 30000 }); ok(true, 'the fighter preview comes back as well');
+});
+await section('files', async (p) => {
+  let fails = 2, dead = false, asked = 0; await p.route(/assets\/(bodies|kit|skin|motion)\//, (r) => { asked++; return dead || fails-- > 0 ? r.abort() : r.continue(); });
+  await inFight(p); ok(asked > 14, 'two dropped requests are asked for again without a word');
+  dead = true; await p.goto(`${base}/?cpu=4,5&level=0&${soft}`); await p.waitForSelector('.loading .alert', { timeout: 60000 }); ok((await p.innerText('.loading')).includes('did not arrive'), 'with nothing arriving at all the page says so'); await shot(p, 'files-failed');
+  dead = false; await p.getByRole('button', { name: 'Try again' }).click(); await p.waitForSelector('.hud', { state: 'attached', timeout: 120000 }); ok(true, 'Try again works once the line is back');
+});
+await section('nogl', async (p) => {
+  await p.addInitScript(() => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...r) { return /webgl/.test(k) ? null : o.call(this, k, ...r); }; });
+  await p.goto(`${base}/?${soft}`); await p.waitForTimeout(1200); ok(await p.locator('.menu .btn').count() > 3, 'without WebGL 2 the menus still work');
+  await p.goto(`${base}/?cpu=0,1&${soft}`); await p.waitForSelector('.loading .alert', { timeout: 30000 }); ok((await p.innerText('.loading')).includes('WebGL 2'), 'and starting a fight explains what is missing'); await shot(p, 'nogl');
+});
+await section('away', async (p) => {
+  await inFight(p); await p.waitForTimeout(800); await p.keyboard.down('KeyD'); await p.evaluate(() => window.dispatchEvent(new Event('blur'))); await p.waitForTimeout(150); ok(await p.locator('.overlay').count() === 1, 'switching windows pauses a fight against the CPU'); const t = await tick(p); await p.waitForTimeout(500); ok((await tick(p)) === t, 'time stands still');
+  await p.keyboard.up('KeyD'); await p.evaluate(() => window.dispatchEvent(new Event('blur'))); ok(await p.locator('.overlay').count() === 1, 'a second switch does not stack a second menu');
+  await p.getByRole('button', { name: 'Settings' }).click(); await p.getByRole('button', { name: 'Never' }).click(); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(700); ok(await p.locator('.hint').count() === 0, 'hints turned off in the pause menu are gone at once'); ok((await tick(p)) > t, 'and Esc resumes');
+});
+await section('evening', async (p) => {
+  // waitForSelector hands back the element and so keeps it alive: that would measure this script, not the game.
+  const there = (q) => p.waitForFunction((x) => !!document.querySelector(x), q, { timeout: 120000 }).then((h) => h.dispose());
+  await count(p); const rounds = Number(args.fights ?? 14), heap = async () => { const c = await p.context().newCDPSession(p); await c.send('HeapProfiler.collectGarbage'); await c.send('HeapProfiler.collectGarbage'); const { usedSize } = await c.send('Runtime.getHeapUsage'), d = await c.send('Memory.getDOMCounters'); await c.detach(); return { mb: usedSize / 1e6, nodes: d.nodes, listeners: d.jsEventListeners }; }, seen = [];
+  await p.goto(`${base}/?${soft}`);
+  for (let k = 0; k < rounds; k++) {
+    await p.getByRole('button', { name: 'Fight the CPU' }).click(); await p.getByRole('button', { name: 'Choose fighters' }).click(); if (k & 1) await p.getByRole('button', { name: 'Heavyweight' }).click();
+    for (let i = 0; i < k % 4; i++) await p.keyboard.press('ArrowRight'); await p.getByRole('button', { name: 'Lock in' }).click(); await p.getByRole('button', { name: 'Lock in' }).click(); await p.getByRole('button', { name: 'Start the fight' }).click();
+    await there('.hud'); await p.waitForTimeout(900); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave the fight' }).click(); await there('.title'); await p.waitForTimeout(400);
+    const h = await heap(); seen.push({ ...h, gl: await p.evaluate(() => window.__gl.size) });
+  }
+  console.log(`      after each of ${rounds} fights with other fighters: heap MB ${seen.map((x) => x.mb.toFixed(0)).join(' ')}; page nodes ${seen.map((x) => x.nodes).join(' ')}; listeners ${seen.map((x) => x.listeners).join(' ')}; GPU contexts ${seen.map((x) => x.gl).join(' ')}`);
+  const a = seen[Math.min(7, seen.length - 1)], z = seen.at(-1); ok(Math.max(...seen.map((x) => x.gl)) <= 1, 'never more than one GPU context'); ok(z.nodes < a.nodes * 1.2 + 50 && z.listeners < a.listeners * 1.2 + 10, 'page nodes and listeners stay level'); ok(z.mb < a.mb + 1.5, 'and so does memory, once every fighter has been seen');
+});
+await b.close(); console.log(errors.length ? `\n${errors.join('\n')}` : 'ok'); process.exit(errors.length ? 1 : 0);
