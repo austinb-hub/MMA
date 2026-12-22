@@ -52,7 +52,7 @@ export class Stains {
     this.target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8 }); this.map = this.target.texture;
     this.place = attribute(this.geo, 'place', MAX_MARKS, 4); this.misc = attribute(this.geo, 'misc', MAX_MARKS, 4); this.when = attribute(this.geo, 'when', MAX_MARKS, 1);
     this.mat = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, forceSinglePass: true, depthTest: false, depthWrite: false, transparent: true, toneMapped: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      name: 'floor-marks', side: THREE.DoubleSide, forceSinglePass: true, depthTest: false, depthWrite: false, transparent: true, toneMapped: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       vertexShader: `attribute vec4 place, misc; attribute float when; varying vec2 vQ; varying vec4 vK; varying float vWhen; varying vec2 vSize; void main(){ vQ = position.xy; vK = misc; vWhen = when; vSize = place.zw * 2.; float s = sin(misc.x), c = cos(misc.x); vec2 l = position.xy * place.zw, w = place.xy + vec2(l.x * c + l.y * s, -l.x * s + l.y * c); gl_Position = vec4(w.x / ${(FLOOR_SPAN / 2).toFixed(3)}, -w.y / ${(FLOOR_SPAN / 2).toFixed(3)}, 0., 1.); }`,
       fragmentShader: MARKS_FRAG,
     });
@@ -88,7 +88,7 @@ export class Shade {
   constructor() {
     this.target = new THREE.WebGLRenderTarget(320, 320, { depthBuffer: false }); this.map = this.target.texture; const N = MOST * (1 + LAMPS.length); this.seg = attribute(this.geo, 'seg', N, 4); this.dim = attribute(this.geo, 'dim', N, 4);
     this.mat = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, forceSinglePass: true, depthTest: false, depthWrite: false, transparent: true, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcColorFactor, uniforms: { uC: { value: this.centre } },
+      name: 'floor-shade', side: THREE.DoubleSide, forceSinglePass: true, depthTest: false, depthWrite: false, transparent: true, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcColorFactor, uniforms: { uC: { value: this.centre } },
       vertexShader: `attribute vec4 seg, dim; uniform vec2 uC; varying vec2 vP; varying vec4 vS, vD; void main(){ vec2 d = seg.zw - seg.xy; float l = length(d); d = l > 1e-4 ? d / l : vec2(1., 0.); vec2 n = vec2(-d.y, d.x), m = (seg.xy + seg.zw) * .5; vP = m + d * position.x * (l * .5 + dim.x) + n * position.y * dim.x; vS = seg; vD = dim; gl_Position = vec4((vP - uC) / ${(SHADE_SPAN / 2).toFixed(2)} * vec2(1., -1.), 0., 1.); }`,
       fragmentShader: 'varying vec2 vP; varying vec4 vS, vD; void main(){ vec2 d = vS.zw - vS.xy, p = vP - vS.xy; float t = clamp(dot(p, d) / max(dot(d, d), 1e-6), 0., 1.), r = length(p - d * t) / vD.x, k = 1. - smoothstep(vD.y, 1., r); gl_FragColor = vec4(k * k * vD.z, k * vD.w, 0., 0.); }',
     });

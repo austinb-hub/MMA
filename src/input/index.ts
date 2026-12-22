@@ -1,6 +1,6 @@
 import { Btn, type InputFrame } from '../shared/input';
 import { ACTIONS, ACTION_BIT, learnKeycap, loadBindings, saveBindings, type Action, type Bindings, type Device } from './bindings';
-import { toFighterFrame } from './direction';
+import { HeldFrame, toFighterFrame } from './direction';
 import { Latch } from './latch';
 
 export * from './bindings';
@@ -30,6 +30,7 @@ export class InputManager {
   /** When false, keys reach menus and text fields; when true the fight owns them. */
   fighting = false;
   cameraYaw = 0;
+  private readonly held = new HeldFrame();
   fighterYaw = 0;
   /**
    * While grappling, "toward the opponent" would jump around with the bodies, so the frame is fixed instead:
@@ -160,7 +161,8 @@ export class InputManager {
     // A stick at full deflection is as deliberate as a key.
     if (!digital && Math.hypot(sx, sy) > 0.9) digital = true;
     // Screen right is right(cameraYaw); a fighter facing that way has yaw = cameraYaw - 90 degrees.
-    return { b, ...toFighterFrame(sx, sy, this.cameraYaw, this.grappling ? this.cameraYaw - Math.PI / 2 : this.fighterYaw, digital) };
+    const facing = this.grappling ? this.cameraYaw - Math.PI / 2 : this.fighterYaw;
+    return { b, ...toFighterFrame(sx, sy, this.held.yaw(sx, sy, this.cameraYaw, facing), facing, digital) };
   };
 
   setBindings(d: Device, b: Bindings): boolean { this.bindings[d] = b; return saveBindings(this.bindings); }

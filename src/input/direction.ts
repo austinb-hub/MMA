@@ -23,3 +23,22 @@ export function toFighterFrame(sx: number, sy: number, cameraYaw: number, fighte
   const q = (v: number): number => Math.max(-127, Math.min(127, Math.round(v * 127))) || 0;
   return { mx: q(mx), mz: q(mz) };
 }
+
+/** How far the picture may turn against the fighter before a held key keeps the meaning it had when it was pressed. */
+const TURNED = (55 * Math.PI) / 180;
+const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+/**
+ * Holding "toward" must stay "toward". Normally the player's man stands on the left and looks right, and small turns of
+ * the camera are followed. But when the two run past each other, or the picture cuts to the other side, left and right
+ * change places in a moment: a key that was already down then goes on meaning what it meant when it was pressed, and
+ * the new picture counts from the next press.
+ */
+export class HeldFrame {
+  private key = ''; private at = 0;
+  /** Camera direction to read this screen direction with. */
+  yaw(sx: number, sy: number, cameraYaw: number, fighterYaw: number): number {
+    const key = Math.hypot(sx, sy) < 0.3 ? '' : String(Math.round(Math.atan2(sy, sx) / (Math.PI / 4)) & 7), now = wrap(cameraYaw - fighterYaw); // an eighth of a turn: a stick is never quite still
+    if (key !== this.key) { this.key = key; this.at = now; }
+    return key === '' || Math.abs(wrap(now - this.at)) < TURNED ? cameraYaw : fighterYaw + this.at;
+  }
+}

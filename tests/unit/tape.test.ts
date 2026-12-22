@@ -41,8 +41,8 @@ describe('replay', () => {
   });
   it('reaches back far enough for every take', () => { for (const k of TAKES) expect(k.start + k.ticks - k.from).toBeLessThan(REEL_TICKS); });
   it('plays without a reel from whatever was drawn', () => {
-    const s = createMatch(C), tape = new Tape(), seen: number[] = [];
-    while (s.phase !== MatchPhase.Over) { if (s.tick === 399) s.fighters[1].mode = Mode.Unconscious; stepMatch(s, [N, N]); if (s.tick % 3) continue; tape.record(cloneState(s)); const v = tape.view(s, 1); if (v) seen.push(v.prev.tick + v.alpha * (v.curr.tick - v.prev.tick)); }
-    expect(seen.length).toBeGreaterThan(60); for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
+    const s = createMatch(C), tape = new Tape(), seen: number[] = [], takes: number[] = [];
+    while (s.phase !== MatchPhase.Over) { if (s.tick === 399) s.fighters[1].mode = Mode.Unconscious; stepMatch(s, [N, N]); if (s.tick % 3) continue; tape.record(cloneState(s)); const v = tape.view(s, 1); if (v) { seen.push(v.prev.tick + v.alpha * (v.curr.tick - v.prev.tick)); takes.push(v.take); } }
+    expect(seen.length).toBeGreaterThan(60); for (let i = 1; i < seen.length; i++) if (takes[i] === takes[i - 1]) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]); expect(new Set(takes).size).toBe(TAKES.length);
   });
 });

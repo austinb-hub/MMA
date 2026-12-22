@@ -42,7 +42,7 @@ export class Operator {
   private vYaw = 0; private readonly at = new THREE.Vector3(0, 1, 0); private readonly vAt = new THREE.Vector3(); private readonly want = new THREE.Vector3(); private readonly was = new THREE.Vector3(); private readonly flow = new THREE.Vector3();
   private d = 6; private vd = 0; private pitch = 0.13; private shot = Math.PI / 2; private t = 0; private kick = 0; private first = true; private replayYaw = 0; private modeT = 0; private lastBeat = '';
   private readonly R = new THREE.Vector3(); private readonly U = new THREE.Vector3(); private readonly F = new THREE.Vector3(); private readonly M = new THREE.Matrix4();
-  private settled = 0; private fitD = 6; private readonly fitAt = new THREE.Vector3();
+  /** Seconds this player's man has been on the wrong side, and since a tie-up ended (counting down). */ private wrong = 0; private wasTied = 0; private settled = 0; private fitD = 6; private readonly fitAt = new THREE.Vector3();
 
   /** Which showing of the finish is on, -1 for none. */ take = -1; private shotId = '';
   set(mode: CameraMode): void { if (mode === this.mode) return; this.mode = mode; this.modeT = 0; this.first = true; }
@@ -105,17 +105,20 @@ export class Operator {
 
   /** `part`: how far the picture is into the present tick, 0..1. */
   update(dt: number, S: [Subject, Subject], local: 0 | 1, st: MatchState, ground: number, part = 1): void {
-    this.t += dt; this.modeT += dt; dt = Math.min(dt, 0.3); const clock = (st.phaseT - 1 + part) / 60, placed = this.mode === 'overhead' ? null : this.script(S, local, st, clock);
+    this.t += dt; this.modeT += dt; if (dt > 0.35) this.first = true; /* so long without a picture is a cut: easing on from an old one would show the wrong side for many pictures */ dt = Math.min(dt, 0.3); const clock = (st.phaseT - 1 + part) / 60, placed = this.mode === 'overhead' ? null : this.script(S, local, st, clock);
     if (placed) { this.place(placed, dt, clock); return; } if (this.shotId) { this.shotId = ''; this.first = true; } this.open = false; this.dim = this.bright = 1; this.soft = 0.0085;
     const a = S[local], b = S[1 - local], cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2, dx = b.x - a.x, dz = b.z - a.z, sep = Math.hypot(dx, dz), cam = this.cam, top = Math.max(a.top, b.top), n = Math.max(1, Math.ceil(dt * 60 - 0.01)), h = dt / n;
     // Side-on to the pair. In a clinch or on the floor side-on stops meaning much, so the angle is held more loosely,
     // and it never whips round to the far side because two men rolled over.
-    const long = Math.hypot(a.sx, a.sz) > Math.hypot(b.sx, b.sz) ? a : b; let goal = sep > 0.25 ? Math.atan2(dz, -dx) : this.yaw;
+    const tied = st.grapple.pos !== 0, long = Math.hypot(a.sx, a.sz) > Math.hypot(b.sx, b.sz) ? a : b; let goal = sep > 0.25 ? Math.atan2(dz, -dx) : this.yaw;
     // on the floor the longest body lies across the picture, seen from whichever side we are already on
-    if (ground > 0.5 && Math.hypot(long.sx, long.sz) > 0.3) { goal = Math.atan2(long.sz, -long.sx); if (Math.abs(wrap(goal - this.yaw)) > Math.PI / 2) goal += Math.PI; }
+    // One of them down and the other on his feet is not that: this player's keys still work from the left, so the line between the men counts, as when both stand.
+    if (tied && ground > 0.5 && Math.hypot(long.sx, long.sz) > 0.3) { goal = Math.atan2(long.sz, -long.sx); if (Math.abs(wrap(goal - this.yaw)) > Math.PI / 2) goal += Math.PI; }
+    // They have run past each other, or came up from the floor the other way round: a swing through half the hall would take two seconds, so the picture cuts to the other side as soon as nobody is in the middle of a blow.
+    const line = Math.atan2(dz, -dx), swapped = !tied && st.phase === MatchPhase.Fighting && sep > 0.45 && Math.abs(wrap(line - this.yaw)) > 1.75, busy = st.fighters.some((f) => f.action.strike !== 0 && f.action.phase !== 0); this.wrong = swapped ? this.wrong + dt : 0; if (this.wrong > (this.wasTied > 0 ? 0 : busy ? 0.5 : 0.18)) { this.first = true; this.wrong = 0; } this.wasTied = tied ? 0.3 : Math.max(0, this.wasTied - dt);
     if (this.first) { this.yaw = goal; this.vYaw = 0; }
     for (let i = 0; i < n; i++) {
-      const err = wrap(goal - this.yaw), dead = ground > 0.5 ? 0.45 : sep < 0.75 ? 0.75 : 0.2, push = Math.abs(err) > dead && !(Math.abs(err) > 2.4 && ground > 0.5) ? err - Math.sign(err) * dead : 0;
+      const err = wrap(goal - this.yaw), dead = tied && ground > 0.5 ? 0.45 : sep < 0.75 ? 0.75 : 0.2, push = Math.abs(err) > dead && !(Math.abs(err) > 2.4 && tied && ground > 0.5) ? err - Math.sign(err) * dead : 0;
       this.vYaw = clamp(this.vYaw + (push * 9 - 5.2 * this.vYaw) * h, -1.7, 1.7); this.yaw = wrap(this.yaw + this.vYaw * h);
     }
 
