@@ -5,16 +5,16 @@
  *            shared along the forearm the way radius and ulna do it, wrist limited
  *   feet  -> two-bone IK, ankle limited, sole kept on or above the canvas, toes bent when the heel is up
  */
-import { type Quat, type Vec, clampN, cross, dot, len, mix, norm, perp, q4, qaxis, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qslerp, sat, smooth, twistAngle, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
+import { type Quat, type Vec, clampN, cross, dot, len, norm, perp, q4, qaxis, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qslerp, smooth, twistAngle, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
 import { type LimbDef, Rig } from '../body/rig';
-import { CLAV, CURL, type Goals, HUNCH, JAW, L_QW, LID, THUMB, TOE, lo } from './goals';
+import { CLAV, CURL, type Goals, HUNCH, JAW, L_QW, THUMB, TOE, lo } from './goals';
 import { closest, segSeg } from './collide';
 
 const DEG = Math.PI / 180;
 export const LIMITS = {
   spineSwing: 75 * DEG, spineTwist: 50 * DEG, neck: 72 * DEG,
   wristSwing: 62 * DEG, forearmTwistIn: 95 * DEG, forearmTwistOut: 85 * DEG,
-  ankleDorsi: 32 * DEG, anklePlantar: 55 * DEG, ankleTwist: 38 * DEG, elbowMin: 0.42 /* folded reach as a fraction of arm length */, kneeMin: 0.36,
+  ankleDorsi: 32 * DEG, anklePlantar: 55 * DEG, ankleTwist: 38 * DEG, elbowMin: 0.3 /* folded reach as a fraction of arm length */, kneeMin: 0.36,
 };
 const T1 = v3(), T2 = v3(), T3 = v3(), T4 = v3(), X = v3(), Y = v3(), QA = q4(), QB = q4(), QC = q4(), QD = q4(), HIT = closest();
 
@@ -130,7 +130,7 @@ export class BodySolver {
     vmad(V3, V3, push, this.avoid); if (norm(V3) > 1e-4) vcopy(pole, V3);
   }
 
-  private arm(g: Goals, s: number, opp?: CapsuleSet): void {
+  arm(g: Goals, s: number, opp?: CapsuleSet): void {
     const P = this.pose, W = P.W, rig = this.rig, id = this.ids, n = s ? 'R' : 'L', l = rig.arm[s], hand = l.end, qw = g.d[lo(s) + L_QW], Wh = this.handQ[s], T = this.wrist[s], pole = VP;
     vcopy(pole, g.pole[s]); const R = this.caps.by;
     for (let it = 0; it < 4; it++) {
@@ -176,7 +176,7 @@ export class BodySolver {
     let ang = 0; for (let j = 1; j <= 3; j++) { ang += th * (j === 1 ? 0.55 : j === 2 ? 0.6 : 0.8); const b = id[`f1${j}${n}`]; qaxis(QB, t[0], t[1], t[2], ang); qmul(P.W[b], Wh, QB); P.fk(b); }
   }
 
-  private leg(g: Goals, s: number, opp?: CapsuleSet): void {
+  leg(g: Goals, s: number, opp?: CapsuleSet): void {
     const P = this.pose, W = P.W, rig = this.rig, id = this.ids, n = s ? 'R' : 'L', limb = 2 + s, l = rig.leg[s], foot = l.end, toe = id['toe' + n], qw = g.d[lo(limb) + L_QW], T = V5, pole = VP;
     P.fk(l.root); vcopy(pole, g.pole[limb]); vcopy(T, g.pos[limb]); const Wf = W[foot], R = this.caps.by;
     if (qw > 0) { qcopy(Wf, g.q[limb]); this.sole(s, Wf, T); }
@@ -213,4 +213,3 @@ export class BodySolver {
   }
 }
 const V1 = v3(), V2 = v3(), V3 = v3(), V4 = v3(), V5 = v3(), VP = v3();
-export { sat, mix, vlerp, LID };

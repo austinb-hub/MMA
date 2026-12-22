@@ -7,3 +7,5 @@ export const ASSETS = fileURLToPath(new URL('../../../public/assets/', import.me
 let raw: RawBodies | undefined;
 export const loadRaw = (): RawBodies => (raw ??= JSON.parse(readFileSync(`${ASSETS}bodies/bodies.json`, 'utf8')) as RawBodies);
 export const nodeRig = (roster: number): Rig => { const r = loadRaw(); return new Rig(r, r.bodies[ROSTER[roster].id]); };
+import { ClipLibrary } from '../anim/clips';
+export const nodeClips = (): ClipLibrary => new ClipLibrary(JSON.parse(readFileSync(`${ASSETS}motion/clips.json`, 'utf8')));
