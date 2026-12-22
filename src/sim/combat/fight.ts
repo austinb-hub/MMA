@@ -241,7 +241,7 @@ function sweepStrike(s: MatchState, who: number, h: Hit): void {
   const rw = weaponRadius(d.weapon), zone = aimZone(s, who, d);
   bestQ = 0; near = 9; h.vol = -1;
   if (zone === Zone.Head) { testVolume(h, Vol.Head, rw, 1); if (h.vol < 0) { testVolume(h, Vol.Shoulders, rw, 0.4); if (d.arcUp >= 0.3) testVolume(h, Vol.Torso, rw, 0.4); } }
-  else if (zone === Zone.Body) { testVolume(h, Vol.Torso, rw, 1); if (o.hy < -0.2) testVolume(h, Vol.Head, rw, 1.6); if (h.vol < 0) testVolume(h, Vol.LeadThigh, rw, 0.5); }
+  else if (zone === Zone.Body) { testVolume(h, Vol.Torso, rw, 1); if (o.hy < -0.2) testVolume(h, Vol.Head, rw, 2.4); if (h.vol < 0) testVolume(h, Vol.LeadThigh, rw, 0.5); }
   else { testVolume(h, Vol.LeadThigh, rw, 1); testVolume(h, Vol.LeadShin, rw, 1.02); testVolume(h, Vol.RearThigh, rw, 0.8); testVolume(h, Vol.RearShin, rw, 0.8); }
   // action.dir = 1 remembers a near miss on the head until the strike is written off as slipped.
   if (near < 0.34) a.dir = 1;
@@ -321,7 +321,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
     if (va.kind === ActionKind.Strike) boost *= va.phase !== Phase.Recovery ? 1.32 : va.resolved <= HitResult.Miss || va.resolved === HitResult.Slipped ? 1.24 : 1.08;
     else if (va.kind === ActionKind.Shoot || va.kind === ActionKind.TieUp) boost *= 1.25;
     else if (va.kind === ActionKind.SwitchStance) boost *= 1.15;
-    if (d.arcUp >= 0.3 && zone === Zone.Head && v.hy < -0.2) { boost *= d.zone === Zone.Body ? 1.25 : 1.4; unseen = true; quality = Math.max(quality, 0.8); } // ducked into it
+    if (d.arcUp >= 0.3 && zone === Zone.Head && v.hy < -0.2) { boost *= d.zone === Zone.Body ? 1.35 : 1.4; unseen = true; quality = Math.max(quality, 0.85); flush += 0.25; } // ducked into it
     if (fenceGap(v) < 0.12 && zone !== Zone.Legs) boost *= 1.07; // nowhere for the head to go
   }
   if (unseen) flush += 0.12;

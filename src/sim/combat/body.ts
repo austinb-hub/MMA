@@ -87,12 +87,12 @@ export function buildVolumes(f: FighterState): void {
   setVol(Vol.Torso, px, py, pz, f.x + fx * nf + rx * ns, ny - 0.05, f.z + fz * nf + rz * ns, 0.165 * bulk);
   const sw = 0.17 * bulk;
   setVol(Vol.Shoulders, f.x + fx * nf + rx * (ns + sw), ny, f.z + fz * nf + rz * (ns + sw), f.x + fx * nf + rx * (ns - sw), ny, f.z + fz * nf + rz * (ns - sw), 0.08);
-  const ls = -limbSide(f, Limb.RearLeg), lf = leadLegForward(d), lift = f.action.kind === ActionKind.CheckKick ? 0.32 : 0;
+  const ls = -limbSide(f, Limb.RearLeg), lf = leadLegForward(d), lift = f.action.kind === ActionKind.CheckKick ? 0.2 : 0;
   for (let k = 0; k < 2; k++) {
     const o = (k ? -ls : ls) * LEG_SIDE, ff = k ? -lf * 1.1 : lf, up = k ? 0 : lift;
-    const kx = f.x + fx * (ff * 0.9 + 0.05 + up * 0.5) + rx * o * 1.1, kz = f.z + fz * (ff * 0.9 + 0.05 + up * 0.5) + rz * o * 1.1, ky = H * 0.28 + up;
+    const kx = f.x + fx * (ff * 0.9 + 0.05 + up * 0.2) + rx * o * 1.1, kz = f.z + fz * (ff * 0.9 + 0.05 + up * 0.2) + rz * o * 1.1, ky = H * 0.28 + up;
     setVol(Vol.LeadThigh + k * 2, f.x + rx * o * 0.8, py, f.z + rz * o * 0.8, kx, ky, kz, 0.085 * bulk);
-    setVol(Vol.LeadShin + k * 2, kx, ky, kz, f.x + fx * (ff * 1.2 + up * 0.5) + rx * o * 1.2, 0.06 + up, f.z + fz * (ff * 1.2 + up * 0.5) + rz * o * 1.2, 0.06 * bulk);
+    setVol(Vol.LeadShin + k * 2, kx, ky, kz, f.x + fx * (ff * 1.2 + up * 0.2) + rx * o * 1.2, 0.06 + up, f.z + fz * (ff * 1.2 + up * 0.2) + rz * o * 1.2, (up > 0 ? 0.1 : 0.06) * bulk); // turned out, the shin covers the whole thigh
   }
 }
 
