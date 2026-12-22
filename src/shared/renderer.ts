@@ -14,6 +14,8 @@ export interface MatchRenderer {
   project(x: number, y: number, z: number): { x: number; y: number; visible: boolean };
   /** Camera yaw this frame, so src/input can turn screen directions into fighter-relative ones. */
   readonly cameraYaw: number;
+  /** What is on screen is the finish being shown again, not the present. */
+  readonly replaying: boolean;
   dispose(): void;
 }
 /** One or two fighters idling in the select screen. */

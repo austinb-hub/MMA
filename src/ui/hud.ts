@@ -33,6 +33,7 @@ export class Hud {
   private readonly clock: (t: string) => void; private readonly round: (t: string) => void; private readonly late: (on: boolean) => void;
   private readonly bugHidden: (on: boolean) => void;
   private readonly ref = h('p', { class: 'refsays', role: 'status' }); private refT = 0;
+  private readonly again = h('p', { class: 'again' }, 'Replay'); /** The renderer is showing the finish again. */ readonly replay = toggler(this.again, 'on');
   private readonly soon = h('p', { class: 'soon num', role: 'status' }); private readonly soonText = live(this.soon); private readonly soonOn = toggler(this.soon, 'on');
   private readonly hintBox = h('section', { class: 'hints', 'aria-label': 'Your options' }); private hintKey = ''; private hintWait = 0;
   private readonly third = h('section', { class: 'third' }); private thirdKey = '';
@@ -54,7 +55,7 @@ export class Hud {
     });
     const bug = h('div', { class: 'bug' }, cards[0], mid, cards[1]);
     this.bugHidden = toggler(bug, 'away');
-    this.el = h('div', { class: 'hud' }, bug, this.ref, this.soon, this.hintBox, this.pad.el, this.third, this.panel, this.prompt, this.net, this.link);
+    this.el = h('div', { class: 'hud' }, bug, this.ref, this.soon, this.again, this.hintBox, this.pad.el, this.third, this.panel, this.prompt, this.net, this.link);
   }
 
   update(s: MatchState, events: SimEvent[], dt: number): void {

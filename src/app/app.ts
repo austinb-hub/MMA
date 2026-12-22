@@ -249,7 +249,7 @@ export class App {
     el.append(hud.el);
     const extra = x.overlay?.(el);
     const run = new FightRunner(session, this.stage!.renderer, this.input, () => this.audio, {
-      onFrame: (s, events, dt) => { hud.update(s, events, dt); extra?.frame?.(s, events, dt); },
+      onFrame: (s, events, dt) => { hud.update(s, events, dt); hud.replay(run.renderer?.replaying ?? false); extra?.frame?.(s, events, dt); },
       onOver: (final) => { if (!x.practice) try { localStorage.setItem(FOUGHT, '1'); } catch { /* Private mode. */ } if (this.screen === screen) x.onOver(final); },
     });
     run.drawGap = this.debug.drawGap;

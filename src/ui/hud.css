@@ -30,6 +30,8 @@
 .net { position: absolute; left: 1.5rem; top: 1.2rem; background: var(--chalk); font-size: 0.84rem; font-weight: 560; padding: 0.16rem 0.55rem; } .net:empty { display: none; } .net.bad { background: var(--red); color: #fff; }
 .prompt { position: absolute; right: 1.5rem; top: 1.2rem; background: var(--chalk); padding: 0.5rem 0.9rem; font-weight: 560; visibility: hidden; } .prompt.on { visibility: visible; }
 
+/* A plain tag, as on television: without it the fight seems to have jumped back in time. */
+.again { position: absolute; top: 1.1rem; left: 50%; transform: translateX(-50%); background: var(--chalk); font-weight: 760; font-stretch: 112%; font-size: 1.2rem; padding: 0.36rem 1.1rem 0.42rem; visibility: hidden; } .again.on { visibility: visible; }
 /* Sits exactly where the referee's words appear; they take its place for the second they are up. */
 .soon { position: absolute; top: 1.1rem; left: 50%; transform: translateX(-50%); background: var(--tape); color: var(--ink); font-weight: 680; font-size: 1.1rem; padding: 0.34rem 1rem 0.4rem; visibility: hidden; } .soon.on { visibility: visible; } .refsays { z-index: 1; }
 /* Both stand on the condition figures, inside the side strips the camera leaves free (SAFE_AREA in shared/renderer.ts). */

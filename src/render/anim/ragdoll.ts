@@ -18,7 +18,7 @@ const HOLD: [P, P, number, number][] = [[P.HL, P.AL, 0.5, 0], [P.HR, P.AR, 0.5, 
 const A = v3(), B = v3(), C = v3(), D = v3(), X = v3(), Y = v3(), Z = v3();
 
 export class Ragdoll {
-  readonly x: Vec[] = Array.from({ length: P.N }, () => v3()); private readonly o: Vec[] = Array.from({ length: P.N }, () => v3()); private readonly rest: number[] = []; private readonly held: number[] = []; private readonly aim: Vec[] = Array.from({ length: P.N }, () => v3()); private acc = 0;
+  readonly x: Vec[] = Array.from({ length: P.N }, () => v3()); private readonly o: Vec[] = Array.from({ length: P.N }, () => v3()); private readonly rest: number[] = []; private readonly held: number[] = []; private readonly aim: Vec[] = Array.from({ length: P.N }, () => v3()); private acc = 0; private readonly was = new Float64Array(P.UP + 1);
   /** Hardest contact with the canvas this frame, m/s, for the camera and mat. */ thud = 0;
   constructor(private readonly rig: Rig) {}
   private bones(): string[] { return ['thighL', 'thighR', 'spine3', 'upper', 'head', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'shinL', 'shinR', 'footL', 'footR', 'toeL', 'toeR']; }
@@ -38,6 +38,7 @@ export class Ragdoll {
         const x = this.x[i], o = this.o[i], t = slide ? 0 : i <= P.HR ? hipTone : i === P.SP || i === P.UP ? Math.max(tone, hipTone * 0.5) : tone; vsub(A, x, o); vmul(A, A, 0.994); A[1] -= 9.81 * h * h; vsub(B, this.aim[i], x); const pull = 150 * t * h * h; vmad(A, A, B, pull); if (t > 0) vmul(A, A, 1 - 0.05 * t); if (slide) { A[0] += sx; A[2] += sz; if (x[1] < 0.3) vmul(A, A, 0.95); } // on the canvas a slack body soaks up its own bounce
         vcopy(o, x); vadd(x, x, A);
       }
+      for (let i = 0; i <= P.UP; i++) this.was[i] = this.o[i][1];
       for (let it = 0; it < 6; it++) {
         for (let l = 0; l < LINKS.length; l++) {
           const [a, b, s] = LINKS[l], p = this.x[a], q = this.x[b]; vsub(A, q, p); const d = len(A) || 1e-6, soft = s < 0.5 ? (Math.abs(d - this.rest[l]) < this.rest[l] * 0.14 ? 0 : s) : s, e = ((d - this.rest[l]) / d) * soft, wa = 1 / MASS[a], wb = 1 / MASS[b], w = 1 / (wa + wb); vmad(p, p, A, e * wa * w); vmad(q, q, A, -e * wb * w);
@@ -46,6 +47,8 @@ export class Ragdoll {
         for (let l = 0; l < HOLD.length; l++) { const [a, b, s0, s1] = HOLD[l], s = s1 + (s0 - s1) * hold; if (s <= 0) continue; const p = this.x[a], q = this.x[b]; vsub(A, q, p); const d = len(A) || 1e-6, e = ((d - this.held[l]) / d) * s * 0.5, wa = 1 / MASS[a], wb = 1 / MASS[b], w = 1 / (wa + wb); vmad(p, p, A, e * wa * w); vmad(q, q, A, -e * wb * w); }
         this.cone(P.SP, P.UP, P.HD, 0.66); vlerp(D, this.x[P.HL], this.x[P.HR], 0.5); this.cone(-1, P.SP, P.UP, 0.6); this.collide(others);
       }
+      // Held at one end and drawn along at the other a stiff body would vault. Hips, back and chest of a slack man only ever sink, whatever his limbs do.
+      if (slide) for (let i = 0; i <= P.UP; i++) { const x = this.x[i], top = this.was[i] + 0.15 * h; if (x[1] > top) { x[1] = top; this.o[i][1] = top; } }
     }
   }
   private apart(a: P, b: P, m: number): void { m *= this.rig.k; const p = this.x[a], q = this.x[b]; vsub(A, q, p); const d = len(A); if (d >= m || d < 1e-5) return; const e = (d - m) / d, wa = 1 / MASS[a], wb = 1 / MASS[b], w = 1 / (wa + wb); vmad(p, p, A, e * wa * w); vmad(q, q, A, -e * wb * w); }
@@ -65,7 +68,9 @@ export class Ragdoll {
       const x = this.x[i], o = this.o[i], r = RAD[i] * k;
       if (x[1] < r) { const vy = (o[1] - x[1]) * 120; if (vy > this.thud) this.thud = vy; x[1] = r; const f = 0.32; o[0] += (x[0] - o[0]) * f; o[2] += (x[2] - o[2]) * f; o[1] = x[1] - (o[1] - x[1]) * -0.12; }
       for (let s = 0; s < 8; s++) { const d = x[0] * CAGE_NORMALS_X[s] + x[2] * CAGE_NORMALS_Z[s] - (CAGE_APOTHEM - r); if (d > 0 && x[1] < 1.8) { x[0] -= CAGE_NORMALS_X[s] * d; x[2] -= CAGE_NORMALS_Z[s] * d; } }
-      for (const opp of others) for (const c of [...opp.torso, ...opp.legs]) { vsub(A, c.b, c.a); vsub(B, x, c.a); const t = Math.max(0, Math.min(1, (A[0] * B[0] + A[1] * B[1] + A[2] * B[2]) / Math.max(1e-6, A[0] * A[0] + A[1] * A[1] + A[2] * A[2]))); vmad(C, c.a, A, t); vsub(C, x, C); const d = len(C), m = c.r + r * 0.8; if (d < m && d > 1e-4) vmad(x, x, C, ((m - d) / d) * 0.5); }
+      for (const opp of others) for (const c of [...opp.torso, ...opp.legs]) { vsub(A, c.b, c.a); vsub(B, x, c.a); const t = Math.max(0, Math.min(1, (A[0] * B[0] + A[1] * B[1] + A[2] * B[2]) / Math.max(1e-6, A[0] * A[0] + A[1] * A[1] + A[2] * A[2]))); vmad(C, c.a, A, t); vsub(C, x, C); const d = len(C), m = c.r + r * 0.8; if (d >= m || d < 1e-4) continue;
+        // Somebody's legs can stop a falling man or hold him up. They cannot throw him: the push brings no speed with it, and never takes any part of him higher than it was.
+        const e = ((m - d) / d) * 0.5, up = Math.max(x[1], o[1]); vmad(x, x, C, e); vmad(o, o, C, e); if (x[1] > up) { o[1] -= x[1] - up; x[1] = up; } }
     }
   }
   /** Which way the middle joint points. A straight limb has no answer of its own, so it keeps the last one. */

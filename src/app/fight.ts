@@ -41,7 +41,8 @@ export class FightRunner {
     if (!renderer) this.camera = null; else if (cam !== this.camera) { this.camera = cam; renderer.setCamera(cam); }
     this.owed += dt;
     if (!renderer) { this.owed = 0; this.undrawn = []; }
-    else if (nowMs - this.drawn >= this.drawGap) { renderer.frame(v, this.drawGap ? this.undrawn.concat(events) : events, this.owed, me); this.drawn = performance.now(); this.owed = 0; this.undrawn = []; }
+    // A frame's own time can lie before the end of the last, slow one. Without a gap to keep, every frame is drawn.
+    else if (!this.drawGap || nowMs - this.drawn >= this.drawGap) { renderer.frame(v, this.undrawn.length ? this.undrawn.concat(events) : events, this.owed, me); this.drawn = performance.now(); this.owed = 0; this.undrawn = []; }
     else this.undrawn.push(...events);
     this.audio()?.update(v.prev, v.curr, events, dt, me);
     this.hooks.onFrame(v.curr, events, dt);
