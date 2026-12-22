@@ -251,8 +251,11 @@ describe('grappling invariants', () => {
       for (const who of [0, 1]) {
         const c = cloneState(s); let free = false; checked++;
         for (let t = 0; t < 60 * 60 && !free; t++) {
-          // a tired fighter resting between tries, always taking the way out
-          const go = t % 50 < 2, i: InputFrame = { b: (go ? (c.grapple.sub.id ? Btn.Sub : FAM_BTN[Fam.D]) : 0) | (t % 50 > 20 ? Btn.Guard : 0), mx: -127, mz: 0 };
+          // works through his own exits in turn with a rest between, against someone just lying there; no referee
+          const g = c.grapple, exits = edgesFrom(g.pos, g.top === who ? 0 : 1).filter((e) => !e.fence && e.to !== g.pos && (g.top !== who || e.fam === Fam.D));
+          const go = t % 50 < 2, e = exits[Math.floor(t / 50) % Math.max(1, exits.length)];
+          const i: InputFrame = { b: (go ? (g.sub.id ? Btn.Sub : e ? FAM_BTN[e.fam] : 0) : 0) | (t % 50 > 20 ? Btn.Guard : 0), mx: g.sub.id ? g.sub.ax * 127 : go && e ? STICK[e.dir][0] : -127, mz: g.sub.id ? g.sub.ay * 127 : go && e ? STICK[e.dir][1] : 0 };
+          g.stall = 0;
           stepMatch(c, who === 0 ? [i, IDLE] : [IDLE, i]); free = c.grapple.pos === Pos.None;
         }
         expect(free, `seed ${seed} fighter ${who} stuck in ${Pos[c.grapple.pos]} (${c.grapple.top === who ? 'top' : 'bottom'})`).toBe(true);

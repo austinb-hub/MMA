@@ -24,8 +24,8 @@ export const ST = {
   /** Grip must be still this long before a squeeze bites. */
   set: 5,
   tighten: 0.0068, loosen: 0.0008, strain: 0.003,
-  escape: 0.012, leak: 0.0014,
-  commitGood: 0.18, commitBad: 0.09, commitCd: 42,
+  escape: 0.0112, leak: 0.0014,
+  commitGood: 0.165, commitBad: 0.09, commitCd: 42,
   finishing: 0.72,
 };
 /** Attacker's edge in a submission, -1..1 or so. */
@@ -93,7 +93,7 @@ export function stepSub(s: MatchState, inputs: readonly [InputFrame, InputFrame]
   }
 
   // ---------------------------------------------------------------- the pad
-  const qa = 1 + clamp((aa.submissions - 60) * 0.006, -0.2, 0.25), qd = (1 + clamp((ad.submissionDefense - 60) * 0.006, -0.2, 0.25)) * stunned;
+  const qa = 1 + clamp((aa.submissions - 60) * 0.0085, -0.22, 0.32), qd = (1 + clamp((ad.submissionDefense - 60) * 0.006, -0.2, 0.25)) * stunned;
   const sa = ST.slewA * qa * (1 - 0.3 * fatigueOf(a)), sd = ST.slewD * qd * (1 - 0.3 * fatigueOf(d)) * (guard ? 0.85 : 1);
   const ox = u.ax, oy = u.ay;
   u.ax = approach(u.ax, axis(ia.mx), sa); u.ay = approach(u.ay, axis(ia.mz), sa);
@@ -109,7 +109,7 @@ export function stepSub(s: MatchState, inputs: readonly [InputFrame, InputFrame]
   } else if (squeeze) { // straining against a defended grip: this is how arms blow up
     u.tightness -= set ? ST.strain : ST.loosen * 0.5;
     tire(s, A, def.burn * (set ? 2.2 : 1.2));
-  } else u.tightness -= ST.loosen;
+  } else u.tightness -= u.still > 110 ? ST.loosen * 5 : ST.loosen; // resting on it is letting it go
   if (covered) {
     u.defense += ST.escape * def.slip * qd * (guard ? 1.3 : 1) * clamp(1 - g.edge * 0.4, 0.5, 1.5);
     tire(s, D, guard ? 0.0005 : 0.0002);

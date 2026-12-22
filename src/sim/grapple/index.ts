@@ -189,7 +189,8 @@ function settled(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
     const press = (tx > 0.35 ? 1 : tx < -0.35 ? 0.05 : 0.55) - 0.12 * bGuard + (guardPos && bx > 0.35 ? 0.3 : 0) - (bx < -0.35 ? 0.12 : 0);
     g.pressure = approach(g.pressure, clamp01(press), tx < -0.35 ? 0.03 : 0.018);
     const heavy = (at.topControl - (ab.guardWork * (guardPos ? 0.6 : 0.2) + ab.getUps * (guardPos ? 0.4 : 0.8))) / 125;
-    const want = 0.5 + p.dominance * 0.16 + heavy + (g.pressure - 0.5) * 0.24 + 0.06 * tGuard - 0.16 * bGuard - (bx < -0.35 ? 0.1 : 0) + 0.25 * (fb - ft) + (s.weightClass === 1 ? 0.05 : 0);
+    const want = 0.5 + p.dominance * 0.16 + heavy + (g.pressure - 0.5) * 0.24 + 0.06 * tGuard - 0.16 * bGuard - (bx < -0.35 ? 0.1 : 0) + 0.25 * (fb - ft) + (s.weightClass === 1 ? 0.05 : 0)
+      - (tGuard === 0 && stickDir(it) === -1 ? 0.2 : 0); // dead weight is not control
     if (!p.neutral) g.control += (clamp(want, 0.05, 0.98) - g.control) * 0.014;
     const frames = -0.25 - 0.55 * g.pressure + 0.6 * bGuard + (bx < -0.35 ? 0.4 : 0) - heavy * 0.5 - 0.35 * fb - s.fighters[B].body.stun * 0.5;
     g.posture += (clamp(frames, -1, 1) - g.posture) * 0.02;
