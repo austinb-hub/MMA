@@ -11,7 +11,8 @@
 - Above about 150 ms round trip, fast strikes appear on the opponent's screen with little time left to react, the opponent is drawn up to 35 cm from where he is (p95), about one in ten blows changes its result after it was shown (5% at 150 ms, most of them from blocked to landed), and a defence is occasionally overturned (1 of 235 and 3 of 240 blows at 250 ms, none at 150 ms or below). Single corrections still reach 60 to 130 cm at 250 ms when the opponent dashes; they glide at 4 m/s.
 - 2 to 5% of predicted sounds at 250 ms are for something that did not happen.
 - About 30% of your own blows are felt in two parts on a slow link: the touch at once, the snap 5 ticks later at 80 ms and 9 at 150 (`src/net/doubts.ts`). Nobody has felt whether that is better than being told wrong now and then.
-- @@DRAWN@@
+- With delay the two screens still put feet down at different moments: at 80 ms the worst joint is 20 cm apart half of the time and 40 cm at p95, nearly always a foot or shin. Nothing in the fight depends on it.
+- The last full pass of the browser scripts was cut short: `lessons` passed; `online` failed its "somebody lands a blow" check because the first pictures took longer than the 20 s round on a busy machine (rounds are 45 s now, not run again); `sizes` and `host` passed on earlier trees; `player`, `robust`, `dropout`, `net`, `cpu-fight` and `tour` were not run after phase 4.
 - A player who reloads in the five seconds before a stoppage gets a shorter replay: the server keeps no old states for him.
 - On a tenth of a core, somebody loading the game costs a running fight a gap of about 0.1 s.
 - Up to 8 pauses and 45 s in total can be had by pulling the plug, also from inside a submission. State is frozen meanwhile, so it buys thinking time only.

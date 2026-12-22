@@ -37,7 +37,20 @@ The random state is part of `MatchState`, so a modified client could foresee eve
 - The prediction is repaired at most once per picture, however many packets were waiting.
 - `view()` returns buffers that are reused on every call.
 
-@@TWO@@
+### The two screens compared
+`tests/e2e/duo.mjs`: two real clients (session, renderer, HUD) and the real server in one page and in virtual time, 2% loss, compared at the same moment of the fight. In every run the results, the stains (`Night`, byte for byte), clock, round and statistics were the same, and the replay showed the same moment (0.00 ticks apart). That includes a player who reloaded at tick 200 and lost the connection at 300.
+
+| Measured on | Situation | Worst of 15 joints apart, cm, p50 / p95 / max |
+|---|---|---|
+| before phase 4 | standing, no delay, 60 and 60 fps | 17 / 34 / 58 |
+| 0f25300 | the same | 0.2 / 3.1 / 3.2 |
+| 0f25300 | tied up, no delay, 60 and 60 fps | 0.1 / 0.9 / 20.6 |
+| 7e85325 | standing, 80 ms, 30 and 144 fps | 22.6 / 39.9 / 57.5, nearly all of it feet in another step |
+| 7e85325 | replay, 80 ms, 30 and 144 fps, reload included | 0.0 / 0.1 / 0.6 in the worst fight with a reload |
+| 7e85325 | where a knocked-out man comes to rest | 0.0 |
+| 7e85325 | where a man who is down but awake lies | 2.4 to 5.1 |
+
+At 150 ms the browser comparison was not run on the final tree. Bones only, in Node (`views.ts`, 8 fights a row), p95 at 30 / 80 / 150 ms: head 4.5 / 9.8 / 20 cm, feet 29 / 37 / 47 cm.
 
 ## Transport and protocol
 | Channel | Carries |
