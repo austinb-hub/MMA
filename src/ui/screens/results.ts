@@ -1,11 +1,13 @@
 import type { Screen } from '../../app/screen';
 import type { MatchState } from '../../shared/state';
 import { MAX_ROUNDS } from '../../shared/state';
+import { Stance } from '../../shared/ids';
 import { ROSTER } from '../../data/roster';
-import { button, h } from '../dom';
+import { button, fitType, h, redrawer } from '../dom';
 import { mat } from '../parts';
+import { conditionNote, silhouette } from '../silhouette';
 import { JUDGE_NAMES } from '../officials';
-import { clockText, finishName, fullName, isDecision, officialTime } from '../text';
+import { clockText, finishName, isDecision, officialTime } from '../text';
 
 export interface ResultsActions { rematch(): void; select(): void; leave(): void }
 export interface ResultsModel { rematch: string | null; status: string; score?: string }
@@ -30,16 +32,24 @@ export function resultsScreen(s: MatchState, act: ResultsActions, first: Results
       return h('table', { class: 'num' }, h('thead', {}, h('tr', {}, h('th', {}, n), x.map((_, r) => h('th', {}, `R${r + 1}`)), h('th', {}, 'Total'))),
         h('tbody', {}, [x, y].map((v, i) => h('tr', {}, h('th', {}, names[i]), v.map((k) => h('td', {}, String(k))), h('td', { class: 't' }, String(sum(v)))))));
     }));
+  // What it cost them, for as long as they want to look at it.
+  const wear = h('section', { class: 'wear' }, s.fighters.map((f, i) => { const sil = silhouette(); sil.update(f); return h('figure', { class: i ? 'red' : 'blue' }, sil.el, h('figcaption', {}, h('strong', {}, names[i]), h('span', {}, conditionNote(f, f.stance === Stance.Orthodox) || 'Barely a mark'))); }));
   const foot = h('div', { class: 'foot' });
-  const draw = (m: ResultsModel): void => {
+  const onFoot = redrawer();
+  const draw = (m: ResultsModel): void => onFoot(JSON.stringify(m), () => {
     const had = foot.contains(document.activeElement);
     foot.replaceChildren(h('div', { class: 'row' }, button(m.rematch ?? 'Waiting for your opponent', act.rematch, { class: 'main', disabled: m.rematch === null, data: { first: 1, rematch: 1 } }), button('Change fighters', act.select), button(leaveLabel, act.leave, { class: 'plain', data: { back: 1 } })),
       h('p', { role: 'status', style: 'text-align:right' }, m.status, m.score && h('strong', { class: 'num', style: 'display:block;font-size:1.3rem' }, m.score)));
     if (had) foot.querySelector<HTMLElement>('button:not([disabled])')?.focus();
-  };
+  });
   draw(first);
+  const el = h('main', { class: 'screen scroll results' }, mat(),
+    h('header', { class: `verdict ${side}` }, h('p', {}, s.winner < 0 ? line : `${ROSTER[s.fighters[s.winner].def].first}, by ${line.replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())}`), h('h1', { class: 'fit', data: { max: 7.4 } }, s.winner < 0 ? 'No winner' : names[s.winner])),
+    stats, h('div', { class: 'aside' }, cards, wear), foot);
   return {
-    el: h('main', { class: 'screen scroll results' }, mat(), h('header', { class: `verdict ${side}` }, h('h1', {}, s.winner < 0 ? 'No winner tonight' : `${fullName(s.fighters[s.winner].def)} wins`), h('p', {}, line)), stats, cards || h('p', { class: 'soft' }, 'It never went to the judges.'), foot),
+    el,
+    enter() { fitType(el); void document.fonts.ready.then(() => fitType(el)); },
+    resize: () => fitType(el),
     update: draw,
   };
 }

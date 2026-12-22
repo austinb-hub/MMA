@@ -18,9 +18,10 @@ export function rulers(index: number): HTMLElement {
     h('span', { class: 'word' }, r.word),
   ]));
 }
+const sentence = (parts: string[]): string => parts.map((t, i) => (i ? t.replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase()) : t)).join(', ');
 export function proscons(index: number): HTMLElement {
   const f = ROSTER[index];
-  return h('ul', { class: 'proscons' }, f.strengths.map((t) => h('li', {}, t)), f.weaknesses.map((t) => h('li', { class: 'con' }, t)));
+  return h('ul', { class: 'proscons' }, h('li', {}, sentence(f.strengths)), h('li', { class: 'con' }, sentence(f.weaknesses)));
 }
 /** One fighter's column on the select screen. `side` is the corner colour, `index` null while they choose. */
 export function cornerPanel(side: 'blue' | 'red', index: number | null, waiting: string): HTMLElement {
@@ -28,8 +29,8 @@ export function cornerPanel(side: 'blue' | 'red', index: number | null, waiting:
   const f = ROSTER[index];
   return h('section', { class: `corner ${side}` },
     h('div', { class: 'flag' }),
-    h('h2', {}, h('small', {}, f.first), f.last),
-    h('p', {}, h('span', { class: 'who' }, f.nickname), h('br'), `${f.from}, ${f.record.replace(/-/g, '–')}`, h('br'), `${f.style.archetype}, ${f.stance === Stance.Southpaw ? 'southpaw' : 'orthodox'}`),
+    h('h2', {}, h('small', {}, `${f.first} “${f.nickname}”`), f.last),
+    h('p', {}, h('span', { class: 'who' }, `${f.style.archetype}, ${f.stance === Stance.Southpaw ? 'southpaw' : 'orthodox'}`), h('br'), `${f.from}, ${f.record.replace(/-/g, '–')}`),
     rulers(index), proscons(index));
 }
 export function pick<T extends string | number>(name: string, options: readonly (readonly [T, string])[], value: T, change: (v: T) => void, disabled = false): HTMLElement {

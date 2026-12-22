@@ -22,7 +22,7 @@ export class PreviewHost {
     const canvas = h('canvas', { class: 'preview', 'aria-hidden': 'true' }), gen = ++this.gen;
     this.canvas = canvas; box.append(canvas);
     this.starting = makePreview(canvas, { quality: this.quality() }).then((v) => {
-      if (gen !== this.gen) { v?.dispose(); return; }
+      if (gen !== this.gen) { v.dispose(); return; }
       this.view = v; this.fit();
       this.shown.forEach((f, i) => { if (f !== null) void this.view?.show(i as 0 | 1, f).catch(this.fail); });
     }).catch(this.fail);

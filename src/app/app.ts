@@ -151,6 +151,8 @@ export class App {
     if (n === 'tabPrev' || n === 'tabNext') return false;
     if (adjust(n)) return true;
     if (moveFocus(root, n)) { if (!repeat) this.audio?.ui('move'); return true; }
+    // Nothing further that way: long pages scroll instead.
+    if (n === 'up' || n === 'down') { root.scrollBy({ top: (n === 'down' ? 1 : -1) * innerHeight * 0.25 }); return true; }
     return false;
   }
 
@@ -168,7 +170,7 @@ export class App {
 
   /** Choose your own fighter, then the other one. */
   private pickBoth(back: () => void, other: string, done: (f: [number, number]) => void): void {
-    const m: SelectModel = { weightClass: WeightClass.Lightweight, picks: [fightersIn(WeightClass.Lightweight)[0], null], active: 0, who: ['You', other], heading: 'Choose your fighter', canChangeWeight: true, confirm: 'Lock in', back: 'Back' };
+    const m: SelectModel = { weightClass: WeightClass.Lightweight, picks: [fightersIn(WeightClass.Lightweight)[0], null], active: 0, who: ['You', other], empty: ['', 'Their fighter comes next'], heading: 'Choose your fighter', canChangeWeight: true, confirm: 'Lock in', back: 'Back' };
     const act = {
       weight: (w: WeightClass): void => { m.weightClass = w; m.picks = [fightersIn(w)[0], null]; m.active = 0; m.heading = 'Choose your fighter'; m.canChangeWeight = true; s.update(m); },
       choose: (i: number): void => { m.picks[m.active!] = i; s.update(m); },
@@ -318,12 +320,14 @@ export class App {
     let lobby: LobbyClient | null = null;
     try {
       lobby = await makeLobby();
-      if (!lobby) throw new Error('no network module');
       this.lobby = lobby;
       this.lobbyOff = [lobby.on('view', (v) => this.onView(v)), lobby.on('match', (m) => this.onMatch(m)), lobby.on('error', (e) => this.onLobbyError(e))];
       const v = await how(lobby);
       if (trip !== this.trip && this.lobby !== lobby) { lobby.leave(); return; }
       this.onView(v);
+      // Tests ask for very short rounds. The server refuses unless it was started for development.
+      const secs = Number(this.query.get('secs')), rounds = Number(this.query.get('rounds'));
+      if (secs > 0 && v.you === 0) lobby.configure({ roundSeconds: secs, ...([1, 3, 5].includes(rounds) ? { rounds: rounds as 1 | 3 | 5 } : {}) });
     } catch (e) {
       if (this.lobby === lobby) { this.lobbyOff.forEach((f) => f()); this.lobbyOff = []; this.lobby = null; }
       if (trip !== this.trip) return;
@@ -393,7 +397,7 @@ export class App {
     const names = this.names(v), me = v.players[v.you], them = v.players[1 - v.you], pickOf = (i: 0 | 1): number | null => { const f = v.players[i]?.fighter ?? -1; return f >= 0 ? f : null; };
     const ready = me?.ready ?? false;
     return {
-      weightClass: v.weightClass, picks: [pickOf(0), pickOf(1)], active: ready ? null : v.you, who: names, heading: 'Choose your fighter', canChangeWeight: v.you === 0 && !ready,
+      weightClass: v.weightClass, picks: [pickOf(0), pickOf(1)], active: ready ? null : v.you, who: names, empty: [`${names[0]} is choosing`, `${names[1]} is choosing`], heading: 'Choose your fighter', canChangeWeight: v.you === 0 && !ready,
       confirm: ready ? 'Change my mind' : me && me.fighter >= 0 ? 'Lock in' : null, back: 'Leave room',
       status: ready ? `Waiting for ${names[1 - v.you]} to lock in` : them?.ready ? `${names[1 - v.you]} is locked in` : v.you === 1 ? `${names[0]} sets the weight class` : '',
     };

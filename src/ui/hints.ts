@@ -30,6 +30,8 @@ export interface HintRow { label: string; bits: number; mx: number; mz: number; 
 export function hintRows(s: MatchState, me: number, moves: AvailableMove[]): HintRow[] {
   if (s.fighters[me].mode !== Mode.Grappling) return [];
   const rows = moves.filter((m) => m.kind !== 'strike').map((m) => ({ label: m.label, bits: m.b, mx: m.mx, mz: m.mz, hold: m.hold, chance: m.chance, urgent: m.kind === 'defend' || (m.kind === 'escape' && s.grapple.sub.id !== 0) }));
-  rows.sort((a, b) => Number(b.urgent) - Number(a.urgent));
-  return rows.slice(0, 6);
+  // The list arrives best first. Keep the best few, then show them in a fixed order, so a hint stays where it was
+  // while its odds change.
+  const place = (r: HintRow): number => (r.urgent ? 0 : 1000) + (r.bits & Btn.Disengage ? 400 : r.bits & Btn.Sub ? 300 : r.bits & Btn.Mod ? 200 : 100) + (r.mx > 0 ? 0 : r.mz !== 0 ? 1 : 2) * 10;
+  return rows.sort((a, b) => Number(b.urgent) - Number(a.urgent) || b.chance - a.chance).slice(0, 7).sort((a, b) => place(a) - place(b));
 }

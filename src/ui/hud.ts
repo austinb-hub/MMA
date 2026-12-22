@@ -107,7 +107,7 @@ export class Hud {
     if (s.phase === MatchPhase.Decision) {
       const shown = Math.min(3, Math.floor(s.phaseT / (DECISION.reveal / 4))), done = s.phaseT >= DECISION.reveal, cards = totals(s);
       return this.setThird(`cards${shown}${done}`, done && s.winner >= 0 ? (s.winner ? 'red' : 'blue') : 'wide', () => [
-        h('p', { class: 'kicker' }, done ? finishName(s.finish) : 'The judges have it'),
+        h('p', { class: 'kicker' }, done ? (s.winner < 0 ? 'The judges could not split them' : finishName(s.finish)) : 'The judges have it'),
         done ? h('h2', {}, s.winner < 0 ? 'A draw' : ROSTER[s.fighters[s.winner].def].last) : h('h2', {}, 'Scorecards'),
         ...cards.slice(0, shown).map(([a, b], j) => h('p', { class: 'num cardline' }, h('span', {}, JUDGE_NAMES[j]), h('strong', {}, `${a}–${b}`)))]);
     }

@@ -2,7 +2,7 @@
 .fight { position: absolute; inset: 0; background: #59636b; }
 .fight canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; font-size: 1rem; }
-.hud kbd { background: var(--ink); color: var(--chalk); border-color: #0c1320; }
+.prompt kbd { margin: 0 0.3em; } .hud kbd { background: var(--ink); color: var(--chalk); border-color: #0c1320; }
 
 .bug { position: absolute; left: 50%; bottom: 1.5rem; transform: translateX(-50%); width: 47rem; display: grid; grid-template-columns: 1fr 8rem 1fr; height: 4.3rem; background: var(--chalk); transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
 .bug.away { transform: translate(-50%, 8rem); }
@@ -27,8 +27,8 @@
 .net { position: absolute; right: 1.5rem; top: 1.2rem; background: var(--chalk); font-size: 0.84rem; font-weight: 560; padding: 0.16rem 0.55rem; } .net:empty { display: none; } .net.bad { background: var(--red); color: #fff; }
 .prompt { position: absolute; right: 1.5rem; bottom: 1.5rem; background: var(--chalk); padding: 0.5rem 0.9rem; font-weight: 560; visibility: hidden; } .prompt.on { visibility: visible; }
 
-.hints { position: absolute; left: 1.5rem; bottom: 7.6rem; display: grid; gap: 0.22rem; justify-items: start; }
-.hint { display: grid; grid-template-columns: minmax(5.6rem, auto) auto 2.8rem; align-items: center; gap: 0.7rem; background: var(--chalk); padding: 0.26rem 0.6rem 0.26rem 0.35rem; font-weight: 580; font-size: 0.95rem; }
+.hints { position: absolute; left: 1.5rem; bottom: 7.6rem; display: grid; grid-template-columns: auto auto 2.8rem; gap: 0.22rem 0; }
+.hint { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 0.7rem; background: var(--chalk); padding: 0.26rem 0.6rem 0.26rem 0.35rem; font-weight: 580; font-size: 0.95rem; }
 .hint.urgent { background: var(--ink); color: var(--chalk); } .hint.urgent kbd { background: var(--chalk); color: var(--ink); }
 .keys { white-space: nowrap; } .plus { margin: 0 0.18rem; opacity: 0.6; }
 .odds { height: 0.42rem; background: linear-gradient(90deg, var(--tape) var(--p), var(--canvas-worn) 0); }
