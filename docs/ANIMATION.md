@@ -8,13 +8,15 @@ Owner: Agent 3. Code in `src/render`, asset pipeline in `tools/assets`, output i
 3. **Seams are hidden by inertialisation** (`anim/inertia.ts`). When what the state asks for jumps, the difference becomes an offset that dies away in about 0.15 s, starting with the speed the body really had. The target is never delayed. A limb that is striking (`solver.loose`) is exempt from seam detection: however fast it goes, that is the technique. Before integration clinch and ground blows tripped the detector and arrived a tenth of a second after they had landed.
 4. `src/render/anim`, `core` and `body` have no DOM or WebGL in them, so all of it runs in Node (tests, audits, film strips).
 
-## Layers for one frame (`anim/match.ts`)
+## Layers for one tick (`anim/match.ts`)
+Bodies are solved once per tick of the simulation, never per picture; a picture is a blend of the last two finished poses (`Pose.between`, `FighterAnim.drawn`). So steps, springs and blinks do not know how fast a machine draws, and both screens show the same men (`tests/unit/stride.test.ts`). A man's steps begin on a rhythm of his own taken from the fight clock (`stepBeat` in `feet.ts`): that is what brings two screens back into one stride after a late start or a wrong guess.
+
 | Who owns the body | File | Notes |
 |---|---|---|
 | Standing, striking, defending, blow reactions | `anim/fighter.ts` | stance and footwork, captured trunk and limb, head where the sim hurts it, guard, weapon onto the target, breath and fatigue |
 | Footwork | `anim/feet.ts` | each foot is nailed by the ball until a trained man would step; heel lift and pivots turn about the ball |
 | Strikes | `anim/strikeSpecs.ts`, `anim/clips.ts` | one row per technique: capture, striking surface, extra hip and shoulder turn, pivots, folds, spins. Elbows and knees are landed by moving the body (`aimJoint`) |
-| Grappling | `anim/grapple/layer.ts`, `anim/pair.ts` | plays Agent 2's pair poses and transitions in the start/end frames of `moveFrames`, re-aims grips at the live bodies, adds steps, strain, posture, breath, ground strikes |
+| Grappling | `anim/grapple/layer.ts`, `anim/pair.ts` | plays the pair poses and transitions in the start/end frames of `moveFrames`, re-aims grips at the live bodies; coming together and letting go begin and end with the standing layer's own pose; see "Two bodies in one place" |
 | Clinch and floor blows | `anim/grapple/blows.ts` | one row per technique: chamber, elbow or knee, which side of the target, trunk turn and drop. Lands on the other man as drawn; elbows and knees aim for a place exactly one upper arm or thigh away |
 | Falling, lying, getting up | `anim/ragdoll.ts`, `anim/solo.ts` | 17 masses, Verlet at 120 Hz, canvas, fence and opponent collisions, muscle tone from "out" to "putting his hands down"; hips are drawn to where the sim says he is |
 | Referee | `anim/referee.ts` | same footwork; one gesture per `RefSignal` |
@@ -23,10 +25,24 @@ Contact: `landOn` (`anim/fighter.ts`) moves the landing point from the simulatio
 
 `anim/face.ts` runs last, whoever posed the body, and owns lids, brows, mouth, jaw and eyes. Expressions are read from state; blinks and darting eyes are remembered. Falls (`ragdoll.ts`): gravity sets the pace, ties across the joints let go over the first half second, an unconscious man is slid to his spot in one piece and stays as he landed. `MatchAnim.others` lists who else he can land on.
 
-Blow reactions while standing are closed-form damped oscillations of `react.t`, scaled by `react.mag` and pushed along the blow's direction. They are not a simulation; falls are.
+Blow reactions (`anim/shock.ts`) are a chain of masses on springs, head on neck on trunk on hips, arms and knees, stepped once a tick. A blow is a push at the spot it hit, so jab, hook, uppercut and overhand differ by themselves and blows add up; on top comes what the man does about it: folding over a body shot, covering the place, taking weight off a kicked leg. They are laid over the finished posture, after `placeHead`, or the solver would correct them away, and `Inertia.jolt` tells the seam detector that a head may really be accelerated that hard.
+
+Between blows (`anim/idle.ts`) each fighter has slow drifts and small habits with odds of his own (`MANNERS`), drawn from the fight clock and his seed. Tempo never depends on fatigue: multiplied by a large clock the smallest change would jump. His head rides on it only while nobody is throwing at him.
+
+Strike timing is in `anim/drive.ts`: a blow is still speeding up when it lands. A fall is computed from `FighterState.fall` alone (`anim/fall.ts`). Introductions, corners, winning and losing are in `anim/stage.ts`; no hand goes above the chin there and no elbow above the shoulder, because these shoulders do not carry raised arms well (`tests/unit/stage.test.ts`).
 
 ### Solver
-Spine bend and twist are shared over five joints and limited (75 and 50 degrees). The shoulder girdle follows the hand. Arms and legs are two-bone IK with an elbow/knee direction ("pole") that swings round bodies (capsules), stays above the canvas, and cannot turn faster than a person's (30 and 20 rad/s) except on the striking limb. While two men hold each other (`close`) elbows and knees are not solved outright: each angle runs downhill from last frame's on one cost (overlap, shoulder range, canvas, authored direction), because two men pushing each other's limbs aside never settle otherwise. Limits: shoulder roll 105 degrees, wrist 62, forearm twist 95/85, ankle 32 up and 55 down. A planted foot keeps its ball exactly; if the ankle runs out of range the heel moves.
+Spine bend and twist are shared over five joints and limited (75 and 50 degrees). The shoulder girdle follows the hand. Arms and legs are two-bone IK with an elbow/knee direction ("pole") that swings round bodies (capsules), stays above the canvas, and cannot turn faster than a person's (30 and 20 rad/s) except on the striking limb. While two men hold each other (`close`) elbows and knees are not solved outright: each angle runs downhill on one cost (overlap, shoulder range, canvas, authored direction), because two men pushing each other's limbs aside never settle otherwise. Limits: shoulder roll 105 degrees, wrist 62, forearm twist 95/85, ankle 32 up and 55 down. A planted foot keeps its ball exactly; if the ankle runs out of range the heel moves.
+
+### Two bodies in one place (`anim/grapple`)
+Order for one tick: key poses (solved once per couple, `poseStore.ts`) are blended in `pair.ts`; `effort.ts` adds work; `press.ts` moves both bodies until neither is inside the other; limbs are solved; `blows.ts` puts a strike on top; `seam.ts` hides jumps; `contact.ts` reports who touches whom.
+- **Blending.** The chest is carried by the hips and the head by the chest (`spine` in `pair.ts`). Blended in the world, a man who turns about is for a moment more than half a turn from his own hips, and a joint stopped at its limit then flips from one side to the other. Hands, feet, elbows and knees that go to an opposite direction go by one fixed way (`between`): shortest is ambiguous there and would change every tick.
+- **Press.** Hips, ribcages, heads and limbs of both men as capsules, a few passes, starting from the authored pose every tick: no memory, so both screens agree. Every key records on which side of every trunk volume each limb lies (`sides`), and the way out of an overlap turns from the one to the other during the move; that is what takes a thigh round a man and not through him. Lying men are heavy and rest on the canvas, a man on the fence rests on the fence, nobody hangs in the air. The correction is eased (42 per second).
+- **Effort.** Hand fighting, base shifts, bridges, breath, shaking and hanging heads, from pressure, contest, stamina and an integer hash of the fight clock: never the same twice, the same on both screens.
+- **Seam.** A held limb turns about its own shoulder or hip as a whole. Offsets are rotations and are composed as such.
+- **Landing.** The last key of a takedown is at `LANDING` (0.8 of the move), where the simulation has him land; he falls there with acceleration (`ease: 'fall'`), then both bodies react (`impact`).
+- **Contact data.** `MatchAnim.contacts`: point, normal, depth, pressure per touching pair, used by the skin.
+- To see a case: `tools/grapple-cinema.ts` (films and strips from the broadcast camera, no browser); to measure it: `tools/grapple-audit.ts`; how alive a hold is: `tools/grapple-alive.ts`.
 
 ### Grapple pose conventions
 See the header of `anim/grapple/poseSpec.ts`. `at` for a hand is the palm centre, for a foot the ankle joint. Offsets are in the bone's bind frame.
@@ -68,6 +84,8 @@ Tests: `tests/unit/wear.test.ts`; `tests/e2e/damage.mjs` (who watched and who jo
 | `tools/browser-lock.sh node tools/assets/shot.mjs plan.mjs --sheet out.png` | the real renderer in any situation; `lab('cpu', ticks)` plays a CPU fight with the app's camera cuts |
 | `npx tsx tools/probe/framing.ts` | does the camera keep both men clear of the graphics, over CPU fights |
 | `npx tsx tools/probe/falls.ts --film out.png` | every man knocked down and out from every side |
+| `npx tsx tools/probe/reactions.ts --set head --out out.png` | every kind of blow on a standing man, drawn over time, with angles and travel |
+| `npx tsx tools/probe/smooth.ts --hz 60,144` | turning speed, acceleration, jerk and one-frame spikes of every joint over CPU fights |
 | `npx tsx tools/probe/transfer.ts` | hip travel and turn per strike against the motion capture |
 | `npx tsx tools/probe/contact.ts` | at every contact in CPU fights: drawn weapon to drawn body, by technique |
 | `npx tsx tools/probe/latency.ts` | ticks from a press to visible movement |

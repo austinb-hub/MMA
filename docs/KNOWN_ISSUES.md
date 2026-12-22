@@ -1,13 +1,18 @@
 # Known issues
 
 ## Networking
-- Never tried over the real internet: all latency and loss is simulated, on one machine. The Docker image was not built (no Docker daemon here), `render.yaml` and `fly.toml` were not deployed, and `npm run host` never opened a real tunnel. That Render and Fly.io set `CF-Connecting-IP` and `Fly-Client-IP` as assumed is unchecked; if not, players share per-address limits or can dodge them, nothing else.
+- Never tried over the real internet: all latency and loss is simulated, on one machine. The Docker image was not built (no Docker daemon here). `render.yaml`, `fly.toml` and the dev container were never deployed; Render's exact commands and environment were run from a clean clone, and their documents were read on 22 December 2026. That Render and Fly.io set `CF-Connecting-IP` and `Fly-Client-IP` as assumed is unchecked; if not, players share per-address limits or can dodge them, nothing else.
+- `npm run host`: the real `cloudflared` was never downloaded or run (this machine may not reach it). Everything around it was tested with a stand-in that prints the same lines: `tests/e2e/host.mjs`. The names of its files, the digests and the option names come from GitHub's release page and Cloudflare's documents. What to do when it fails is printed in every case.
+- `play-windows.bat` was never run on Windows and `play-mac.command` never on a Mac; both were read line by line, and the second was started with bash on Linux. Windows may show SmartScreen, macOS asks for "Open Anyway": both are in `PLAY.md`.
+- A quick tunnel comes without any promise from Cloudflare, and its address dies with the window. When it is lost during a fight the fight is lost for the friend, who needs the new link.
 - WebRTC through home routers (STUN) and phone networks is untested. If it fails, play continues over the WebSocket, which stutters more under packet loss.
 - Tested in Chromium only. Safari and Firefox have not been opened.
 - No TURN relay, no spectators, no matchmaking. A server restart ends every fight; both players are told.
-- Above about 150 ms round trip, fast strikes appear on the opponent's screen with little time left to react, the opponent is drawn up to 35 cm from where he is (p95), about a fifth of blows change their result after they were shown, and a defence is occasionally overturned (1 of 235 and 3 of 240 blows at 250 ms, none at 150 ms or below). Single corrections still reach 60 to 130 cm at 250 ms when the opponent dashes; they glide at 4 m/s.
+- Above about 150 ms round trip, fast strikes appear on the opponent's screen with little time left to react, the opponent is drawn up to 35 cm from where he is (p95), about one in ten blows changes its result after it was shown (5% at 150 ms, most of them from blocked to landed), and a defence is occasionally overturned (1 of 235 and 3 of 240 blows at 250 ms, none at 150 ms or below). Single corrections still reach 60 to 130 cm at 250 ms when the opponent dashes; they glide at 4 m/s.
 - 2 to 5% of predicted sounds at 250 ms are for something that did not happen.
-- Feet are placed by each screen for itself and can be in the middle of different steps.
+- About 30% of your own blows are felt in two parts on a slow link: the touch at once, the snap 5 ticks later at 80 ms and 9 at 150 (`src/net/doubts.ts`). Nobody has felt whether that is better than being told wrong now and then.
+- @@DRAWN@@
+- A player who reloads in the five seconds before a stoppage gets a shorter replay: the server keeps no old states for him.
 - On a tenth of a core, somebody loading the game costs a running fight a gap of about 0.1 s.
 - Up to 8 pauses and 45 s in total can be had by pulling the plug, also from inside a submission. State is frozen meanwhile, so it buys thinking time only.
 - A player whose page freezes stands still and can be hit. That is deliberate: the alternative stops the fight for the other one.
@@ -28,10 +33,12 @@
 ## Animation and picture (A3)
 Brought up to date by animation QA (phase 3). Numbers: `tools/assets/check.ts`, `tools/probe/contact.ts`, `falls.ts`, `framing.ts`, `transfer.ts`.
 - Frame rate on a real GPU is unmeasured, and nothing was seen moving: all judgement is from numbers, stills and film strips in headless Chromium or Node with software rendering. Counts at medium: 41 to 42 draw calls and 196,000 to 213,000 triangles (two pairs, standing).
-- Standing blows: 0.8% of contacts in CPU fights are still more than 10 cm from the body as drawn, up to 21 cm: teeps at the end of their range (over 1.5 m apart).
-- Spinning elbows overlap the opponent by up to 15 cm, and spinning heel kicks the striker's own body by up to 15 cm. An arm still turns up to 84 degrees in one tick (rear uppercuts), a leg up to 52.
-- Hips travel 21 to 32 cm into a round kick; the motion capture has about 45. Lead-hand punches turn hips and shoulders less than the capture, partly because our men start more side-on.
-- Falls: an arm turns over 100 degrees in one tick in 6 of 88 knockdowns and knockouts. Some knocked-out men come to rest folded over their own knees. A body can still overlap the winner or the referee by up to 15 cm.
+- Standing blows: 2 of 300 contacts in CPU fights are more than 10 cm from the body as drawn, up to 12.5 cm (body punches and teeps at the end of their range); tied up and on the floor 5 of 114, up to 16 cm.
+- Spinning elbows overlap the opponent by up to 13.5 cm and the striker's own body by up to 12; a rear knee into a man who is already folding by up to 16. In the first ticks of a combination a hand or forearm can still turn 30 to 45 degrees in one tick.
+- Hips travel 24 to 40 cm into a round kick; the motion capture has about 45. Lead-hand punches add less turn than the capture because our men start more side-on; where the shoulders end up agrees with it. A lead hook covers its first 10 cm two ticks later than before phase 4: it speeds up into the target.
+- Two screens at 80 ms still differ in the feet of standing men (worst joint typically 26 cm, measured before the last change of cadence): each wrong guess about the other player costs up to a second and a half until the strides agree again.
+- Falls: an arm turns over 100 degrees in one tick in 6 of 88 knockdowns and knockouts, once with the elbow jumping half a metre while he settles on his back. Legs turn faster than before phase 4 (up to 144 degrees in a tick). A body can overlap the winner by up to 6 cm and the referee, who does not step round it, by up to 18.
+- Reactions, idle habits and individual rhythm were judged from strips and numbers and a few films, not by anybody who fights.
 - Faces do not talk.
 
 ### Bodies and damage (phase 4)
@@ -82,7 +89,7 @@ Figures: `tools/grapple-audit.ts`, fighters 2 v 0 and 5 v 7 only (the most misma
 - Submissions were tuned with scripted people (250 ms to react, 80 to 150 ms of network). No real person has tried them. Against the champion CPU an average fighter still finishes only 2% of attempts.
 
 ### Overall and performance
-- Animation costs about 1 ms of processor time a frame while grappling and 0.2 standing (`tools/perf/anim.ts --ahead`, busy machine). Frame rate on a GPU is still unmeasured.
+- Animation costs about 1 ms of processor time a tick while grappling and 0.3 standing (`tools/perf/anim.ts --ahead`, busy machine). Frame rate on a GPU is still unmeasured.
 - Balance was fitted with a search (`tools/probe/tune.ts`) on CPU-against-CPU results. It says nothing about how the fighters feel in a person's hands, and small attribute changes move win rates by ten points.
 - Jiu-jitsu specialist Valadão was given serviceable kickboxing and a hunger for the clinch to reach 47%; he still wins almost only by submission.
 - `git stash` was used once by the integrator against the working rules (to read an old file); nothing was lost.
