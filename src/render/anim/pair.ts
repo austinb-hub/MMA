@@ -106,9 +106,10 @@ export function solvePair(pose: PairPose, mirror: boolean, f: Frame, top: BodySo
     updateHolds(gt, top, bot, f.yaw); updateHolds(gb, bot, top, f.yaw); top.limbs(gt.g, bot.caps); bot.limbs(gb.g, top.caps);
     if (it >= passes - 2) continue; // the last passes only settle grips
     for (let b = 0; b < 2; b++) { // a hold that is out of reach pulls the body in, within reason
+      // standing men bend their knees to a shorter one; nobody is lifted off the canvas, or pulled down onto the other man, by his own reach
       vset(B, 0, 0, 0); let w = 0;
       for (let i = 0; i < 4; i++) { const miss = S[b].miss[i]; if (miss < 0.004 || G[b].hold[i].who !== 2) continue; const l = i < 2 ? S[b].rig.arm[i & 1] : S[b].rig.leg[i & 1]; vsub(C, G[b].g.pos[i], S[b].pose.P[l.root]); norm(C); vmad(B, B, C, miss); w++; }
-      if (!w) continue; vmul(B, B, 0.7 / w); const left = 0.16 - len(moved[b]); if (left <= 0) continue; const m = len(B); if (m > left) vmul(B, B, left / m); B[1] *= 0.6; vadd(moved[b], moved[b], B); vadd(G[b].g.pelvis, G[b].g.pelvis, B);
+      if (!w) continue; vmul(B, B, 0.7 / w); const left = 0.16 - len(moved[b]); if (left <= 0) continue; const m = len(B); if (m > left) vmul(B, B, left / m); const h = G[b].g.pelvis[1]; B[1] *= h < 0.24 ? 0 : h < 0.65 ? 0.25 : 0.6; vadd(moved[b], moved[b], B); vadd(G[b].g.pelvis, G[b].g.pelvis, B);
     }
     separate(top, bot, gt.g, gb.g); top.trunk(gt.g); bot.trunk(gb.g); top.caps.update(); bot.caps.update();
   }
