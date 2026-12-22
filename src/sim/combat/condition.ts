@@ -6,7 +6,7 @@ import type { Emit, FighterState, MatchState } from '../../shared/state';
 import type { StrikeDef } from '../../shared/strike';
 import { ActionKind, HitResult, Limb, Mode, Region, Spot, Stance, StrikeId, Weapon, Zone } from '../../shared/ids';
 import { DT } from '../../shared/constants';
-import { clamp, clamp01, dcos, dsin } from '../../shared/math';
+import { clamp, clamp01, dcos, dsin, wrapAngle, yawTo } from '../../shared/math';
 import { chance, rand, randRange } from '../../shared/rng';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
 import { STRIKES, isLegStrike } from './strikes';
@@ -14,23 +14,27 @@ import { limbSide, strikePoint, vec3 } from './body';
 
 /** Every global dial in one place. tools/balance.ts sweeps these; nothing else writes them. */
 export const TUNE = {
-  /** Head impact (after chin, trauma, fatigue) needed to buzz / rock / drop / switch off. */
-  buzz: 0.95, rock: 1.6, drop: 2.3, ko: 3.1,
+  /** Head impact (after chin, trauma, fatigue) needed to buzz / rock / take the legs without dropping him / drop / switch off. */
+  buzz: 0.95, rock: 1.55, wobble: 2, drop: 2.6, ko: 3.15,
   /** Seeded spread on head impact, +-. */
   noise: 0.13,
   /** What finding the button is worth. */
   flush: 1.6,
-  trauma: 0.02, head: 0.022, body: 0.032, leg: 0.045, arm: 0.022,
+  trauma: 0.017, head: 0.018, body: 0.032, leg: 0.06, arm: 0.022,
   /** Chin: resistance = chinBase + attr * chinSlope. */
   chinBase: 0.46, chinSlope: 0.0075,
   /** A liver or solar shot this hard folds a man after a beat. */
-  crumple: 1.55,
-  staminaCost: 1.6, regen: 0.024, longTerm: 0.07,
+  crumple: 2.2,
+  staminaCost: 1.6, regen: 0.024, longTerm: 0.045,
 };
 
 // ------------------------------------------------------------------------------------------------ reading condition
 /** 0 at 50, 1 at 100; negative below. */
 export const skill = (v: number): number => (v - 50) / 50;
+/** Ticks for an opponent to forget one repetition of a favourite. */
+export const REPEAT_MEMORY = 540;
+/** 0..~9 how well the other man knows what this one is about to throw. Small quick strikes stay useful longest. */
+export const staleness = (f: FighterState, d: StrikeDef): number => (f.repeatId === d.id ? f.repeatN * (0.35 + d.commit) : 0);
 /** 0 fresh .. 1 empty: how much tiredness is costing right now. */
 export const fatigueOf = (f: FighterState): number => clamp01((0.62 - f.stamina) / 0.62) * 0.85 + (1 - f.staminaMax) * 0.22;
 export const leadIsLeft = (f: FighterState): boolean => f.stance === Stance.Orthodox;
@@ -93,7 +97,7 @@ export function stepCondition(s: MatchState, who: number, effort: number): void 
   f.evade = Math.max(0, f.evade - DT * 0.24);
   f.stagger = Math.max(0, f.stagger - DT * 0.42);
   if (f.guardCd > 0) f.guardCd--;
-  if (f.repeatT > 0 && --f.repeatT === 0) { f.repeatId = 0; f.repeatN = 0; }
+  if (f.repeatT > 0 && --f.repeatT === 0) { if (f.repeatN > 0) { f.repeatN--; f.repeatT = REPEAT_MEMORY; } else f.repeatId = 0; }
   if (f.crumpleT > 0 && f.mode === Mode.Grappling) { // already holding on to somebody: it costs the lungs, not the feet
     f.crumpleT = 0; f.stamina *= 0.6; b.wind = 1;
   }
@@ -112,7 +116,7 @@ export function recoverBetweenRounds(s: MatchState, who: number, seconds: number
   b.bleed *= 1 - 0.7 * k;
   b.body = Math.max(0, b.body - 0.05 * k * rec); b.leftLeg = Math.max(0, b.leftLeg - 0.03 * k * rec); b.rightLeg = Math.max(0, b.rightLeg - 0.03 * k * rec);
   for (const e of [Spot.LeftEye, Spot.RightEye]) f.swelling[e] *= 1 - 0.18 * k;
-  f.guardWear = 0; f.evade = 0; f.stagger = 0; f.crumpleT = 0; f.repeatN = 0; f.repeatT = 0; f.repeatId = 0; f.balance = 1; f.downT = 0;
+  f.guardWear = 0; f.evade = 0; f.stagger = 0; f.crumpleT = 0; f.repeatN = Math.floor(f.repeatN / 2); f.balance = 1; f.downT = 0;
 }
 
 // ------------------------------------------------------------------------------------------------ damage
@@ -131,6 +135,8 @@ export interface StrikeOpts {
   zone?: number;
   /** Victim's anatomical side: -1 left, +1 right, 0 centre / lead leg. Default: the side that limb naturally arrives on. */
   side?: number;
+  /** Where on the head or trunk the weapon arrived, metres from its centre: `lat` toward the victim's own right, `up` upward. Decides which spot is marked. */
+  lat?: number; up?: number;
   /** Force the result (Checked, Parried, Caught, Slipped...). Default: decided from quality and defended. */
   result?: number;
   /** World contact point. Default strikePoint(). Pass it on the ground, where the pose decides. */
@@ -146,6 +152,17 @@ const pt = vec3();
 /** Set by the last applyStrike, for the combat module's own follow-up logic within the same tick. */
 export const lastHit = { impact: 0, result: 0, region: 0, spot: 0 };
 
+/** Skin that is already black can only get a little blacker, so a round-one mark and a round-three mark stay different. */
+const fresh = (b: number): number => 1 - 0.8 * b;
+/** Which part of a face a blow arrives on. Straights land where they were aimed or strayed to; hooks and kicks on the side they came round. */
+function faceSpot(lat: number, up: number, side: number, rising: boolean): Spot {
+  const right = side !== 0 ? side > 0 : lat > 0;
+  if (rising) return up > 0.05 ? Spot.Nose : side !== 0 || Math.abs(lat) > 0.05 ? (right ? Spot.RightCheek : Spot.LeftCheek) : Spot.Mouth;
+  if (side !== 0) return up > 0.035 ? (right ? Spot.RightEye : Spot.LeftEye) : lat * side > 0.05 || lat * side < -0.03 ? (right ? Spot.RightEar : Spot.LeftEar) : up < -0.045 ? Spot.Mouth : right ? Spot.RightCheek : Spot.LeftCheek;
+  if (up > 0.055) return Spot.Forehead;
+  if (Math.abs(lat) > 0.028) return up > -0.005 ? (right ? Spot.RightEye : Spot.LeftEye) : right ? Spot.RightCheek : Spot.LeftCheek;
+  return up < -0.02 ? Spot.Mouth : Spot.Nose;
+}
 const lerpAttr = (v: number, lo: number, hi: number): number => lo + (hi - lo) * v * 0.01;
 
 /**
@@ -173,7 +190,8 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
 
   // --- where
   let region = Region.Head, spot = Spot.Nose;
-  if (zone === Zone.Head) {
+  if (zone === Zone.Head && o.lat !== undefined && o.up !== undefined) spot = faceSpot(o.lat + randRange(s, -0.025, 0.025), o.up + randRange(s, -0.03, 0.03), side, def.arcUp >= 0.3);
+  else if (zone === Zone.Head) {
     const r = rand(s);
     if (side === 0) spot = r < 0.28 ? Spot.Nose : r < 0.52 ? Spot.Mouth : r < 0.67 ? Spot.LeftEye : r < 0.82 ? Spot.RightEye : Spot.Forehead;
     else if (side < 0) spot = r < 0.36 ? Spot.LeftCheek : r < 0.66 ? Spot.LeftEye : r < 0.84 ? Spot.LeftEar : Spot.Mouth;
@@ -189,8 +207,9 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
     region = left ? Region.LeftLeg : Region.RightLeg;
     spot = def.height < 0.25 ? (left ? Spot.LeftCalf : Spot.RightCalf) : left ? Spot.LeftThigh : Spot.RightThigh;
   }
+  // What gets through a guard marks the face or ribs behind it; the arm on the side it came from wears the rest.
+  const struck = spot;
   if (result === HitResult.Blocked) {
-    // The arm on the side it came from takes it.
     const left = side === 0 ? wside > 0 : side < 0;
     region = left ? Region.LeftArm : Region.RightArm; spot = left ? Spot.LeftForearm : Spot.RightForearm;
   }
@@ -201,6 +220,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
     const arm = absorbed * TUNE.arm * (leg ? 1.7 : 1);
     if (side <= 0) b.leftArm = clamp01(b.leftArm + arm * (side === 0 ? 0.5 : 1));
     if (side >= 0) b.rightArm = clamp01(b.rightArm + arm * (side === 0 ? 0.5 : 1));
+    if (result === HitResult.Blocked) v.bruises[spot] = clamp01(v.bruises[spot] + absorbed * (leg ? 0.075 : 0.035) * fresh(v.bruises[spot]));
     v.guardWear = clamp01(v.guardWear + absorbed * 0.16);
     spendStamina(s, victim, absorbed * 0.006);
   }
@@ -209,18 +229,19 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
     // Shin met shin. The one who swung pays.
     const hurt = e * TUNE.leg * 0.85 / lerpAttr(da.attr.legToughness, 0.6, 1.3);
     if (wside < 0) a.body.leftLeg = clamp01(a.body.leftLeg + hurt); else a.body.rightLeg = clamp01(a.body.rightLeg + hurt);
+    const shin = wside < 0 ? Spot.LeftCalf : Spot.RightCalf; a.bruises[shin] = clamp01(a.bruises[shin] + e * 0.12);
     a.balance = Math.max(0, a.balance - 0.35);
   }
   if (impact > 0) {
     a.stats.damage += impact;
-    v.bruises[spot] = clamp01(v.bruises[spot] + impact * (zone === Zone.Legs ? 0.13 : 0.1));
+    v.bruises[struck] = clamp01(v.bruises[struck] + impact * (zone === Zone.Legs ? 0.13 : 0.1) * fresh(v.bruises[struck]));
     if (zone === Zone.Head) {
       outcome = headShot(s, attacker, victim, def, impact, o.unseen === true, result === HitResult.Clean && chance(s, o.flush ?? 0.05), grappling, emit);
-      const p = def.cutting * impact * (def.weapon === Weapon.Elbow ? 0.17 : 0.075) * (spot === Spot.Forehead || spot === Spot.LeftEye || spot === Spot.RightEye ? 1.35 : 0.6) * (1 + v.swelling[spot]);
+      const p = def.cutting * impact * (def.weapon === Weapon.Elbow ? 0.17 : 0.075) * (struck === Spot.Forehead || struck === Spot.LeftEye || struck === Spot.RightEye ? 1.35 : 0.6) * (1 + v.swelling[struck]);
       if (landed && chance(s, Math.min(0.6, p))) {
-        cut = true; v.cuts[spot] = clamp01(v.cuts[spot] + randRange(s, 0.18, 0.42)); b.bleed = clamp01(b.bleed + v.cuts[spot] * 0.55);
-      } else if (v.cuts[spot] > 0) { v.cuts[spot] = clamp01(v.cuts[spot] + impact * 0.05); b.bleed = clamp01(b.bleed + impact * 0.05); }
-    } else if (zone === Zone.Body) outcome = bodyShot(s, victim, spot, impact, grappling);
+        cut = true; v.cuts[struck] = clamp01(v.cuts[struck] + randRange(s, 0.18, 0.42)); b.bleed = clamp01(b.bleed + v.cuts[struck] * 0.55);
+      } else if (v.cuts[struck] > 0) { v.cuts[struck] = clamp01(v.cuts[struck] + impact * 0.05); b.bleed = clamp01(b.bleed + impact * 0.05); }
+    } else if (zone === Zone.Body) outcome = bodyShot(s, victim, struck, impact, grappling);
     else outcome = legShot(s, victim, region, impact, grappling, emit);
   }
   if (landed) {
@@ -270,6 +291,15 @@ function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDe
     else if (b.stunTicks > 0) emit({ type: 'rocked', tick: s.tick, who: victim });
     return StrikeOutcome.Down;
   }
+  if (x >= TUNE.wobble) {
+    // The legs go but he does not: he runs backwards after his own balance and has to be let off or finished on his feet.
+    if (b.stunTicks === 0) emit({ type: 'rocked', tick: s.tick, who: victim });
+    b.stun = clamp01(b.stun + 0.55); b.stunTicks = Math.max(b.stunTicks, Math.round(210 * (1.35 - at.recovery * 0.007)));
+    b.trauma = clamp01(b.trauma + 0.02);
+    if (!grappling && !down) stumble(s, attacker, victim, Math.round(26 + 16 * (x - TUNE.wobble) / (TUNE.drop - TUNE.wobble)));
+    v.stagger = clamp01(v.stagger + 0.5); v.balance = Math.max(0, v.balance - 0.45);
+    return StrikeOutcome.Rocked;
+  }
   if (x >= TUNE.rock) {
     if (b.stunTicks === 0) emit({ type: 'rocked', tick: s.tick, who: victim });
     b.stun = clamp01(b.stun + 0.4); b.stunTicks = Math.max(b.stunTicks, Math.round(130 * (1.35 - at.recovery * 0.007)));
@@ -305,10 +335,16 @@ function legShot(s: MatchState, victim: number, region: Region, impact: number, 
 }
 /** Replace whatever he was doing with a reaction, never letting it shorten the recovery he already owed. */
 export function setHitAction(v: FighterState, kind: ActionKind, ticks: number): void {
-  const a = v.action, owed = a.kind === ActionKind.Strike || a.kind === ActionKind.HitReact || a.kind === ActionKind.Stunned ? a.startup + a.active + a.recovery - a.t : 0;
+  const a = v.action, owed = a.kind === ActionKind.Strike || a.kind === ActionKind.HitReact || a.kind === ActionKind.Stunned || a.kind === ActionKind.Stumble ? a.startup + a.active + a.recovery - a.t : 0;
   const left = a.kind === ActionKind.Strike && a.t < a.startup ? 0 : Math.max(0, owed);
   a.kind = kind; a.strike = 0; a.phase = 0; a.t = 0; a.startup = 0; a.active = 0; a.recovery = Math.max(ticks, Math.min(left, 30)); a.power = 0; a.resolved = -1; a.dir = 0; a.combo = 0;
   v.headMove = 0; v.headT = 0;
+}
+/** Lose his feet without going down. `action.dir` is the way he is carried, in his own frame like a Burst: 0 forward, + right. */
+export function stumble(s: MatchState, attacker: number, victim: number, ticks: number): void {
+  const v = s.fighters[victim], a = s.fighters[attacker];
+  setHitAction(v, ActionKind.Stumble, Math.round(ticks * (1 - 0.45 * v.stagger)));
+  v.action.dir = wrapAngle(v.yaw - yawTo(a.x, a.z, v.x, v.z));
 }
 export function clearAction(f: FighterState): void {
   const a = f.action;

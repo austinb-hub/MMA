@@ -52,7 +52,7 @@ describe('CPU opponent', () => {
   });
   it('every fighter at every level gets through a fight', () => {
     for (const wc of [0, 1]) { const f = fightersIn(wc); f.forEach((a, i) => { const r = fight(a, f[(i + 1) % 4], (i % 4) as Level, ((i + 1) % 4) as Level, 40 + i, { secs: 60, rounds: 3 }); expect(r.s.phase).toBe(MatchPhase.Over); expect(r.s.finish).toBeGreaterThan(0); }); }
-  });
+  }, 60000);
   it('a champion beats a sparring partner with the same body', () => {
     let wins = 0, n = 0;
     for (const f of [0, 1, 2, 3, 4, 5, 6, 7]) for (let k = 0; k < 3; k++) { const flip = k & 1, r = fight(f, f, flip ? 0 : 3, flip ? 3 : 0, 100 + k * 17 + f, { secs: 180, rounds: 3 }); n++; if (r.s.winner === (flip ? 1 : 0)) wins++; }

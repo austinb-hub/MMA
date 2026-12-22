@@ -83,7 +83,12 @@ export function stepMovement(s: MatchState, who: number, inp: InputFrame): void 
       case ActionKind.TieUp: planted *= 0.8; break;
       case ActionKind.HitReact: planted *= 0.4; break;
       case ActionKind.Stunned: planted *= 0.35; acc *= 0.5; break;
-      case ActionKind.Stumble: planted *= 0.2; acc *= 0.4; break;
+      case ActionKind.Stumble: {
+        // Running after his own balance: carried the way the blow sent him, the stick only bends it.
+        const v = 1.5 * wc.moveSpeed * 0.6 * Math.max(0, 1 - a.t / Math.max(1, a.recovery));
+        vf = v * dcos(a.dir) + vf * 0.25; vr = v * dsin(a.dir) + vr * 0.25; planted = 1; acc *= 0.9; break;
+      }
+      case ActionKind.Sprawl: if (a.t <= a.startup + 2) { vf = -0.7 * wc.moveSpeed; vr = 0; planted = 1; acc *= 2; } else planted *= 0.12; break;
       case ActionKind.CheckKick: planted *= 0.08; break;
       case ActionKind.SwitchStance: planted *= 0.45; break;
       case ActionKind.Parry: planted *= 0.6; break;
@@ -128,7 +133,8 @@ export function separate(s: MatchState, emit: Emit): void {
 }
 
 // ------------------------------------------------------------------------------------------------ head movement
-const OUT_TICKS = 5, HOLD_MAX = 24;
+/** Ticks from neutral to full displacement for a fresh man. The hips drop slower than the shoulders turn. */
+const OUT_TICKS = [0, 7, 7, 8, 10, 10, 10] as const, HOLD_MAX = 30;
 /** Start or continue a slip, pull, duck or roll, and move hx/hy/hz. Also carries the head movement built into strikes. */
 export function stepPosture(s: MatchState, who: number, inp: InputFrame): void {
   const f = s.fighters[who], a = f.action, def = ROSTER[f.def], at = def.attr;
@@ -145,22 +151,23 @@ export function stepPosture(s: MatchState, who: number, inp: InputFrame): void {
     f.evade = clamp01(f.evade + 0.24);
   } else if (f.headMove !== HeadMove.None) {
     f.headT++;
-    if (f.headT > HOLD_MAX || (!held && f.headT >= OUT_TICKS + 2) || f.mode !== Mode.Standing) { f.headMove = HeadMove.None; f.headT = 0; }
+    if (f.headT > HOLD_MAX || (!held && f.headT > OUT_TICKS[f.headMove]) || f.mode !== Mode.Standing) { f.headMove = HeadMove.None; f.headT = 0; }
   }
   let tx = 0, ty = 0, tz = 0, speed = 0.036;
   if (f.headMove !== HeadMove.None) {
     // Overdo it and the movement gets small, slow and easy to time.
-    const amp = (0.84 + 0.26 * at.headMovement * 0.01) * (1 - 0.45 * Math.max(0, f.evade - 0.3)) * (1 - 0.25 * fatigueOf(f)) * (f.body.stunTicks > 0 ? 0.6 : 1);
+    const amp = (0.84 + 0.26 * at.headMovement * 0.01) * (1 - 0.45 * Math.max(0, f.evade - 0.3)) * (1 - 0.25 * fatigueOf(f)) * (1 - 0.18 * f.body.trauma) * (f.body.stunTicks > 0 ? 0.6 : 1);
     switch (f.headMove) {
       case HeadMove.SlipLeft: tx = -0.29; ty = -0.07; break;
       case HeadMove.SlipRight: tx = 0.29; ty = -0.07; break;
       case HeadMove.Pull: tz = -0.29 * (fenceGap(f) < 0.3 ? 0.3 : 1); ty = -0.04; break;
-      case HeadMove.Duck: ty = -0.44; tz = 0.07; break;
-      case HeadMove.RollLeft: tx = -0.23; ty = -0.35; tz = 0.05; break;
-      case HeadMove.RollRight: tx = 0.23; ty = -0.35; tz = 0.05; break;
+      case HeadMove.Duck: ty = -0.35; tz = 0.07; break;
+      case HeadMove.RollLeft: tx = -0.23; ty = -0.29; tz = 0.05; break;
+      case HeadMove.RollRight: tx = 0.23; ty = -0.29; tz = 0.05; break;
     }
     tx *= amp; ty *= amp; tz *= amp;
-    speed = (Math.sqrt(tx * tx + ty * ty + tz * tz) / OUT_TICKS) * (0.82 + 0.36 * at.headMovement * 0.01) * (1 - 0.3 * Math.max(0, f.evade - 0.5));
+    // Muscles load before a head moves: up to speed over three ticks, and braked at the end below.
+    speed = (Math.sqrt(tx * tx + ty * ty + tz * tz) / (OUT_TICKS[f.headMove] - 2)) * Math.min(1, (f.headT + 1) / 3) * (0.82 + 0.36 * at.headMovement * 0.01) * (1 - 0.3 * Math.max(0, f.evade - 0.5));
   } else if (f.mode === Mode.Standing) {
     if (a.kind === ActionKind.Strike && a.phase !== Phase.Recovery) {
       // Good technique takes the head somewhere: off the line on power punches, down with body shots, away on kicks.
@@ -168,7 +175,8 @@ export function stepPosture(s: MatchState, who: number, inp: InputFrame): void {
       if (isDown(s.fighters[1 - who])) { ty = -0.7; tz = 0.25; speed = 0.05; }
       else if (isLegStrike(d)) { tz = d.zone === Zone.Head ? -0.17 : -0.07; ty = d.zone === Zone.Head ? -0.05 : 0; }
       else { tx = -side * 0.13 * d.commit; tz = 0.05; ty = d.zone === Zone.Body ? -0.24 : -0.05 * d.commit; speed = 0.03; }
-    } else if (a.kind === ActionKind.Shoot) { ty = -0.5; tz = 0.2; speed = 0.07; }
+    } else if (a.kind === ActionKind.Sprawl) { if (a.t < a.startup + a.active) { ty = -0.42; tz = 0.1; } speed = 0.055; }
+    else if (a.kind === ActionKind.Shoot) { ty = -0.5; tz = 0.2; speed = 0.07; }
     else if (a.kind === ActionKind.Stunned && a.dir < 0) { ty = -0.3; tz = 0.14; speed = 0.03; } // folded over a body shot
     else if (f.body.stunTicks > 0) { // nobody home: the head wanders
       tx = 0.05 * dsin(f.modeT * 0.11); ty = -0.05; tz = 0.03 * dsin(f.modeT * 0.17); speed = 0.01;
@@ -176,6 +184,7 @@ export function stepPosture(s: MatchState, who: number, inp: InputFrame): void {
     else if (f.guard === Guard.Low) { ty = -0.07; speed = 0.015; }
   }
   const ex = tx - f.hx, ey = ty - f.hy, ez = tz - f.hz, l = Math.sqrt(ex * ex + ey * ey + ez * ez);
+  if (l > 0.02) speed = Math.min(speed, Math.max(0.012, l * 0.45));
   if (l <= speed) { f.hx = tx; f.hy = ty; f.hz = tz; } else { f.hx += (ex / l) * speed; f.hy += (ey / l) * speed; f.hz += (ez / l) * speed; }
 }
 
