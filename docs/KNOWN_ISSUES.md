@@ -60,7 +60,8 @@ Figures: `tools/grapple-audit.ts`, fighters 2 v 0 and 5 v 7 only (the most misma
 - Legs in the first half second of a shot or tie-up are no better than before (p95 54 degrees a tick, was 49).
 - The man on his back under an open guard floats about 9 cm; in both guards 7 to 8 cm.
 - Limbs press into the other man's trunk by 10 to 20 cm in most transitions (capsules, not skin). It reads as contact in the pictures.
-- 26 of the 40 most frequent CPU transitions were looked at as film strips and seven from the game's own camera. Nobody has watched them move.
+- The 40 most frequent CPU transitions were each looked at as a film strip (one pair, fighters 2 v 0; mostly from one three-quarter angle, six of them from two) and seven ground moves from the game's own camera. Nobody has watched them move.
+- Hip escapes that keep the position ("make space" in guard, half guard, side control and mount) are so small on screen that a player may not see that anything happened.
 - Double underhooks and what follows from them are almost never reached by the CPU.
 - Submissions were tuned with scripted people (250 ms to react, 80 to 150 ms of network). No real person has tried them. Against the champion CPU an average fighter still finishes only 2% of attempts.
 
