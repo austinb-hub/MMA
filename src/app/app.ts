@@ -29,6 +29,7 @@ import { FightRunner } from './fight';
 import { readDebug, roomInAddress, type LocalFight } from './debug';
 import { Graphics } from './graphics';
 import { LocalSession } from './localSession';
+import { Canary, Report } from './report';
 import type { Screen } from './screen';
 import { bloodAmount, loadSettings, reducedMotion, saveSettings, type HintLevel, type Settings } from './settings';
 
@@ -89,8 +90,9 @@ export class App {
   private toastTimer = 0;
   private readonly graphics = new Graphics(((): Storage | null => { try { return localStorage; } catch { return null; } })());
   private readonly preview = new PreviewHost(() => this.quality(), () => this.dpr(), (e) => console.warn('fighter preview unavailable', e), () => this.debug.drawGap,
-    (q) => { this.demote(q); return ++this.previewsLost < 4 && !this.graphics.weary; }, () => !this.graphics.weary);
+    (q) => { this.report.add('menu picture lost', { level: q }); this.demote(q); return ++this.previewsLost < 4 && !this.graphics.weary; }, () => !this.graphics.weary);
   private previewsLost = 0;
+  private readonly report = new Report();
   private last = 0;
   /** Kept between a fight and its rematch, so running it back does not reload anything. */
   private stage: Stage | null = null;
@@ -112,6 +114,7 @@ export class App {
     this.root.append(this.layer, this.toast);
     this.applyMotion();
     void learnKeyboardLayout();
+    { const c = this.graphics.read(); this.report.add('page opened', { at: new Date().toISOString(), card: c.name, ok: c.ok, chosen: this.settings.picture, memory: this.graphics.memory }); }
     this.input.onNav = (n, r) => this.nav(n, r);
     addEventListener('resize', () => this.resize());
     // Dragging the window to a screen with another pixel density does not count as a resize everywhere.
@@ -212,7 +215,7 @@ export class App {
     this.show(titleScreen({
       now: () => this.fightNow(), friend: () => this.friend(), cpu: () => this.cpuSetup(), code: () => this.enterCode(), lessons: () => void this.lessons(), practice: () => void this.gym(),
       controls: () => this.show(controlsScreen(this.input, () => this.title())),
-      settings: () => this.show(this.preview.beside(settingsScreen(this.settings, (p) => this.change(p), () => this.title()), this.face)),
+      settings: () => this.show(this.preview.beside(settingsScreen(this.settings, (p) => this.change(p), () => this.title(), () => this.report.copy()), this.face)),
     }, this.preview, [a, b], notice, this.newcomer()));
   }
   /** Has never finished a lesson or a fight here. */
@@ -280,14 +283,15 @@ export class App {
     canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;visibility:hidden'; host.append(canvas);
     let gone: (e: Error) => void = () => {}; const lost = new Promise<never>((_, no) => { gone = no; }), onLost = (e: Event): void => { e.preventDefault(); gone(new PictureLost('the graphics driver stopped the picture')); };
     canvas.addEventListener('webglcontextlost', onLost); lost.catch(() => {});
-    this.graphics.trying(q);
+    this.graphics.trying(q); const t0 = performance.now(); this.report.add('loading', { level: q, fighters: f.join('-') });
     try {
-      renderer = await makeRenderer(canvas, { quality: q, reducedMotion: reducedMotion(this.settings), blood: bloodAmount(this.settings), climb: this.settings.picture === 'auto' && !this.debug.gfx ? this.graphics.cap : null });
+      renderer = await makeRenderer(canvas, { quality: q, reducedMotion: reducedMotion(this.settings), blood: bloodAmount(this.settings), climb: this.settings.picture === 'auto' && !this.debug.gfx ? this.graphics.climb : null, note: this.report.add });
       if (!stale()) { renderer.resize(innerWidth, innerHeight, this.dpr()); await Promise.race([lost, renderer.load(f, (p) => { if (!stale()) progress(p); })]); }
       canvas.removeEventListener('webglcontextlost', onLost);
       if (stale()) { this.graphics.safe(); renderer.dispose(); canvas.remove(); return null; }
+      this.report.add('loaded', { level: renderer.quality, ms: performance.now() - t0, canvas: `${canvas.width}x${canvas.height}` });
       canvas.style.cssText = ''; return { canvas, renderer, fighters: f.join() };
-    } catch (e) { canvas.removeEventListener('webglcontextlost', onLost); const died = canvas.getContext('webgl2')?.isContextLost() ?? false; this.graphics.safe(); try { renderer?.dispose(); } catch { /* it had nothing left to give back */ } canvas.remove(); throw died && !(e instanceof PictureLost) ? new PictureLost(String(e)) : e; }
+    } catch (e) { canvas.removeEventListener('webglcontextlost', onLost); const died = canvas.getContext('webgl2')?.isContextLost() ?? false; this.report.add('loading failed', { why: String(e), lost: died }); this.graphics.safe(); try { renderer?.dispose(); } catch { /* it had nothing left to give back */ } canvas.remove(); throw died && !(e instanceof PictureLost) ? new PictureLost(String(e)) : e; }
   }
   private runFight(session: MatchSession, x: FightExtras): void {
     const el = h('main', { class: 'fight' }, this.stage!.canvas);
@@ -305,21 +309,23 @@ export class App {
     // tabs. The fight is not in the picture, so it goes on (or waits, against the CPU) while a new one is built.
     const lost = h('section', { class: 'linkdown', role: 'alert', hidden: true }); el.append(lost); let gone = false, off = (): void => {};
     const note = (head: string, text: string, ...more: HTMLElement[]): void => { lost.hidden = false; lost.replaceChildren(h('h2', {}, head), h('p', {}, text), ...more); };
-    const watch = (): void => { const c = this.stage!.canvas, f = (e: Event): void => { e.preventDefault(); void rebuild(); }; c.addEventListener('webglcontextlost', f); off = () => c.removeEventListener('webglcontextlost', f); };
+    const watch = (): void => { const c = this.stage!.canvas, f = (e: Event): void => { e.preventDefault(); const s = session.view().curr; this.report.add('PICTURE LOST', { level: this.stage?.renderer.quality, after: (performance.now() - shownAt) / 1000, pictures, slowest: slowest * 1000, last: lastDt * 1000, other: canary.state(), said: (e as WebGLContextEvent).statusMessage || '-', phase: s.phase, hidden: document.hidden }); void rebuild(); }; c.addEventListener('webglcontextlost', f); off = () => c.removeEventListener('webglcontextlost', f); };
+    let shownAt = performance.now(), pictures = 0, slowest = 0, lastDt = 0, canary = new Canary();
+    const copyReport = (): HTMLElement => { const b = button('Copy report', () => { void this.report.copy().then((ok) => { b.textContent = ok ? 'Copied' : 'Could not copy'; }); }); return b; };
     const rebuild = async (): Promise<void> => {
       if (gone) return; const local = session instanceof LocalSession && !session.paused ? session : null, stale = (): boolean => gone;
-      off(); run.renderer = null; if (local) local.paused = true; note('One moment', 'Your graphics driver stopped the picture. Bringing back a lighter one.'); this.demote(this.stage?.renderer.quality ?? this.quality()); this.dropStage();
+      off(); run.renderer = null; if (local) local.paused = true; note('One moment', 'Your graphics driver stopped the picture. Bringing back a lighter one.', copyReport()); this.demote(this.stage?.renderer.quality ?? this.quality()); this.dropStage();
       // A browser can hold 3D back for a minute or two after a driver has gone down, so keep asking.
       for (let n = 0; n < 40; n++) {
         await new Promise((ok) => setTimeout(ok, n ? 4000 : 500)); if (gone) return;
-        if (n === 3) note('Still waiting for the picture', `The browser can hold 3D graphics back for a minute or two after that. ${session.status.online ? 'Reloading the page is sometimes quicker: the fight goes on and you walk straight back into it.' : 'If it stays like this, close the browser completely and open it again.'}`); // no button: the fight owns the keyboard, and F5 always works
-        if (!this.graphics.read(true).ok) continue;
+        if (n === 3) note('Still waiting for the picture', `The browser can hold 3D graphics back for a minute or two after that. ${session.status.online ? 'Reloading the page is sometimes quicker: the fight goes on and you walk straight back into it.' : 'If it stays like this, close the browser completely and open it again.'}`, copyReport()); // no button: the fight owns the keyboard, and F5 always works
+        const card = this.graphics.read(true); this.report.add('asked for a new picture', { ok: card.ok, says: card.ok ? '-' : card.name }); if (!card.ok) continue;
         const q = this.quality();
-        try { const s = await this.build(session.config.fighters, el, () => {}, stale, q); if (!s) return; el.prepend(s.canvas); this.stage = s; run.renderer = s.renderer; prove(); watch(); this.resize(); lost.hidden = true; if (local) local.paused = false; return; } catch (e) { console.warn('no picture yet', e); if (e instanceof PictureLost || (e as Error).name === 'TooSlow') this.demote(q); }
+        try { const s = await this.build(session.config.fighters, el, () => {}, stale, q); if (!s) return; el.prepend(s.canvas); this.stage = s; run.renderer = s.renderer; canary.dispose(); canary = new Canary(); shownAt = performance.now(); pictures = 0; slowest = 0; prove(); this.say('The picture is back, one level lighter. Settings has a graphics report you can copy.'); watch(); this.resize(); lost.hidden = true; if (local) local.paused = false; return; } catch (e) { console.warn('no picture yet', e); if (e instanceof PictureLost || (e as Error).name === 'TooSlow') this.demote(q); }
       }
-      note('The picture will not come back', 'Close the browser completely, open it again, and come back.');
+      note('The picture will not come back', 'Close the browser completely, open it again, and come back.', copyReport());
     };
-    let proof = 0; const prove = (): void => { clearTimeout(proof); proof = window.setTimeout(() => { if (!gone && this.stage) this.graphics.safe(this.stage.renderer.quality); }, PROVEN_MS); }; prove();
+    let proof = 0; const prove = (): void => { clearTimeout(proof); proof = window.setTimeout(() => { if (!gone && this.stage) { this.graphics.safe(this.stage.renderer.quality); this.report.add('held up', { level: this.stage.renderer.quality, pictures, seconds: PROVEN_MS / 1000, slowest: slowest * 1000 }); } }, PROVEN_MS); }; prove();
     watch();
     const pause = (): void => {
       if (this.pauseEl) return;
@@ -337,7 +343,7 @@ export class App {
         ...(extra?.menu ?? []).map(([t, f]) => button(t, () => { resume(); f(); })),
         ...(extra?.settings ? [extra.settings()] : []),
         button('Controls', () => sub((b) => controlsScreen(this.input, b))),
-        button('Settings', () => sub((b) => settingsScreen(this.settings, (p) => this.change(p), b))),
+        button('Settings', () => sub((b) => settingsScreen(this.settings, (p) => this.change(p), b, () => this.report.copy()))),
         button(online ? 'Forfeit the fight' : x.practice ? 'Leave the gym' : 'Leave the fight', () => { if (!online) { x.quit(); return; } inner('Forfeit?', [h('p', {}, 'Your opponent gets the win.'), button('Keep fighting', resume, { class: 'main', data: { back: 1 } }), button('Forfeit', () => { resume(); this.lobby?.forfeit(); })]); }),
       ]);
       const over = h('div', { class: 'overlay', role: 'dialog', 'aria-label': 'Paused' }, box);
@@ -345,12 +351,12 @@ export class App {
     };
     const screen: Screen = {
       el,
-      frame: (now, dt) => run.frame(now, dt),
+      frame: (now, dt) => { if (run.renderer) { if (pictures++ > 2) slowest = Math.max(slowest, dt); lastDt = dt; } run.frame(now, dt); },
       nav: (n) => { if (n === 'pause') { pause(); return true; } return true; },
       resize: (w, hh, d) => this.stage?.renderer.resize(w, hh, d),
       // Walking away from a fight nobody else is in stops it. Online it would only hide what is happening.
       away: () => { if (session instanceof LocalSession && !this.debug.fight?.auto && !gone) pause(); },
-      dispose: () => { gone = true; clearTimeout(proof); this.graphics.safe(); off(); extra?.dispose?.(); run.dispose(); },
+      dispose: () => { gone = true; clearTimeout(proof); this.graphics.safe(); canary.dispose(); off(); extra?.dispose?.(); run.dispose(); },
     };
     this.show(screen, true);
     this.input.setFighting(true);

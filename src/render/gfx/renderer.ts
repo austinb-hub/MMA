@@ -34,21 +34,21 @@ export function makeGL(canvas: HTMLCanvasElement, alpha: boolean, lite: boolean)
   grade(r); r.shadowMap.enabled = !lite; r.shadowMap.type = THREE.PCFShadowMap; return r;
 }
 
-export interface RendererOptions { quality: Quality; reducedMotion?: boolean; blood?: number; /** Time the card while loading and settle on the richest level it draws comfortably, at most this one. */ climb?: Quality | null }
+export interface RendererOptions { quality: Quality; reducedMotion?: boolean; blood?: number; /** Time the card while loading and settle on the richest level it draws comfortably, at most this one. */ climb?: Quality | null; /** Told what was measured. */ note?: (what: string, more?: Record<string, unknown>) => void }
 /** Even the smallest picture of the ordinary kind takes this card too long. */
 export class TooSlow extends Error { override name = 'TooSlow'; }
 /** A picture may take this long on the card, ms: comfortable, so that a heavy moment still fits into a sixtieth of a second. */
 const EASY = 8, HOPELESS = 30;
 
 class Renderer implements MatchRenderer {
-  private readonly climb: Quality | null; get quality(): Quality { return this.q; }
+  private readonly climb: Quality | null; private readonly note: NonNullable<RendererOptions['note']>; get quality(): Quality { return this.q; }
   private readonly gl: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly op = new Operator();
   private arena: Arena | null = null; private anim: MatchAnim | null = null; private meshes: FighterMesh[] = []; private ref: RefAnim | null = null; private refMesh: FighterMesh | null = null; private pair: [number, number] | null = null; private clips: ClipLibrary | null = null; private strands: THREE.DataTexture | null = null;
   private w = 1; private h = 1; private dpr = 1; private q: Quality; private scale = 1; private dead = false;
   private readonly sweat = [0, 0]; private readonly sub: [Subject, Subject] = [subject(), subject()]; private readonly V = new THREE.Vector3();
   /** Automatic step-down, and whether to draw at all. The offline tools switch both off, because they render slowly on purpose. */ auto = true; skipDraw = false;
 
-  constructor(canvas: HTMLCanvasElement, o: RendererOptions) { this.climb = o.climb ?? null; this.gl = makeGL(canvas, false, o.quality === 'lite'); this.photo = new Photographer(this.gl, this.scene); this.gore = o.blood ?? 1; this.q = o.quality; this.pace = new Governor(o.quality); this.op.reduced = !!o.reducedMotion; this.gl.info.autoReset = false; /* a picture is several passes: count them together */ }
+  constructor(canvas: HTMLCanvasElement, o: RendererOptions) { this.climb = o.climb ?? null; this.note = o.note ?? (() => {}); this.gl = makeGL(canvas, false, o.quality === 'lite'); this.photo = new Photographer(this.gl, this.scene); this.gore = o.blood ?? 1; this.q = o.quality; this.pace = new Governor(o.quality); this.op.reduced = !!o.reducedMotion; this.gl.info.autoReset = false; /* a picture is several passes: count them together */ }
 
   async load(f: [number, number], onProgress?: (p: number) => void): Promise<void> {
     // What both men share comes first and is about a quarter of it; the last bit of the bar is building, not fetching.
@@ -59,7 +59,7 @@ class Renderer implements MatchRenderer {
     this.arena ??= new Arena(this.gl, this.scene, crowd); this.arena.setBlood(this.gore); this.pair = f; this.bill(3); this.own = null; this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
     this.pair = f; this.clips = S.clips; this.again = null; this.tape = new Tape(); this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); m.blood = this.gore; return m; });
     if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, S.detail, this.strands, LEVELS[this.q].layers); this.scene.add(this.refMesh.group); } this.anim.others = [this.ref!.solver.caps];
-    this.sweat.fill(0); this.setQuality(this.q); await this.prewarm(); if (this.dead) return; if (this.climb) this.settle(this.climb); this.op.cut(); onProgress?.(1);
+    this.sweat.fill(0); this.setQuality(this.q); const t0 = performance.now(); await this.prewarm(); if (this.dead) return; this.note('shaders ready', { ms: performance.now() - t0, programs: this.gl.info.programs?.length ?? 0 }); if (this.climb) this.settle(this.climb); this.op.cut(); onProgress?.(1);
   }
   /** Compile every shader and send every texture before the first picture, the ones that only appear later included: a referee fading, a stool, a fence giving way. */
   private async prewarm(): Promise<void> {
@@ -75,8 +75,8 @@ class Renderer implements MatchRenderer {
     return best;
   }
   private settle(most: Quality): void {
-    if (this.q === 'lite') return; let ms = this.time(); if (ms > HOPELESS) throw new TooSlow(`${ms.toFixed(0)} ms a picture`);
-    for (const next of ['medium', 'high'] as const) { if (this.q === most || ms > EASY * 0.6 || next === this.q) continue; const was = this.q; if (next === 'medium' && was === 'high') continue; this.setQuality(next); ms = this.time(); if (ms > EASY) { this.setQuality(was); break; } }
+    if (this.q === 'lite') return; let ms = this.time(); this.note('timed', { level: this.q, ms }); if (ms > HOPELESS) throw new TooSlow(`${ms.toFixed(0)} ms a picture`);
+    for (const next of ['medium', 'high'] as const) { if (this.q === most || ms > EASY * 0.6 || next === this.q) continue; const was = this.q; if (next === 'medium' && was === 'high') continue; this.setQuality(next); ms = this.time(); this.note('timed', { level: next, ms }); if (ms > EASY) { this.setQuality(was); break; } }
     while (ms > EASY * 1.8 && this.q !== 'low') { this.setQuality(this.q === 'high' ? 'medium' : 'low'); ms = this.time(); }
   }
   frame(view: FightView, events: SimEvent[], dt: number, local: 0 | 1): void {

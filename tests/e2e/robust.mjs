@@ -16,9 +16,9 @@ const inFight = (p, q = 'cpu=0,1&level=0') => p.goto(`${base}/?${q}&${soft}`).th
 
 await section('context', async (p) => {
   await count(p); await inFight(p); await p.waitForTimeout(1500); const t0 = await tick(p);
-  await lose(p, '.fight canvas'); await p.waitForSelector('.linkdown:not([hidden])', { timeout: 3000 }); ok((await p.innerText('.linkdown:not([hidden])')).includes('Bringing back a lighter one'), 'losing the graphics context says so'); const held = await tick(p); await p.waitForTimeout(150); ok((await tick(p)) - held < 3, 'a fight against the CPU waits meanwhile');
+  await lose(p, '.fight canvas'); await p.waitForSelector('.linkdown:not([hidden])', { timeout: 3000 }); ok((await p.innerText('.linkdown:not([hidden])')).includes('Bringing back a lighter one'), 'losing the graphics context says so'); ok(await p.getByRole('button', { name: 'Copy report' }).count() === 1, 'and offers a report'); await shot(p, 'context-lost'); const held = await tick(p); await p.waitForTimeout(150); ok((await tick(p)) - held < 3, 'a fight against the CPU waits meanwhile');
   await p.waitForFunction(() => document.querySelector('.fight canvas')?.style.visibility !== 'hidden' && [...document.querySelectorAll('.linkdown')].every((e) => e.hidden), null, { timeout: 60000 }); await p.waitForTimeout(1500);
-  ok((await tick(p)) > t0 + 20, 'the picture comes back and the fight goes on'); ok(await p.evaluate(() => window.__gl.size) === 1, 'one graphics context alive afterwards'); await shot(p, 'context-back');
+  ok((await tick(p)) > t0 + 20, 'the picture comes back and the fight goes on'); ok(await p.evaluate(() => window.__gl.size) === 2, 'one graphics context alive afterwards, and the one that watches it'); await shot(p, 'context-back'); const rep = await p.evaluate(() => JSON.parse(localStorage.getItem('cagework.report.v1')).join('\n')); ok(/PICTURE LOST level=\w+ after=.* other=alive/.test(rep) && /asked for a new picture ok=true/.test(rep), 'the report says what happened'); if (args.v) console.log(rep);
   await p.keyboard.press('KeyJ', { delay: 60 }); await p.waitForTimeout(700); ok(await p.evaluate(() => window.cagework.view().curr.fighters[0].stats.thrown) > 0, 'and still listens to the keys');
 });
 await section('menu', async (p) => {

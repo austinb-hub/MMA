@@ -39,7 +39,8 @@ async function goFull(): Promise<void> {
   await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
   await (navigator as unknown as { keyboard?: { lock?(k: string[]): Promise<void> } }).keyboard?.lock?.(['Escape']).catch(() => {});
 }
-export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => void, back: () => void): Screen {
+export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => void, back: () => void, report: () => Promise<boolean>): Screen {
+  const copy = button('Copy graphics report', () => { void report().then((ok) => { copy.textContent = ok ? 'Copied. Paste it wherever you need it' : 'Could not copy'; }); }, { class: 'plain' });
   const slider = (name: string, v: number, f: (v: number) => void): HTMLElement => {
     const out = h('span', { class: 'num', style: 'width:3rem' }, String(Math.round(v * 100)));
     const i = h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(v * 100), 'aria-label': name });
@@ -50,7 +51,7 @@ export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => vo
   const about = h('p', { class: 'soft' }, qual[s.picture]);
   return { el: h('main', { class: 'screen scroll' }, mat(), header('Settings', back),
     h('dl', { class: 'options' },
-      h('dt', {}, 'Picture quality'), h('dd', { class: 'stack' }, pick('Picture quality', [['auto', 'Automatic'], ['lite', 'Lightest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, s.picture, (v) => { about.textContent = qual[v]; change({ picture: v }); }), about),
+      h('dt', {}, 'Picture quality'), h('dd', { class: 'stack' }, pick('Picture quality', [['auto', 'Automatic'], ['lite', 'Lightest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, s.picture, (v) => { about.textContent = qual[v]; change({ picture: v }); }), about, copy),
       document.fullscreenEnabled && [h('dt', {}, 'Screen'), h('dd', {}, pick('Screen', [['window', 'In the window'], ['full', 'Full screen']] as const, document.fullscreenElement ? 'full' : 'window', (v) => void (v === 'full' ? goFull() : document.exitFullscreen()).catch(() => {})))],
       h('dt', {}, 'Volume'), h('dd', {}, slider('Volume', s.master, (v) => change({ master: v }))),
       h('dt', {}, 'Crowd'), h('dd', {}, slider('Crowd', s.crowd, (v) => change({ crowd: v }))),

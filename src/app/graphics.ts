@@ -49,6 +49,9 @@ export class Graphics {
   /** Level to begin with when the player has not chosen one himself. */
   start(): Quality { return least(this.m.best ?? (this.read().software ? 'lite' : 'low'), this.cap); }
   get cap(): Quality { return least(this.m.cap, this.today); }
+  /** How far the next picture may climb while it loads: nowhere, until this card has got through part of a real fight. A quick test says how fast a card is, not whether its driver survives. */
+  get climb(): Quality | null { return this.m.best ? this.cap : null; }
+  get memory(): string { return JSON.stringify(this.m); }
   trying(q: Quality): void { this.m.trying = q; this.save(); }
   /** Whatever was being tried is over and nothing went wrong. With a level: it has drawn a fight for a while. */
   safe(q?: Quality): void { this.m.trying = null; if (q) { this.m.best = q; this.m.hopeless = 0; } this.save(); }
