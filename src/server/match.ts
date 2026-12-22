@@ -17,11 +17,15 @@ export interface MatchTiming {
   loadTimeoutMs: number; startDelayMs: number; resumeDelayMs: number;
   /** No packet for this long: the player is gone. */
   silenceMs: number;
+  /** Connected, but the page has sent no input for this long: as good as gone. Until then a frozen page costs only its owner. */
+  stallMs: number;
   graceMs: number;
+  /** Added to the grace of a player who is back but still loading the fight. */
+  loadGraceMs: number;
   /** All pauses by one player together. Stops pausing from becoming a tactic. */
   graceBudgetMs: number; maxPauses: number;
 }
-export const DEFAULT_TIMING: MatchTiming = { loadTimeoutMs: 30000, startDelayMs: 1200, resumeDelayMs: 3000, silenceMs: 1200, graceMs: 20000, graceBudgetMs: 45000, maxPauses: 8 };
+export const DEFAULT_TIMING: MatchTiming = { loadTimeoutMs: 30000, startDelayMs: 1200, resumeDelayMs: 3000, silenceMs: 1200, stallMs: 10000, graceMs: 20000, loadGraceMs: 15000, graceBudgetMs: 45000, maxPauses: 8 };
 
 export interface MatchIo {
   send(player: 0 | 1, packet: Uint8Array): void;
@@ -53,7 +57,8 @@ class Seat {
   used: InputFrame[] = new Array(RING).fill(NEUTRAL_INPUT);
   altered = new Uint8Array(RING);
   latePress = 0;
-  heardAt = 0; echo = -1; echoAt = 0; rtt = 0;
+  /** Last packet of any kind, and last one from the page itself. */
+  heardAt = 0; inputAt = 0; echo = -1; echoAt = 0; rtt = 0;
   ack = 0;
   marginTick = 0; marginMs = 1e9;
   graceUsed = 0; pauses = 0; goneAt = 0;
@@ -84,7 +89,7 @@ export class MatchHost {
   constructor(readonly config: MatchConfig, readonly tag: number, private io: MatchIo, now: number, private timing: MatchTiming = DEFAULT_TIMING) {
     this.state = createMatch(config);
     this.startedAt = this.updatedAt = now;
-    for (const s of this.seats) s.heardAt = now;
+    for (const s of this.seats) s.heardAt = s.inputAt = now;
     // The rules end every fight long before this. It only guarantees that a rules bug cannot leak a room.
     this.hardLimit = config.rounds * (config.roundSeconds + ROUND_BREAK_SECONDS + 60) * 60 + 18000;
   }
@@ -101,7 +106,7 @@ export class MatchHost {
   onInput(p: 0 | 1, k: InputPacket, now: number): void {
     const s = this.seats[p];
     if (k.tag !== this.tag || !s.connected) return;
-    s.heardAt = now; s.echo = k.time; s.echoAt = now; s.rtt = k.rtt;
+    s.heardAt = s.inputAt = now; s.echo = k.time; s.echoAt = now; s.rtt = k.rtt;
     if (k.ready) s.ready = true;
     if (k.ack > s.ack && k.ack <= this.tick) s.ack = k.ack;
     if (k.epoch !== this.epoch || this.mode !== 'live' || this.ended) return;
@@ -122,6 +127,8 @@ export class MatchHost {
     }
     while (s.contiguous < this.tick + MAX_INPUT_AHEAD && s.frames[(s.contiguous + 1) % RING]) s.contiguous++;
   }
+  /** The connection works; the page behind it may not be answering. */
+  onAlive(p: 0 | 1, now: number): void { const s = this.seats[p]; if (s.connected) s.heardAt = now; }
   private noteMargin(s: Seat, tick: number, now: number): void {
     const m = this.dueAt(tick) - now;
     if (m < s.marginMs) { s.marginMs = m; s.marginTick = tick; }
@@ -135,7 +142,7 @@ export class MatchHost {
   /** Seat taken back. The caller sends a fresh snapshot. */
   attach(p: 0 | 1, now: number): void {
     const s = this.seats[p];
-    s.connected = true; s.ready = false; s.heardAt = now; s.echo = -1; s.ack = this.tick;
+    s.connected = true; s.ready = false; s.heardAt = s.inputAt = now; s.echo = -1; s.ack = this.tick;
   }
   needsSnapshot(p: 0 | 1): boolean { return this.tick - this.seats[p].ack > MAX_RECORDS; }
   /** The client was given a snapshot of the current tick. */
@@ -171,16 +178,16 @@ export class MatchHost {
     const s = this.seats[p], t = this.timing;
     if (!s.goneAt) return 0;
     if (s.pauses > t.maxPauses) return 0;
-    return Math.max(0, Math.min(t.graceMs, t.graceBudgetMs - s.graceUsed) - (now - s.goneAt));
+    return Math.max(0, Math.min(t.graceMs, t.graceBudgetMs - s.graceUsed) + (s.connected && !s.ready ? t.loadGraceMs : 0) - (now - s.goneAt));
   }
   private here(p: 0 | 1): boolean { const s = this.seats[p]; return s.absent || (s.connected && s.ready); }
 
   update(now: number): void {
     if (this.reported) return;
     // If this process was stalled, packets are still waiting to be read: nobody was silent but us.
-    if (now - this.updatedAt > 300) for (const s of this.seats) s.heardAt += now - this.updatedAt;
+    if (now - this.updatedAt > 300) for (const s of this.seats) { s.heardAt += now - this.updatedAt; s.inputAt += now - this.updatedAt; }
     this.updatedAt = now;
-    const silent = (p: 0 | 1): boolean => { const s = this.seats[p]; return !s.absent && s.connected && now - s.heardAt > this.timing.silenceMs; };
+    const silent = (p: 0 | 1): boolean => { const s = this.seats[p]; return !s.absent && s.connected && (now - s.heardAt > this.timing.silenceMs || now - s.inputAt > this.timing.stallMs); };
     if (this.mode === 'loading') {
       if (this.here(0) && this.here(1)) this.go(now, this.timing.startDelayMs);
       else if (now - this.startedAt > this.timing.loadTimeoutMs) {
@@ -247,7 +254,7 @@ export class MatchHost {
       for (let t = first; t <= this.tick; t++) { const k = t % RING; opp.push(o.used[k]); own.push(s.used[k]); if (s.altered[k]) altered = true; }
       const packet = encodeTicks(this.w, {
         tag: this.tag, epoch: this.epoch, paused: this.mode === 'paused', loading: this.mode === 'loading', ended: this.ended,
-        opponentUnstable: !o.absent && this.mode === 'live' && now - o.heardAt > 250, opponentGone: this.mode === 'paused' && !this.here(1 - p as 0 | 1) && o.goneAt > 0,
+        opponentUnstable: !o.absent && this.mode === 'live' && now - o.inputAt > 250, opponentGone: this.mode === 'paused' && !this.here(1 - p as 0 | 1) && o.goneAt > 0,
         graceSeconds: this.graceLeft(1 - p as 0 | 1, now) / 1000,
         echo: s.echo, hold: now - s.echoAt, clock: this.mode === 'live' ? this.clockAt(now) : this.tick,
         tick: this.tick, base: this.baseTick, inputAck: s.contiguous,

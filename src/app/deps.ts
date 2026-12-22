@@ -8,5 +8,7 @@ import type { LobbyClient } from '../shared/lobby';
 export type GameAudio = ReturnType<(typeof import('../audio'))['createAudio']>;
 export async function makeRenderer(canvas: HTMLCanvasElement, o: { quality: Quality; reducedMotion?: boolean }): Promise<MatchRenderer> { return (await import('../render')).createRenderer(canvas, o); }
 export async function makePreview(canvas: HTMLCanvasElement, o: { quality: Quality }): Promise<FighterPreview> { return (await import('../render')).createPreview(canvas, o); }
+/** Fetched while the title is up: a tab left open for an hour may otherwise ask a sleeping or updated server for a file it no longer has. */
+export const warmLobby = (): void => { void import('../net').catch(() => {}); };
 export async function makeLobby(): Promise<LobbyClient> { return (await import('../net')).createLobby(); }
 export async function makeAudio(): Promise<GameAudio> { return (await import('../audio')).createAudio(); }

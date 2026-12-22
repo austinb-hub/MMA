@@ -5,7 +5,7 @@
 import { GameServer, type Client, type GameServerOptions } from '../../../src/server/game';
 import { NetLobby, type Link, type LinkEvents } from '../../../src/net/lobby';
 import type { OnlineSession } from '../../../src/net/session';
-import type { S2C } from '../../../src/net/protocol';
+import { Pkt, type S2C } from '../../../src/net/protocol';
 import { Prng } from './bots';
 import { simFingerprint } from '../../../src/net/authority';
 import type { InputFrame } from '../../../src/shared/input';
@@ -36,9 +36,14 @@ export class World {
   private jobs: Job[] = [];
   private seq = 0;
   readonly rng: Prng;
-  readonly server: GameServer;
+  server: GameServer;
+  /** Connections to a sleeping server are held, not refused, as a free host's proxy does while it starts the machine. */
+  asleep = false;
   private serverDue = 0;
-  constructor(seed = 1, options: Partial<GameServerOptions> = {}) { this.rng = new Prng(seed); this.server = new GameServer({ minRoundSeconds: 5, intro: false, random32: () => this.rng.int(4294967296), ...options }); }
+  constructor(seed = 1, private options: Partial<GameServerOptions> = {}) { this.rng = new Prng(seed); this.server = this.boot(); }
+  private boot(): GameServer { return new GameServer({ minRoundSeconds: 5, intro: false, random32: () => this.rng.int(4294967296), ...this.options }); }
+  /** The process is replaced: rooms are gone and every connection breaks. */
+  restart(): void { const old = [...this.server.clients]; this.server = this.boot(); this.serverDue = 0; for (const c of old) c.conn.close(1001, 'server restarting'); }
 
   at(t: number, run: () => void): void {
     const j = { at: Math.max(t, this.now), seq: this.seq++, run };
@@ -78,6 +83,9 @@ export class Machine {
   unplugged = false;
   rendering = true;
   fps = 60;
+  /** Until then the page does nothing at all, while the worker that owns the socket keeps saying it is alive. */
+  frozenUntil = 0;
+  get frozen(): boolean { return this.world.now < this.frozenUntil; }
   session: OnlineSession | null = null;
   sessions = 0;
   events: SimEvent[] = [];
@@ -100,16 +108,17 @@ export class Machine {
   private boot(): NetLobby {
     const l = new NetLobby({
       now: () => this.now(),
-      every: (ms, f) => { const s = this.world.every(ms, f, this.world.rng.int(16)); this.stops.push(s); return s; },
+      every: (ms, f) => { const s = this.world.every(ms, () => { if (!this.frozen) f(); }, this.world.rng.int(16)); this.stops.push(s); return s; },
       dial: (e) => (this.link = new SimLink(this, e)), origin: 'http://test', fingerprint: () => simFingerprint(),
       loadSeat: () => this.seat && { ...this.seat, soft: false }, saveSeat: (s) => { this.seat = s; },
     });
     l.on('match', (s) => { this.session = s as OnlineSession; this.sessions++; });
     l.on('error', (e) => this.errors.push(e));
     const frame = (): void => {
-      if (this.rendering && this.session && !this.session.disposed) { this.session.update(this.now(), () => this.sample()); this.session.view(); this.events.push(...this.session.drainEvents()); this.onFrame?.(); }
+      if (!this.frozen && this.rendering && this.session && !this.session.disposed) { this.session.update(this.now(), () => this.sample()); this.session.view(); this.events.push(...this.session.drainEvents()); this.onFrame?.(); }
     };
     let on = true; const loop = (): void => { if (!on) return; frame(); this.world.at(this.world.now + 1000 / this.fps, loop); };
+    this.stops.push(this.world.every(250, () => { if (this.frozen) this.link?.sendFast(new Uint8Array([Pkt.Alive])); }));
     this.world.at(this.world.now + this.world.rng.next() * 16, loop); this.stops.push(() => { on = false; });
     return l;
   }
@@ -120,8 +129,12 @@ export class Machine {
   /** The connection resets without the page being involved. */
   cut(): void { this.link?.reset(); }
 
+  /** Is there a live connection? */
+  get connected(): boolean { return !!this.link?.isOpen; }
   /** Deliver over the simulated network. dir 0 = up, 1 = down. */
-  carry(dir: 0 | 1, size: number, fast: boolean, run: () => void): void {
+  carry(dir: 0 | 1, size: number, fast: boolean, deliver: () => void): void {
+    // A frozen page finds everything that arrived meanwhile in its queue.
+    const run = dir ? (): void => { if (this.frozen) this.world.at(this.frozenUntil, deliver); else deliver(); } : deliver;
     const w = this.world, p = this.profile, r = w.rng;
     if (dir) { this.bytesDown += size + OVERHEAD; this.packetsDown++; } else { this.bytesUp += size + OVERHEAD; this.packetsUp++; }
     if (this.unplugged) return;
@@ -154,7 +167,7 @@ class SimLink implements Link {
   constructor(private m: Machine, private e: LinkEvents) {
     const w = m.world;
     w.at(w.now + m.profile.up * 2 + m.profile.down, () => {
-      if (!this.open || m.unplugged) return;
+      if (!this.open || m.unplugged || w.asleep) return;
       this.client = w.server.connect({
         ip: m.ip, host: 'test',
         sendText: (s) => m.carry(1, s.length, false, () => { if (this.open) e.text(s); }),
@@ -164,6 +177,7 @@ class SimLink implements Link {
       m.carry(1, 0, false, () => { if (this.open) e.open(); });
     });
   }
+  get isOpen(): boolean { return this.open; }
   sendText(s: string): void { this.m.carry(0, s.length, false, () => this.client?.onText(s, this.m.world.now)); }
   sendFast(b: Uint8Array): void { const c = b.slice(); this.m.carry(0, c.length, true, () => this.client?.onBinary(c, this.m.world.now)); }
   /** For attackers. */

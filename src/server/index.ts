@@ -14,6 +14,7 @@ const server = await startServer({
   clientDir: existsSync(join(clientDir, 'index.html')) ? clientDir : undefined,
   publicUrl: env.CAGEWORK_PUBLIC_URL ?? env.RENDER_EXTERNAL_URL,
   trustProxy: env.TRUST_PROXY === '1',
+  ipHeader: env.CAGEWORK_IP_HEADER ?? (env.FLY_APP_NAME ? 'fly-client-ip' : env.RENDER ? 'cf-connecting-ip' : undefined),
   stun: env.CAGEWORK_STUN === undefined ? undefined : env.CAGEWORK_STUN.split(',').filter(Boolean),
   udpPorts: range ? [Number(range[1]), Number(range[2])] : undefined,
   // Development pages stop at breakpoints and render without a GPU: be patient with them.

@@ -15,7 +15,8 @@ export interface LobbyView {
   lastResult?: { finish: number; winner: number; round: number; clock: number };
 }
 export type LobbyError = 'room-not-found' | 'room-full' | 'server-unreachable' | 'version-mismatch' | 'kicked-idle' | 'opponent-left'
-  /** Too many rooms open. */ | 'server-full' /** This seat was opened in another tab. */ | 'replaced';
+  /** Too many rooms open. */ | 'server-full' /** This seat was opened in another tab. */ | 'replaced'
+  /** The server was restarted: every room and fight on it is gone. */ | 'server-restarted';
 export interface LobbyClient {
   create(name: string): Promise<LobbyView>;
   join(code: string, name: string): Promise<LobbyView>;
@@ -33,4 +34,6 @@ export interface LobbyClient {
   on(ev: 'view', f: (v: LobbyView) => void): () => void;
   on(ev: 'match', f: (s: MatchSession) => void): () => void;
   on(ev: 'error', f: (e: LobbyError) => void): () => void;
+  /** create() or join() has waited a few seconds for a server that does not answer: probably a free host waking up, which takes up to a minute. */
+  on(ev: 'waking', f: () => void): () => void;
 }

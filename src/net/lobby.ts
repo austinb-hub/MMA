@@ -26,17 +26,21 @@ export interface LobbyEnv {
   fingerprint(): number;
   loadSeat(): { code: string; token: string; soft: boolean } | null;
   saveSeat(s: { code: string; token: string } | null): void;
+  /** False when this device certainly has no network. */
+  online?(): boolean;
 }
 /** Rejection of create() and join(): `code` is the LobbyError. */
 export class LobbyFailure extends Error { constructor(readonly code: LobbyError) { super(code); this.name = 'LobbyFailure'; } }
 
 const REQUEST_TIMEOUT_MS = 12000;
+/** Free hosts put an idle server to sleep and take most of a minute to start it again on the first visit. */
+const WAKING_AFTER_MS = 2500, WAKE_TIMEOUT_MS = 90000;
 const GIVE_UP_MS = 60000;
 const PING_MS = 1000;
 /** The socket claims to be open but nothing arrives: treat it as dead rather than wait for TCP to notice. */
 const DEAD_FIGHT_MS = 2500, DEAD_LOBBY_MS = 7000;
 
-type Listeners = { view: Set<(v: LobbyView) => void>; match: Set<(s: MatchSession) => void>; error: Set<(e: LobbyError) => void> };
+type Listeners = { view: Set<(v: LobbyView) => void>; match: Set<(s: MatchSession) => void>; error: Set<(e: LobbyError) => void>; waking: Set<() => void> };
 
 export class NetLobby implements LobbyClient {
   view: LobbyView | null = null;
@@ -44,15 +48,16 @@ export class NetLobby implements LobbyClient {
   private sessionId = '';
   private link: Link | null = null;
   private linkUp = false;
-  private pending: { op: C2S; resolve(v: LobbyView): void; reject(e: LobbyFailure): void; deadline: number } | null = null;
+  private pending: { op: C2S; resolve(v: LobbyView): void; reject(e: LobbyFailure): void; since: number; /** When the question was put to a server that answers. */ askedAt: number; told: boolean } | null = null;
   private seat: { code: string; token: string } | null = null;
   private name = '';
   private origin: string;
   private lostAt = 0; private retryAt = 0; private tries = 0;
   private heardAt = 0; private dialledAt = 0; private pingAt = 0; private polledAt = 0; private rtt = 0;
+  private boot = ''; private restarted = false;
   private w = new ByteWriter();
   private stop: (() => void) | null = null;
-  private listeners: Listeners = { view: new Set(), match: new Set(), error: new Set() };
+  private listeners: Listeners = { view: new Set(), match: new Set(), error: new Set(), waking: new Set() };
 
   constructor(private env: LobbyEnv) { this.origin = env.origin; }
 
@@ -69,24 +74,30 @@ export class NetLobby implements LobbyClient {
   requestRematch(): void { this.say({ k: 'rematch' }); }
   backToSelect(): void { this.say({ k: 'select' }); }
   forfeit(): void { this.say({ k: 'forfeit' }); }
-  leave(): void { this.say({ k: 'leave' }); this.forget(); }
+  leave(): void {
+    this.say({ k: 'leave' });
+    const p = this.pending; this.pending = null; p?.reject(new LobbyFailure('server-unreachable'));
+    this.forget(); this.rest();
+  }
   resumable(): string | null { return this.seat?.code ?? this.env.loadSeat()?.code ?? null; }
   on(ev: 'view', f: (v: LobbyView) => void): () => void;
   on(ev: 'match', f: (s: MatchSession) => void): () => void;
   on(ev: 'error', f: (e: LobbyError) => void): () => void;
+  on(ev: 'waking', f: () => void): () => void;
   on(ev: keyof Listeners, f: (x: never) => void): () => void { const s = this.listeners[ev] as Set<unknown>; s.add(f); return () => { s.delete(f); }; }
 
   // ------------------------------------------------------------ internals
   private emit(ev: 'error', x: LobbyError): void;
   private emit(ev: 'view', x: LobbyView): void;
   private emit(ev: 'match', x: MatchSession): void;
-  private emit(ev: keyof Listeners, x: unknown): void { for (const f of [...this.listeners[ev]]) (f as (y: unknown) => void)(x); }
+  private emit(ev: 'waking'): void;
+  private emit(ev: keyof Listeners, x?: unknown): void { for (const f of [...this.listeners[ev]]) (f as (y: unknown) => void)(x); }
 
   private say(m: C2S): void { if (this.link && this.linkUp) this.link.sendText(JSON.stringify(m)); }
   private request(op: C2S): Promise<LobbyView> {
     this.pending?.reject(new LobbyFailure('server-unreachable'));
     return new Promise((resolve, reject) => {
-      this.pending = { op, resolve, reject, deadline: this.env.now() + REQUEST_TIMEOUT_MS };
+      this.pending = { op, resolve, reject, since: this.env.now(), askedAt: this.linkUp ? this.env.now() : 0, told: false };
       this.stop ??= this.env.every(16, () => this.poll());
       if (this.linkUp) this.say(op); else if (!this.link) this.dial();
     });
@@ -112,6 +123,8 @@ export class NetLobby implements LobbyClient {
     this.retryAt = now + Math.min(3000, 150 * 2 ** this.tries++);
   }
   private drop(): void { const l = this.link; this.link = null; this.linkUp = false; l?.close(); }
+  /** Nothing to hold on to: give the connection and its timer back. The next request dials again. */
+  private rest(): void { if (this.seat || this.pending) return; this.stop?.(); this.stop = null; this.drop(); this.lostAt = 0; this.boot = ''; this.restarted = false; }
   private forget(): void {
     this.seat = null; this.env.saveSeat(null); this.lostAt = 0; this.view = null;
     this.session?.setSelf('closed'); this.session = null; this.sessionId = '';
@@ -119,13 +132,15 @@ export class NetLobby implements LobbyClient {
   private fail(code: LobbyError): void {
     const p = this.pending; this.pending = null; this.lostAt = 0;
     if (p) p.reject(new LobbyFailure(code)); else this.emit('error', code);
+    this.rest();
   }
 
   private onControl(m: S2C): void {
     switch (m.k) {
       case 'hello':
         this.linkUp = true; this.link?.control(m);
-        if (this.pending) this.say(this.pending.op);
+        this.restarted = this.boot !== '' && this.boot !== m.boot; this.boot = m.boot;
+        if (this.pending) { this.pending.askedAt = this.env.now(); this.say(this.pending.op); }
         else if (this.seat) this.say({ k: 'join', code: this.seat.code, name: this.name, token: this.seat.token });
         break;
       case 'joined': {
@@ -158,7 +173,7 @@ export class NetLobby implements LobbyClient {
       case 'error':
         if (m.code === 'opponent-left') { this.emit('error', m.code); break; }
         if (m.code === 'kicked-idle' || m.code === 'replaced' || m.code === 'version-mismatch' || (m.code === 'room-not-found' && !this.pending)) { this.forget(); if (m.code !== 'room-not-found') this.drop(); }
-        this.fail(m.code);
+        this.fail(m.code === 'room-not-found' && this.restarted && !this.pending ? 'server-restarted' : m.code);
         break;
       case 'rtc-offer': case 'rtc-ice': this.link?.control(m); break;
     }
@@ -176,10 +191,15 @@ export class NetLobby implements LobbyClient {
     if (now - this.polledAt > 300) this.heardAt += now - this.polledAt;
     this.polledAt = now;
     this.session?.pump();
-    if (this.pending && now > this.pending.deadline) { this.drop(); this.fail('server-unreachable'); return; }
-    if (this.lostAt && now - this.lostAt > GIVE_UP_MS) { this.session?.setSelf('closed'); this.session = null; this.fail('server-unreachable'); return; }
+    const q = this.pending;
+    if (q) {
+      const offline = this.env.online?.() === false;
+      if (!this.linkUp && !offline && !q.told && now - q.since > WAKING_AFTER_MS) { q.told = true; this.emit('waking'); }
+      if (q.askedAt && this.linkUp ? now - q.askedAt > REQUEST_TIMEOUT_MS : now - q.since > (offline ? WAKING_AFTER_MS : WAKE_TIMEOUT_MS)) { this.drop(); this.fail('server-unreachable'); return; }
+    }
+    if (!q && this.lostAt && now - this.lostAt > GIVE_UP_MS) { this.session?.setSelf('closed'); this.session = null; this.fail('server-unreachable'); return; }
     if (!this.link) { if (this.lostAt && now >= this.retryAt) this.dial(); return; }
-    if (!this.linkUp) { if (now - this.dialledAt > 6000) { this.drop(); this.lost(); } return; }
+    if (!this.linkUp) { if (now - this.dialledAt > (this.seat ? 6000 : 20000)) { this.drop(); this.lost(); } return; }
     if (now - this.pingAt >= PING_MS) { this.pingAt = now; this.link.sendFast(encodePing(this.w, Math.round(now), this.rtt)); }
     if ((this.seat || this.pending) && now - this.heardAt > (this.session ? DEAD_FIGHT_MS : DEAD_LOBBY_MS)) { this.drop(); this.lost(); }
   }

@@ -21,7 +21,7 @@ import { selectScreen, type SelectModel, type SelectScreen } from '../ui/screens
 import { cpuScreen, loadingScreen, settingsScreen, touchScreen, type CpuSetup, type Level } from '../ui/screens/simple';
 import { tapeScreen, type TapeScreen } from '../ui/screens/tape';
 import { titleScreen } from '../ui/screens/title';
-import { makeAudio, makeLobby, makeRenderer, type GameAudio } from './deps';
+import { makeAudio, makeLobby, warmLobby, makeRenderer, type GameAudio } from './deps';
 import { FightRunner } from './fight';
 import { LocalSession } from './localSession';
 import type { Screen } from './screen';
@@ -36,6 +36,7 @@ const LOBBY_TEXT: Record<LobbyError, string> = {
   'opponent-left': 'Your opponent left the room.',
   'server-full': 'Every room is taken right now. Try again in a few minutes.',
   replaced: 'You opened this room in another tab, so this one was closed.',
+  'server-restarted': 'The game server was restarted, and the room is gone with it. Open a new one and send your friend the new link.',
 };
 const TIPS = [
   'Straight punches start faster than round ones. Lead with the jab and finish with the hook.',
@@ -88,6 +89,7 @@ export class App {
     const wake = (): void => { void this.audio?.resume(); };
     addEventListener('pointerdown', wake); addEventListener('keydown', wake);
     makeAudio().then((a) => { this.audio = a; this.applyVolume(); }).catch((e: unknown) => console.warn('sound unavailable', e));
+    warmLobby();
     const tick = (now: number): void => {
       requestAnimationFrame(tick);
       const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now;
@@ -327,7 +329,8 @@ export class App {
     try {
       lobby = await makeLobby();
       this.lobby = lobby;
-      this.lobbyOff = [lobby.on('view', (v) => this.onView(v)), lobby.on('match', (m) => this.onMatch(m)), lobby.on('error', (e) => this.onLobbyError(e))];
+      this.lobbyOff = [lobby.on('view', (v) => this.onView(v)), lobby.on('match', (m) => this.onMatch(m)), lobby.on('error', (e) => this.onLobbyError(e)),
+        lobby.on('waking', () => { if (trip === this.trip) s.busy('Waking the server up. It sleeps while nobody is playing and needs up to a minute.'); })];
       const v = await how(lobby);
       if (trip !== this.trip && this.lobby !== lobby) { lobby.leave(); return; }
       this.onView(v);
@@ -339,8 +342,16 @@ export class App {
       if (trip !== this.trip) return;
       const code = (e as { code?: LobbyError }).code;
       if (!code) console.error(e);
+      if (code === 'version-mismatch' || (!code && !lobby && await this.served())) { if (this.renew()) return; s.error(LOBBY_TEXT['version-mismatch']); return; }
       s.error(LOBBY_TEXT[code ?? 'server-unreachable']);
     }
+  }
+  /** Is the page itself still being served? Then a missing part of the game means that it has been updated since. */
+  private served(): Promise<boolean> { return fetch('/', { cache: 'no-store' }).then((r) => r.ok, () => false); }
+  /** Load the new version, once: if that did not help, the player should read why instead of watching a page reload for ever. */
+  private renew(): boolean {
+    try { const at = Number(sessionStorage.getItem('cagework.renewed')); if (Date.now() - at < 60000) return false; sessionStorage.setItem('cagework.renewed', String(Date.now())); } catch { return false; }
+    location.reload(); return true;
   }
   private closeRoom(): void {
     this.lobbyOff.forEach((f) => f()); this.lobbyOff = [];
@@ -356,6 +367,8 @@ export class App {
   }
   private onLobbyError(e: LobbyError): void {
     if (e === 'opponent-left') { this.say(LOBBY_TEXT[e]); return; }
+    if (e === 'version-mismatch' && this.renew()) return;
+    if (e === 'server-restarted') { this.join('', LOBBY_TEXT[e]); return; }
     const code = this.view?.code ?? '';
     if (e === 'replaced' || e === 'kicked-idle' || !this.view) { this.title(LOBBY_TEXT[e]); return; }
     this.join(code, LOBBY_TEXT[e]);

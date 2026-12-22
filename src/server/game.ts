@@ -27,8 +27,8 @@ export interface GameServerOptions {
   intro: boolean;
   maxRooms: number; maxRoomsPerIp: number; maxConnsPerIp: number;
   /** Seat kept for a player who dropped outside a fight. */
-  seatHoldMs: number;
-  idleMs: number;
+  seatHoldMs: number; waitHoldMs: number;
+  idleMs: number; waitIdleMs: number;
   stun: string[]; rtc: boolean;
   /** Source of match seeds and dice salts. Must be unpredictable to players. */
   random32(): number;
@@ -37,8 +37,8 @@ export interface GameServerOptions {
   inviteOrigin(host: string): string | null;
 }
 export const DEFAULT_OPTIONS: GameServerOptions = {
-  timing: DEFAULT_TIMING, minRoundSeconds: 60, intro: true, maxRooms: 400, maxRoomsPerIp: 6, maxConnsPerIp: 16,
-  seatHoldMs: 60000, idleMs: 15 * 60000, stun: [], rtc: false, random32: () => randomBytes(4).readUInt32LE(0), inviteOrigin: () => null, onError: (m) => console.error(m),
+  timing: DEFAULT_TIMING, minRoundSeconds: 60, intro: true, maxRooms: 400, maxRoomsPerIp: 6, maxConnsPerIp: 32,
+  seatHoldMs: 60000, waitHoldMs: 10 * 60000, idleMs: 15 * 60000, waitIdleMs: 60 * 60000, stun: [], rtc: false, random32: () => randomBytes(4).readUInt32LE(0), inviteOrigin: () => null, onError: (m) => console.error(m),
 };
 
 /** Token bucket. */
@@ -50,6 +50,7 @@ class Bucket {
     if (this.level < cost) return false;
     this.level -= cost; return true;
   }
+  full(now: number): boolean { return this.level + ((now - this.at) / 1000) * this.rate >= this.burst; }
 }
 
 export class Client implements Member {
@@ -60,34 +61,37 @@ export class Client implements Member {
   private text = new Bucket(15, 40);
   /** 60 input packets a second plus pings and probes, with room for bursts after a stall. */
   private binary = new Bucket(160, 320);
-  private strikes = 0;
+  /** Misbehaving a little is dropped; persisting is disconnected. Forgiven over time: a long evening on a bad line is no attack. */
+  private patience = new Bucket(0.5, 50);
+  /** When it last had a room. */
+  roomAt: number;
   closed = false;
-  constructor(readonly conn: Conn, private server: GameServer, now: number) { this.openedAt = now; }
+  constructor(readonly conn: Conn, private server: GameServer, now: number) { this.openedAt = this.roomAt = now; }
 
   send(m: S2C): void { if (!this.closed) this.conn.sendText(JSON.stringify(m)); }
   sendFast(b: Uint8Array): void { if (!this.closed) this.conn.sendFast(b); }
   release(): void { this.room = null; }
-  /** Misbehaving a little is dropped; persisting is disconnected. */
-  offence(): void { if (++this.strikes > 50) this.kill(1008, 'protocol violation'); }
+  offence(now: number): void { if (!this.patience.take(now)) this.kill(1008, 'protocol violation'); }
   kill(code: number, reason: string): void { this.conn.close(code, reason); }
 
   onText(s: string, now: number): void {
     if (this.closed) return;
-    if (s.length > MAX_TEXT || !this.text.take(now)) return this.offence();
+    if (s.length > MAX_TEXT || !this.text.take(now)) return this.offence(now);
     let m: C2S;
-    try { m = JSON.parse(s) as C2S; } catch { return this.offence(); }
-    if (typeof m !== 'object' || m === null || typeof m.k !== 'string') return this.offence();
+    try { m = JSON.parse(s) as C2S; } catch { return this.offence(now); }
+    if (typeof m !== 'object' || m === null || typeof m.k !== 'string') return this.offence(now);
     this.server.handle(this, m, now);
   }
   onBinary(b: Uint8Array, now: number): void {
     if (this.closed) return;
-    if (b.length > MAX_BINARY || b.length === 0 || !this.binary.take(now)) return this.offence();
+    if (b.length > MAX_BINARY || b.length === 0 || !this.binary.take(now)) return this.offence(now);
     try {
       const r = new ByteReader(b), type = r.u8();
       if (type === Pkt.Input) { const p = decodeInput(r); this.ping = p.rtt; this.room?.onInput(this, p, now); }
+      else if (type === Pkt.Alive) this.room?.onAlive(this, now);
       else if (type === Pkt.Ping) { const time = r.u16(), rtt = r.u16(); if (rtt !== RTT_UNKNOWN && !this.room?.match) this.ping = rtt; this.sendFast(encodePong(this.server.writer, time)); }
-      else this.offence();
-    } catch (e) { if (!(e instanceof BadPacket)) throw e; this.offence(); }
+      else this.offence(now);
+    } catch (e) { if (!(e instanceof BadPacket)) throw e; this.offence(now); }
   }
   onClose(now: number): void {
     if (this.closed) return;
@@ -99,7 +103,8 @@ export class Client implements Member {
 
 const cleanName = (v: unknown): string => {
   const s = typeof v === 'string' ? v.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim() : '';
-  return [...s].slice(0, 18).join('') || 'Fighter';
+  // At most two marks on a letter: more is not a name, it is a tower of accents over the scoreboard.
+  return [...s.replace(/(\p{M}{2})\p{M}+/gu, '$1')].slice(0, 18).join('') || 'Fighter';
 };
 
 export class GameServer {
@@ -108,13 +113,22 @@ export class GameServer {
   readonly writer = new ByteWriter();
   readonly fingerprint = simFingerprint();
   private o: GameServerOptions;
-  private joins = new Map<string, Bucket>();
+  /** What one address may do. Joins are limited so that codes cannot be guessed, the others because each costs memory. */
+  private limits = new Map<string, { join: Bucket; connect: Bucket; rtc: Bucket }>();
+  /** Names this run of the server, so that clients can tell a restart from a lost connection. */
+  readonly boot = randomUUID();
   private sweepAt = 0;
   matches = 0;
 
   constructor(o: Partial<GameServerOptions> = {}) { this.o = { ...DEFAULT_OPTIONS, ...o }; }
 
+  private limit(ip: string): { join: Bucket; connect: Bucket; rtc: Bucket } {
+    let l = this.limits.get(ip);
+    if (!l) this.limits.set(ip, l = { join: new Bucket(0.5, 20), connect: new Bucket(1, 40), rtc: new Bucket(0.5, 24) });
+    return l;
+  }
   connect(conn: Conn, now: number): Client | null {
+    if (!this.limit(conn.ip).connect.take(now)) { conn.close(1013, 'connecting too often'); return null; }
     let same = 0; for (const c of this.clients) if (c.conn.ip === conn.ip) same++;
     if (same >= this.o.maxConnsPerIp) { conn.close(1013, 'too many connections'); return null; }
     const c = new Client(conn, this, now); this.clients.add(c); return c;
@@ -128,29 +142,29 @@ export class GameServer {
   handle(c: Client, m: C2S, now: number): void {
     if (m.k === 'hello') {
       if (m.v !== PROTOCOL || m.sim !== this.fingerprint) { c.send({ k: 'error', code: 'version-mismatch' }); c.kill(4000, 'version'); return; }
-      c.greeted = true; c.send({ k: 'hello', stun: this.o.stun, rtc: this.o.rtc && !!c.conn.signal }); return;
+      c.greeted = true; c.send({ k: 'hello', stun: this.o.stun, rtc: this.o.rtc && !!c.conn.signal, boot: this.boot }); return;
     }
-    if (!c.greeted) return c.offence();
+    if (!c.greeted) return c.offence(now);
     if (m.k === 'create') {
       if (c.room) this.exit(c, now);
       let mine = 0; for (const r of this.rooms.values()) if (r.ownerIp === c.conn.ip) mine++;
       if (this.rooms.size >= this.o.maxRooms || mine >= this.o.maxRoomsPerIp) { c.send({ k: 'error', code: 'server-full' }); return; }
       const room = new Room(this.newCode(), c.conn.ip, {
-        timing: this.o.timing, minRoundSeconds: this.o.minRoundSeconds, intro: this.o.intro, seatHoldMs: this.o.seatHoldMs, idleMs: this.o.idleMs,
+        timing: this.o.timing, minRoundSeconds: this.o.minRoundSeconds, intro: this.o.intro, seatHoldMs: this.o.seatHoldMs, waitHoldMs: this.o.waitHoldMs, idleMs: this.o.idleMs, waitIdleMs: this.o.waitIdleMs,
         random32: this.o.random32, newToken: () => randomUUID(),
       }, now);
       this.rooms.set(room.code, room); this.enter(c, room, cleanName(m.name), undefined, false, now);
     } else if (m.k === 'join') {
-      if (typeof m.code !== 'string') return c.offence();
+      if (typeof m.code !== 'string') return c.offence(now);
       const code = normalizeCode(m.code);
       // Codes are guessable by brute force only if guessing is free.
-      let b = this.joins.get(c.conn.ip); if (!b) this.joins.set(c.conn.ip, b = new Bucket(0.5, 20));
-      if (!b.take(now)) { c.send({ k: 'error', code: 'room-not-found' }); return; }
+      if (!this.limit(c.conn.ip).join.take(now)) { c.send({ k: 'error', code: 'room-not-found' }); return; }
       const room = isRoomCode(code) ? this.rooms.get(code) : undefined;
       if (!room || room.closed) { c.send({ k: 'error', code: 'room-not-found' }); return; }
       if (c.room && c.room !== room) this.exit(c, now);
       this.enter(c, room, cleanName(m.name), typeof m.token === 'string' ? m.token : undefined, m.soft === true, now);
     } else if (m.k === 'leave') this.exit(c, now);
+    else if (m.k === 'rtc-want' && !this.limit(c.conn.ip).rtc.take(now)) return;
     else if (m.k === 'rtc-want' || m.k === 'rtc-answer' || m.k === 'rtc-ice') c.conn.signal?.(m);
     else c.room?.command(c, m, now);
   }
@@ -172,7 +186,9 @@ export class GameServer {
     if (now - this.sweepAt > 5000) {
       this.sweepAt = now;
       for (const c of this.clients) if (!c.greeted && now - c.openedAt > 10000) c.kill(1008, 'no hello');
-      if (this.joins.size > 5000) this.joins.clear();
+      // Somebody in the menus needs no connection: the client opens a new one when it wants a room.
+      for (const c of this.clients) { if (c.room) c.roomAt = now; else if (c.greeted && now - c.roomAt > 60000) c.kill(1000, 'no room'); }
+      for (const [ip, l] of this.limits) if (l.join.full(now) && l.connect.full(now) && l.rtc.full(now)) this.limits.delete(ip);
     }
   }
   /** When update() next has something to do. */

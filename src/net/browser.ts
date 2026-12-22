@@ -2,7 +2,7 @@
 import { ByteWriter } from './bytes';
 import { simFingerprint } from './authority';
 import type { Link, LinkEvents, LobbyEnv } from './lobby';
-import { RTT_UNKNOWN, encodePing, type C2S, type S2C } from './protocol';
+import { Pkt, RTT_UNKNOWN, encodePing, type C2S, type S2C } from './protocol';
 
 const WS_BACKLOG = 16384;
 /**
@@ -13,8 +13,41 @@ const RTC_FRESH_MS = 150, RTC_LOST_MS = 500;
 const RTC_PROBE_MS = 100;
 const RTC_ATTEMPTS = 3, RTC_RETRY_MS = 12000;
 
+interface SocketEvents { open(): void; message(d: string | ArrayBuffer): void; close(): void }
+interface Socket { send(d: string): void; /** Skipped when the connection is backed up: every fight packet is cumulative, so a queue only adds delay. */ sendFast(b: Uint8Array): void; close(): void }
+/** After this long without a word from the page, the worker tells the server that the connection is fine and only the page is busy. */
+const BUSY_MS = 350, ALIVE_MS = 250;
+const socketWorker = `let ws,at=0;onmessage=(e)=>{const d=e.data;at=performance.now();if(d===0){ws.close();return}
+if(d.url){ws=new WebSocket(d.url);ws.binaryType='arraybuffer';ws.onopen=()=>postMessage(1);ws.onclose=()=>{postMessage(0);close()};ws.onmessage=(m)=>typeof m.data==='string'?postMessage(m.data):postMessage(m.data,[m.data]);return}
+if(ws.readyState!==1)return;if(typeof d==='string')ws.send(d);else if(ws.bufferedAmount<${WS_BACKLOG})ws.send(d)};
+setInterval(()=>{if(ws&&ws.readyState===1&&performance.now()-at>${BUSY_MS})ws.send(new Uint8Array([${Pkt.Alive}]))},${ALIVE_MS})`;
+
+/** Without workers (a strict security policy, an old browser) the page owns the socket, and a busy page then looks like a dead one. */
+function directSocket(url: string, e: SocketEvents): Socket {
+  const ws = new WebSocket(url); ws.binaryType = 'arraybuffer';
+  ws.onopen = () => e.open(); ws.onclose = () => e.close(); ws.onmessage = (m) => e.message(m.data as string | ArrayBuffer);
+  const up = (): boolean => ws.readyState === WebSocket.OPEN;
+  return { send: (d) => { if (up()) ws.send(d); }, sendFast: (b) => { if (up() && ws.bufferedAmount < WS_BACKLOG) ws.send(b as Uint8Array<ArrayBuffer>); }, close: () => ws.close() };
+}
+/**
+ * The socket lives in a worker, so it keeps breathing while the page compiles shaders or a slow machine takes a second over one
+ * picture. The server can then tell a busy machine from a broken connection, and does not stop the fight for the other player.
+ */
+function openSocket(url: string, e: SocketEvents): Socket {
+  let w: Worker, blob = '', direct: Socket | null = null, started = false;
+  try { blob = URL.createObjectURL(new Blob([socketWorker], { type: 'text/javascript' })); w = new Worker(blob); } catch { if (blob) URL.revokeObjectURL(blob); return directSocket(url, e); }
+  const done = (): void => { w.terminate(); URL.revokeObjectURL(blob); };
+  w.onerror = () => { if (started || direct) return; done(); direct = directSocket(url, e); };
+  w.onmessage = (m: MessageEvent<string | number | ArrayBuffer>) => {
+    started = true;
+    if (m.data === 1) e.open(); else if (m.data === 0) { done(); e.close(); } else e.message(m.data as string | ArrayBuffer);
+  };
+  w.postMessage({ url });
+  return { send: (d) => { if (direct) direct.send(d); else w.postMessage(d); }, sendFast: (b) => { if (direct) direct.sendFast(b); else w.postMessage(b); }, close: () => { if (direct) direct.close(); else w.postMessage(0); } };
+}
+
 export class BrowserLink implements Link {
-  private ws: WebSocket;
+  private ws: Socket;
   private pc: RTCPeerConnection | null = null;
   private dc: RTCDataChannel | null = null;
   private dcHeard = -1e9;
@@ -27,18 +60,18 @@ export class BrowserLink implements Link {
   private shut = false;
 
   constructor(url: string, private e: LinkEvents, private allowRtc: boolean) {
-    this.ws = new WebSocket(url); this.ws.binaryType = 'arraybuffer';
-    this.ws.onopen = () => e.open();
-    this.ws.onmessage = (m) => { if (typeof m.data === 'string') e.text(m.data); else e.binary(new Uint8Array(m.data as ArrayBuffer)); };
-    this.ws.onclose = () => { this.stopRtc(); clearTimeout(this.retry); if (!this.shut) { this.shut = true; e.closed(); } };
+    this.ws = openSocket(url, {
+      open: () => { if (!this.shut) e.open(); },
+      message: (d) => { if (this.shut) return; if (typeof d === 'string') e.text(d); else e.binary(new Uint8Array(d)); },
+      close: () => { this.stopRtc(); clearTimeout(this.retry); if (!this.shut) { this.shut = true; e.closed(); } },
+    });
   }
   private rtcUp(within = RTC_LOST_MS): boolean { return this.dc?.readyState === 'open' && performance.now() - this.dcHeard < within; }
   transport(): 'websocket' | 'webrtc' { return this.rtcUp() ? 'webrtc' : 'websocket'; }
-  sendText(s: string): void { if (this.ws.readyState === WebSocket.OPEN) this.ws.send(s); }
+  sendText(s: string): void { this.ws.send(s); }
   sendFast(b: Uint8Array): void {
     if (this.rtcUp()) { try { this.dc!.send(b as Uint8Array<ArrayBuffer>); if (this.rtcUp(RTC_FRESH_MS)) return; } catch { this.dcHeard = -1e9; } }
-    // A backed-up TCP stream only adds delay: every packet is cumulative, so skip this one.
-    if (this.ws.readyState === WebSocket.OPEN && this.ws.bufferedAmount < WS_BACKLOG) this.ws.send(b as Uint8Array<ArrayBuffer>);
+    this.ws.sendFast(b);
   }
   close(): void { this.shut = true; this.stopRtc(); clearTimeout(this.retry); this.ws.close(); }
 
@@ -93,7 +126,7 @@ export function browserEnv(url: string | undefined): LobbyEnv {
   let fp: number | null = null;
   return {
     now: () => performance.now(), every: workerEvery, dial: (e) => new BrowserLink(ws, e, allowRtc), origin: location.origin,
-    fingerprint: () => (fp ??= simFingerprint()),
+    fingerprint: () => (fp ??= simFingerprint()), online: () => navigator.onLine,
     // This tab's own seat is taken back outright. One remembered from another tab only if that tab is gone,
     // so two tabs of one browser can still play each other.
     loadSeat: () => { try { const own = read(sessionStorage); if (own) return { ...own, soft: false }; const other = read(localStorage); return other && { ...other, soft: true }; } catch { return null; } },

@@ -18,7 +18,7 @@ if (!has('--no-build') || !existsSync(`${client}/index.html`)) {
   const r = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'warn'], { stdio: 'inherit' });
   if (r.status !== 0) { console.error('The build failed, see above.'); process.exit(1); }
 }
-const server = await startServer({ port, clientDir: client }).catch((e: NodeJS.ErrnoException) => {
+const server = await startServer({ port, clientDir: client, /* cloudflared connects from this machine and names the player here */ ipHeader: 'cf-connecting-ip' }).catch((e: NodeJS.ErrnoException) => {
   console.error(e.code === 'EADDRINUSE' ? `Port ${port} is already in use. Try: npm run host -- --port ${port + 1}` : String(e)); process.exit(1);
 });
 

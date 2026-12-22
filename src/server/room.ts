@@ -11,7 +11,7 @@ import { MatchHost, type MatchTiming } from './match';
 export interface Member { send(m: S2C): void; sendFast(b: Uint8Array): void; ping: number; /** Forget the room without closing the connection. */ release(): void }
 interface Player { name: string; token: string; member: Member | null; fighter: number; ready: boolean; rematch: boolean; goneAt: number }
 
-export interface RoomOptions { timing: MatchTiming; minRoundSeconds: number; intro: boolean; seatHoldMs: number; idleMs: number; random32(): number; newToken(): string }
+export interface RoomOptions { timing: MatchTiming; minRoundSeconds: number; intro: boolean; seatHoldMs: number; /** The same for a host still waiting for their friend. */ waitHoldMs: number; idleMs: number; /** The same while waiting for a friend to open the link. */ waitIdleMs: number; random32(): number; newToken(): string }
 
 export class Room {
   players: [Player | null, Player | null] = [null, null];
@@ -45,7 +45,7 @@ export class Room {
       // Same seat from a second tab or a connection the server has not yet noticed is dead: the newest wins.
       if (p.member && p.member !== m) { const old = p.member; p.member = null; old.send({ k: 'error', code: 'replaced' }); old.release(); this.match?.detach(i, now); }
       p.member = m; p.goneAt = 0;
-      if (name) p.name = name;
+      if (name) p.name = this.uniqueName(name, 1 - i as 0 | 1);
       return { token: p.token };
     }
     // A seat whose owner vanished outside a fight can be taken by the next visitor.
@@ -190,6 +190,7 @@ export class Room {
     this.match.onInput(i, p, now);
     if (this.match.needsSnapshot(i)) { this.match.acknowledge(i); this.tell(i, { k: 'snap', tag: this.match.tag, snap: this.match.snapshot() }); }
   }
+  onAlive(m: Member, now: number): void { const i = this.indexOf(m); if (i !== null) this.match?.onAlive(i, now); }
   private tell(i: 0 | 1, m: S2C): void { this.players[i]?.member?.send(m); }
   view(you: 0 | 1): WireView {
     const p = (x: Player | null): LobbyPlayer | null => x && { name: x.name, connected: !!x.member, fighter: x.fighter, ready: x.ready, rematch: x.rematch, ping: Math.round(x.member?.ping ?? 0) };
@@ -202,9 +203,10 @@ export class Room {
     if (this.stage === 'fighting') { this.activeAt = now; return; }
     for (const i of [0, 1] as const) {
       const p = this.players[i];
-      if (p && !p.member && now - p.goneAt > this.o.seatHoldMs) { this.remove(i, now); if (this.closed) return; }
+      if (p && !p.member && now - p.goneAt > (this.stage === 'waiting' ? this.o.waitHoldMs : this.o.seatHoldMs)) { this.remove(i, now); if (this.closed) return; }
     }
-    if (now - this.activeAt > this.o.idleMs) {
+    // A friend may take a while to find the link. The room stays open as long as somebody sits in it.
+    if (now - this.activeAt > (this.stage === 'waiting' && this.players[0]?.member ? this.o.waitIdleMs : this.o.idleMs)) {
       for (const i of [0, 1] as const) { const m = this.players[i]?.member; if (m) { m.send({ k: 'error', code: 'kicked-idle' }); m.release(); } }
       this.closed = true; return;
     }

@@ -9,7 +9,7 @@ import type { LobbyError, LobbyView } from '../shared/lobby';
 import type { MatchConfig } from '../sim';
 import { BadPacket, ByteReader, ByteWriter } from './bytes';
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const TICK_MS = 1000 / 60;
 /** Room codes avoid every pair people confuse: 0/O, 1/I/L, 2/Z, 5/S, 8/B. */
 export const CODE_ALPHABET = 'ACDEFGHJKMNPQRTUVWXY34679';
@@ -41,7 +41,8 @@ export type C2S =
 /** `inviteUrl` is filled in by the client, which knows the address it was opened from. */
 export type WireView = Omit<LobbyView, 'inviteUrl'>;
 export type S2C =
-  | { k: 'hello'; stun: string[]; rtc: boolean }
+  /** `boot` names this run of the server: a different one after a reconnect means it restarted and every room is gone. */
+  | { k: 'hello'; stun: string[]; rtc: boolean; boot: string }
   | { k: 'joined'; token: string; origin: string | null }
   | { k: 'view'; view: WireView }
   /** A fight starts, or continues after a reconnect. `snap` is an encoded snapshot of the server's state. */
@@ -51,7 +52,8 @@ export type S2C =
   | { k: 'rtc-offer'; sdp: string } | { k: 'rtc-ice'; candidate: string; mid: string };
 
 // ---------------------------------------------------------------- binary
-export const Pkt = { Input: 1, Ticks: 2, Ping: 3, Pong: 4 } as const;
+/** `Alive`: sent by the socket's worker while the page itself is too busy to speak. No body, no answer. */
+export const Pkt = { Input: 1, Ticks: 2, Ping: 3, Pong: 4, Alive: 5 } as const;
 
 /** Runs of identical inputs: 1 byte length, 2 bytes buttons, 1 + 1 movement. Held inputs cost nothing extra. */
 function writeRuns(w: ByteWriter, frames: readonly InputFrame[]): void {

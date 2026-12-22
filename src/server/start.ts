@@ -1,5 +1,6 @@
 /** Binds the game server to a port: HTTP, WebSocket and WebRTC in one process. */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { clientAddress, isLoopback, limitKey, splitHost } from './address';
 import { networkInterfaces } from 'node:os';
 import { WebSocket, WebSocketServer } from 'ws';
 import { MAX_TEXT } from '../net/protocol';
@@ -13,7 +14,10 @@ export interface StartOptions {
   clientDir?: string;
   /** Address friends can reach. Can also be set later, once a tunnel is up. */
   publicUrl?: string;
-  trustProxy?: boolean; stun?: string[]; udpPorts?: [number, number];
+  trustProxy?: boolean;
+  /** Header in which the host's proxy puts the player's address, see address.ts. */
+  ipHeader?: string;
+  stun?: string[]; udpPorts?: [number, number];
   game?: Partial<GameServerOptions>;
   log?(s: string): void;
 }
@@ -22,8 +26,9 @@ export interface Running { http: Server; game: GameServer; port: number; rtc: bo
 export function lanAddresses(): string[] {
   return Object.values(networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a!.address);
 }
-const isLoopback = (ip: string): boolean => ip === '::1' || ip.startsWith('127.') || ip.startsWith('::ffff:127.');
 const WS_BACKLOG = 65536;
+/** Control messages may not be dropped. Somebody who lets this many bytes of them pile up is not reading. */
+const MAX_UNREAD = 1 << 20;
 
 export async function startServer(o: StartOptions): Promise<Running> {
   const log = o.log ?? ((s: string) => console.log(s));
@@ -35,8 +40,8 @@ export async function startServer(o: StartOptions): Promise<Running> {
     inviteOrigin: (host) => {
       if (publicUrl) return publicUrl;
       // "localhost" in an invite would open the friend's own computer.
-      const name = host.replace(/:\d+$/, ''), lan = lanAddresses()[0];
-      return lan && (name === 'localhost' || isLoopback(name)) ? `http://${lan}:${host.split(':')[1] ?? port}` : null;
+      const { name, port: p } = splitHost(host), lan = lanAddresses()[0];
+      return lan && (name === 'localhost' || isLoopback(name)) ? `http://${lan}:${p ?? port}` : null;
     },
   });
   const files = o.clientDir ? staticHandler(o.clientDir) : null;
@@ -49,13 +54,7 @@ export async function startServer(o: StartOptions): Promise<Running> {
   });
   http.requestTimeout = 30000; http.headersTimeout = 15000; http.keepAliveTimeout = 65000;
 
-  const clientIp = (req: IncomingMessage): string => {
-    const direct = req.socket.remoteAddress ?? '?';
-    // A tunnel on this machine connects from loopback, so its headers are as trustworthy as we are.
-    if (!o.trustProxy && !isLoopback(direct)) return direct;
-    const h = (n: string): string | undefined => { const v = req.headers[n]; return (Array.isArray(v) ? v[0] : v)?.split(',')[0].trim() || undefined; };
-    return h('cf-connecting-ip') ?? h('fly-client-ip') ?? h('x-forwarded-for') ?? direct;
-  };
+  const clientIp = (req: IncomingMessage): string => limitKey(clientAddress(req, { trustProxy: !!o.trustProxy, header: o.ipHeader }));
 
   // Control messages carry SDP, binary ones are tiny; 4x leaves room for multi-byte text.
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_TEXT * 4, perMessageDeflate: false });
@@ -71,7 +70,7 @@ export async function startServer(o: StartOptions): Promise<Running> {
     const conn: Conn & { peer: RtcPeer | null } = {
       ip: clientIp(req), host: String(req.headers['x-forwarded-host'] ?? req.headers.host ?? ''),
       peer: null,
-      sendText: (s) => { if (ws.readyState === WebSocket.OPEN) ws.send(s); },
+      sendText: (s) => { if (ws.readyState !== WebSocket.OPEN) return; if (ws.bufferedAmount > MAX_UNREAD) { ws.terminate(); return; } ws.send(s); },
       sendFast: (b) => {
         if (conn.peer?.send(b)) return;
         // Every fight packet is cumulative: when TCP is backed up, skipping one loses nothing and saves delay.
