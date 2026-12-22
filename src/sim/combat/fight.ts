@@ -59,7 +59,7 @@ function startStrike(s: MatchState, who: number, id: StrikeId, load: number, cha
   f.guard = Guard.None; f.guardT = 0; f.headMove = HeadMove.None; f.headT = 0;
   if (f.repeatId === id) f.repeatN = Math.min(8, f.repeatN + 1); else { f.repeatId = id; f.repeatN = 0; }
   f.repeatT = 150;
-  spendStamina(s, who, d.stamina * (1 + 0.5 * Math.max(0, load - 0.5) * 2));
+  spendStamina(s, who, d.stamina * (1 + 0.5 * Math.max(0, load - 0.5) * 2) * (1 + 0.14 * Math.min(6, combo + f.repeatN)));
   f.stats.thrown++; f.stats.aggression += 1;
   emit({ type: 'strike', tick: s.tick, who, strike: id });
 }
@@ -315,19 +315,24 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
   if (f.stance !== ROSTER[f.def].stance) quality *= 0.92; // the other side is never quite as good
   if (quality < 0.17) return; // brushed him: that is a miss, and costs what a miss costs
   const closing = (f.vx - v.vx) * nx + (f.vz - v.vz) * nz;
-  let boost = 1 + clamp(closing * 0.1, -0.2, 0.3), unseen = Math.abs(bearing) > 1.15;
+  let boost = 1 + clamp(closing * 0.1, -0.2, 0.3), unseen = Math.abs(bearing) > 1.15, flush = 0.015 + 0.05 * ROSTER[f.def].attr.accuracy * 0.01;
   if (v.mode === Mode.Standing) {
+    if (va.kind === ActionKind.Strike && (va.phase !== Phase.Recovery || va.resolved <= HitResult.Miss || va.resolved === HitResult.Slipped)) flush += 0.16; // timed
     if (va.kind === ActionKind.Strike) boost *= va.phase !== Phase.Recovery ? 1.32 : va.resolved <= HitResult.Miss || va.resolved === HitResult.Slipped ? 1.24 : 1.08;
     else if (va.kind === ActionKind.Shoot || va.kind === ActionKind.TieUp) boost *= 1.25;
     else if (va.kind === ActionKind.SwitchStance) boost *= 1.15;
     if (d.arcUp >= 0.3 && zone === Zone.Head && v.hy < -0.2) { boost *= d.zone === Zone.Body ? 1.25 : 1.4; unseen = true; quality = Math.max(quality, 0.8); } // ducked into it
     if (fenceGap(v) < 0.12 && zone !== Zone.Legs) boost *= 1.07; // nowhere for the head to go
   }
+  if (unseen) flush += 0.12;
+  if (a.combo > 0) flush += 0.03; // behind something else
+  if (downed) boost *= 1.3;       // the canvas is not moving
+  opts.flush = flush * (0.6 + 0.8 * a.power);
   opts.power = a.power; opts.zone = zone; opts.side = side; opts.x = h.x; opts.y = h.y; opts.z = h.z; opts.unseen = unseen; opts.result = undefined; opts.defended = 0;
   opts.quality = clamp01(quality); opts.boost = boost;
 
   // --- what is he doing about it?
-  const frontal = Math.abs(bearing) < 1.1, fresh = v.guard !== Guard.None && v.guardT <= PARRY_WINDOW - (v.body.stunTicks > 0 ? 3 : 0);
+  const frontal = Math.abs(bearing) < 1.1, fresh = v.guard !== Guard.None && v.guardT <= PARRY_WINDOW + Math.min(4, f.repeatN) - (v.body.stunTicks > 0 ? 3 : 0); // a rhythm can be timed
   if (!downed && frontal && zone === Zone.Legs && va.kind === ActionKind.CheckKick && va.t >= 4 && va.t <= 19 && isKick(d)) opts.result = HitResult.Checked;
   else if (!downed && frontal && fresh && v.guard === Guard.High && PARRYABLE(d) && zone === Zone.Head) opts.result = HitResult.Parried;
   else if (!downed && frontal && fresh && v.guard === Guard.Low && zone === Zone.Body && isKick(d) && !d.spinning) opts.result = HitResult.Caught;
@@ -350,7 +355,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
 
   // --- bodies move when they are hit
   const heavy = s.weightClass === 1 ? 0.62 : 1, teep = d.weapon === Weapon.Foot && d.zone === Zone.Body;
-  const shove = (teep ? 1.5 + d.damage * 1.3 : 0.32 * impact + 0.12 * d.damage) * h.q * heavy * (v.balance < 0.5 ? 1.3 : 1);
+  const shove = (teep ? (0.9 + d.damage * 1.1) * (1 - 0.25 * Math.min(2, f.repeatN)) * (res === HitResult.Blocked ? 0.5 : 1) : 0.32 * impact + 0.12 * d.damage) * h.q * heavy * (v.balance < 0.5 ? 1.3 : 1);
   if (v.mode === Mode.Standing && zone !== Zone.Legs) { v.vx += nx * shove; v.vz += nz * shove; if (teep) v.balance = Math.max(0, v.balance - 0.22); }
   if (res === HitResult.Blocked) { a.recovery += Math.round(2 * d.commit * 4); return; }
   if (v.mode !== Mode.Standing || out >= StrikeOutcome.Rocked) return;
@@ -386,7 +391,7 @@ export function stepHurt(s: MatchState, who: number, inp: InputFrame, emit: Emit
     else {
       const wants = inp.mx * inp.mx + inp.mz * inp.mz > 60 * 60 || (inp.b & (Btn.Disengage | Btn.Burst)) !== 0;
       // Staying down is a choice (some men want the fight there), but not for ever.
-      if (f.action.kind === ActionKind.None && ((wants && f.body.stun < 0.75) || f.modeT > 420)) { f.mode = Mode.GettingUp; f.modeT = 0; f.buffer = 0; f.bufferT = 0; f.guard = 0; }
+      if (f.action.kind === ActionKind.None && ((wants && f.body.stun < 0.62) || f.modeT > 420)) { f.mode = Mode.GettingUp; f.modeT = 0; f.buffer = 0; f.bufferT = 0; f.guard = 0; }
     }
   } else if (f.mode === Mode.GettingUp) {
     const need = Math.round(50 * (1.25 - 0.4 * at.getUps * 0.01) * (1 + 0.5 * fatigueOf(f) + 0.35 * Math.max(legDamage(f, true), legDamage(f, false))) / (0.4 + 0.6 * WEIGHT_CLASSES[s.weightClass].getUp));

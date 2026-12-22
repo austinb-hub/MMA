@@ -15,15 +15,17 @@ import { limbSide, strikePoint, vec3 } from './body';
 /** Every global dial in one place. tools/balance.ts sweeps these; nothing else writes them. */
 export const TUNE = {
   /** Head impact (after chin, trauma, fatigue) needed to buzz / rock / drop / switch off. */
-  buzz: 0.8, rock: 1.3, drop: 1.8, ko: 2.75,
+  buzz: 0.95, rock: 1.55, drop: 2.05, ko: 3.1,
   /** Seeded spread on head impact, +-. */
   noise: 0.13,
-  trauma: 0.034, head: 0.03, body: 0.036, leg: 0.05, arm: 0.022,
+  /** What finding the button is worth. */
+  flush: 1.6,
+  trauma: 0.02, head: 0.022, body: 0.032, leg: 0.045, arm: 0.022,
   /** Chin: resistance = chinBase + attr * chinSlope. */
   chinBase: 0.46, chinSlope: 0.0075,
   /** A liver or solar shot this hard folds a man after a beat. */
   crumple: 1.55,
-  staminaCost: 1.25, regen: 0.05, longTerm: 0.085,
+  staminaCost: 1.6, regen: 0.024, longTerm: 0.07,
 };
 
 // ------------------------------------------------------------------------------------------------ reading condition
@@ -42,7 +44,7 @@ export const vision = (f: FighterState): number =>
 /** Walking around with a dead leg, and mostly the leg that carries the step. */
 export const mobility = (f: FighterState): number => {
   const a = legDamage(f, true), b = legDamage(f, false);
-  return (1 - 0.38 * a - 0.24 * b) * (1 - 0.3 * fatigueOf(f)) * (f.body.stunTicks > 0 ? 0.6 : 1);
+  return (1 - 0.38 * a - 0.24 * b) * (1 - 0.38 * fatigueOf(f)) * (f.body.stunTicks > 0 ? 0.6 : 1);
 };
 /** The body has given out on a leg: he can stand, but he cannot fight on it. */
 export const legGone = (f: FighterState): boolean => f.body.leftLeg >= 1 || f.body.rightLeg >= 1;
@@ -52,7 +54,7 @@ export interface Timing { startup: number; active: number; recovery: number }
 export function resolveStrikeTiming(s: MatchState, who: number, strike: number, power: number, out: Timing): Timing {
   const f = s.fighters[who], d = STRIKES[strike], at = ROSTER[f.def].attr, leg = isLegStrike(d);
   const speed = 1 - 0.2 * (skill(leg ? at.kickSpeed : at.handSpeed) - 0.5);
-  const cond = 1 + 0.26 * fatigueOf(f) + 0.22 * limbDamage(f, d.limb) + (leg ? 0.12 * limbDamage(f, d.limb === Limb.LeadLeg ? Limb.RearLeg : Limb.LeadLeg) : 0) + (f.body.stunTicks > 0 ? 0.25 : 0);
+  const cond = 1 + 0.36 * fatigueOf(f) + 0.22 * limbDamage(f, d.limb) + (leg ? 0.12 * limbDamage(f, d.limb === Limb.LeadLeg ? Limb.RearLeg : Limb.LeadLeg) : 0) + (f.body.stunTicks > 0 ? 0.25 : 0);
   const k = speed * WEIGHT_CLASSES[s.weightClass].strikeTime * cond, load = Math.max(0, power - 0.5) * 2;
   out.startup = Math.round(d.startup * k * (1 + 0.16 * load));
   out.active = d.active;
@@ -137,6 +139,8 @@ export interface StrikeOpts {
   dx?: number; dy?: number; dz?: number;
   /** The victim never saw it: chin is not set. */
   unseen?: boolean;
+  /** 0..1 chance that a clean head shot finds the button (jaw or temple). Earned by timing: counters, angles, a set-up. */
+  flush?: number;
 }
 const pt = vec3();
 /** Set by the last applyStrike, for the combat module's own follow-up logic within the same tick. */
@@ -158,7 +162,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
 
   // --- energy delivered
   let e = def.damage * lerpAttr(leg ? da.attr.kickPower : da.attr.handPower, 0.62, 1.28) * wc.power * (0.84 + 0.32 * power) * quality * (o.boost ?? 1);
-  e *= (1 - 0.34 * fatigueOf(a)) * (1 - 0.32 * limbDamage(a, def.limb)) * (a.body.stunTicks > 0 ? 0.75 : 1);
+  e *= (1 - 0.52 * fatigueOf(a)) * (1 - 0.32 * limbDamage(a, def.limb)) * (a.body.stunTicks > 0 ? 0.75 : 1);
   if (leg) e *= 1 - 0.2 * limbDamage(a, def.limb === Limb.LeadLeg ? Limb.RearLeg : Limb.LeadLeg); // nothing to stand on
   const result = o.result ?? (defended > 0.5 ? HitResult.Blocked : quality * (1 - defended) > 0.55 ? HitResult.Clean : HitResult.Partial);
   let impact = e * (1 - defended);
@@ -211,7 +215,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
     a.stats.damage += impact;
     v.bruises[spot] = clamp01(v.bruises[spot] + impact * (zone === Zone.Legs ? 0.13 : 0.1));
     if (zone === Zone.Head) {
-      outcome = headShot(s, attacker, victim, def, impact, o.unseen === true, grappling, emit);
+      outcome = headShot(s, attacker, victim, def, impact, o.unseen === true, result === HitResult.Clean && chance(s, o.flush ?? 0.05), grappling, emit);
       const p = def.cutting * impact * (def.weapon === Weapon.Elbow ? 0.17 : 0.075) * (spot === Spot.Forehead || spot === Spot.LeftEye || spot === Spot.RightEye ? 1.35 : 0.6) * (1 + v.swelling[spot]);
       if (landed && chance(s, Math.min(0.6, p))) {
         cut = true; v.cuts[spot] = clamp01(v.cuts[spot] + randRange(s, 0.18, 0.42)); b.bleed = clamp01(b.bleed + v.cuts[spot] * 0.55);
@@ -247,10 +251,10 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
   return outcome;
 }
 
-function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDef, impact: number, unseen: boolean, grappling: boolean, emit: Emit): StrikeOutcome {
+function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDef, impact: number, unseen: boolean, flush: boolean, grappling: boolean, emit: Emit): StrikeOutcome {
   const v = s.fighters[victim], b = v.body, at = ROSTER[v.def].attr;
-  const conc = impact * Math.max(0.45, def.concussive);
-  const mass = s.weightClass === 1 ? 1.2 : 1;
+  const conc = impact * Math.max(0.45, def.concussive) * (flush ? TUNE.flush : 1);
+  const mass = s.weightClass === 1 ? 1.38 : 1;
   const resist = (TUNE.chinBase + TUNE.chinSlope * at.chin) * mass;
   const vuln = (1 + 1.15 * b.trauma) * (1 + 0.45 * b.stun) * (1 + 0.22 * fatigueOf(v)) * (unseen ? 1.22 : 1) * (1 + 0.15 * (1 - v.balance));
   const x = (conc * vuln / resist) * randRange(s, 1 - TUNE.noise, 1 + TUNE.noise);
@@ -262,7 +266,7 @@ function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDe
   if (x >= TUNE.drop) {
     b.stun = clamp01(b.stun + 0.6); b.stunTicks = Math.max(b.stunTicks, Math.round(210 * (1.3 - at.recovery * 0.006)));
     b.trauma = clamp01(b.trauma + 0.05);
-    if (!grappling && !down) knockDown(s, attacker, victim, Math.round(70 + 60 * (x - TUNE.drop) / (TUNE.ko - TUNE.drop) + 30 * b.trauma), emit);
+    if (!grappling && !down) knockDown(s, attacker, victim, Math.round(95 + 80 * (x - TUNE.drop) / (TUNE.ko - TUNE.drop) + 50 * b.trauma), emit);
     else if (b.stunTicks > 0) emit({ type: 'rocked', tick: s.tick, who: victim });
     return StrikeOutcome.Down;
   }
@@ -277,7 +281,7 @@ function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDe
   return x > 0.35 ? StrikeOutcome.Hurt : StrikeOutcome.None;
 }
 function bodyShot(s: MatchState, victim: number, spot: Spot, impact: number, grappling: boolean): StrikeOutcome {
-  const v = s.fighters[victim], b = v.body, tough = lerpAttr(ROSTER[v.def].attr.bodyToughness, 0.6, 1.25) * (s.weightClass === 1 ? 1.2 : 1);
+  const v = s.fighters[victim], b = v.body, tough = lerpAttr(ROSTER[v.def].attr.bodyToughness, 0.6, 1.25) * (s.weightClass === 1 ? 1.38 : 1);
   const h = impact / tough, prime = spot === Spot.Liver ? 1.4 : spot === Spot.Solar ? 1.2 : 1;
   b.body = clamp01(b.body + h * prime * TUNE.body);
   v.stamina = Math.max(0, v.stamina - h * prime * 0.045); v.staminaMax = Math.max(0.3, v.staminaMax - h * prime * 0.009);
@@ -288,8 +292,9 @@ function bodyShot(s: MatchState, victim: number, spot: Spot, impact: number, gra
   return h > 0.5 ? StrikeOutcome.Hurt : StrikeOutcome.None;
 }
 function legShot(s: MatchState, victim: number, region: Region, impact: number, grappling: boolean, emit: Emit): StrikeOutcome {
-  const v = s.fighters[victim], b = v.body, tough = lerpAttr(ROSTER[v.def].attr.legToughness, 0.6, 1.25) * (s.weightClass === 1 ? 1.3 : 1);
-  const h = impact / tough, left = region === Region.LeftLeg;
+  const v = s.fighters[victim], b = v.body, tough = lerpAttr(ROSTER[v.def].attr.legToughness, 0.6, 1.25) * (s.weightClass === 1 ? 1.42 : 1);
+  // A kick into the legs of a man lying down has nothing to fold them against.
+  const h = (impact / tough) * (v.mode === Mode.KnockedDown ? 0.4 : 1), left = region === Region.LeftLeg;
   const dmg = clamp01((left ? b.leftLeg : b.rightLeg) + h * TUNE.leg);
   if (left) b.leftLeg = dmg; else b.rightLeg = dmg;
   v.balance = Math.max(0, v.balance - h * (0.16 + 0.3 * dmg));

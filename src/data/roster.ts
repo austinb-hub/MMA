@@ -103,6 +103,6 @@ export interface WeightClassDef {
 }
 export const WEIGHT_CLASSES: readonly WeightClassDef[] = [
   { id: WeightClass.Lightweight, name: 'Lightweight', limit: '155 lb', moveSpeed: 1.95, accel: 13, strikeTime: 1, power: 1, staminaCost: 1, grappleTime: 1, scramble: 1, getUp: 1 },
-  { id: WeightClass.Heavyweight, name: 'Heavyweight', limit: '265 lb', moveSpeed: 1.5, accel: 8.5, strikeTime: 1.14, power: 1.55, staminaCost: 1.35, grappleTime: 1.22, scramble: 0.6, getUp: 0.75 },
+  { id: WeightClass.Heavyweight, name: 'Heavyweight', limit: '265 lb', moveSpeed: 1.5, accel: 8.5, strikeTime: 1.14, power: 1.45, staminaCost: 1.35, grappleTime: 1.22, scramble: 0.6, getUp: 0.75 },
 ];
 export const fightersIn = (w: WeightClass): number[] => ROSTER.map((f, i) => (f.weightClass === w ? i : -1)).filter((i) => i >= 0);

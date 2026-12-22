@@ -1,0 +1,72 @@
+/**
+ * Headless balance harness.
+ *   npx tsx tools/balance.ts                 striking only, all pairings in both classes
+ *   npx tsx tools/balance.ts --grapple       with takedowns and clinches
+ *   npx tsx tools/balance.ts --spam          degenerate strategies against styled fighters
+ *   npx tsx tools/balance.ts --n=40 --set=ko:2.6,rock:1.2
+ */
+import { createMatch, stepMatch } from '../src/sim';
+import { TUNE } from '../src/sim/combat';
+import { ROSTER, fightersIn } from '../src/data/roster';
+import { Finish, HitResult, MatchPhase, Region } from '../src/shared/ids';
+import type { MatchState, SimEvent } from '../src/shared/state';
+import { DEGENERATE, strikeName, styled } from './balance-bots';
+import type { Bot, BotTuning } from './balance-bots';
+
+const arg = (k: string, d: string): string => process.argv.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
+const flag = (k: string): boolean => process.argv.includes(`--${k}`);
+for (const kv of arg('set', '').split(',').filter(Boolean)) { const [k, v] = kv.split(':'); (TUNE as Record<string, number>)[k] = Number(v); }
+
+export interface Tally { fights: number; ko: number; tko: number; sub: number; dec: number; draw: number; secs: number; thrown: number; landed: number; min: number; kd: number; finishRound: number[]; by: Map<string, number>; results: number[]; regions: number[]; endStam: number; legs: number; trauma: number; causes: Map<string, number> }
+const tally = (): Tally => ({ fights: 0, ko: 0, tko: 0, sub: 0, dec: 0, draw: 0, secs: 0, thrown: 0, landed: 0, min: 0, kd: 0, finishRound: [0, 0, 0], by: new Map(), results: new Array(8).fill(0), regions: new Array(6).fill(0), endStam: 0, legs: 0, trauma: 0, causes: new Map() });
+const bump = (m: Map<string, number>, k: string): void => { m.set(k, (m.get(k) ?? 0) + 1); };
+
+export function fight(a: number, b: number, botA: Bot, botB: Bot, seed: number, t: Tally): number {
+  const s: MatchState = createMatch({ seed, weightClass: ROSTER[a].weightClass, fighters: [a, b], rounds: 3, roundSeconds: 300 });
+  let fightTicks = 0;
+  const emit = (e: SimEvent): void => { if (e.type === 'contact') { t.results[e.result]++; if (e.result === HitResult.Clean || e.result === HitResult.Partial) { bump(t.by, strikeName(e.strike)); t.regions[e.region]++; } } };
+  while (s.phase !== MatchPhase.Decision && s.phase !== MatchPhase.Over && s.phase !== MatchPhase.Stopped) {
+    if (s.phase === MatchPhase.Fighting) fightTicks++;
+    stepMatch(s, [botA(s, 0), botB(s, 1)], emit);
+  }
+  while (s.finish === 0 && s.phase !== MatchPhase.Over) stepMatch(s, [{ b: 0, mx: 0, mz: 0 }, { b: 0, mx: 0, mz: 0 }], emit);
+  t.fights++; t.min += fightTicks / 3600;
+  for (const f of s.fighters) { t.thrown += f.stats.thrown; t.landed += f.stats.sigLanded; t.kd += f.body.knockdowns; t.endStam += f.staminaMax; t.legs += Math.max(f.body.leftLeg, f.body.rightLeg); t.trauma += f.body.trauma; }
+  if (s.finish === Finish.KO) { t.ko++; t.finishRound[s.round - 1]++; bump(t.causes, `KO ${strikeName(s.finishStrike)}`); }
+  else if (s.finish === Finish.TKO) { t.tko++; t.finishRound[s.round - 1]++; const l = s.fighters[1 - s.winner]; bump(t.causes, l.body.leftLeg >= 1 || l.body.rightLeg >= 1 ? 'TKO legs' : l.react.region === Region.Body ? 'TKO body' : `TKO head ${strikeName(l.react.strike)}`); }
+  else if (s.finish === Finish.Submission || s.finish === Finish.TechnicalSubmission) t.sub++;
+  else if (s.winner < 0) t.draw++; else t.dec++;
+  return s.winner;
+}
+const pc = (a: number, b: number): string => `${((100 * a) / Math.max(1, b)).toFixed(0)}%`;
+export function report(name: string, t: Tally): void {
+  const m = t.min * 2, contacts = t.results.reduce((x, y) => x + y, 0);
+  console.log(`\n${name}: ${t.fights} fights, avg ${(t.min / t.fights).toFixed(1)} min`);
+  console.log(`  finish ${pc(t.ko + t.tko + t.sub, t.fights)} (KO ${pc(t.ko, t.fights)} TKO ${pc(t.tko, t.fights)} sub ${pc(t.sub, t.fights)}) dec ${pc(t.dec, t.fights)} draw ${pc(t.draw, t.fights)}  finishes by round ${t.finishRound.join('/')}`);
+  console.log(`  per fighter-minute: thrown ${(t.thrown / m).toFixed(1)} landed ${(t.landed / m).toFixed(2)} acc ${pc(t.landed, t.thrown)}  kd/fight ${(t.kd / t.fights).toFixed(2)}  end: staminaMax ${(t.endStam / t.fights / 2).toFixed(2)} worst leg ${(t.legs / t.fights / 2).toFixed(2)} trauma ${(t.trauma / t.fights / 2).toFixed(2)}`);
+  console.log(`  contacts: ${['miss', 'clean', 'partial', 'blocked', 'checked', 'parried', 'caught', 'slipped'].map((n, i) => `${n} ${pc(t.results[i], contacts)}`).join(' ')}`);
+  console.log(`  landed head ${pc(t.regions[0], t.landed)} body ${pc(t.regions[1], t.landed)} legs ${pc(t.regions[2] + t.regions[3], t.landed)}  top: ${[...t.by].sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, v]) => `${k} ${pc(v, t.landed)}`).join(', ')}`);
+  const conv = [...t.by].map(([k, v]) => [k, v, [...t.causes].filter(([c]) => c.endsWith(' ' + k)).reduce((x, [, c]) => x + c, 0)] as const).filter(([, , c]) => c > 0).sort((x, y) => y[2] - x[2]).slice(0, 10);
+  console.log(`  finishes per 100 landed: ${conv.map(([k, v, c]) => `${k} ${((100 * c) / v).toFixed(1)}`).join(', ')}`);
+  console.log(`  causes: ${[...t.causes].sort((x, y) => y[1] - x[1]).slice(0, 10).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+}
+if (process.argv[1]?.endsWith('balance.ts')) {
+  const n = Number(arg('n', '30')), bt: BotTuning = { grapple: flag('grapple'), pace: Number(arg('pace', '0.55')), reaction: Number(arg('reaction', '14')), skill: Number(arg('skill', '0.8')) };
+  const t0 = Date.now();
+  if (flag('spam')) {
+    for (const [name, bot] of Object.entries(DEGENERATE)) {
+      const t = tally(); let w = 0, d = 0;
+      for (const wc of [0, 1]) for (const a of fightersIn(wc)) for (const b of fightersIn(wc)) if (a !== b) for (let k = 0; k < Math.max(1, Math.round(n / 10)); k++) { const r = fight(a, b, bot, styled(b, 91 * k + b, bt), k * 1013 + a * 7 + b, t); if (r === 0) w++; else if (r < 0) d++; }
+      console.log(`${name.padEnd(16)} wins ${pc(w, t.fights).padStart(4)}  finish ${pc(t.ko + t.tko, t.fights).padStart(4)}  thrown/min ${(t.thrown / t.min / 2).toFixed(1)}  avg ${(t.min / t.fights).toFixed(1)} min  ${[...t.causes].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+    }
+  } else for (const wc of [0, 1]) {
+    const ids = fightersIn(wc), t = tally(), wins = ids.map(() => 0), played = ids.map(() => 0), mat = ids.map(() => ids.map(() => 0));
+    for (let i = 0; i < ids.length; i++) for (let j = 0; j < ids.length; j++) if (i !== j) for (let k = 0; k < n; k++) {
+      const seed = k * 7919 + i * 131 + j * 17 + 1, r = fight(ids[i], ids[j], styled(ids[i], seed, bt), styled(ids[j], seed + 5, bt), seed, t);
+      played[i]++; played[j]++; if (r === 0) { wins[i]++; mat[i][j]++; } else if (r === 1) { wins[j]++; mat[j][i]++; }
+    }
+    report(wc ? 'HEAVYWEIGHT' : 'LIGHTWEIGHT', t);
+    ids.forEach((id, i) => console.log(`  ${ROSTER[id].last.padEnd(14)} ${pc(wins[i], played[i]).padStart(4)}   vs ${ids.map((o, j) => (i === j ? '  - ' : pc(mat[i][j], 2 * n).padStart(4))).join(' ')}`));
+  }
+  console.log(`\n${((Date.now() - t0) / 1000).toFixed(0)} s`);
+}
