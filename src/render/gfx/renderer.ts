@@ -11,7 +11,7 @@ import { JAW, LID } from '../anim/goals';
 import { Arena } from './arena';
 import { REFEREE, loadFighter, loadShared, rosterId } from './assets';
 import { RefAnim } from '../anim/referee';
-import { Operator, type Subject } from './camera';
+import { Operator, type Subject, outline, subject } from './camera';
 import { FighterMesh, strandTexture } from './fighterMesh';
 
 interface Level { dpr: number; shadow: number; layers: number; crowd: boolean; beams: boolean }
@@ -26,7 +26,6 @@ export function makeGL(canvas: HTMLCanvasElement, alpha: boolean): THREE.WebGLRe
 }
 /** Knockouts and taps are shown again from low on the other side, at half speed. Ticks around the finish. */
 const REPLAY = { length: 360, before: 105, after: 60, speed: 0.5 };
-const subject = (): Subject => ({ x: 0, z: 0, top: 1.8, yaw: 0, sx: 0, sz: 0 });
 
 class Renderer implements MatchRenderer {
   private readonly gl: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly op = new Operator();
@@ -51,14 +50,14 @@ class Renderer implements MatchRenderer {
     let ground = 0;
     for (let i = 0; i < 2; i++) {
       const f = curr.fighters[i], a = an.f[i], g = a.g.d, s = this.sub[i], p = a.pose, id = p.rig.id, v = an.v[i]; let top = p.P[id.head][1] + 0.2; for (const n of ['upper', 'shinL', 'shinR', 'handL', 'handR']) top = Math.max(top, p.P[id[n]][1]);
-      s.x = (v.x + p.P[id.upper][0]) / 2; s.z = (v.z + p.P[id.upper][2]) / 2; s.top = top; s.yaw = v.yaw; s.sx = p.P[id.head][0] - p.P[id.hips][0]; s.sz = p.P[id.head][2] - p.P[id.hips][2]; ground = Math.max(ground, 1 - Math.min(1, Math.max(0, (p.P[id.hips][1] - 0.45) / 0.3)));
+      s.x = (v.x + p.P[id.upper][0]) / 2; s.z = (v.z + p.P[id.upper][2]) / 2; s.top = top; s.yaw = v.yaw; s.sx = p.P[id.head][0] - p.P[id.hips][0]; s.sz = p.P[id.head][2] - p.P[id.hips][2]; outline(s, p, v.x, v.z); ground = Math.max(ground, 1 - Math.min(1, Math.max(0, (p.P[id.hips][1] - 0.45) / 0.3)));
       this.sweat[i] = Math.max(this.sweat[i], Math.min(1, 0.12 + (1 - f.stamina) * 0.5 + (1 - f.staminaMax) * 0.9 + (curr.round - 1) * 0.25 + f.body.wind * 0.2));
       const effort = f.action.kind === ActionKind.Strike ? 1 : f.mode === Mode.Grappling ? 0.55 : 0, pain = f.react.t < 26 ? Math.min(1, f.react.mag) : f.body.stun * 0.5;
       this.meshes[i].update(p, dt, f, { sweat: this.sweat[i], flush: Math.min(1, 0.15 + (1 - f.stamina) * 0.6 + f.body.wind * 0.4) }, { jaw: g[JAW], lids: f.mode === Mode.Unconscious ? 1 : g[LID], effort, pain, up: a.gazeUp });
     }
     this.ref!.update(prev, curr, alpha, dt, an.head, an.liftBy >= 0 ? an.lifted : null); A.stools(curr); this.refMesh!.update(this.ref!.solver.pose, dt, null, { sweat: 0.1, flush: 0.1 }, { jaw: 0, lids: 0, effort: 0, pain: 0 });
     this.excite = Math.max(0, this.excite - dt * 0.35); this.op.update(dt, this.sub, local, curr, ground);
-    A.update(dt, this.op.cam.position, (this.sub[0].x + this.sub[1].x) / 2, (this.sub[0].z + this.sub[1].z) / 2, this.excite + (curr.phase === MatchPhase.Stopped ? 0.8 : 0));
+    A.update(this.op.cutNow ? 1 : dt, this.op.cam.position, (this.sub[0].x + this.sub[1].x) / 2, (this.sub[0].z + this.sub[1].z) / 2, this.excite + (curr.phase === MatchPhase.Stopped ? 0.8 : 0));
     this.refMesh!.fade = this.refFade = this.clearOfLens(dt, local);
     if (!this.skipDraw) this.gl.render(this.scene, this.op.cam); this.governor(dt);
   }
