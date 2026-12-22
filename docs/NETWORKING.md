@@ -31,22 +31,13 @@ The random state is part of `MatchState`, so a modified client could foresee eve
 ## What the player sees
 - **Positions** glide: when a correction moves a fighter, the picture keeps the old spot and closes the gap with a 90 ms time constant (45 ms for the head), but never faster than 4 m/s. Clocks (`action.t`, `grapple.mt`, `react.t`) are never smoothed. Errors above 2.2 m are shown at once.
 - **Falls, taps and stoppages wait for the server** (`src/net/verdicts.ts`). On 150 to 250 ms links 7 of 46 predicted knockdowns were wrong when measured. Until confirmed, a predicted fall is drawn as a hard hit. The fall then starts from its beginning and catches up.
+- **A hit answers at once; its full force only when it cannot be taken back** (`src/net/doubts.ts`). When a blow of yours lands on the prediction, the client asks: could a guard he has raised since I last heard from him have stopped this (`Rollback.whatIf`: the same ticks again with his guard up, high and low)? If not, everything is shown. If so, about 30% of your blows, only what is true either way comes at once, a dull touch with a small reaction. The snap, the crack and the flash follow when the answer is no: 3 ticks later at 30 ms, 5 at 80, 9 at 150. A blow that was guessed as blocked and was not is played in full when that is known (it used to be swallowed). The second event carries `late: true`. No input waits for any of this.
 - **Sounds happen once** (`src/net/ledger.ts`). Strikes, contacts, fence, slams and the start of grapples and submissions play immediately. Knockdown, rocked, referee, bell, finish and the outcomes of grapples and submissions wait for the server. A wrongly predicted thud is a "false sound" in the table.
 - **Seams in the pose** (another move than predicted, a blow that arrives half thrown) are hidden by `render/anim/inertia.ts`.
 - The prediction is repaired at most once per picture, however many packets were waiting.
 - `view()` returns buffers that are reused on every call.
 
-### The two screens compared
-`npx tsx tests/integration/net/views.ts 8 30,80,150,250`: 8 CPU fights per row, 2% loss, the real animation code drawing both screens (bones, not pixels), compared at the same simulation tick. `TRACE=70` prints every jump above 70 cm. Figures move by a few points whenever the simulation changes.
-
-| RTT | opponent off the truth, p95 | heads / hips apart, p95 | opponent shown doing something else | grapple differs | defence overturned | blow shown with another result | hips and head per frame, p99.9 (truth) |
-|---|---|---|---|---|---|---|---|
-| 30 ms | 2.3 cm | 3 / 3 cm | 1.2% of ticks | 0.3% | 0 of 167 | 2.7% | 13.8 (13.6) cm |
-| 80 ms | 6.6 cm | 7 / 8 cm | 3.1% | 0.3% | 0 of 233 | 2.8% | 13.2 (11.6) cm |
-| 150 ms | 14.6 cm | 15 / 16 cm | 5.2% | 0.3% | 0 of 222 | 9.2% | 14.3 (12.3) cm |
-| 250 ms | 33.5 cm | 34 / 35 cm | 9.9% | 0.2% | 1 of 235 | 21.1% | 13.7 (11.4) cm |
-
-What is accepted, and why: your own fighter is within 0.3 cm of the truth up to 150 ms (2.4 cm at 250). The opponent is where he was a round trip ago plus a guess, so the difference grows with the link; it can be hidden, not removed. "Defence overturned" means that the defender saw a miss, block, slip, parry, check or catch and the server scored a clean or partial hit. It did not occur up to 150 ms; an earlier run at 250 ms had 3 of 240. Feet differ more (p95 30 to 60 cm, 25 cm even at 0 ms), because each screen decides by itself when a foot steps; nothing in the fight depends on them.
+@@TWO@@
 
 ## Transport and protocol
 | Channel | Carries |
@@ -59,7 +50,7 @@ The WebSocket lives in a worker (`openSocket` in `src/net/browser.ts`). While th
 
 The server offers WebRTC through `node-datachannel`. A channel is trusted while something arrived on it in the last 150 ms; up to 500 ms packets go both ways; after that over the WebSocket only, until probes are answered again. Without the native module, or where UDP is blocked, everything runs over the WebSocket. `?rtc=0` forces that.
 
-Every fight packet is cumulative: it repeats everything the other side has not acknowledged, run-length coded. Losing, duplicating or reordering packets costs nothing but time. Layouts: `src/net/protocol.ts`. Payloads are about 25 to 60 bytes, 60 per second each way; with 93 bytes of assumed IP/UDP/DTLS/SCTP headers per packet that is about 7 kB/s up and 8 to 9 kB/s down per player. Snapshots (`stateWire.ts`) are exact to the bit and encoded against `createMatch(config)`: about 1.3 kB.
+Every fight packet is cumulative: it repeats everything the other side has not acknowledged, run-length coded. Losing, duplicating or reordering packets costs nothing but time. Layouts: `src/net/protocol.ts`. Payloads are about 25 to 60 bytes, 60 per second each way; with 93 bytes of assumed IP/UDP/DTLS/SCTP headers per packet that is about 7 kB/s up and 8 to 9 kB/s down per player. Snapshots (`stateWire.ts`) are exact to the bit and encoded against `createMatch(config)`: about 1.3 kB, plus the Night (below), 1.5 to 17 kB.
 
 ## Rooms
 Stages: `waiting` -> `select` -> `confirm` -> `fighting` -> `results` -> (`fighting` | `select`).
@@ -94,16 +85,19 @@ Player addresses come from `src/server/address.ts`: a header that the host's own
 |---|---|
 | `npm run dev` | Vite on `PORT` (5150) and the game server on `CAGEWORK_SERVER_PORT` (8080). Saving server or sim code restarts the server and closes its rooms. |
 | `npm run build`, `npm start` | production, one port: `PORT`, default 8080 |
-| `npm run host` | build, serve, print addresses, public link through `cloudflared` if installed. `-- --port 9000 --no-build --no-tunnel` |
+| `npm run host` | needs only Node: installs, builds, serves, opens a public address, prints one link. `-- --port 9000 --no-build --no-tunnel --no-open --yes` |
 
 Environment: `PORT`, `HOST`, `CAGEWORK_PUBLIC_URL` (address used in invites), `TRUST_PROXY=1` (take player addresses from proxy headers; set it only behind a proxy; not needed when the proxy connects from a private address), `CAGEWORK_IP_HEADER`, `CAGEWORK_STUN` (comma-separated, empty for none; default is Google's public STUN server), `CAGEWORK_UDP_PORTS=50000-50100`, `CAGEWORK_RTC=0`, `CAGEWORK_DEV=1` (rounds down to 10 s, 4 s of silence tolerated, no pause limits).
 
 ### Hosting
 Rooms live in memory: run exactly **one** instance. A restart ends all fights.
-- **Render** (free): New > Blueprint > this repository. `render.yaml` does the rest. A free instance [sleeps after 15 minutes without traffic, takes about a minute to wake, and may be restarted at any time](https://render.com/docs/free). An open room keeps it awake. A player whose tab outlived the server sees "Waking the server up" and gets in when it answers (up to 90 s).
+- **Render** (free): the button in `README.md`, or New > Blueprint > this repository. `render.yaml` does the rest; steps, cost and the slow first visit are in `README.md`. A player whose tab outlived the server sees "Waking the server up" and gets in when it answers (up to 90 s). Render passes no UDP, so play runs over the WebSocket.
+- **GitHub Codespaces**: `.devcontainer/devcontainer.json` installs, and `tools/host.mjs` opens the public address from inside, so nobody has to change the visibility of a port.
 - **Fly.io**: `fly launch --copy-config --now`, then `fly scale count 1`.
 - **Any Docker host**: `docker build -t cagework . && docker run -p 8080:8080 cagework`.
-- **Own computer**: `npm run host`.
+- **Own computer**: `npm run host`, or a double click on `play-windows.bat`, `play-mac.command` or `play-linux.sh`.
+
+How `npm run host` works (`tools/host.mjs`, plain JavaScript because it runs before anything is installed): packages and build are redone only when `package-lock.json` or the sources changed. `cloudflared` is used if installed, else fetched after a question from the newest release at github.com/cloudflare/cloudflared into `.cache/host`, and run only if its SHA-256 equals the digest GitHub gives for that file. (The checksum list in Cloudflare's release notes is a second choice: for the macOS archives of 2026.10.7 it did not match the published files.) It opens a [quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/), waits until the new name exists at Cloudflare's resolver, because asking the computer's own too early makes it remember "no such name", then until the game answers on it, and only then prints the link. If the first way out is blocked it tries `--protocol http2`; if the tunnel is lost it opens another, up to three times. The link carries the code of a house room (`GameServerOptions.house`) that is opened whenever somebody asks for it, so one link serves host and friend for the whole evening.
 
 `npm run build` also compresses the client (`tools/precompress.mjs`), so that the host does not have to. Building and serving were tried with Node 20.19 and 22.24; the tests need 22.12 or later. If `node-datachannel` is missing or broken, the server says so and uses the WebSocket only.
 
@@ -168,6 +162,8 @@ Cost of catching up in the real page (`node tests/e2e/net-cost.mjs --rtt=250`, C
 
 ## Tests
 - `tests/integration/net-qa.test.ts`: connections given back, sleeping and restarted servers, frozen pages, waiting rooms, addresses, names, limits, static files.
+- `tests/e2e/duo.mjs`: the two screens compared, see above. `tests/integration/net/blows.ts`: blows whose result changed after it was shown (`PLAIN=1` for how it was).
+- `tests/e2e/host.mjs`: `npm run host` on a copy of the game with stand-ins for GitHub's release page and for `cloudflared`: asks before it downloads, refuses a file that is not the published one, one link for two people, every failure.
 - `tests/e2e/net.mjs`: the same through the real page with production timing, behind a TLS proxy that delays, holds and drops (`tests/e2e/proxy.mjs`).
 - `tests/integration/net.test.ts`: 69 tests in virtual time. Codecs and garbage input; identical end state for RTT 0/30/80/150/250 ms x loss 0/2/5/10%, bursts, reordering, duplicates, narrow and asymmetric links, TCP head-of-line blocking; simultaneous strikes and takedowns; events exactly once; refresh, reset and pulled cable at nine moments of a fight including mid-transition and mid-submission; rematches; limits and malicious packets; stalled server; one crashing fight beside another; slow renderer.
 - `npm run test:browser`: two pages in headless Chromium against the real server, over WebRTC, over WebSocket, with UDP failing mid-fight and with UDP blocked from the start. Bare page, no renderer.

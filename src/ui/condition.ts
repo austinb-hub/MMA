@@ -9,7 +9,7 @@ import { HitResult, Region, Spot } from '../shared/ids';
 import { h, toggler } from './dom';
 
 /** Light to dark, so it reads the same with any colour vision. */
-const RAMP: [number, number, number][] = [[214, 222, 226], [244, 196, 112], [230, 118, 52], [184, 34, 32], [96, 8, 22]];
+const RAMP: [number, number, number][] = [[232, 238, 241], [240, 186, 96], [230, 118, 52], [184, 34, 32], [96, 8, 22]];
 /**
  * Fights live at the low end of the scale: after a hard round a body is at 0.2 and an arm at 0.15 (measured over 24
  * CPU fights). A straight ramp left all of that nearly white, so the first damage gets most of the colour.

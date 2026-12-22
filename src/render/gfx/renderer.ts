@@ -111,7 +111,7 @@ class Renderer implements MatchRenderer {
   /** Which frame of which take follows from the fight's clock (tape.ts), so there is nothing here to start or keep in step. */
   private replayView(view: FightView): Showing | null {
     const v = this.op.mode === 'replay' && this.pair ? this.tape.view(view.curr, view.alpha, view.reel) : null; if (!v) { if (this.again) this.op.cut(); this.again = null; this.take = -1; return null; }
-    if (v.take !== this.take) { this.take = v.take; const L = this.anim!; this.again = new MatchAnim([L.f[0].rig, L.f[1].rig], this.pair!, this.clips!); this.again.others = [this.ref!.solver.caps]; this.op.cut(); } return v;
+    if (v.take !== this.take) { this.take = v.take; const L = this.anim!; this.again = new MatchAnim([L.f[0].rig, L.f[1].rig], this.pair!, this.clips!); this.again.others = [this.ref!.solver.caps]; /* the same run-up on every screen, so both men are in the same stride when the picture cuts to them */ const c = view.curr, reel = view.reel; if (reel) for (let t = c.tick - c.phaseT + TAKES[v.take].from - 20; t <= v.prev.tick; t++) { const p = reel.at(t - 1), q = reel.at(t); if (p && q) this.again.update(p, q, 1, 1 / 60); } this.op.cut(); } return v;
   }
   private onEvents(ev: SimEvent[], s: MatchState): void {
     const A = this.arena!;
