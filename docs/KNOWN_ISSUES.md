@@ -19,7 +19,6 @@
 - **Firefox and Safari were never opened.** Reviewed by reading and prepared for: key names without a layout API, `createImageBitmap` without options, no `keyboard.lock`, prefixed audio, 30 Hz low-power mode. Needed at least: Safari 16 (CSS subgrid), Firefox 114 (module workers; without them poses are solved on the drawing thread) and, for the layout of the gym's pause menu, Firefox 121 (`:has`). Known difference: older Safari has no blur in 2D canvases, so the crowd is drawn sharp. A pad that Firefox does not report with the standard mapping will have its buttons in the wrong places until rebound.
 - The gamepad was tested with an emulated standard pad, never real hardware. Only Xbox button names are shown.
 - Alt-tab, context loss and a hidden tab were provoked by script (events and `WEBGL_lose_context`), not by a real window manager or driver. Silence in a hidden tab was checked by reading only, and so was full screen.
-- Nobody has listened to the game.
 - Graphics can still cover part of a fighter while tied up in narrow windows (4:3 and smaller): the side strips are then more than half of the picture.
 - Between rounds the panel hides the resting fighter from the ribs down.
 - The CPU presses "ready" at once, so against it every introduction and break is skipped by one press; two CPUs skip them all.
@@ -34,8 +33,6 @@ Brought up to date by animation QA (phase 3). Numbers: `tools/assets/check.ts`, 
 - Hips travel 21 to 32 cm into a round kick; the motion capture has about 45. Lead-hand punches turn hips and shoulders less than the capture, partly because our men start more side-on.
 - Falls: an arm turns over 100 degrees in one tick in 6 of 88 knockdowns and knockouts. Some knocked-out men come to rest folded over their own knees. A body can still overlap the winner or the referee by up to 15 cm.
 - Faces do not talk.
-- Fence flex was not judged: the one picture taken does not show whether it moves.
-- The crowd is painted cards. Nobody but the referee is in the cage: no cornermen, doctor or ring announcer is modelled.
 
 ### Bodies and damage (phase 4)
 - All judged from stills in headless Chromium with software rendering. Nobody has seen skin, cloth or hair move on a real screen, and the cost of the new skin shader on a graphics card is unmeasured.
@@ -46,6 +43,18 @@ Brought up to date by animation QA (phase 3). Numbers: `tools/assets/check.ts`, 
 - Bruises go from red to purple. They do not reach the green and yellow of the days after, because a fight is too short.
 - At most 40 blows a man are remembered; later weak ones only deepen what is on their spot.
 - The knee sleeve's upper edge is slightly uneven in a bent leg.
+
+## Arena, light, camera, sound (phase 4)
+- Frame rate on a real GPU is still unmeasured. Counts at medium, every pass included: 35 to 37 draw calls and 257,000 to 297,000 triangles in a standing fight; 43 to 54 calls and up to 460,000 triangles between rounds, when both corner teams are in the cage. The hall costs an extra picture of 960 by 540 with 22 samples a pixel, which a weak graphics chip will feel first; quality steps down from there.
+- **Nobody has listened to it.** All sound was made and balanced by measurement (loudness, spectra, envelopes). The voices of the corners and the referee are the likeliest to sound artificial.
+- Making the sounds takes about 13 s of one slow core after the first click. Whoever starts a fight sooner hears the hall fill up.
+- Corner teams and officials are single figures that sway; they do not walk in, reach or react, and the cutman works on the same spot whatever is cut. The same six faces sit on both sides. No doctor and no ring announcer.
+- Nobody walks down the ramp: the fighters are introduced in their corners.
+- People in the crowd change between four still pictures; in the crowd shots it shows that they are cards.
+- Prints and smears follow the simulation's idea of feet and backs, not the drawn ones: a print can lie a few centimetres beside the sole that made it. Blood that reaches the fence stays on the canvas in front of it.
+- Creases after falls are hard to see from the broadcast camera. Fence flex was seen in stills only.
+- When the camera stands outside the cage, the panel it looks through is taken away. At the edge of the picture that can leave a gap where fence should be.
+- Tied up on the floor the camera still turns by over 100 degrees now and then (56 times in 16 fights), at up to 97 degrees a second.
 
 ## Found or left open at integration (phase 2)
 Numbers are from `tools/probe` and `tools/assets/fight.ts audit` on 22 December.

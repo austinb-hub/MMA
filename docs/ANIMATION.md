@@ -73,7 +73,8 @@ Tests: `tests/unit/wear.test.ts`; `tests/e2e/damage.mjs` (who watched and who jo
 | `npx tsx tools/probe/latency.ts` | ticks from a press to visible movement |
 
 ## Camera
-`gfx/camera.ts`. Broadcast keeps the local fighter on screen-left and side-on; on the floor it puts the longest body across the picture from whichever side it is already on. Distance and centre are solved from the projected joints so that both men stay inside `SAFE_AREA` (`src/shared/renderer.ts`); the bottom edge is a hard limit. The referee is faded with real transparency (his depth is laid down first), shadow kept, whenever he stands between the lens and the fight. `setCamera('replay')` after a finish plays the last 105 ticks before it and 60 after at half speed from the recorded states, then returns to live.
+`gfx/camera.ts`. Broadcast keeps the local fighter on screen-left and side-on, also when one man is down; tied up on the floor it puts the longest body across the picture from whichever side it is already on. When the two have changed places it cuts to the other side instead of swinging round (`tools/probe/sides.ts`). Distance and centre are solved from the projected joints so that both men stay inside `SAFE_AREA` (`src/shared/renderer.ts`); the bottom edge is a hard limit. The referee is faded with real transparency (his depth is laid down first), shadow kept, whenever he stands between the lens and the fight. Everything outside the rounds is a running order: `docs/ARENA.md`.
 
 ## Quality levels
-`LEVELS` in `gfx/renderer.ts`: pixel ratio 1 / 1.25 / 2, shadow map 1024 / 1536 / 2048, hair shells 6 / 10 / 16, crowd half or full. The renderer steps down by itself when frames take longer than 1/48 s for a while, then lowers resolution. It never steps back up by itself.
+`LEVELS` in `gfx/renderer.ts`; what the arena does at each is in `docs/ARENA.md`. The renderer steps down by itself when frames take longer than 1/48 s for a while, then lowers resolution. It never steps back up by itself, except when stepping down did not help.
+
