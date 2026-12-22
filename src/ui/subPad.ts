@@ -44,7 +44,7 @@ export function subPad(): { el: HTMLElement; update(s: MatchState, me: number, i
   const pos = (e: HTMLElement): [(v: string) => void, (v: string) => void] => [styler(e, 'left'), styler(e, 'top')];
   const [ax, ay] = pos(atk), [dx, dy] = pos(def), tw = styler(tight, 'width'), ew = styler(esc, 'width'), pw = styler(tap, 'width'), setTitle = live(title), setWho = live(who), danger = toggler(el, 'danger'), good = toggler(el, 'covered'), ending = toggler(el, 'ending');
   const lit = { up: toggler(arrow.up, 'lit'), down: toggler(arrow.down, 'lit'), left: toggler(arrow.left, 'lit'), right: toggler(arrow.right, 'lit') };
-  let key = '', shown = false, held = 0, last: Say | null = null;
+  let key = '', about = -1, shown = false, held = 0, last: Say | null = null;
   const pct = (v: number): string => `${(50 + Math.max(-1, Math.min(1, v)) * 42).toFixed(1)}%`;
   return { el, update(s, me, input) {
     const q = s.grapple.sub, on = q.id !== 0 && q.attacker >= 0 && s.phase === MatchPhase.Fighting;
@@ -54,6 +54,8 @@ export function subPad(): { el: HTMLElement; update(s: MatchState, me: number, i
     ax(pct(q.ax)); ay(pct(q.ay)); dx(pct(q.dx)); dy(pct(q.dy));
     tw(`${Math.round(q.tightness * 100)}%`); ew(`${Math.round(Math.min(1, q.defense) * 100)}%`); pw(`${Math.round(q.danger * 100)}%`);
     danger(q.danger > 0.6); ending(q.stage === SubStage.Finishing || q.danger > 0.02); good(q.stage !== SubStage.Setup && Math.hypot(q.ax - q.dx, q.ay - q.dy) < ST.cover);
+    // Another grip, or the other man's: what was said about the last one no longer counts.
+    if (q.attacker * 64 + q.id !== about) { about = q.attacker * 64 + q.id; last = null; }
     const mine = q.attacker === me, name = SUB_NAME[q.id] ?? '', a = subAdvice(s, me);
     lit.up(a.mz < 0); lit.down(a.mz > 0); lit.left(a.mx < 0); lit.right(a.mx > 0);
     // Words change no faster than they can be read, except the two that are about timing.
