@@ -1,7 +1,7 @@
 /**
  * Films of the cases in grapple-audit.ts, or of CPU fights, from the game's own broadcast camera, without a browser. Drawn meshes,
  * soft shadows on the canvas (a gap between body and shadow is air), real simulation, real animation, 60 ticks a second.
- *   npx tsx tools/grapple-cinema.ts moves "Mount>TakeBack|Turtle>" --pairs 2-0,5-7 --out /tmp/x.mp4 [--sheet /tmp/x.png --cols 10] [--max 40] [--w 480 --h 270 --fps 30 --slow 1 --lead 12]
+ *   npx tsx tools/grapple-cinema.ts moves "Mount>TakeBack|Turtle>" --pairs 2-0,5-7 --out /tmp/x.mp4 [--sheet /tmp/x.png --cols 10] [--max 40] [--one "s00": must also be in the name] [--w 480 --h 270 --fps 30 --slow 1 --lead 12]
  *   npx tsx tools/grapple-cinema.ts cpu 0-2:7:600:900,...   fighters:seed:from tick:ticks
  * One film, case after case, pairs taken in turn; with --sheet every case is a row of evenly spaced frames. Fighter 0 is red.
  */
@@ -30,7 +30,7 @@ if (kind === 'cpu') for (const spec of only.split(',')) { const [f, seed, from, 
   const r = rig(p); r.s = r.fresh(+seed); r.s.fighters[0].z = -1.4; r.s.fighters[1].z = 1.4; r.an.f.forEach((q) => { q.reset(); q.solver.forget(); }); const cpu = [createCpu(0, 2, +seed * 3 + 1), createCpu(1, 2, +seed * 5 + 2)]; const { stepMatch } = await import('../src/sim');
   for (let t = 0; t < +from + +n; t++) { const prev = cloneState(r.s); stepMatch(r.s, [cpu[0].think(r.s), cpu[1].think(r.s)]); if (t < +from - 90) continue; r.an.update(prev, r.s, 1, 1 / 60); if (t >= +from) await each(); else camera(OP, r, 1 / 60, S); }
 } }); }
-else { const P = pairsOf(opt('pairs', '2-0,7-5,1-3,4-6')); let k = 0; for (const c of cases(kind)) { if (list.length >= max) break; if (!only.split('|').some((o) => c.name.includes(o))) continue; const p = P[k++ % P.length], r = rig(p); list.push({ name: `${c.name} [${p.join('-')}]`, r, run: async (each) => {
+else { const P = pairsOf(opt('pairs', '2-0,7-5,1-3,4-6')); let k = 0; for (const c of cases(kind)) { if (list.length >= max) break; if (!only.split('|').some((o) => c.name.includes(o)) || !c.name.includes(opt('one', ''))) continue; const p = P[k++ % P.length], r = rig(p); list.push({ name: `${c.name} [${p.join('-')}]`, r, run: async (each) => {
   // the audit runs straight through; here every tick is kept and drawn after it, so the picture can wait for the film
   const tick = r.tick.bind(r), poses: { an: { w: Float64Array; p: Float64Array }[]; s: Rig2['s']; v: { x: number; z: number; yaw: number }[] }[] = []; let settled = 0;
   r.tick = (inp, m = true, tag = ''): void => { tick(inp, m, tag); if (!m && ++settled < 0) return; poses.push({ an: [0, 1].map((i) => ({ w: Float64Array.from(r.an.pose(i).w), p: Float64Array.from(r.an.pose(i).p) })), s: cloneState(r.s), v: r.an.v.map((v) => ({ x: v.x, z: v.z, yaw: v.yaw })) }); if (!m && poses.length > lead) poses.shift(); };
