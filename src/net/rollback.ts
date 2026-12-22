@@ -11,6 +11,7 @@ import { createMatch, stepMatch, type MatchConfig } from '../sim';
 import { copyState, fastHash } from './fastState';
 import { applyDirective, guessInput } from './authority';
 import type { EventLedger } from './ledger';
+import { ConfirmedReel } from './reel';
 import type { Directive } from './protocol';
 import type { Snapshot } from './stateWire';
 
@@ -23,6 +24,8 @@ export class Rollback {
   readonly pred: MatchState;
   /** State one tick before `pred`, for interpolation. */
   readonly prev: MatchState;
+  /** Confirmed ticks, for replays. */
+  readonly reel: ConfirmedReel;
   confTick: number;
   predTick: number;
   /** Newest tick for which every record up to it is held. May be ahead of confTick when the display lags. */
@@ -43,6 +46,7 @@ export class Rollback {
     this.conf = createMatch(config); this.pred = createMatch(config); this.prev = createMatch(config);
     for (const s of [this.conf, this.pred, this.prev]) copyState(snap.state, s);
     this.confTick = this.predTick = this.authTick = snap.tick;
+    this.reel = new ConfirmedReel(config); this.reel.put(this.conf);
     this.last = [snap.inputs[0], snap.inputs[1]];
     this.directives = snap.directives.slice();
     ledger.settle(snap.tick);
@@ -76,7 +80,7 @@ export class Rollback {
   restore(snap: Snapshot): void {
     if (snap.tick + RING <= this.authTick) return;
     copyState(snap.state, this.conf);
-    this.confTick = snap.tick;
+    this.confTick = snap.tick; this.reel.put(this.conf);
     if (snap.tick >= this.authTick) { this.authTick = snap.tick; this.last = [snap.inputs[0], snap.inputs[1]]; }
     for (const d of snap.directives) if (!this.directives.some((x) => x.tick === d.tick && x.kind === d.kind)) this.directives.push(d);
     this.hashes.clear();
@@ -114,7 +118,7 @@ export class Rollback {
       const t = this.confTick + 1, k = t % RING;
       if (!this.dirty && !(inputEquals(this.auth[0][k], this.used[0][k]) && inputEquals(this.auth[1][k], this.used[1][k]))) this.dirty = true;
       this.step(this.conf, t, this.auth[0][k], this.auth[1][k], true);
-      this.confTick = t; this.stats.confirmedTicks++;
+      this.confTick = t; this.stats.confirmedTicks++; this.reel.put(this.conf);
       this.ledger.settle(t);
       const want = this.hashes.get(t);
       if (want !== undefined) { this.hashes.delete(t); if (fastHash(this.conf) !== want) this.fail(); }

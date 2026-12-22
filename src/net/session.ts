@@ -1,7 +1,8 @@
 /** OnlineSession: the client's half of an online fight. Pure logic: time and transport are passed in, so tests run it in virtual time. */
 import { NEUTRAL_INPUT, sanitizeInput, type InputFrame } from '../shared/input';
+import type { FightView } from '../shared/renderer';
 import type { MatchSession, SessionStatus } from '../shared/session';
-import type { MatchState, SimEvent } from '../shared/state';
+import type { SimEvent } from '../shared/state';
 import type { MatchConfig } from '../sim';
 import { ByteWriter, fromBase64 } from './bytes';
 import { NetClock } from './clock';
@@ -84,9 +85,9 @@ export class OnlineSession implements MatchSession {
     if (now - this.lastAdvance < PUMP_AFTER_MS) return;
     this.advance(now, now - this.lastFrame > HIDDEN_AFTER_MS ? () => NEUTRAL_INPUT : this.lastSample);
   }
-  view(): { prev: MatchState; curr: MatchState; alpha: number } {
+  view(): FightView {
     if (!this.viewFresh) { this.smooth.render(this.rb.prev, this.rb.pred); this.verdicts.apply(this.smooth.prev, this.smooth.curr, this.rb.conf, this.rb.predTick); this.viewFresh = true; }
-    return { prev: this.smooth.prev, curr: this.smooth.curr, alpha: this.alpha };
+    return { prev: this.smooth.prev, curr: this.smooth.curr, alpha: this.alpha, conf: this.rb.conf, reel: this.rb.reel };
   }
   drainEvents(): SimEvent[] { return this.ledger.drain(); }
   dispose(): void { this.closed = true; }
