@@ -1,19 +1,20 @@
-/** OWNER: Agent 1. FOUNDATION STUB: movement, facing, one jab. Replace. */
+/** OWNER: Agent 1. Standing combat. Everything other modules may use is exported from here. See docs/COMBAT.md. */
 import type { InputFrame } from '../../shared/input';
-import { Btn, pressed } from '../../shared/input';
+import { NEUTRAL_INPUT } from '../../shared/input';
 import type { Emit, FighterState, MatchState } from '../../shared/state';
-import { ActionKind, Mode, Phase, Spot, StrikeId } from '../../shared/ids';
-import { DT } from '../../shared/constants';
-import { approach, forwardX, forwardZ, rightX, rightZ, yawTo } from '../../shared/math';
-import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
-import { tryEnterGrapple } from '../grapple';
-import { constrainToCage } from '../cage';
+import { ActionKind, MatchPhase, Mode, Phase, Spot } from '../../shared/ids';
+import { ROSTER } from '../../data/roster';
+import { clearAction, stepCondition } from './condition';
+import { effortOf, resolveContact, stepAction, stepHurt, stepInput } from './fight';
+import { separate, stepMovement, stepPosture } from './move';
 
 export { STRIKES, STANDING_STRIKES, isKick, isLegStrike } from './strikes';
 export { STRIKE_MAP, mapStrike } from './strikemap';
 export { neutralHeadY, neutralHeadForward, rangeScale, strikePoint } from './body';
-export { StrikeOutcome, applyStrike, clearAction, fatigueOf, knockDown, legGone, mobility, recoverBetweenRounds, resolveStrikeTiming, spendStamina, stepCondition, vision } from './condition';
+export { StrikeOutcome, TUNE, applyStrike, clearAction, fatigueOf, knockDown, legDamage, legGone, mobility, recoverBetweenRounds, resolveStrikeTiming, spendStamina, stepCondition, vision } from './condition';
 export type { StrikeOpts, Timing } from './condition';
+export { strikeFor } from './fight';
+export { FEINT_DIR, fenceGap } from './move';
 
 export function createFighterState(def: number, corner: number): FighterState {
   const zeros = (): number[] => new Array(Spot.COUNT).fill(0);
@@ -31,28 +32,26 @@ export function createFighterState(def: number, corner: number): FighterState {
     stats: { thrown: 0, landed: 0, sigLanded: 0, headLanded: 0, bodyLanded: 0, legLanded: 0, damage: 0, knockdowns: 0, tdAttempts: 0, tdLanded: 0, subAttempts: 0, controlTicks: 0, aggression: 0 },
   };
 }
+
+/** One tick of the fight while the fighters are apart. Order: hurt, input, feet, posture, strikes, contact, breath. */
 export function stepCombat(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit: Emit): void {
-  const wc = WEIGHT_CLASSES[s.weightClass];
+  const live = s.phase === MatchPhase.Fighting;
   for (let i = 0; i < 2; i++) {
-    const f = s.fighters[i], o = s.fighters[1 - i], inp = inputs[i], a = f.action;
-    f.modeT++; f.yaw = yawTo(f.x, f.z, o.x, o.z);
-    const mx = inp.mx / 127, mz = inp.mz / 127, sp = wc.moveSpeed;
-    f.vx = approach(f.vx, (forwardX(f.yaw) * mx + rightX(f.yaw) * mz * 0.8) * sp, wc.accel * DT);
-    f.vz = approach(f.vz, (forwardZ(f.yaw) * mx + rightZ(f.yaw) * mz * 0.8) * sp, wc.accel * DT);
-    f.x += f.vx * DT; f.z += f.vz * DT;
-    constrainToCage(f);
-    if (a.kind === ActionKind.Strike) {
-      a.t++;
-      a.phase = a.t < a.startup ? Phase.Startup : a.t < a.startup + a.active ? Phase.Active : Phase.Recovery;
-      if (a.t >= a.startup + a.active + a.recovery) { a.kind = 0; a.strike = 0; a.phase = 0; a.t = 0; }
-    } else if (pressed(inp, f.prevButtons, Btn.LeadPunch)) {
-      a.kind = ActionKind.Strike; a.strike = StrikeId.Jab; a.phase = Phase.Startup; a.t = 0; a.startup = 9; a.active = 3; a.recovery = 13; a.resolved = -1;
-      a.tx = o.x; a.ty = 1.6; a.tz = o.z;
-      emit({ type: 'strike', tick: s.tick, who: i, strike: StrikeId.Jab });
-    }
+    const f = s.fighters[i], a = f.action; f.modeT++;
+    // Waved off: what has not been thrown yet does not get thrown.
+    if (!live && a.kind === ActionKind.Strike && a.phase === Phase.Startup) clearAction(f);
   }
-  const [p, q] = s.fighters;
-  const dx = q.x - p.x, dz = q.z - p.z, d = Math.sqrt(dx * dx + dz * dz) || 1e-6;
-  if (d < 0.62) { const k = (0.62 - d) / 2 / d; p.x -= dx * k; p.z -= dz * k; q.x += dx * k; q.z += dz * k; }
-  for (let i = 0; i < 2; i++) if (d < 1 && pressed(inputs[i], s.fighters[i].prevButtons, Btn.Grapple) && tryEnterGrapple(s, i, 'tieUp', emit)) return;
+  // Who acts first alternates, so neither corner owns simultaneous clinch attempts.
+  const first = s.tick & 1;
+  for (let k = 0; k < 2; k++) {
+    const i = k ^ first, f = s.fighters[i]; if (f.mode === Mode.Walkout) continue;
+    const inp = live ? inputs[i] : NEUTRAL_INPUT;
+    stepHurt(s, i, inp, emit);
+    stepInput(s, i, inp, emit); if (s.grapple.pos !== 0) return;
+  }
+  for (let i = 0; i < 2; i++) if (s.fighters[i].mode !== Mode.Walkout) { const inp = live ? inputs[i] : NEUTRAL_INPUT; stepMovement(s, i, inp); stepPosture(s, i, inp); }
+  if (s.fighters[0].mode !== Mode.Walkout && s.fighters[1].mode !== Mode.Walkout) separate(s, emit);
+  for (let k = 0; k < 2; k++) { const i = k ^ first; if (s.fighters[i].mode !== Mode.Walkout) stepAction(s, i, emit); if (s.grapple.pos !== 0) return; }
+  if (live) for (let k = 0; k < 2; k++) { resolveContact(s, k ^ first, emit); if (s.grapple.pos !== 0) return; }
+  for (let i = 0; i < 2; i++) stepCondition(s, i, effortOf(s, i));
 }

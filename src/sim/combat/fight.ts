@@ -1,0 +1,402 @@
+/**
+ * OWNER: Agent 1. Actions: turning buttons into techniques, running them, deciding what they hit and what stopped them.
+ */
+import type { InputFrame } from '../../shared/input';
+import { Btn } from '../../shared/input';
+import type { Emit, FighterState, MatchState } from '../../shared/state';
+import type { StrikeDef } from '../../shared/strike';
+import { ActionKind, Guard, HeadMove, HitResult, Limb, Mode, Phase, StrikeId, Weapon, Zone } from '../../shared/ids';
+
+import { angleDelta, clamp, clamp01, datan2, dcos, dsin, lerp, yawTo } from '../../shared/math';
+import { randRange } from '../../shared/rng';
+import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
+import { tryEnterGrapple } from '../grapple';
+import type { GrappleEntry } from '../grapple';
+import { STRIKES, isKick, isLegStrike } from './strikes';
+import { STRIKE_BUTTONS, mapStrike } from './strikemap';
+import { Vol, buildVolumes, isDown, limbSide, rangeScale, strikePoint, sweep, sweepVolume, vec3, volRadius, weaponPath, weaponRadius } from './body';
+import { BURST_TICKS, FEINT_DIR, fenceGap, lockTick, wantsStanceChange } from './move';
+import { StrikeOutcome, applyStrike, armDamage, clearAction, fatigueOf, knockDown, legDamage, resolveStrikeTiming, setHitAction, skill, spendStamina, vision, lastHit } from './condition';
+import type { StrikeOpts } from './condition';
+
+const MODS = Btn.Body | Btn.Mod | Btn.Power | Btn.Burst;
+const COMMANDS = STRIKE_BUTTONS | Btn.Grapple | Btn.Sub | Btn.Burst | Btn.SwitchStance;
+/** How long a press waits for its moment. Long enough to feel responsive, short enough that nothing fires "by itself". */
+export const BUFFER_TICKS = 13;
+/** action.dir for TieUp / Shoot. */
+const ENTRIES: readonly GrappleEntry[] = ['tieUp', 'shootDouble', 'shootSingle', 'thaiPlum', 'guillotinePull'];
+
+/** Share of the recovery that must pass before `next` can flow out of `prev`. Alternating sides is what makes a combination. */
+export function flowPoint(prev: StrikeDef, next: StrikeDef | null, missed: boolean, combo: number): number {
+  let k: number;
+  if (prev.spinning || prev.airborne || !next || next.spinning || next.airborne) k = 1;
+  else {
+    const ph = prev.limb < Limb.LeadLeg, nh = next.limb < Limb.LeadLeg, pr = (prev.limb & 1) === 1, nr = (next.limb & 1) === 1;
+    if (ph && nh) k = pr !== nr ? 0.3 : prev.commit < 0.2 ? 0.6 : 0.92;
+    else if (ph) k = pr !== nr ? 0.36 : 0.62;
+    else if (nh) k = pr !== nr ? 0.62 : 0.78;
+    else k = pr !== nr ? 0.85 : 0.97;
+  }
+  if (missed) k += prev.commit > 0.5 ? 1 : 0.12 + prev.commit * 0.6;
+  return Math.min(1, k + Math.max(0, combo - 2) * 0.1);
+}
+
+const timing = { startup: 0, active: 0, recovery: 0 };
+const pa = vec3(), pb = vec3(), tp = vec3();
+
+/** Strikes whose button already includes Power; everything else thrown with Power held is the loaded version. */
+const POWER_IS_THE_TECHNIQUE = new Set<number>([StrikeId.LeadUppercut, StrikeId.RearUppercut, StrikeId.Overhand, StrikeId.LeadHeadKick, StrikeId.RearHeadKick, StrikeId.FrontKickHead, StrikeId.SpinningHeelKick]);
+
+function startStrike(s: MatchState, who: number, id: StrikeId, load: number, chained: boolean, emit: Emit): void {
+  const f = s.fighters[who], a = f.action, d = STRIKES[id], combo = chained ? a.combo + 1 : 0;
+  resolveStrikeTiming(s, who, id, load, timing);
+  a.kind = ActionKind.Strike; a.strike = id; a.phase = Phase.Startup; a.t = 0; a.resolved = -1; a.dir = 0; a.combo = combo;
+  // The last punch already wound the hips for this one.
+  a.startup = Math.max(6, Math.round(timing.startup * (chained ? 0.87 : 1))); a.active = timing.active; a.recovery = timing.recovery;
+  a.power = load; a.zone = d.zone;
+  strikePoint(s, 1 - who, aimZone(s, who, d), tp, d.zone === Zone.Legs ? d.height : 0); a.tx = tp.x; a.ty = tp.y; a.tz = tp.z;
+  clampReach(f, d, s.fighters[1 - who]);
+  f.guard = Guard.None; f.guardT = 0; f.headMove = HeadMove.None; f.headT = 0;
+  if (f.repeatId === id) f.repeatN = Math.min(8, f.repeatN + 1); else { f.repeatId = id; f.repeatN = 0; }
+  f.repeatT = 150;
+  spendStamina(s, who, d.stamina * (1 + 0.5 * Math.max(0, load - 0.5) * 2));
+  f.stats.thrown++; f.stats.aggression += 1;
+  emit({ type: 'strike', tick: s.tick, who, strike: id });
+}
+/** An upkick goes for the face only when the face comes down to it. */
+function aimZone(s: MatchState, who: number, d: StrikeDef): number {
+  if (d.id === StrikeId.Upkick) { const o = s.fighters[1 - who]; return o.hy < -0.35 ? Zone.Head : Zone.Legs; }
+  return d.zone;
+}
+/** Keep the target point inside what the limb can physically reach, so nobody's arm grows. */
+function clampReach(f: FighterState, d: StrikeDef, o: FighterState): void {
+  const a = f.action, k = rangeScale(ROSTER[f.def], isLegStrike(d));
+  const surface = d.zone === Zone.Head ? 0.2 : d.zone === Zone.Body ? 0.2 : 0.24;
+  const max = isDown(o) || f.mode !== Mode.Standing ? 1.35 : d.maxRange * k - surface;
+  const dx = a.tx - f.x, dz = a.tz - f.z, l = Math.sqrt(dx * dx + dz * dz);
+  if (l > max) { a.tx = f.x + (dx / l) * max; a.tz = f.z + (dz / l) * max; }
+}
+
+/** Which technique a button gives right now. Shared by the sim, the AI and the on-screen hints. */
+export function strikeFor(s: MatchState, who: number, button: number, buttons: number): StrikeId {
+  const f = s.fighters[who], o = s.fighters[1 - who];
+  if (f.mode === Mode.KnockedDown) return button & (Btn.LeadKick | Btn.RearKick) ? StrikeId.Upkick : StrikeId.None;
+  if (isDown(o)) {
+    if (button === Btn.LeadKick) return StrikeId.LeadLowKick;
+    if (button === Btn.RearKick) return StrikeId.RearLowKick;
+    if (buttons & Btn.Body) return StrikeId.GnpBody;
+    if (buttons & Btn.Mod) return StrikeId.GnpHammerfist;
+    return button === Btn.LeadPunch ? StrikeId.GnpHook : StrikeId.GnpStraight;
+  }
+  const dx = o.x - f.x, dz = o.z - f.z, leg = (button & (Btn.LeadKick | Btn.RearKick)) !== 0;
+  const ducked = f.hy < -0.22 && f.action.kind !== ActionKind.Strike;
+  return mapStrike(button, buttons, Math.sqrt(dx * dx + dz * dz) / rangeScale(ROSTER[f.def], leg), f.action.kind === ActionKind.Burst && f.action.t <= 13, ducked);
+}
+
+// ------------------------------------------------------------------------------------------------ input -> action
+export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emit): void {
+  const f = s.fighters[who], o = s.fighters[1 - who], a = f.action, down = inp.b & ~f.prevButtons;
+  if (down & COMMANDS) {
+    // Strikes outrank the burst they may be pressed together with: Burst is then their modifier.
+    const cmd = down & STRIKE_BUTTONS || down & (Btn.Grapple | Btn.Sub | Btn.SwitchStance) || down & Btn.Burst;
+    f.buffer = (cmd & -cmd) | (inp.b & MODS); f.bufferT = BUFFER_TICKS;
+    // Remember which bit is the command, because Burst is both a command and a modifier.
+    if (cmd === Btn.Burst) f.buffer = Btn.Burst;
+  } else if (f.bufferT > 0) f.bufferT--;
+
+  stepGuard(s, who, inp);
+
+  if (f.mode === Mode.KnockedDown) {
+    if (f.bufferT > 0 && a.kind === ActionKind.None && f.modeT > 26 && f.buffer & (Btn.LeadKick | Btn.RearKick)) { f.bufferT = 0; startStrike(s, who, StrikeId.Upkick, 0.5, false, emit); }
+    return;
+  }
+  if (f.mode !== Mode.Standing) return;
+
+  // Pull it: showing a shot is a weapon of its own.
+  if (down & Btn.Disengage && a.kind === ActionKind.Strike && a.phase === Phase.Startup && a.t <= lockTick(a.startup)) { clearAction(f); f.balance = Math.max(0, f.balance - 0.03); return; }
+  if (f.bufferT <= 0) return;
+
+  const button = f.buffer & STRIKE_BUTTONS, mods = f.buffer & MODS;
+  if (button) {
+    if (inp.b & Btn.Guard && button & (Btn.LeadKick | Btn.RearKick)) {
+      if (a.kind === ActionKind.None) { f.bufferT = 0; begin(f, ActionKind.CheckKick, 4, 0, 22); spendStamina(s, who, 0.004); }
+      return;
+    }
+    const id = strikeFor(s, who, button, mods);
+    if (id === StrikeId.None) { f.bufferT = 0; return; }
+    let ok = false, chained = false;
+    if (a.kind === ActionKind.None) ok = true;
+    else if (a.kind === ActionKind.Burst) ok = a.t >= 2;
+    else if (a.kind === ActionKind.Parry) ok = a.t >= 2;
+    else if (a.kind === ActionKind.CheckKick) ok = a.t >= 13;
+    else if (a.kind === ActionKind.SwitchStance) ok = a.t >= a.startup + 3;
+    else if (a.kind === ActionKind.Strike && a.phase === Phase.Recovery) {
+      const p = STRIKES[a.strike];
+      ok = a.t - a.startup - a.active >= a.recovery * flowPoint(p, STRIKES[id], a.resolved <= HitResult.Miss || a.resolved === HitResult.Slipped, a.combo); chained = ok;
+    }
+    if (ok) { f.bufferT = 0; startStrike(s, who, id, mods & Btn.Power && !POWER_IS_THE_TECHNIQUE.has(id) ? 1 : 0.5, chained, emit); }
+    return;
+  }
+  const idle = a.kind === ActionKind.None || (a.kind === ActionKind.Strike && a.phase === Phase.Recovery && a.t - a.startup - a.active >= a.recovery * flowPoint(STRIKES[a.strike], null, a.resolved <= HitResult.Miss, 0) * 0.8);
+  if (f.buffer & Btn.Grapple || f.buffer & Btn.Sub) {
+    if (!idle && !(a.kind === ActionKind.Burst && a.t >= 3) && a.kind !== ActionKind.Parry) return;
+    f.bufferT = 0;
+    const dx = o.x - f.x, dz = o.z - f.z, dist = Math.sqrt(dx * dx + dz * dz);
+    if (isDown(o)) { if (dist < 1.6 && f.buffer & Btn.Grapple) tryEnterGrapple(s, who, 'knockdownFollow', emit); return; }
+    let e = 0;
+    if (f.buffer & Btn.Sub) e = 4;
+    else if (mods & Btn.Body) e = mods & Btn.Mod ? 2 : 1;
+    else if (mods & Btn.Mod) e = 3;
+    else if (dist > 1.12 || inp.mx > 90) e = 1;
+    const shot = e === 1 || e === 2;
+    begin(f, shot ? ActionKind.Shoot : ActionKind.TieUp, shot ? 5 : 5, shot ? 1 : 5, shot ? 34 : 20); a.dir = e;
+    return;
+  }
+  if (f.buffer & Btn.SwitchStance) { if (idle) { f.bufferT = 0; startSwitch(s, who); } return; }
+  if (f.buffer & Btn.Burst && idle) {
+    f.bufferT = 0;
+    const still = inp.mx * inp.mx + inp.mz * inp.mz < 40 * 40;
+    begin(f, ActionKind.Burst, 0, 0, still ? 11 : BURST_TICKS); a.dir = still ? FEINT_DIR : datan2(inp.mz, inp.mx);
+    spendStamina(s, who, still ? 0.004 : 0.02);
+  }
+}
+function begin(f: FighterState, kind: ActionKind, startup: number, active: number, recovery: number): void {
+  clearAction(f); const a = f.action; a.kind = kind; a.startup = startup; a.active = active; a.recovery = recovery;
+  f.headMove = HeadMove.None; f.headT = 0;
+  if (kind !== ActionKind.Burst && kind !== ActionKind.CheckKick) { f.guard = Guard.None; f.guardT = 0; }
+}
+export function startSwitch(s: MatchState, who: number): void {
+  const f = s.fighters[who], k = WEIGHT_CLASSES[s.weightClass].strikeTime * (1.12 - 0.24 * ROSTER[f.def].attr.footwork * 0.01) * (1 + 0.3 * Math.max(f.body.leftLeg, f.body.rightLeg));
+  begin(f, ActionKind.SwitchStance, Math.round(9 * k), 0, Math.round(9 * k)); f.balance = Math.max(0, f.balance - 0.12);
+}
+/** guardT below this is a fresh, well-timed guard: it parries or catches instead of just covering. */
+const PARRY_WINDOW = 7, STALE = 20;
+function stepGuard(s: MatchState, who: number, inp: InputFrame): void {
+  const f = s.fighters[who], a = f.action.kind;
+  const can = f.mode === Mode.KnockedDown || (f.mode === Mode.Standing && (a === ActionKind.None || a === ActionKind.HitReact || a === ActionKind.Stunned || a === ActionKind.Burst || a === ActionKind.CheckKick || a === ActionKind.Parry));
+  if (!(inp.b & Btn.Guard) || !can) { f.guard = Guard.None; f.guardT = 0; return; }
+  const kind = inp.b & Btn.Body ? Guard.Low : Guard.High;
+  if (f.guard === Guard.None) {
+    const fresh = (f.prevButtons & Btn.Guard) === 0 && f.guardCd === 0;
+    f.guardT = fresh ? 1 : STALE;       // mashing guard only ever covers, it never parries
+    f.guardCd = 34;
+  } else if (kind !== f.guard) f.guardT = 3; // hands have to travel
+  else if (f.guardT < 9999) f.guardT++;
+  f.guard = kind;
+}
+
+// ------------------------------------------------------------------------------------------------ running actions
+/** Contacts found this tick. Written and consumed inside one stepCombat call; never carries anything across ticks. */
+interface Hit { on: boolean; vol: number; q: number; x: number; y: number; z: number }
+const hits: [Hit, Hit] = [0, 1].map(() => ({ on: false, vol: 0, q: 0, x: 0, y: 0, z: 0 })) as [Hit, Hit];
+
+/** Advance clocks, track targets, sweep weapons. Fills hits[] but changes nothing on the opponent, so trades are honest. */
+export function stepAction(s: MatchState, who: number, emit: Emit): void {
+  const f = s.fighters[who], a = f.action, h = hits[who]; h.on = false;
+  if (a.kind === ActionKind.None) return;
+  a.t++;
+  const end = a.startup + a.active + a.recovery;
+  if (a.kind === ActionKind.Strike) {
+    a.phase = a.t < a.startup ? Phase.Startup : a.t < a.startup + a.active ? Phase.Active : Phase.Recovery;
+    if (a.phase === Phase.Startup) track(s, who);
+    else if (a.phase === Phase.Active) { if (a.resolved < 0) sweepStrike(s, who, h); }
+    else if (a.resolved < 0) whiff(s, who, emit);
+  } else if (a.kind === ActionKind.SwitchStance) { if (a.t === a.startup) f.stance = 1 - f.stance; }
+  else if (a.kind === ActionKind.TieUp || a.kind === ActionKind.Shoot) {
+    a.phase = a.t < a.startup ? Phase.Startup : a.t < a.startup + a.active ? Phase.Active : Phase.Recovery;
+    if (a.phase === Phase.Active && !isDown(s.fighters[1 - who])) {
+      if (tryEnterGrapple(s, who, ENTRIES[a.dir], emit)) return;
+    } else if (a.t === a.startup + a.active) { spendStamina(s, who, a.kind === ActionKind.Shoot ? 0.03 : 0.008); f.balance = Math.max(0, f.balance - (a.kind === ActionKind.Shoot ? 0.3 : 0.1)); }
+  }
+  if (a.t >= end) clearAction(f);
+}
+
+function track(s: MatchState, who: number): void {
+  const f = s.fighters[who], o = s.fighters[1 - who], a = f.action, d = STRIKES[a.strike], at = ROSTER[f.def].attr, lock = lockTick(a.startup);
+  strikePoint(s, 1 - who, aimZone(s, who, d), tp, d.zone === Zone.Legs && !isDown(o) ? d.height : 0);
+  const acc = at.accuracy * 0.01 * vision(f);
+  // Follow, then commit. A trained eye keeps a little correction after the hips have gone.
+  const k = a.t <= lock ? 0.3 + 0.22 * acc : 0.05 * acc;
+  a.tx += (tp.x - a.tx) * k; a.ty += (tp.y - a.ty) * k; a.tz += (tp.z - a.tz) * k;
+  if (a.t === lock) {
+    // Nobody is a machine: aim error grows with tiredness, blood in the eyes, being rocked, and swinging for the fences.
+    const e = (0.115 - 0.075 * acc) * (1 + 0.7 * fatigueOf(f)) * (f.body.stunTicks > 0 ? 1.8 : 1) * (1 + 0.6 * d.commit) * (1 + 0.5 * Math.max(0, a.power - 0.5)) * (1.25 - 0.25 * f.balance);
+    const lat = randRange(s, -e, e), fx = dsin(f.yaw), fz = dcos(f.yaw);
+    a.tx -= fz * lat; a.tz += fx * lat; a.ty += randRange(s, -e, e) * 0.7;
+  }
+  clampReach(f, d, o);
+}
+
+let bestQ = 0, near = 9;
+function testVolume(h: Hit, v: number, rw: number, pref: number): void {
+  const c = sweepVolume(pa, pb, v), R = volRadius(v) + rw, q = 1.3 * (1 - (c / R) * (c / R));
+  if (v === Vol.Head && c < near) near = c;
+  if (q * pref > bestQ && q > 0.07) { bestQ = q * pref; h.vol = v; h.q = Math.min(1, q); h.x = sweep.x; h.y = sweep.y; h.z = sweep.z; }
+}
+function sweepStrike(s: MatchState, who: number, h: Hit): void {
+  const f = s.fighters[who], o = s.fighters[1 - who], a = f.action, d = STRIKES[a.strike], k = a.t - a.startup;
+  const u0 = k === 0 ? 0.5 : 1 + 0.13 * (k - 1), u1 = k === 0 ? 1 : 1 + 0.13 * k;
+  buildVolumes(o);
+  weaponPath(f, d, u0, pa); weaponPath(f, d, u1, pb);
+  const rw = weaponRadius(d.weapon), zone = aimZone(s, who, d);
+  bestQ = 0; near = 9; h.vol = -1;
+  if (zone === Zone.Head) { testVolume(h, Vol.Head, rw, 1); if (h.vol < 0) { testVolume(h, Vol.Shoulders, rw, 0.4); if (d.arcUp >= 0.3) testVolume(h, Vol.Torso, rw, 0.4); } }
+  else if (zone === Zone.Body) { testVolume(h, Vol.Torso, rw, 1); if (o.hy < -0.2) testVolume(h, Vol.Head, rw, 1.6); if (h.vol < 0) testVolume(h, Vol.LeadThigh, rw, 0.5); }
+  else { testVolume(h, Vol.LeadThigh, rw, 1); testVolume(h, Vol.LeadShin, rw, 1.02); testVolume(h, Vol.RearThigh, rw, 0.8); testVolume(h, Vol.RearShin, rw, 0.8); }
+  // action.dir = 1 remembers a near miss on the head until the strike is written off as slipped.
+  if (near < 0.34) a.dir = 1;
+  h.on = h.vol >= 0;
+}
+
+function whiff(s: MatchState, who: number, emit: Emit): void {
+  const f = s.fighters[who], o = s.fighters[1 - who], a = f.action, d = STRIKES[a.strike];
+  const made = a.dir === 1 && o.headMove !== HeadMove.None && d.zone === Zone.Head;
+  a.resolved = made ? HitResult.Slipped : HitResult.Miss;
+  // The price of missing is the price of what was thrown.
+  a.recovery += Math.round(d.whiff * WEIGHT_CLASSES[s.weightClass].strikeTime * (1 + 0.4 * Math.max(0, a.power - 0.5) * 2) * (1.2 - 0.3 * ROSTER[f.def].attr.balance * 0.01));
+  f.balance = Math.max(0, f.balance - d.commit * 0.55);
+  // Nothing stopped the rotation, so it carries him round.
+  if (d.commit > 0.3) f.yawV += limbSide(f, d.limb) * d.commit * (isLegStrike(d) ? 5.2 : 3.4);
+  spendStamina(s, who, d.stamina * 0.35);
+  if (made) emit({ type: 'contact', tick: s.tick, who, victim: 1 - who, strike: a.strike, result: HitResult.Slipped, region: 0, spot: 0, power: 0, x: a.tx, y: a.ty, z: a.tz, dx: dsin(f.yaw), dy: 0, dz: dcos(f.yaw), cut: false });
+}
+
+// ------------------------------------------------------------------------------------------------ contact
+/** How much of a strike the victim's arms take, 0..0.9, from what the arms are doing right now. */
+function coverage(s: MatchState, victim: number, d: StrikeDef, zone: number, side: number, bearing: number): number {
+  const v = s.fighters[victim], o = s.fighters[1 - victim], dv = ROSTER[v.def], a = v.action;
+  if (zone === Zone.Legs) return 0;
+  if (isDown(v)) return v.guard !== Guard.None && v.mode === Mode.KnockedDown ? 0.45 : 0.08;
+  const rising = d.arcUp >= 0.3, kick = isKick(d), front = 1 - clamp01((Math.abs(bearing) - 0.75) / 0.8);
+  let c: number;
+  if (v.guard === Guard.High) c = zone === Zone.Head ? (rising ? (kick ? 0.55 : 0.36) : d.weapon === Weapon.Elbow ? 0.56 : kick ? 0.7 : d.arcSide > 0.2 ? 0.74 : 0.68) : kick ? 0.3 : 0.24;
+  else if (v.guard === Guard.Low) c = zone === Zone.Body ? (d.weapon === Weapon.Knee ? 0.6 : rising ? 0.5 : 0.74) : 0.1;
+  else {
+    // Hands that are home still get in the way a little; hands that are punching do not.
+    const busy = a.kind === ActionKind.Strike || a.kind === ActionKind.Stunned || a.kind === ActionKind.Stumble || a.kind === ActionKind.Shoot || a.kind === ActionKind.SwitchStance;
+    c = busy ? 0.03 : zone === Zone.Head ? 0.08 + 0.2 * dv.style.handHeight : 0.12;
+  }
+  if (v.guard !== Guard.None) {
+    c *= 0.84 + 0.3 * dv.attr.blocking * 0.01;
+    if (v.guardT < 4) c *= 0.65;
+    c *= 1 - 0.4 * v.guardWear;                                   // beaten open
+    if (d.arcSide < 0.1 && !kick && o.stance !== v.stance && d.limb === Limb.RearHand) c *= 0.86; // open stance: the rear hand has a lane
+    c -= 0.08 * Math.max(0, o.action.power - 0.5) * 2;
+  }
+  c *= (1 - 0.35 * armDamage(v, side === 0 ? true : (side < 0) === (v.stance === 0))) * (1 - 0.25 * fatigueOf(v)) * (v.body.stunTicks > 0 ? 0.62 : 1);
+  c += 0.045 * o.repeatN * (v.guard !== Guard.None ? 1 : 0.6);      // he has seen this one
+  return clamp(c * front + randRange(s, -0.07, 0.07), 0, 0.92);
+}
+/** Damage share for the distance the strike landed at: smothered inside, a fingertip at the end. */
+export function rangeQuality(d: StrikeDef, dist: number): number {
+  if (dist < d.minRange) return 0.22;
+  if (dist < d.bestRange * 0.92) return lerp(0.36, 1, (dist - d.minRange) / Math.max(0.05, d.bestRange * 0.92 - d.minRange));
+  if (dist <= d.bestRange * 1.06) return 1;
+  return lerp(1, 0.5, clamp01((dist - d.bestRange * 1.06) / Math.max(0.05, d.maxRange - d.bestRange * 1.06)));
+}
+const opts: StrikeOpts = {};
+const PARRYABLE = (d: StrikeDef): boolean => d.weapon === Weapon.Fist && d.arcSide < 0.1 && d.arcUp < 0.3;
+
+/** Apply what stepAction found. Runs for both fighters after both have been swept. */
+export function resolveContact(s: MatchState, who: number, emit: Emit): void {
+  const h = hits[who]; if (!h.on) return; h.on = false;
+  const victim = 1 - who, f = s.fighters[who], v = s.fighters[victim], a = f.action, d = STRIKES[a.strike];
+  if (s.grapple.pos !== 0 || a.kind !== ActionKind.Strike || v.mode === Mode.Unconscious) return;
+  const dx = v.x - f.x, dz = v.z - f.z, dist = Math.sqrt(dx * dx + dz * dz) || 1e-6, nx = dx / dist, nz = dz / dist;
+  const wside = limbSide(f, d.limb), downed = isDown(v), va = v.action;
+  let zone = h.vol === Vol.Head ? Zone.Head : h.vol <= Vol.Shoulders ? Zone.Body : Zone.Legs;
+  const bearing = angleDelta(v.yaw, yawTo(v.x, v.z, f.x, f.z));
+  // On the victim's anatomical side. An attacker standing off to one side lands on that side whatever he throws.
+  let side = d.arcSide > 0.15 ? -wside : 0;
+  if (Math.abs(bearing) > 0.9) side = bearing > 0 ? -1 : 1;
+  if (zone === Zone.Legs) { const lead = h.vol === Vol.LeadThigh || h.vol === Vol.LeadShin, ls = -limbSide(v, Limb.RearLeg); side = lead ? ls : -ls; }
+
+  let quality = h.q * (downed ? 1 : rangeQuality(d, dist / rangeScale(ROSTER[f.def], isLegStrike(d)))) * (1 - 0.07 * f.repeatN);
+  if (f.stance !== ROSTER[f.def].stance) quality *= 0.92; // the other side is never quite as good
+  if (quality < 0.17) return; // brushed him: that is a miss, and costs what a miss costs
+  const closing = (f.vx - v.vx) * nx + (f.vz - v.vz) * nz;
+  let boost = 1 + clamp(closing * 0.1, -0.2, 0.3), unseen = Math.abs(bearing) > 1.15;
+  if (v.mode === Mode.Standing) {
+    if (va.kind === ActionKind.Strike) boost *= va.phase !== Phase.Recovery ? 1.32 : va.resolved <= HitResult.Miss || va.resolved === HitResult.Slipped ? 1.24 : 1.08;
+    else if (va.kind === ActionKind.Shoot || va.kind === ActionKind.TieUp) boost *= 1.25;
+    else if (va.kind === ActionKind.SwitchStance) boost *= 1.15;
+    if (d.arcUp >= 0.3 && zone === Zone.Head && v.hy < -0.2) { boost *= d.zone === Zone.Body ? 1.25 : 1.4; unseen = true; quality = Math.max(quality, 0.8); } // ducked into it
+    if (fenceGap(v) < 0.12 && zone !== Zone.Legs) boost *= 1.07; // nowhere for the head to go
+  }
+  opts.power = a.power; opts.zone = zone; opts.side = side; opts.x = h.x; opts.y = h.y; opts.z = h.z; opts.unseen = unseen; opts.result = undefined; opts.defended = 0;
+  opts.quality = clamp01(quality); opts.boost = boost;
+
+  // --- what is he doing about it?
+  const frontal = Math.abs(bearing) < 1.1, fresh = v.guard !== Guard.None && v.guardT <= PARRY_WINDOW - (v.body.stunTicks > 0 ? 3 : 0);
+  if (!downed && frontal && zone === Zone.Legs && va.kind === ActionKind.CheckKick && va.t >= 4 && va.t <= 19 && isKick(d)) opts.result = HitResult.Checked;
+  else if (!downed && frontal && fresh && v.guard === Guard.High && PARRYABLE(d) && zone === Zone.Head) opts.result = HitResult.Parried;
+  else if (!downed && frontal && fresh && v.guard === Guard.Low && zone === Zone.Body && isKick(d) && !d.spinning) opts.result = HitResult.Caught;
+  else if (h.vol === Vol.Shoulders) { opts.defended = 0.8; opts.zone = Zone.Head; }
+  else {
+    opts.defended = coverage(s, victim, d, zone, side, bearing);
+    if (zone === Zone.Body && va.kind === ActionKind.CheckKick && isKick(d) && frontal) opts.defended = Math.max(opts.defended, 0.55);
+  }
+  const wasStriking = va.kind === ActionKind.Strike, out = applyStrike(s, who, a.strike, opts, emit), res = lastHit.result, impact = lastHit.impact;
+  a.resolved = res;
+
+  if (res === HitResult.Parried) {
+    a.recovery += Math.round(7 + d.commit * 22); f.balance = Math.max(0, f.balance - 0.12 - d.commit * 0.2);
+    begin(v, ActionKind.Parry, 0, 0, 13); v.guard = Guard.High; v.guardT = STALE; spendStamina(s, victim, 0.002);
+    f.yawV += wside * 1.6;
+    return;
+  }
+  if (res === HitResult.Checked) { a.recovery += 9; return; }
+  if (res === HitResult.Caught) { if (tryEnterGrapple(s, victim, 'caughtKick', emit)) return; a.recovery += 8; f.balance = Math.max(0, f.balance - 0.3); return; }
+
+  // --- bodies move when they are hit
+  const heavy = s.weightClass === 1 ? 0.62 : 1, teep = d.weapon === Weapon.Foot && d.zone === Zone.Body;
+  const shove = (teep ? 1.5 + d.damage * 1.3 : 0.32 * impact + 0.12 * d.damage) * h.q * heavy * (v.balance < 0.5 ? 1.3 : 1);
+  if (v.mode === Mode.Standing && zone !== Zone.Legs) { v.vx += nx * shove; v.vz += nz * shove; if (teep) v.balance = Math.max(0, v.balance - 0.22); }
+  if (res === HitResult.Blocked) { a.recovery += Math.round(2 * d.commit * 4); return; }
+  if (v.mode !== Mode.Standing || out >= StrikeOutcome.Rocked) return;
+  reactToHit(s, victim, d, impact * heavy, wasStriking, zone);
+}
+/** Lesser reactions: timing broken, a strike spoiled. Shrinks with `stagger` so there is always a way out. */
+function reactToHit(s: MatchState, victim: number, d: StrikeDef, h: number, wasStriking: boolean, zone: number): void {
+  const v = s.fighters[victim], a = v.action, relief = 1 - 0.75 * v.stagger;
+  if (wasStriking && a.phase === Phase.Startup) {
+    if (h * relief > 0.42 + 0.35 * STRIKES[a.strike].commit) { setHitAction(v, ActionKind.HitReact, Math.round((7 + 7 * h) * relief)); v.stagger = clamp01(v.stagger + 0.3); }
+  } else if (wasStriking) { a.recovery += Math.round(clamp(h * 4, 0, 7) * relief); }
+  else if (h > 0.4) {
+    const t = Math.round(clamp(3 + 8 * h, 4, 17) * relief);
+    if (a.kind === ActionKind.HitReact && a.recovery - a.t >= t) return;
+    if (t >= 3) setHitAction(v, ActionKind.HitReact, t);
+    v.stagger = clamp01(v.stagger + 0.16 + 0.12 * h);
+  }
+  if (v.balance < 0.12 && a.kind !== ActionKind.Stumble && !isKick(d)) { setHitAction(v, ActionKind.Stumble, 20); v.balance = 0.35; }
+  if (zone === Zone.Legs && a.kind === ActionKind.None && wantsStanceChange(v) && h > 0.35) startSwitch(s, victim);
+}
+
+// ------------------------------------------------------------------------------------------------ being hurt
+/** Delayed body shots, lying on the canvas, getting back up. */
+export function stepHurt(s: MatchState, who: number, inp: InputFrame, emit: Emit): void {
+  const f = s.fighters[who], at = ROSTER[f.def].attr;
+  if (f.mode === Mode.Standing) {
+    if (f.crumpleT > 0 && --f.crumpleT === 0) {
+      if (f.crumple > 1.22) { knockDown(s, 1 - who, who, Math.round(80 + 70 * (f.crumple - 1)), emit); f.react.region = 1; f.body.wind = 1; f.stamina *= 0.5; }
+      else { setHitAction(f, ActionKind.Stunned, 38); f.action.dir = -1; f.stamina *= 0.75; f.body.wind = clamp01(f.body.wind + 0.4); }
+    }
+  } else if (f.mode === Mode.KnockedDown) {
+    if (f.downT > 0) f.downT--;
+    else {
+      const wants = inp.mx * inp.mx + inp.mz * inp.mz > 60 * 60 || (inp.b & (Btn.Disengage | Btn.Burst)) !== 0;
+      // Staying down is a choice (some men want the fight there), but not for ever.
+      if (f.action.kind === ActionKind.None && ((wants && f.body.stun < 0.75) || f.modeT > 420)) { f.mode = Mode.GettingUp; f.modeT = 0; f.buffer = 0; f.bufferT = 0; f.guard = 0; }
+    }
+  } else if (f.mode === Mode.GettingUp) {
+    const need = Math.round(50 * (1.25 - 0.4 * at.getUps * 0.01) * (1 + 0.5 * fatigueOf(f) + 0.35 * Math.max(legDamage(f, true), legDamage(f, false))) / (0.4 + 0.6 * WEIGHT_CLASSES[s.weightClass].getUp));
+    if (f.modeT >= need) { f.mode = Mode.Standing; f.modeT = 0; f.balance = 0.6; clearAction(f); }
+  }
+}
+/** 0..1 how hard he is working this tick, for recovery. */
+export function effortOf(s: MatchState, who: number): number {
+  const f = s.fighters[who], a = f.action, sp = Math.sqrt(f.vx * f.vx + f.vz * f.vz) / WEIGHT_CLASSES[s.weightClass].moveSpeed;
+  let e = 0.1 + 0.38 * Math.min(1.5, sp) + (f.guard !== Guard.None ? 0.16 : 0);
+  if (a.kind === ActionKind.Strike || a.kind === ActionKind.Shoot) e = Math.max(e, 0.65); else if (a.kind === ActionKind.Burst) e = 0.95;
+  return e;
+}
