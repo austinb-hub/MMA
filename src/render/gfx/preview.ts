@@ -1,7 +1,7 @@
 /** Select screen: one or two fighters breathing in studio light on a transparent background. */
 import * as THREE from 'three';
 import { ROSTER } from '../../data/roster';
-import type { FighterPreview, Quality } from '../../shared/renderer';
+import { PREVIEW_STAGE, type FighterPreview, type Quality } from '../../shared/renderer';
 import type { FighterState } from '../../shared/state';
 import { createFighterState } from '../../sim/combat';
 import { FighterAnim, newView } from '../anim/fighter';
@@ -28,13 +28,13 @@ class Preview implements FighterPreview {
     const mesh = new FighterMesh(a, ROSTER[i], slot, S.detail, this.strands, LEVELS[this.o.quality].layers), state = createFighterState(i, 0); state.x = state.z = 0; this.scene.add(mesh.group); this.slots[slot] = { mesh, anim: new FighterAnim(a.rig, i, S.clips), state, roster: i, t: 0 };
   }
   frame(dt: number): void {
-    const n = this.slots.filter(Boolean).length, v = this.v; let tall = 1.8;
+    const n = this.slots.filter(Boolean).length, v = this.v; let tall: number = PREVIEW_STAGE.shortest;
     for (let i = 0; i < 2; i++) {
       const s = this.slots[i]; if (!s) continue; s.t += dt; const f = s.state, k = s.anim.rig.k; f.breath = (s.t * 0.27) % 1;
-      v.s = f; v.x = f.x = n === 2 ? (i ? 0.62 : -0.62) : 0; v.z = 0; v.yaw = f.yaw = n === 2 ? (i ? -0.35 : 0.35) : 0.18 * Math.sin(s.t * 0.25); v.tick = s.t * 60; v.breath = f.breath; v.reactT = 9999; tall = Math.max(tall, s.anim.rig.height);
+      v.s = f; v.x = f.x = n === 2 ? (i ? PREVIEW_STAGE.stand : -PREVIEW_STAGE.stand) : 0; v.z = 0; v.yaw = f.yaw = n === 2 ? (i ? -0.35 : 0.35) : 0.18 * Math.sin(s.t * 0.25); v.tick = s.t * 60; v.breath = f.breath; v.reactT = 9999; tall = Math.max(tall, s.anim.rig.height);
       s.anim.frame(v, dt, undefined, vset(this.look, v.x + Math.sin(v.yaw) * 2, 1.65 * k, Math.cos(v.yaw) * 2 + 0.5), false); const g = s.anim.g.d; s.mesh.update(s.anim.pose, dt, f, { sweat: 0.12, flush: 0.12 }, { jaw: g[JAW], lids: g[LID], effort: 0, pain: 0, up: s.anim.gazeUp });
     }
-    const tan = Math.tan((this.cam.fov * Math.PI) / 360), d = Math.max((tall * 1.12) / (2 * tan), (n === 2 ? 2.5 : 1.35) / (2 * tan * this.cam.aspect)); this.cam.position.set(0, tall * 0.56, d); this.cam.lookAt(0, tall * 0.5, 0); this.gl.render(this.scene, this.cam);
+    const tan = Math.tan((this.cam.fov * Math.PI) / 360), d = Math.max((tall * PREVIEW_STAGE.headroom) / (2 * tan), (n === 2 ? 2.5 : 1.35) / (2 * tan * this.cam.aspect)); this.cam.position.set(0, tall * 0.56, d); this.cam.lookAt(0, tall * 0.5, 0); this.gl.render(this.scene, this.cam);
   }
   resize(w: number, h: number, dpr: number): void { this.gl.setPixelRatio(Math.min(dpr, LEVELS[this.o.quality].dpr)); this.gl.setSize(w, h, false); this.cam.aspect = w / Math.max(1, h); this.cam.updateProjectionMatrix(); }
   /** For the offline tools. */

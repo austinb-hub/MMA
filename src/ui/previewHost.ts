@@ -1,10 +1,10 @@
-import type { FighterPreview, Quality } from '../shared/renderer';
+import { PREVIEW_STAGE, type FighterPreview, type Quality } from '../shared/renderer';
 import { ROSTER } from '../data/roster';
 import { makePreview } from '../app/deps';
 import { h } from './dom';
 
-/** The preview stands its two fighters this far either side of the middle and frames the taller one with this headroom. */
-const STAND = 0.62, HEADROOM = 1.12, SHORTEST = 1.8, CROWN = 0.055;
+/** Share of the picture above the taller fighter's crown. */
+const CROWN = 0.055, { stand: STAND, headroom: HEADROOM, shortest: SHORTEST } = PREVIEW_STAGE;
 
 /**
  * One WebGL preview shared by the title, select and tale-of-the-tape screens. It moves between them with its

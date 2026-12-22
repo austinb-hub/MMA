@@ -23,3 +23,9 @@ export interface FighterPreview {
   resize(w: number, h: number, dpr: number): void;
   dispose(): void;
 }
+/**
+ * How the preview stages its fighters, in metres: each stands `stand` either side of the middle, and the picture is
+ * `headroom` times the taller one high (never framed for anyone shorter than `shortest`). The renderer draws to this
+ * and the menus cut posters out of the picture by it, so it is written down once.
+ */
+export const PREVIEW_STAGE = { stand: 0.62, headroom: 1.12, shortest: 1.8 } as const;
