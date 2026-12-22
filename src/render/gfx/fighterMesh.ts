@@ -39,6 +39,8 @@ const KIT_BLOOD = /* glsl */`
 float kn3(vec3 p){ return texture2D(uDetail, p.xy * 2.1 + p.z).z * .5 + texture2D(uDetail, p.zy * 5.3 + p.x * 1.7).z * .3 + texture2D(uDetail, p.xz * 11. + p.y).z * .2; }
 float stainOf(float a, float n){ return a <= .004 ? 0. : smoothstep(1. - a * .95, 1.12 - a * .7, n + .18) * (.4 + .6 * a); }`;
 const Q = new THREE.Quaternion();
+/** Nothing bulges, nothing is pressed. three.js starts a Vector4 with w = 1, and w is a height in metres here: whoever is never updated, like the referee, would be blown up. */
+const still = (): THREE.Vector4 => new THREE.Vector4(0, 0, 0, 0);
 export interface Look { sweat: number; flush: number }
 export class FighterMesh {
   readonly group = new THREE.Group(); readonly bones: BoneTexture; readonly paint: SkinPaint | null; readonly swell: Swell;
@@ -51,9 +53,9 @@ export class FighterMesh {
     const P = (n: string): [number, number, number] => { const i = rig.id[n] * 3; return [rig.rest[i], rig.rest[i + 1], rig.rest[i + 2]]; }, up = P('upper'), be = P('spine3');
     this.u = {
       dqT: { value: this.bones.tex }, uMask: { value: a.masks }, uRelief: { value: a.relief }, uDetail: { value: detail }, uFaceDmg: { value: this.paint?.face.texture ?? null }, uBodyDmg: { value: this.paint?.body.texture ?? null }, uBeads: { value: beads }, uTone: { value: toneOf(lum) }, uSweat: { value: 0 }, uFlush: { value: 0 }, uTime: { value: 0 },
-      uScatter: { value: new THREE.Vector3(0.125, 0.092, 0.08).multiplyScalar(0.55 + 0.75 * lum) }, uFace: { value: new THREE.Vector4() }, uMood: { value: new THREE.Vector3() },
-      uFlexAt: { value: this.muscles(P) }, uFlex: { value: new THREE.Vector4() }, uFlexLeg: { value: new THREE.Vector2() }, uPress: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) }, uPressN: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) },
-      uKitBlood: { value: new THREE.Vector4() }, uKitWet: { value: new THREE.Vector4(1, 1, 1, 1) }, uGuard: { value: 0 }, uRed: { value: new THREE.Vector2() }, uSway: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
+      uScatter: { value: new THREE.Vector3(0.125, 0.092, 0.08).multiplyScalar(0.55 + 0.75 * lum) }, uFace: { value: still() }, uMood: { value: new THREE.Vector3() },
+      uFlexAt: { value: this.muscles(P) }, uFlex: { value: still() }, uFlexLeg: { value: new THREE.Vector2() }, uPress: { value: Array.from({ length: 10 }, still) }, uPressN: { value: Array.from({ length: 10 }, still) },
+      uKitBlood: { value: still() }, uKitWet: { value: new THREE.Vector4(1, 1, 1, 1) }, uGuard: { value: 0 }, uRed: { value: new THREE.Vector2() }, uSway: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
       uCorner: { value: corner === 0 ? lin([0.09, 0.24, 0.62]) : corner === 1 ? lin([0.66, 0.07, 0.08]) : lin([0.1, 0.1, 0.1]) }, uIris: { value: lin(IRIS[a.id] ?? [0.2, 0.12, 0.06]) }, uHair: { value: lin(look?.hairColor ?? [0.1, 0.09, 0.08]) }, uStrand: { value: strands }, uLid: { value: new THREE.Vector2() }, uLayers: { value: layers }, uFade: { value: 1 },
     };
     this.skin(); this.kit(); this.eyes(); if (!def) for (const o of this.group.children as THREE.Mesh[]) { const m = o.material as THREE.Material; m.transparent = true; o.renderOrder = 1; }
@@ -139,7 +141,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
         if (kind > 2.5 && kind < 4.5) p += vec3(0., kind < 3.5 ? 1. : -1., 0.) * L * t * t * .38; // lashes curve away from the eye
         vec3 wp = dqPt(dqM, p), wd = dqRot(dqM[0], d), sd = normalize(cross(wd, cameraPosition - wp)); float dist = length(cameraPosition - wp), w = (kind > 4.5 ? iHow.x : max(iHow.x * uThin, dist * .00028)) * position.x * (1. - .25 * t) * (kind > 4.5 ? smoothstep(2.4, 1.1, dist * projScale) : 1.); /* body hair is only seen close up; from further off the skin's own tone says enough */ vec4 qi = vec4(-dqM[0].xyz, dqM[0].w); transformed = p + dqRot(qi, sd) * w; vHair = vec3(t, iDir.w, kind); }` }, (s) => softShadow(s)
       .replace('#include <common>', '#include <common>\nvarying vec3 vHair; uniform vec3 uHair; uniform float uSweat;')
-      .replace('#include <map_fragment>', 'diffuseColor.rgb = (uHair * .95 + .004) * vHair.y * mix(.62, 1.12, vHair.x) * (vHair.z > 2.5 && vHair.z < 4.5 ? .35 : 1.) * (1. - .3 * uSweat);')
+      .replace('#include <map_fragment>', 'diffuseColor.rgb = (uHair * .95 + .004) * vHair.y * mix(.62, 1.12, vHair.x) * (vHair.z > 2.5 && vHair.z < 4.5 ? .35 : 1.) * (1. - .3 * uSweat); if (vHair.z > 4.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .20, .14), .55);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); // a ribbon has no back')
       .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular = min(reflectedLight.directSpecular * (.22 + .35 * uSweat), vec3(.25)); reflectedLight.indirectSpecular *= .3;'), 'dq-strand');
     const o = this.add(g, m, false); o.renderOrder = 2.5; o.onBeforeRender = (_r, _s, cam): void => { const h = this.pose?.P[this.a.rig.id.head]; if (h && cam instanceof THREE.PerspectiveCamera) this.lens(Math.hypot(cam.position.x - h[0], cam.position.y - h[1], cam.position.z - h[2]), cam.fov); }; return o;

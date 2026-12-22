@@ -6,7 +6,7 @@ import { ClipLibrary } from '../anim/clips';
 import { fetchAsset } from './download';
 
 export const REFEREE = 'referee';
-export interface KitMeta { kv: number; kt: number; ev: number; et: number; hv: number; ht: number; drop: number; /** single hairs */ sn: number }
+export interface KitMeta { kv: number; kt: number; ev: number; et: number; hv: number; ht: number; drop: number; /** single hairs */ sn: number; /** heights of waist, hem and fork of the shorts, 0 without */ shorts: [number, number, number] }
 export interface FighterAssets {
   id: string; rig: Rig; body: THREE.BufferGeometry; kit: THREE.BufferGeometry; eyes: THREE.BufferGeometry; hair: THREE.BufferGeometry | null;
   albedo: THREE.Texture; relief: THREE.Texture; masks: THREE.Texture; kitMap: THREE.Texture;
@@ -93,7 +93,7 @@ export function loadFighter(id: string): Promise<FighterAssets> {
     if (M.hv) { const hv = R.f32(M.hv * 3), hn = R.f32(M.hv * 3), hu = R.f32(M.hv * 2), hl = R.f32(M.hv * 4), hi = R.u8(M.hv * 4), hw = R.u8(M.hv * 4), ht = R.u32(M.ht * 3), g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', attr(hv, 3)); g.setAttribute('normal', attr(hn, 3)); g.setAttribute('uv', attr(hu, 2)); g.setAttribute('hairLen', attr(hl, 4)); bones(g, hi, hw); g.setIndex(new THREE.BufferAttribute(ht, 1)); g.boundingSphere = big; hair = g; grown = hl; }
     const drop = R.u8(Math.ceil(raw(S) / 8)), quads = raw(S), keep = new Uint16Array((quads - M.drop) * 6); let o = 0;
     for (let f = 0; f < quads; f++) if (!(drop[f >> 3] & (128 >> (f & 7)))) for (const t of [f * 2, f * 2 + 1]) for (let c = 0; c < 3; c++) keep[o++] = S.index[t * 3 + c];
-    const body = new THREE.BufferGeometry(); body.setAttribute('position', attr(pos, 3)); const nor = weldedNormals(pos, S.index, S.of); body.setAttribute('normal', attr(nor, 3)); const tan = tangents(pos, nor, S.uv, S.index), rep = poreScale(pos, S.uv, S.index); for (let i = 0; i < V; i++) tan[i * 4 + 3] *= rep[i]; /* the sign is the side, the size is how often pores repeat */ body.setAttribute('aTan', attr(tan, 4)); body.setAttribute('uv', attr(S.uv, 2, true)); bones(body, S.bi, S.bw); ['mLid', 'mBrow', 'mLip', 'mPain', 'mRaise', 'mBlow'].forEach((n, i) => body.setAttribute(n, attr(face[i], 4, true))); body.setIndex(new THREE.BufferAttribute(keep, 1)); body.boundingSphere = big;
+    const body = new THREE.BufferGeometry(); body.setAttribute('position', attr(pos, 3)); const nor = weldedNormals(pos, S.index, S.of); tuck(pos, nor, S, M.shorts); body.setAttribute('normal', attr(nor, 3)); const tan = tangents(pos, nor, S.uv, S.index), rep = poreScale(pos, S.uv, S.index); for (let i = 0; i < V; i++) tan[i * 4 + 3] *= rep[i]; /* the sign is the side, the size is how often pores repeat */ body.setAttribute('aTan', attr(tan, 4)); body.setAttribute('uv', attr(S.uv, 2, true)); bones(body, S.bi, S.bw); ['mLid', 'mBrow', 'mLip', 'mPain', 'mRaise', 'mBlow'].forEach((n, i) => body.setAttribute(n, attr(face[i], 4, true))); body.setIndex(new THREE.BufferAttribute(keep, 1)); body.boundingSphere = big;
     const sn = M.sn, sr = R.u16(sn), so = R.i16(sn * 3), sd = R.i8(sn * 3), sh = R.u8(sn * 4), sk = R.u8(sn), iRoot = new Float32Array(sn * 4), iDir = new Float32Array(sn * 4), iHow = new Float32Array(sn * 4), iN = new Float32Array(sn * 3), sbi = new Uint8Array(sn * 4), sbw = new Uint8Array(sn * 4), strands = new THREE.InstancedBufferGeometry();
     for (let i = 0; i < sn; i++) { const v = sr[i]; for (let c = 0; c < 3; c++) { iRoot[i * 4 + c] = pos[v * 3 + c] + (so[i * 3 + c] / 32767) * 0.02; iDir[i * 4 + c] = sd[i * 3 + c] / 127; iN[i * 3 + c] = nor[v * 3 + c]; } iRoot[i * 4 + 3] = (sh[i * 4] / 255) * 0.05; iDir[i * 4 + 3] = (sh[i * 4 + 3] / 255) * 1.6; iHow[i * 4] = (sh[i * 4 + 1] / 255) * 0.0004; iHow[i * 4 + 1] = (sh[i * 4 + 2] / 255) * 1.2; iHow[i * 4 + 2] = sk[i]; iHow[i * 4 + 3] = ((i * 0.618034) % 1); for (let c = 0; c < 4; c++) { sbi[i * 4 + c] = S.bi[v * 4 + c]; sbw[i * 4 + c] = S.bw[v * 4 + c]; } }
     const inst = (a: ArrayLike<number> & ArrayBufferView, n: number, norm = false): THREE.InstancedBufferAttribute => new THREE.InstancedBufferAttribute(a as unknown as Float32Array, n, norm); strands.setAttribute('position', attr(new Float32Array([-1, 0, 0, 1, 0, 0, -0.8, 0.5, 0, 0.8, 0.5, 0, 0, 1, 0]), 3)); strands.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4]); strands.setAttribute('normal', inst(iN, 3)); strands.setAttribute('iRoot', inst(iRoot, 4)); strands.setAttribute('iDir', inst(iDir, 4)); strands.setAttribute('iHow', inst(iHow, 4)); strands.setAttribute('skI', inst(sbi, 4)); strands.setAttribute('skW', inst(sbw, 4, true));
@@ -110,6 +110,11 @@ export function loadFighter(id: string): Promise<FighterAssets> {
     return { id, rig, body, kit, eyes, hair, albedo, masks, relief, kitMap, roots, strands, strandRoots: sr };
   })();
   cache.set(id, p); p.catch(() => cache.delete(id)); return p;
+}
+/** Skin under the shorts lies 8 mm deeper than it is, from a finger's width inside each edge: what the cloth hides cannot come through it when a hip folds. */
+function tuck(pos: Float32Array, nor: Float32Array, S: Shared, [waist, hem]: readonly number[]): void {
+  if (!waist) return; const own = S.raw.bones.map((b) => /^(hips|spine|glute|thigh|shin)/.test(b.name)), step = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < S.raw.verts; i++) { let w = 0; for (let c = 0; c < 4; c++) if (own[S.bi[i * 4 + c]]) w += S.bw[i * 4 + c] / 255; const y = pos[i * 3 + 1], k = 0.008 * w * step(hem + 0.002, hem + 0.016, y) * step(waist - 0.002, waist - 0.016, y); if (k > 0) for (let c = 0; c < 3; c++) pos[i * 3 + c] -= nor[i * 3 + c] * k; }
 }
 const raw = (S: Shared): number => S.raw.tris / 2;
 export const rosterId = (i: number): string => ROSTER[i].id;

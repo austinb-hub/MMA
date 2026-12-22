@@ -74,7 +74,8 @@ def glove(kit, B, J, b, n, s):
     return shell(kit, b, n, m, off, uv, .50, 0, it=2, rim=.0012, cuts=(0.,), field=F), (F > .006) & (u > -.03) & (u < L - .005)
 
 CUT = {  # leg length (share of the thigh), how far the cloth stands off at the hem (m), depth of the folds (m), rise of the waist (m)
- 'board': (.80, .030, .0085, .044), 'muayThai': (.44, .050, .0150, .058), 'vale': (.50, .0026, 0, .042)}
+ 'board': (.80, .030, .0085, .044), 'muayThai': (.44, .036, .0085, .058), 'vale': (.50, .0026, 0, .042)}
+SPAN = {}  # waist, hem and fork of each man's shorts: the loader tucks the skin in between them
 HEM = {}  # where each man's hem lies in the print, for the stitching along it
 def shorts(kit, B, J, b, n, cut, sid):
     """A garment, not a second skin: a front and a back panel per side with real seams, an inseam, and a hem folded inwards. Rows lie at exact heights, so hems are straight whatever the body mesh does.
@@ -85,14 +86,14 @@ def shorts(kit, B, J, b, n, cut, sid):
     from scipy.spatial import cKDTree
     body = np.nonzero((wsum(T + ['shinL', 'shinR']) > .6))[0]; out = []
     def outline(y, side, c, M=96, h=.016):
-        near = .97 if tight else .2  # fitted cloth goes where the skin goes
+        near = .94 if tight else .2  # fitted cloth goes where the skin goes
         """Radius of the body round c at this height, in M directions, hollows bridged: cloth does not go into them."""
-        q = b[body]; q = q[np.abs(q[:, 1] - y) < h]; q = q[q[:, 0] * side > -.004] if side else q; a = np.arctan2(q[:, 0] - c[0], q[:, 2] - c[1]); r = np.hypot(q[:, 0] - c[0], q[:, 2] - c[1]); th = np.linspace(-np.pi, np.pi, M, endpoint=False); R = np.array([(r * np.where(np.cos(a - t) > near, np.cos(a - t), 0)).max() if len(r) else .1 for t in th]); x = np.stack([np.sin(th), np.cos(th)], 1)
+        q = b[body]; q = q[np.abs(q[:, 1] - y) < h]; q = q[q[:, 0] * side > -.004] if side else q; a = np.arctan2(q[:, 0] - c[0], q[:, 2] - c[1]); r = np.hypot(q[:, 0] - c[0], q[:, 2] - c[1]); th = np.linspace(-np.pi, np.pi, M, endpoint=False); R = np.array([(r * np.where(np.cos(a - t) > near, np.cos(a - t), 0)).max() if len(r) else .1 for t in th]); R = np.interp(th, th[R > .02], R[R > .02], period=2 * np.pi)
         D = np.cos(th[:, None] - th[None]); R2 = np.min(np.where(D > .15, R[None] / np.maximum(D, .15), 9), 1); R2 = R if tight else R2; R2 = (np.roll(R2, 1) + 2 * R2 + np.roll(R2, -1)) / 4; return lambda t: np.interp((t + np.pi) % (2 * np.pi), np.append(th + np.pi, 2 * np.pi), np.append(R2, R2[0]))
     for sd, e in (('L', 1), ('R', -1)):
         rows_o, rows_i, hang = [], [], None; phase = 1.3 if e > 0 else 4.1
         for r_, y in enumerate(ys):
-            u = np.clip((waist - y) / (waist - hem), 0, 1); s_ = np.linspace(0, 1, K); proud = .0042 if y > waist - band_ - .002 else .0022; low = np.clip((crotch - y) / (crotch - hem), 0, 1); off = proud + (gap - proud) * (low ** .7 if not tight else 0) + (.006 * np.clip((waist - band_ - y) / .12, 0, 1) if not tight else 0)
+            u = np.clip((waist - y) / (waist - hem), 0, 1); s_ = np.linspace(0, 1, K); proud = .0050 if y > waist - band_ - .002 else .0022; low = np.clip((crotch - y) / (crotch - hem), 0, 1); off = proud + (gap - proud) * (low ** .7 if not tight else 0) + (.006 * np.clip((waist - band_ - y) / .12, 0, 1) if not tight else 0)
             fold = deep * u ** 1.3 * (.6 * np.sin(s_ * 2 * np.pi * 3.2 + phase) + .4 * np.sin(s_ * 2 * np.pi * 5.7 + phase * 2.1 + u * 1.5)) * np.sin(np.pi * np.clip(s_ * 1.02, 0, 1)) ** .5
             if r_ <= nc:  # above the fork both sides share one outline round the hips
                 q = b[tor & (np.abs(b[:, 1] - y) < .014)]; c = np.array([0, (q[:, 2].min() + q[:, 2].max()) / 2]); f = outline(y, 0, c); th = e * s_ * np.pi; R = f(th) + off + fold; hang = None
@@ -104,20 +105,22 @@ def shorts(kit, B, J, b, n, cut, sid):
             w = np.clip(low / .35, 0, 1); w = w * w * (3 - 2 * w); fr = -e * (.62 - .10 * w); bk = e * (np.pi + (.62 - .10 * w)); th = fr + (bk - fr) * s_; R = R_(th) + fold; P = np.stack([c[0] + np.sin(th) * R, np.full(K, y), c[1] + np.cos(th) * R], 1); drop = fork.copy(); drop[:, 1] = y; P = drop * (1 - w) + P * w if low < .35 else P
             ti = np.linspace(0, 1, KI); thi = bk + (e * 2 * np.pi + fr - bk) * ti; Ri = R_(thi) + deep * low * .5 * np.sin(ti * 2 * np.pi * 2.4 + phase); I = np.stack([c[0] + np.sin(thi) * Ri, np.full(KI, y), c[1] + np.cos(thi) * Ri], 1); m = rows_i[0].copy(); m[:, 1] = y; I = m * (1 - w) + I * w if low < .35 else I; I[:, 0] = e * np.maximum(e * I[:, 0], .0035 * min(1, low * 8)); I[0], I[-1] = P[-1], P[0]; rows_o.append(P); rows_i.append(I)
         full = np.concatenate([rows_o[-1][:-1], rows_i[-1][:-1]]); c = full.mean(0)
-        def fold_in(row): inw = c - row; inw[:, 1] = 0; inw /= np.maximum(np.linalg.norm(inw, axis=1, keepdims=True), 1e-9); return [row + inw * .0022 + [0, -.0006, 0], row + inw * .0030 + [0, .010, 0], row + inw * .0034 + [0, .024, 0]]
-        O = np.array(rows_o + fold_in(rows_o[-1])); In = np.array(rows_i + fold_in(rows_i[-1])); Y = np.concatenate([ys, [hem, hem + .003, hem + .006]]); out.append((e, O, In, Y))
+        def fold_in(rows): row = rows[-1]; return [inset(row, .0022) + [0, -.0006, 0], inset(rows[-2], .0030), inset(rows[-3], .0034)]  # the lining lies inside the cloth at its own height, also where the leg flares
+        def inset(row, by): inw = c - row; inw[:, 1] = 0; inw /= np.maximum(np.linalg.norm(inw, axis=1, keepdims=True), 1e-9); return row + inw * by
+        O = np.array(rows_o + fold_in(rows_o)); In = np.array(rows_i + fold_in(rows_i)); Y = np.concatenate([ys, [hem, hem + .012, hem + .024]]); out.append((e, O, In, Y))
     tree = {e: (lambda ix: (cKDTree(b[ix]), ix))(body[b[body, 0] * e > -.002]) for e in (1, -1)}
     def weigh(P, e):
         """Moves with a blur of the skin beneath it. The shin has no say: a loose leg hangs from the thigh and does not bend at the knee."""
-        t, ix = tree[e]; d, i = t.query(P, 3 if tight else 14); w = 1 / (d + (.003 if tight else .012)) ** 2; w /= w.sum(1, keepdims=True); X = (W[ix[i]] * w[..., None]).sum(1); lg = 'L' if e > 0 else 'R'; X[:, ID['thigh' + lg]] += X[:, ID['shin' + lg]]; X[:, ID['shin' + lg]] = 0; other = 'R' if e > 0 else 'L'
-        mid = np.abs(P[:, 0]) < .004; m = X.copy(); flip = [BONES.index(x[:-1] + ('R' if x[-1] == 'L' else 'L')) if x[-1] in 'LR' and x[:-1] + ('R' if x[-1] == 'L' else 'L') in ID else q_ for q_, x in enumerate(BONES)]; m = .5 * (X + X[:, flip]); X[mid] = m[mid]; return X / X.sum(1, keepdims=True)
+        t, ix = tree[e]; d, i = t.query(P, 14); near = tight | (P[:, 1] > waist - band_ - .02); d = np.where(near[:, None] & (np.arange(14) > 2), 9., d); w = 1 / (d + np.where(near, .003, .012)[:, None]) ** 2;  # the band grips him, the leg hangs
+        w /= w.sum(1, keepdims=True); X = (W[ix[i]] * w[..., None]).sum(1); lg = 'L' if e > 0 else 'R'; X[:, ID['thigh' + lg]] += X[:, ID['shin' + lg]]; X[:, ID['shin' + lg]] = 0; other = 'R' if e > 0 else 'L'
+        mid = np.abs(P[:, 0]) < .004; m = X.copy(); flip = [BONES.index(x[:-1] + ('R' if x[-1] == 'L' else 'L')) if x[-1] in 'LR' and x[:-1] + ('R' if x[-1] == 'L' else 'L') in ID else q_ for q_, x in enumerate(BONES)]; m = .5 * (X + X[:, flip]); X[mid] = m[mid]; f = sm(.10, .75, (crotch - P[:, 1]) / (crotch - hem)); X *= 1 - f[:, None]; X[:, ID['thigh' + lg]] += f; return X / X.sum(1, keepdims=True)
     px = lambda x, y: np.stack([x / 1024, y / 512], -1); vy = lambda Y: 30 + (waist - Y) / (.62 * k) * 440
     def panel(G, Y, u, e, rough, sheen, skip=0):
         R_, C = G.shape[:2]; P = G.reshape(-1, 3); X = weigh(P, e).reshape(R_, C, -1)
         for _ in range(1 if tight else 5): X[1:-1] = .5 * X[1:-1] + .25 * (X[:-2] + X[2:])
         i = np.arange(R_ * C).reshape(R_, C); q = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4); q = q if e > 0 else q[:, ::-1]; kit.add(P, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), X.reshape(-1, X.shape[-1]), px(np.repeat(u[None], R_, 0), np.repeat(np.clip(vy(Y), 1, 511)[:, None], C, 1)).reshape(-1, 2), rough, sheen, 0)
         kit.loose[-1] = np.repeat(np.clip((crotch + .03 - np.minimum(Y, waist)) / max(.05, crotch - hem), 0, 1)[:, None], C, 1).reshape(-1) * (0 if tight else 1)
-    HEM[sid] = float(vy(hem)); rough, sheen = (.62, .35) if tight else (.80, .8); mid = K // 2
+    HEM[sid] = float(vy(hem)); SPAN[sid] = [round(float(waist), 4), round(float(hem), 4), round(float(crotch), 4)]; rough, sheen = (.62, .35) if tight else (.80, .8); mid = K // 2
     for e, O, In, Y in out:
         s_ = np.linspace(0, 1, K); u = 160 + s_ * 320 if e > 0 else 160 - s_ * 320; panel(O[:, :mid + 1], Y, u[:mid + 1], e, rough, sheen); panel(O[:, mid:], Y, u[mid:] + (0 if e > 0 else 640), e, rough, sheen); panel(In, np.concatenate([Y[nc:]]), np.linspace(196, 214, KI), e, rough, sheen)
     leg = wsum(['thighL', 'thighR', 'gluteL', 'gluteR', 'shinL', 'shinR']); return tor & (b[:, 1] < waist - .008) & (b[:, 1] > crotch) | (leg > .45) & (b[:, 1] <= crotch + .02) & (b[:, 1] > hem + (.052 if not tight else .003) * k)
@@ -211,7 +214,7 @@ def strands(sid, L, B, J, b, n, A):
     if c:
         g = lambda p, s: np.exp(-(((b - p) / s) ** 2).sum(1)); trunk = wsum(['chest', 'upper', 'spine1', 'spine2', 'spine3', 'hips']); fr = np.clip(n[:, 2] * 2, 0, 1); dens = trunk * fr * (g(np.array([.045, J['uarmL'][1] - .09, J['upper'][2] + .15]), [.075, .075, .12]) + g(np.array([-.045, J['uarmL'][1] - .09, J['upper'][2] + .15]), [.075, .075, .12]) + .9 * g(np.array([0, J['spine2'][1], J['spine2'][2] + .15]), [.020, .13, .10])); limb = .30 * (wsum(['farmL', 'farmR', 'farmTL', 'farmTR']) * np.clip(-n[:, 2] * .5 + .7, 0, 1) + .8 * wsum(['shinL', 'shinR']))
         P, N, D, root, v0 = sow(c, dens + limb); lb = D * 0 + 1; arm = (np.abs(P[:, 0]) > J['uarmL'][0] + .02); side = np.sign(P[:, 0])[:, None]; d = np.where(arm[:, None], flat(np.stack([np.sign(P[:, 0]) * .3, 0 * lb - .8, 0 * lb - .3], 1), N), flat(np.concatenate([side * -.55, 0 * side - .75, 0 * side], 1), N)) + N * .35 + rng.normal(size=(len(P), 3)) * .28
-        put(P, root, b[v0], d, np.where(arm | (P[:, 1] < J['hips'][1]), .009, .014) * rng.uniform(.6, 1.2, len(P)), .10 * rng.uniform(.8, 1.2, len(P)), .8 * rng.random(len(P)), rng.uniform(.8, 1.3, len(P)), 5)
+        put(P, root, b[v0], d, np.where(arm | (P[:, 1] < J['hips'][1]), .009, .014) * rng.uniform(.6, 1.2, len(P)), .055 * rng.uniform(.8, 1.2, len(P)), .8 * rng.random(len(P)), rng.uniform(.8, 1.3, len(P)), 5)
     root, off, d, ln, w, cu, sh, kd = (np.concatenate(x) for x in zip(*O)); o = rng.permutation(len(root)); q8 = lambda x, k: np.clip(np.round(x * k), 0, 255).astype(np.uint8)  # shuffled, so that any first part of them is a thinner head of the same hair
     return dict(root=root[o].astype(np.uint16), off=np.clip(np.round(off[o] / .02 * 32767), -32767, 32767).astype(np.int16), dir=np.round(d[o] * 127).astype(np.int8), how=np.stack([q8(ln[o], 255 / .05), q8(w[o], 255 / .4), q8(cu[o], 255 / 1.2), q8(sh[o], 255 / 1.6)], 1), kind=kd[o].astype(np.uint8))
 
@@ -324,10 +327,10 @@ def main():
             for s in 'LR':
                 _, h = glove(kit, B, J, b, n, s); skip |= h
                 if L['kneeSleeves'] and s == 'L' or sid == 'kobakhia' and L['kneeSleeves']: y = J['shin' + s][1]; band(kit, J, b, n, s, y + .115, y - .12, ('thigh', 'shin'), .0032, 1)
-                if L['ankleSupports']: y = J['foot' + s][1]; m = (wsum(['shin' + s, 'foot' + s, 'toe' + s]) > .9) & (b[:, 1] < y + .10) & (b[:, 2] < J['toe' + s][2] - .045) & ~((b[:, 1] < y - .02) & (b[:, 2] < J['foot' + s][2] - .035)); shell(kit, b, n, m, np.full(NB, .0028), lambda p, nn: np.repeat(swatch(1), len(p), 0), .9, .5, it=1)
+                if L['ankleSupports']: y = J['foot' + s][1]; heel = np.hypot(b[:, 1] - (y - .055), b[:, 2] - (J['foot' + s][2] - .058)) - .040; lie_ = np.where(wsum(['shin' + s, 'foot' + s, 'toe' + s]) > .9, np.minimum.reduce([y + .10 - b[:, 1], J['toe' + s][2] - .045 - b[:, 2], heel]), -1.); shell(kit, b, n, lie_ > 0, np.full(NB, .0030), lambda p, nn: np.repeat(swatch(1), len(p), 0), .9, .5, it=1, cuts=(0.,), field=lie_)  # open at heel and toes, every edge a clean curve
             skip |= shorts(kit, B, J, b, n, L['shorts']['cut'], sid)
             if L['hair'] == 'topknot': bun(kit, B, J)
         else: skip |= referee(kit, B, J, b, n)
-        meta[sid] = pack(sid, kit, dict(eyes=eyes(B), hair=hair(L or dict(hair='short', beard='none'), B, J, b, n, A), strands=strands(sid, L or dict(hair='short', beard='none'), B, J, b, n, A)), skip); atlas(sid, L); print(sid, meta[sid], os.path.getsize(f'{OUT}/{sid}.bin') // 1024, 'KB')
+        meta[sid] = pack(sid, kit, dict(eyes=eyes(B), hair=hair(L or dict(hair='short', beard='none'), B, J, b, n, A), strands=strands(sid, L or dict(hair='short', beard='none'), B, J, b, n, A)), skip); meta[sid]['shorts'] = SPAN.get(sid, [0, 0, 0]); atlas(sid, L); print(sid, meta[sid], os.path.getsize(f'{OUT}/{sid}.bin') // 1024, 'KB')
     if len(sys.argv) == 1: json.dump(meta, open(f'{OUT}/kit.json', 'w'), separators=(',', ':'))
 main()
