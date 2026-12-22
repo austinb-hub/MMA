@@ -26,4 +26,4 @@ for (const q of rows) {
   for (const [i, m] of (q.stand ?? q.cloth ?? []).entries()) { skin = Math.max(skin, m.cm2); share = Math.max(share, m.share); worst.push([m.cm2, m.share, q.f[i], q.pos ?? 0, q.top ?? 0]); if (m.cm2 > PATCH || m.share > SHARE) bad.push(`fighter ${q.f[i]} ${q.pos ? `pos ${q.pos} top ${q.top}` : 'standing'}: skin through the shorts, patch ${m.cm2} cm2, ${(m.share * 100).toFixed(1)}%`); }
 }
 worst.sort((a, b) => b[0] - a[0]); console.log(`bodies: furthest beyond the joints ${far} m; largest patch of skin through cloth ${skin} cm2, largest share ${(share * 100).toFixed(1)}% over ${worst.length} views`); console.log('worst (cm2, share, fighter, pos, top):', worst.slice(0, 12).map((x) => x.join('/')).join('  '));
-if (bad.length) { console.log(`${bad.length} failures`); console.log(bad.slice(0, 25).join('\n')); process.exit(1); } console.log('ok');
+if (bad.length) { console.log(`${bad.length} failures`); console.log(bad.slice(0, 40).join('\n')); process.exit(1); } console.log('ok');

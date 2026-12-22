@@ -87,10 +87,10 @@ def shorts(kit, B, J, b, n, cut, sid):
     from scipy.spatial import cKDTree
     body = np.nonzero((wsum(T + ['shinL', 'shinR']) > .6))[0]; out = []
     def outline(y, side, c, M=96, h=.016):
-        near = .94 if tight else .2  # fitted cloth goes where the skin goes
+        fit = tight and y < waist - band_ - .008; near = .94 if fit else .2  # fitted cloth goes where the skin goes; the band bridges the hollow of the back
         """Radius of the body round c at this height, in M directions, hollows bridged: cloth does not go into them."""
         q = b[body]; q = q[np.abs(q[:, 1] - y) < h]; q = q[q[:, 0] * side > -.004] if side else q; a = np.arctan2(q[:, 0] - c[0], q[:, 2] - c[1]); r = np.hypot(q[:, 0] - c[0], q[:, 2] - c[1]); th = np.linspace(-np.pi, np.pi, M, endpoint=False); R = np.array([(r * np.where(np.cos(a - t) > near, np.cos(a - t), 0)).max() if len(r) else .1 for t in th]); R = np.interp(th, th[R > .02], R[R > .02], period=2 * np.pi)
-        D = np.cos(th[:, None] - th[None]); R2 = np.min(np.where(D > .15, R[None] / np.maximum(D, .15), 9), 1); R2 = R if tight else R2; R2 = (np.roll(R2, 1) + 2 * R2 + np.roll(R2, -1)) / 4; return lambda t: np.interp((t + np.pi) % (2 * np.pi), np.append(th + np.pi, 2 * np.pi), np.append(R2, R2[0]))
+        D = np.cos(th[:, None] - th[None]); R2 = np.min(np.where(D > .15, R[None] / np.maximum(D, .15), 9), 1); R2 = R if fit else R2; R2 = (np.roll(R2, 1) + 2 * R2 + np.roll(R2, -1)) / 4; return lambda t: np.interp((t + np.pi) % (2 * np.pi), np.append(th + np.pi, 2 * np.pi), np.append(R2, R2[0]))
     for sd, e in (('L', 1), ('R', -1)):
         rows_o, rows_i, hang = [], [], None; phase = 1.3 if e > 0 else 4.1
         for r_, y in enumerate(ys):
@@ -115,11 +115,11 @@ def shorts(kit, B, J, b, n, cut, sid):
         """Moves with a blur of the skin beneath it. The shin has no say: a loose leg hangs from the thigh and does not bend at the knee."""
         t, ix = tree[e]; d, i = t.query(P, 14); near = tight | (P[:, 1] > waist - band_ - .02); d = np.where(near[:, None] & (np.arange(14) > 2), 9., d); w = 1 / (d + np.where(near, .003, .012)[:, None]) ** 2;  # the band grips him, the leg hangs
         w /= w.sum(1, keepdims=True); X = (W[ix[i]] * w[..., None]).sum(1); lg = 'L' if e > 0 else 'R'; X[:, ID['thigh' + lg]] += X[:, ID['shin' + lg]] * (not slack); X[:, ID['shin' + lg]] *= slack; other = 'R' if e > 0 else 'L'
-        mid = np.abs(P[:, 0]) < .004; m = X.copy(); flip = [BONES.index(x[:-1] + ('R' if x[-1] == 'L' else 'L')) if x[-1] in 'LR' and x[:-1] + ('R' if x[-1] == 'L' else 'L') in ID else q_ for q_, x in enumerate(BONES)]; m = .5 * (X + X[:, flip]); X[mid] = m[mid]; f = 0 * P[:, 1] if slack else sm(.10, .75, (crotch - P[:, 1]) / (crotch - hem)); X *= 1 - f[:, None]; X[:, ID['thigh' + lg]] += f; return X / X.sum(1, keepdims=True)
+        mid = np.abs(P[:, 0]) < .004; m = X.copy(); flip = [BONES.index(x[:-1] + ('R' if x[-1] == 'L' else 'L')) if x[-1] in 'LR' and x[:-1] + ('R' if x[-1] == 'L' else 'L') in ID else q_ for q_, x in enumerate(BONES)]; m = .5 * (X + X[:, flip]); X[mid] = m[mid]; f = 0 * P[:, 1] if slack or tight else sm(.10, .75, (crotch - P[:, 1]) / (crotch - hem)); X *= 1 - f[:, None]; X[:, ID['thigh' + lg]] += f; return X / X.sum(1, keepdims=True)
     px = lambda x, y: np.stack([x / 1024, y / 512], -1); vy = lambda Y: 30 + (waist - Y) / ((1.2 if slack else .62) * k) * 440
     def panel(G, Y, u, e, rough, sheen, skip=0):
         R_, C = G.shape[:2]; P = G.reshape(-1, 3); X = weigh(P, e).reshape(R_, C, -1)
-        for _ in range(1 if tight else 5): X[1:-1] = .5 * X[1:-1] + .25 * (X[:-2] + X[2:])
+        for _ in range(0 if tight else 5): X[1:-1] = .5 * X[1:-1] + .25 * (X[:-2] + X[2:])
         i = np.arange(R_ * C).reshape(R_, C); q = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4); q = q if e > 0 else q[:, ::-1]; kit.add(P, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), X.reshape(-1, X.shape[-1]), px(np.repeat(u[None], R_, 0), np.repeat(np.clip(vy(Y), 1, 511)[:, None], C, 1)).reshape(-1, 2), rough, sheen, 0)
         kit.loose[-1] = (.35 if slack else 1.) * np.repeat(np.clip((crotch + .03 - np.minimum(Y, waist)) / max(.05, crotch - hem), 0, 1)[:, None], C, 1).reshape(-1) * (0 if tight else 1)
     HEM[sid] = float(vy(hem)); SPAN[sid] = [round(float(waist), 4), round(float(hem), 4), round(float(crotch), 4)]; rough, sheen = (.62, .35) if tight else (.80, .8); mid = K // 2
