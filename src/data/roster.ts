@@ -94,7 +94,7 @@ export interface WeightClassDef {
   id: WeightClass; name: string; limit: string;
   moveSpeed: number;      // m/s baseline forward
   accel: number;          // m/s^2
-  strikeTime: number;     // multiplier on strike ticks
+  strikeTime: number;     // multiplier on strike ticks. A measured jab needs 0.2 s from the first visible movement and 0.4 s in all, a round kick half a second and more
   power: number;          // multiplier on damage
   staminaCost: number;    // multiplier
   grappleTime: number;    // multiplier on transition ticks
@@ -107,7 +107,7 @@ export interface WeightClassDef {
   weight: number;         // multiplier on what lying under them costs, and on how settled a top position gets
 }
 export const WEIGHT_CLASSES: readonly WeightClassDef[] = [
-  { id: WeightClass.Lightweight, name: 'Lightweight', limit: '155 lb', moveSpeed: 1.95, accel: 13, strikeTime: 1, power: 1, staminaCost: 1, grappleTime: 1, scramble: 1, getUp: 1, chin: 1.03, trunk: 1, legs: 1, shove: 1, turn: 1, weight: 1 },
-  { id: WeightClass.Heavyweight, name: 'Heavyweight', limit: '265 lb', moveSpeed: 1.5, accel: 8.5, strikeTime: 1.14, power: 1.45, staminaCost: 1.35, grappleTime: 1.22, scramble: 0.6, getUp: 0.75, chin: 1.25, trunk: 1.38, legs: 1.42, shove: 0.62, turn: 0.8, weight: 1.25 },
+  { id: WeightClass.Lightweight, name: 'Lightweight', limit: '155 lb', moveSpeed: 1.85, accel: 8.6, strikeTime: 1.28, power: 1.04, staminaCost: 1, grappleTime: 1, scramble: 1, getUp: 1, chin: 1.03, trunk: 1, legs: 1, shove: 1, turn: 1, weight: 1 },
+  { id: WeightClass.Heavyweight, name: 'Heavyweight', limit: '265 lb', moveSpeed: 1.42, accel: 6.2, strikeTime: 1.44, power: 1.47, staminaCost: 1.35, grappleTime: 1.22, scramble: 0.6, getUp: 0.75, chin: 1.25, trunk: 1.38, legs: 1.42, shove: 0.62, turn: 0.8, weight: 1.25 },
 ];
 export const fightersIn = (w: WeightClass): number[] => ROSTER.map((f, i) => (f.weightClass === w ? i : -1)).filter((i) => i >= 0);

@@ -102,3 +102,9 @@ Figures: `tools/grapple-audit.ts` on phase 4's code. All 24 pairings, both sides
 - The picture used to be chosen by counting processor cores, and rebuilt at the same level after the graphics driver had stopped it. On a Windows computer the browser then refused 3D altogether. Now (`src/app/graphics.ts`) it starts at Low, times the card while loading, climbs only if that is easy, and goes one level lighter after any failure, for good. New level `lite` (`src/render/gfx/lite.ts`): no shadows, simpler light, painted bruises and blood replaced by simple marks. In software it takes a sixth of the work of the others. **None of this has been seen on the computer that had the problem, or on any real graphics card.**
 - The website was played by two browsers on one machine, over the public relays too. **Two homes with two routers have not been tried.**
 - First report from a real computer (AMD Radeon 740M, Windows, Edge 159, D3D11): the driver goes down at the end of loading, at every level, while the fighters on the menu draw fine. Cause not known yet. `src/render/gfx/probe.ts` now draws one thing at a time on a card that has not proved itself, names the one that stopped the driver in the graphics report, and leaves it out from then on. The browser blocks 3D after each such stop, so each one costs a restart of the browser.
+
+## Weight and form (December 2026)
+
+- The mass layer (`live.ts`) works standing only. Clinch, ground and falls keep the systems they had.
+- A rear uppercut thrown from under about 0.7 m still flicks the upper arm or the hand for a frame now and then: the fist has no room and the solver finds two answers.
+- Blows are about 30% slower than before. Balance was checked CPU against CPU (192 fights per class: win rates within noise, same number landed per minute). Defence windows were left as they were, so parries and slips are a little easier for people. How it feels in the hands is untested.

@@ -63,19 +63,21 @@ def shell(kit, b, n, mask, offset, uvf, rough, sheen, it=2, rim=.0025, cuts=(), 
 def swatch(i): return np.array([[(672 + (i % 5) * 64 + 24) / 1024, (400 + (i // 5) * 56 + 20) / 512]])
 def glove(kit, B, J, b, n, s):
     o = np.array(B['anchors']['hand' + s][1:]); o /= np.linalg.norm(o); wr = J['hand' + s]; kn = (J['f31' + s] + J['f41' + s]) / 2; ax = (kn - wr) / np.linalg.norm(kn - wr); L = np.linalg.norm(kn - wr); u = (b - wr) @ ax; o = o - (o @ ax) * ax; o /= np.linalg.norm(o); side = np.cross(ax, o)
-    hand = wsum(['hand' + s, 'farmT' + s, 'farm' + s] + fingers(s)) > .97; F = np.where(hand, u + .052, -1.); thumb = wsum([f'f1{k}{s}' for k in (1, 2, 3)])
+    hand = wsum(['hand' + s, 'farmT' + s, 'farm' + s] + fingers(s)) > .97; F = np.where(hand, u + .046, -1.); thumb = wsum([f'f1{k}{s}' for k in (1, 2, 3)])
     for f in range(1, 6):  # each finger comes out of its own hole
-        j1, j2 = J[f'f{f}1{s}'], J[f'f{f}2{s}']; d = (j2 - j1) / np.linalg.norm(j2 - j1); own = wsum([f'f{f}{k}{s}' for k in (1, 2, 3)]) > .5; F = np.where(own, np.minimum(F, (.024 if f > 1 else np.linalg.norm(j2 - j1) + .008) - (b - j1) @ d), F)
+        j1, j2 = J[f'f{f}1{s}'], J[f'f{f}2{s}']; d = (j2 - j1) / np.linalg.norm(j2 - j1); own = wsum([f'f{f}{k}{s}' for k in (1, 2, 3)]) > .5; F = np.where(own, np.minimum(F, (.033 if f > 1 else np.linalg.norm(j2 - j1) + .008) - (b - j1) @ d), F)
     palm = np.minimum.reduce([(n @ o - .25) * .03, u - .020, L - .004 - u, (.35 - thumb) * .05]); F = np.minimum(F, -palm); m = F > 0  # the palm is open for grappling: only the strap and the finger loops go round
     back = np.clip(-(n @ o), 0, 1); x = (b - kn) @ side
-    pad = sm(.028, .05, u) * sm(L + .034, L + .016, u) * back ** .6 * sm(.062, .048, np.abs(x + 0)); strap = sm(-.052, -.046, u) * sm(.004, -.004, u)
-    off = .0032 + .0165 * pad * (1 - .8 * thumb) + .0035 * strap + .004 * thumb * back
+    # The padding is one block over the knuckles, thick at the front and gone at the wrist: it bridges the gaps between them and has a top of its own.
+    up = (b - wr) @ -o; on = hand & (n @ o < .1) & (thumb < .3) & (np.abs(x) < .06); us = np.linspace(-.02, L + .05, 36); top = np.array([np.quantile(up[on & (np.abs(u - q) < .009)], .93) if (on & (np.abs(u - q) < .009)).sum() > 3 else 0 for q in us]); top = np.convolve(np.pad(top, 2, 'edge'), np.ones(5) / 5, 'valid')
+    pad = sm(.026, .044, u) * sm(L + .034, L + .021, u) * sm(-.02, .35, -(n @ o)) * sm(.050, .036, np.abs(x)) * (1 - sm(.1, .5, thumb)); lift = np.clip(np.interp(u, us, top) - .0110 * (x / .042) ** 2 - up, 0, .012) + .0125 - .0045 * sm(.020, .042, np.abs(x)); b = b - o * (pad * lift)[:, None]
+    strap = sm(-.046, -.042, u) * sm(-.006, -.010, u); off = .0034 + .0030 * pad + .0042 * strap + .0045 * thumb * back + .0025 * sm(.002, .03, u) * back
     def uv(p, nn): q = p - wr; a = q @ ax; c = q @ side; bk = (nn @ o) < .1; return np.stack([np.where(bk, (832 + c * 1500), 832 + 60 + c * 200) / 1024, np.where(bk, 40 + (a + .06) * 1500, 300 + a * 100) / 512], 1)
     return shell(kit, b, n, m, off, uv, .50, 0, it=2, rim=.0012, cuts=(0.,), field=F), (F > .006) & (u > -.03) & (u < L - .005)
 
 CUT = {  # 'slacks' are the referee's trousers: down to the shoe, with a crease
  'slacks': (0, .020, .0030, .030),  # leg length (share of the thigh), how far the cloth stands off at the hem (m), depth of the folds (m), rise of the waist (m)
- 'board': (.80, .030, .0085, .044), 'muayThai': (.47, .024, .0065, .058), 'vale': (.50, .0040, 0, .042)}
+ 'board': (.76, .030, .0085, .112), 'muayThai': (.45, .024, .0065, .118), 'vale': (.48, .0040, 0, .106)}
 SPAN = {}  # waist, hem and fork of each man's shorts: the loader tucks the skin in between them
 HEM = {}  # where each man's hem lies in the print, for the stitching along it
 def shorts(kit, B, J, b, n, cut, sid):
@@ -83,7 +85,7 @@ def shorts(kit, B, J, b, n, cut, sid):
     The cloth hangs from the widest place above it. Returns the mask of skin that can be dropped because cloth always covers it."""
     k = B['hi'][1] / 1.8; length, gap, deep, rise = CUT[cut]; slack = cut == 'slacks'; T = ['hips', 'spine1', 'spine2', 'spine3', 'gluteL', 'gluteR', 'thighL', 'thighR']; tor = wsum(T) > .5; crotch = b[tor & (np.abs(b[:, 0]) < .012) & (b[:, 1] < J['hips'][1])][:, 1].min() - (.012 if cut != 'vale' else .003)
     waist = J['spine1'][1] + rise * k; L = J['thighL'][1] - J['shinL'][1]; hem = .050 if slack else J['thighL'][1] - L * length; K, KI = 26, 12  # columns from the middle of the front to the middle of the back, and round the inside of the leg
-    tight = cut == 'vale'; band_ = {'muayThai': .055, 'board': .040, 'vale': .030, 'slacks': .034}[cut]; ys = np.concatenate([[waist, waist - .004, waist - band_ * .5, waist - band_, waist - band_ - .006], np.linspace(waist - band_ - .03, crotch, 9), np.linspace(crotch, hem + .024, 24 if slack else 11 if cut == 'board' else 8)[1:], [hem + .012, hem]]); nc = 5 + 8  # row index of the crotch
+    tight = cut == 'vale'; band_ = {'muayThai': .055, 'board': .040, 'vale': .030, 'slacks': .034}[cut]; ys = np.concatenate([[waist, waist - .004, waist - band_ * .5, waist - band_, waist - band_ - .006], np.linspace(waist - band_ - .03, crotch, 11), np.linspace(crotch, hem + .024, 24 if slack else 11 if cut == 'board' else 8)[1:], [hem + .012, hem]]); nc = 5 + 10  # row index of the crotch
     from scipy.spatial import cKDTree
     body = np.nonzero((wsum(T + ['shinL', 'shinR']) > .6))[0]; out = []
     def outline(y, side, c, M=96, h=.016):
@@ -116,7 +118,7 @@ def shorts(kit, B, J, b, n, cut, sid):
         t, ix = tree[e]; d, i = t.query(P, 14); near = tight | (P[:, 1] > waist - band_ - .02); d = np.where(near[:, None] & (np.arange(14) > 2), 9., d); w = 1 / (d + np.where(near, .003, .012)[:, None]) ** 2;  # the band grips him, the leg hangs
         w /= w.sum(1, keepdims=True); X = (W[ix[i]] * w[..., None]).sum(1); lg = 'L' if e > 0 else 'R'; X[:, ID['thigh' + lg]] += X[:, ID['shin' + lg]] * (not slack); X[:, ID['shin' + lg]] *= slack; other = 'R' if e > 0 else 'L'
         mid = np.abs(P[:, 0]) < .004; m = X.copy(); flip = [BONES.index(x[:-1] + ('R' if x[-1] == 'L' else 'L')) if x[-1] in 'LR' and x[:-1] + ('R' if x[-1] == 'L' else 'L') in ID else q_ for q_, x in enumerate(BONES)]; m = .5 * (X + X[:, flip]); X[mid] = m[mid]; f = 0 * P[:, 1] if slack or tight else sm(.10, .75, (crotch - P[:, 1]) / (crotch - hem)); X *= 1 - f[:, None]; X[:, ID['thigh' + lg]] += f; return X / X.sum(1, keepdims=True)
-    px = lambda x, y: np.stack([x / 1024, y / 512], -1); vy = lambda Y: 30 + (waist - Y) / ((1.2 if slack else .62) * k) * 440
+    px = lambda x, y: np.stack([x / 1024, y / 512], -1); vy = lambda Y: 30 + (waist - Y) / ((1.2 if slack else .68) * k) * 440
     def panel(G, Y, u, e, rough, sheen, skip=0):
         R_, C = G.shape[:2]; P = G.reshape(-1, 3); X = weigh(P, e).reshape(R_, C, -1)
         for _ in range(0 if tight else 5): X[1:-1] = .5 * X[1:-1] + .25 * (X[:-2] + X[2:])
@@ -234,7 +236,7 @@ def atlas(sid, L):
     """Prints and relief. RGB is the cloth, A its height (128 = level, 4 mm full scale): seams, stitches, ribbing, quilting. Coordinates are in the 1024x512 layout; a fighter's is drawn twice as large."""
     from scipy.ndimage import gaussian_filter
     Q = 2 if L else 1; im = Image.new('RGB', (1024 * Q, 512 * Q), (24, 24, 26)); hh = Image.new('L', im.size, 128); d, g = ImageDraw.Draw(im), ImageDraw.Draw(hh); font = lambda s: ImageFont.truetype('/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf', int(s * Q)); rgb = lambda c, k=1.0: tuple(int(min(1, x * k) * 255) for x in c); X = lambda *a: [v * Q for v in a]; P2 = lambda ps: [(x * Q, y * Q) for x, y in ps]
-    S = L['shorts'] if L else dict(cut='ref', main='#1b1c21', trim='#2a2c31'); main, trim = hexc(S['main']), hexc(S['trim']); cut = S['cut']; bh = {'muayThai': 39, 'board': 28, 'vale': 21, 'ref': 13}.get(cut, 0); top = 30; d.rectangle(X(0, 0, 640, 512), fill=rgb(main)); apart = abs(trim.mean() - main.mean()) > .15
+    S = L['shorts'] if L else dict(cut='ref', main='#1b1c21', trim='#2a2c31'); main, trim = hexc(S['main']), hexc(S['trim']); cut = S['cut']; bh = {'muayThai': 35.5, 'board': 26, 'vale': 19.5, 'ref': 13}.get(cut, 0); top = 30; d.rectangle(X(0, 0, 640, 512), fill=rgb(main)); apart = abs(trim.mean() - main.mean()) > .15
     def stitch(ps, col, w=1.0, dash=5):
         """A row of thread, with the cloth pulled down along it."""
         g.line(P2(ps), fill=92, width=int(3.2 * Q))
@@ -262,13 +264,13 @@ def atlas(sid, L):
         im.paste(im.crop((0, 0, 32 * Q, 512 * Q)), (640 * Q, 0)); hh.paste(hh.crop((0, 0, 32 * Q, 512 * Q)), (640 * Q, 0))
         # gloves: x = 832 is the middle of the back of the hand, 1.5 px a millimetre; y = 40 + (from the wrist + 60 mm)
         gl = hexc(L['gloves']); hi_, lo_ = rgb(gl, 1.75), rgb(gl, .62); d.rectangle(X(672, 0, 1023, 392), fill=rgb(gl)); g.rectangle(X(672, 0, 1023, 392), fill=128)
-        for y0, y1 in ((146, 208), (213, 262), (266, 300)):  # rolls of padding across the back, split over the fingers
+        for y0, y1 in ((184, 252), (256, 304)):  # the block over the knuckles, scored between the fingers and once across where it bends
             for x0, x1 in ((770, 799), (802, 831), (834, 863), (866, 894)):
                 for q in range(6): g.rounded_rectangle(X(x0 + q * 1.6, y0 + q * 1.6, x1 - q * 1.6, y1 - q * 1.6), 6 * Q, fill=134 + q * 9)
                 d.rounded_rectangle(X(x0, y0, x1, y1), 6 * Q, outline=lo_, width=Q)
-        stitch([(764, 142), (900, 142), (900, 306)], hi_, .9, 4); stitch([(764, 142), (764, 306)], hi_, .9, 4); stitch([(764, 210), (900, 210)], hi_, .8, 4)
-        for x in range(700, 1000, 40): g.line(P2([(x, 104), (x + 18, 128)]), fill=118, width=Q)
-        t = Image.new('L', (60 * Q, 26 * Q), 0); ImageDraw.Draw(t).text(X(30, 13), 'HK', font=font(23), fill=255, anchor='mm'); im.paste((206, 206, 200), (802 * Q, 112 * Q), t.rotate(180))
+        stitch([(764, 179), (900, 179), (900, 306)], hi_, .9, 4); stitch([(764, 179), (764, 306)], hi_, .9, 4); stitch([(700, 124), (964, 124)], hi_, .8, 4)
+        for x in (786, 878): g.line(P2([(x, 126), (x + (832 - x) * -.12, 178)]), fill=112, width=int(1.6 * Q))
+        t = Image.new('L', (60 * Q, 26 * Q), 0); ImageDraw.Draw(t).text(X(30, 13), 'HK', font=font(24), fill=255, anchor='mm'); im.paste((226, 226, 220), (802 * Q, 138 * Q), t.rotate(180))
         # wrist: strap, then tape in the corner's colour, wound at a slant
         g.rectangle(X(672, 26, 1023, 100), fill=138); [g.line(P2([(672, y), (1023, y + 9)]), fill=108, width=int(1.6 * Q)) for y in range(20, 98, 13)]
         for y in range(300, 392, 5): g.line(P2([(672, y), (1023, y)]), fill=116, width=Q)

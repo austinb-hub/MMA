@@ -9,12 +9,14 @@ import type { InputFrame } from '../../src/shared/input';
 import type { MatchState, SimEvent } from '../../src/shared/state';
 import { cloneState, describeSlots, flatten, hashState } from '../../src/shared/stateCodec';
 import { angleDelta, yawTo } from '../../src/shared/math';
-import { ROSTER } from '../../src/data/roster';
+import { ROSTER, WEIGHT_CLASSES } from '../../src/data/roster';
 
 const IDLE: InputFrame = { b: 0, mx: 0, mz: 0 };
 const { LeadPunch: LP, RearPunch: RP, LeadKick: LK, RearKick: RK, Body: B, Mod: M, Power: P, Guard: G, Head: H, Burst: X } = Btn;
 type Script = (t: number, s: MatchState) => InputFrame;
 const idle: Script = () => IDLE;
+/** Moments below are given for a blow at the pace of the tables; lightweights throw at this one. */
+const at_ = (tick: number): number => Math.round(tick * WEIGHT_CLASSES[0].strikeTime);
 const tap = (b: number, at = 0, mx = 0, mz = 0): Script => (t) => (t === at ? { b, mx, mz } : IDLE);
 const hold = (b: number, mx = 0, mz = 0): Script => () => ({ b, mx, mz });
 
@@ -91,7 +93,7 @@ describe('timing and combinations', () => {
   };
   it('a cross flows out of a jab; two rear hands do not', () => {
     const d = STRIKES[StrikeId.Cross], full = d.startup + d.active + d.recovery;
-    expect(secondAt(LP, RP)).toBeLessThan(20); expect(secondAt(RP, RP)).toBeGreaterThan(full * 0.75);
+    expect(secondAt(LP, RP)).toBeLessThan(at_(20)); expect(secondAt(RP, RP)).toBeGreaterThan(full * 0.75);
     expect(secondAt(LP, RP)).toBeLessThan(secondAt(LP, LP));
   });
   it('a missed head kick is a different order of mistake from a missed jab', () => {
@@ -105,7 +107,7 @@ describe('timing and combinations', () => {
   });
   it('Disengage pulls a strike early and is too late once it is committed', () => {
     const early = arena(1.2); run(early, 8, (t) => ({ b: t === 0 ? RP : t === 4 ? Btn.Disengage : 0, mx: 0, mz: 0 })); expect(early.fighters[0].action.kind).toBe(ActionKind.None);
-    const late = arena(1.2); run(late, 14, (t) => ({ b: t === 0 ? RP : t === 10 ? Btn.Disengage : 0, mx: 0, mz: 0 })); expect(late.fighters[0].action.kind).toBe(ActionKind.Strike);
+    const late = arena(1.2); run(late, at_(14), (t) => ({ b: t === 0 ? RP : t === at_(10) ? Btn.Disengage : 0, mx: 0, mz: 0 })); expect(late.fighters[0].action.kind).toBe(ActionKind.Strike);
   });
   it('tired, hurt and heavy men are slower', () => {
     const t = { startup: 0, active: 0, recovery: 0 }, s = arena(1.2), f = s.fighters[0];
@@ -137,16 +139,16 @@ describe('defence', () => {
   });
   it('a slip timed after the punch is committed beats it; slipping too early does not', () => {
     const slip = (at: number): Script => (t) => (t >= at && t < at + 10 ? { b: H, mx: 0, mz: 127 } : IDLE);
-    expect(rate(landed, 1.15, tap(RP), slip(5))).toBeLessThan(0.25);
+    expect(rate(landed, 1.15, tap(RP), slip(at_(5)))).toBeLessThan(0.25);
     expect(rate(landed, 1.15, tap(RP, 14), slip(0))).toBeGreaterThan(0.7);
   });
   it('a duck goes under hooks and head kicks, and into knees and uppercuts', () => {
     const duck = (at: number): Script => (t) => (t >= at && t < at + 14 ? { b: H, mx: 0, mz: 0 } : IDLE);
-    expect(rate(landed, 0.95, tap(RP | M), duck(6))).toBeLessThan(0.2);
-    expect(rate(landed, 1.25, tap(RK | P), duck(15))).toBeLessThan(0.2);
+    expect(rate(landed, 0.95, tap(RP | M), duck(at_(6)))).toBeLessThan(0.2);
+    expect(rate(landed, 1.25, tap(RK | P), duck(at_(15)))).toBeLessThan(0.2);
     const hurt = (b: number, dist: number, d: Script): number => { let sum = 0; for (let i = 0; i < 40; i++) { const s = arena(dist, 0, 1, 5 + i * 31); sum += contacts(run(s, 60, tap(b), d)).reduce((x, c) => x + (c.region === Region.Head ? c.power : 0), 0); } return sum / 40; };
-    expect(hurt(RK | M, 0.85, duck(8))).toBeGreaterThan(1); expect(hurt(RK | M, 0.85, idle)).toBeLessThan(0.05);
-    expect(hurt(RP | P | B, 0.85, duck(6))).toBeGreaterThan(hurt(RP | P | B, 0.85, idle) * 1.15);
+    expect(hurt(RK | M, 0.85, duck(at_(8)))).toBeGreaterThan(1); expect(hurt(RK | M, 0.85, idle)).toBeLessThan(0.05);
+    expect(hurt(RP | P | B, 0.85, duck(at_(6)))).toBeGreaterThan(hurt(RP | P | B, 0.85, idle) * 1.15);
   });
   it('a pull makes a jab fall short', () => {
     const pull: Script = (t) => (t >= 3 && t < 14 ? { b: H, mx: -127, mz: 0 } : IDLE);
@@ -154,21 +156,21 @@ describe('defence', () => {
   });
   it('a fresh guard parries a straight, a held one only covers, and mashing guard never parries', () => {
     const parried = (c?: Contact): boolean => c?.result === HitResult.Parried;
-    expect(rate(parried, 1.15, tap(RP), (t) => (t >= 7 ? { b: G, mx: 0, mz: 0 } : IDLE))).toBeGreaterThan(0.9);
+    expect(rate(parried, 1.15, tap(RP), (t) => (t >= at_(7) ? { b: G, mx: 0, mz: 0 } : IDLE))).toBeGreaterThan(0.9);
     expect(rate(parried, 1.15, tap(RP, 20), hold(G))).toBe(0);
     expect(rate(parried, 1.15, tap(RP, 40), (t) => ({ b: t % 4 < 2 ? G : 0, mx: 0, mz: 0 }))).toBeLessThan(0.15);
-    const s = arena(1.15); run(s, 60, tap(RP), (t) => (t >= 7 ? { b: G, mx: 0, mz: 0 } : IDLE), (st) => st.fighters[1].action.kind === ActionKind.Parry);
+    const s = arena(1.15); run(s, 60, tap(RP), (t) => (t >= at_(7) ? { b: G, mx: 0, mz: 0 } : IDLE), (st) => st.fighters[1].action.kind === ActionKind.Parry);
     expect(s.fighters[0].action.recovery).toBeGreaterThan(STRIKES[StrikeId.Cross].recovery + 5);
   });
   it('a timed check hurts the kicker, a late one does not', () => {
     const check = (at: number): Script => tap(G | LK, at);
     let kicker = 0, checked = 0;
-    for (let i = 0; i < 30; i++) { const s = arena(1.2, 0, 1, i * 11 + 3), c = contacts(run(s, 60, tap(RK), check(7)))[0]; if (c?.result === HitResult.Checked) checked++; kicker += s.fighters[0].body.rightLeg - Math.max(s.fighters[1].body.leftLeg, s.fighters[1].body.rightLeg); }
+    for (let i = 0; i < 30; i++) { const s = arena(1.2, 0, 1, i * 11 + 3), c = contacts(run(s, 60, tap(RK), check(at_(7))))[0]; if (c?.result === HitResult.Checked) checked++; kicker += s.fighters[0].body.rightLeg - Math.max(s.fighters[1].body.leftLeg, s.fighters[1].body.rightLeg); }
     expect(checked).toBeGreaterThan(26); expect(kicker).toBeGreaterThan(0);
-    expect(rate(landed, 1.2, tap(RK), check(17))).toBeGreaterThan(0.8);
+    expect(rate(landed, 1.2, tap(RK), check(at_(17)))).toBeGreaterThan(0.8);
   });
   it('a body kick is caught by a low guard closed at the right moment, and grappling takes over', () => {
-    expect(rate((_, s) => s.grapple.pos !== 0, 1.3, tap(RK | B), (t) => (t >= 17 ? { b: G | B, mx: 0, mz: 0 } : IDLE))).toBeGreaterThan(0.8);
+    expect(rate((_, s) => s.grapple.pos !== 0, 1.3, tap(RK | B), (t) => (t >= at_(17) ? { b: G | B, mx: 0, mz: 0 } : IDLE))).toBeGreaterThan(0.8);
   });
   it('spamming head movement makes it smaller and dearer', () => {
     const s = arena(2.4); let first = 0, last = 0;
@@ -182,7 +184,7 @@ describe('phase 3: what QA found', () => {
   it('guard comes up as soon as a hand could have thrown again, not when the whole punch is over', () => {
     let at = -1; const full = STRIKES[StrikeId.Cross].startup + STRIKES[StrikeId.Cross].active + STRIKES[StrikeId.Cross].recovery;
     const q = arena(1.15); run(q, 60, (t) => (t === 0 ? { b: RP, mx: 0, mz: 0 } : t >= 13 ? { b: G, mx: 0, mz: 0 } : IDLE), idle, (st) => { if (at < 0 && st.fighters[0].guard) at = st.tick; return at > 0; });
-    expect(at).toBeGreaterThan(12); expect(at).toBeLessThan(full - 6);
+    expect(at).toBeGreaterThan(12); expect(at).toBeLessThan(at_(full) - 6);
     const k = arena(2.6); let kick = -1; run(k, 120, (t) => (t === 0 ? { b: RK | P, mx: 0, mz: 0 } : t >= 13 ? { b: G, mx: 0, mz: 0 } : IDLE), idle, (st) => { if (kick < 0 && st.fighters[0].guard) kick = st.tick; return kick > 0; });
     expect(kick).toBeGreaterThan(at + 20); // a head kick has to come back first
   });
@@ -205,7 +207,7 @@ describe('phase 3: what QA found', () => {
     const m = arena(3); run(m, 1500, (t) => ({ b: t % 250 === 0 ? RK | X : t % 125 === 0 ? RP : 0, mx: 0, mz: 0 }), hold(0, -127, 60)); expect(m.fighters[0].repeatN).toBeLessThan(spam);
   });
   it('a parried man is open: the answer comes sooner and harder', () => {
-    const at = (parry: boolean): number => { const s = arena(1.15); let n = -1; run(s, 60, tap(RP), (t) => (t >= 7 && t < 14 ? { b: parry ? G : 0, mx: 0, mz: 0 } : t === 17 ? { b: RP, mx: 0, mz: 0 } : IDLE), (st) => { const a = st.fighters[1].action; if (a.kind === ActionKind.Strike) n = a.startup; return n >= 0; }); return n; };
+    const at = (parry: boolean): number => { const s = arena(1.15); let n = -1; run(s, 60, tap(RP), (t) => (t >= at_(7) && t < at_(14) ? { b: parry ? G : 0, mx: 0, mz: 0 } : t === at_(17) ? { b: RP, mx: 0, mz: 0 } : IDLE), (st) => { const a = st.fighters[1].action; if (a.kind === ActionKind.Strike) n = a.startup; return n >= 0; }); return n; };
     expect(at(true)).toBeLessThan(at(false));
   });
   it('nothing is blocked from behind', () => {

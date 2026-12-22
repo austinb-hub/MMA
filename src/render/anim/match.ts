@@ -2,7 +2,8 @@
 import type { MatchState } from '../../shared/state';
 import { DT } from '../../shared/constants';
 import { cloneState } from '../../shared/stateCodec';
-import { ActionKind, MatchPhase, Mode } from '../../shared/ids';
+import { STRIKES } from '../../sim/combat/strikes';
+import { ActionKind, Limb, MatchPhase, Mode } from '../../shared/ids';
 import { BREAK, DECISION, INTRO, STOPPED_TICKS } from '../../sim/match/timing';
 import { type Vec, smooth, v3, vset } from '../core/q';
 import type { Rig } from '../body/rig';
@@ -88,6 +89,17 @@ export class MatchAnim {
     }
     const ex = tx - a[0], ez = tz - a[2], e = Math.hypot(ex, ez), step = Math.min(e, 1.6 * dt, e * 9 * dt + 0.0005); if (e > 1e-6) { a[0] += (ex / e) * step; a[2] += (ez / e) * step; } if (!this.started) a[0] = a[2] = 0; this.besides(i);
   }
+  /**
+   * Both men as bodies. Everything above says what each wants to do; here his weight has its say, the blow that has just landed goes
+   * through him, and where the two touch they push each other. Holds have a contact solver of their own (grapple/press.ts), falls theirs.
+   */
+  private weigh(c: MatchState, held: boolean, cut: readonly boolean[]): void {
+    const F = this.f, up = [0, 1].map((i) => !held && !cut[i] && this.started && !F[i].grounded && c.fighters[i].mode === Mode.Standing);
+    for (let i = 0; i < 2; i++) { const f = F[i]; if (!up[i]) { f.live.clear(); continue; } f.ready(); f.live.begin(f.solver.pose); }
+    for (let i = 0; i < 2; i++) { const b = up[i] ? F[i].shock.fresh : null; if (!b) continue; F[i].shock.fresh = null; F[i].live.strike(b, this.v[i].yaw); const a = c.fighters[1 - i].action, d = a.kind === ActionKind.Strike ? STRIKES[a.strike] : null; if (d && up[1 - i] && d.limb <= Limb.RearHand) { const lead = c.fighters[1 - i].stance === 0 ? 0 : 1; F[1 - i].live.recoil(d.limb === Limb.LeadHand ? lead : 1 - lead, b.n, b.m); } }
+    for (let n = 0; n < 2; n++) for (let i = 0; i < 2; i++) if (up[i]) F[i].live.half(up[1 - i] ? F[1 - i].live : null, up[1 - i] ? F[1 - i].solver.caps : null);
+    for (let i = 0; i < 2; i++) if (up[i]) { F[i].live.dress(F[i].solver, F[i].solver.plant); F[i].live.steady(F[i].solver); F[i].settle(DT); }
+  }
   /** One tick for both men. */
   private step(p: MatchState, c: MatchState, alpha: number): void {
     const dt = DT; for (let i = 0; i < 2; i++) this.was[i].copy(this.f[i].solver.pose);
@@ -102,6 +114,7 @@ export class MatchAnim {
     if (held) for (let i = 0; i < 2; i++) { this.f[i].grounded = true; const g = c.grapple; this.f[i].finish(this.v[i], dt, this.seam[i] * 2 ** 40 + 8 * 4096 + g.pos * 1024 + g.move * 8 + g.top * 2 + g.side + (g.sub.id * 16 + g.sub.stage) * 65536 * 4, 0, true); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
     else { this.pair.rest(); if (++this.n % 4 === 0) this.pair.prepare(); }
     if (!held) for (let i = 0; i < 2; i++) { this.f[i].frame(this.v[i], dt, this.started ? this.f[1 - i].solver.caps : undefined, this.head[1 - i], cut[i]); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
+    this.weigh(c, held, cut);
     for (let i = 0; i < 2; i++) this.face[i].update(this.f[i].solver.pose, c, i, dt, this.head[1 - i], this.v[i].reactT, /full|goatee|moustache/.test(this.f[i].def.look.beard) ? 0.45 : 1);
     if (cut[0] || cut[1]) this.touch.clear(); this.touch.update(c, dt);
     for (let i = 0; i < 2; i++) if (cut[i]) this.was[i].copy(this.f[i].solver.pose);

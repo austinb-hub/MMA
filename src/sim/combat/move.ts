@@ -81,7 +81,7 @@ export function stepMovement(s: MatchState, who: number, inp: InputFrame): void 
         break;
       case ActionKind.Shoot: if (a.t <= a.startup) { vf = 1.5 * wc.moveSpeed; vr = 0; planted = 1; acc *= 2.5; } else planted = 0.1; break;
       case ActionKind.TieUp: planted *= 0.8; break;
-      case ActionKind.HitReact: planted *= 0.4; break;
+      case ActionKind.HitReact: planted *= 0.4; acc *= 0.42; break; // knocked off his feet's plan: what pushed him has to be walked off, he cannot simply stop
       case ActionKind.Stunned: planted *= 0.35; acc *= 0.5; break;
       case ActionKind.Stumble: {
         // Running after his own balance: carried the way the blow sent him, the stick only bends it.

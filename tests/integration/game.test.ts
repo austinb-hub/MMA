@@ -50,7 +50,7 @@ describe('referee and cameras', () => {
 
 describe('picture and simulation agree', () => {
   it('when a blow lands, the drawn weapon is at the drawn body, standing, in the clinch and on the floor', async () => {
-    const parts = await runBundled<ContactJob, [number[], number[]]>('tests/bundled/contact.ts', [{ fighters: [2, 3], seed: 51, ticks: 16000 }, { fighters: [6, 7], seed: 151, ticks: 16000 }, { fighters: [5, 6], seed: 141, ticks: 16000 }, { fighters: [0, 1], seed: 91, ticks: 16000 }]), air = [parts.flatMap((p) => p[0]), parts.flatMap((p) => p[1])];
+    const parts = await runBundled<ContactJob, [number[], number[]]>('tests/bundled/contact.ts', [{ fighters: [2, 3], seed: 51, ticks: 16000 }, { fighters: [6, 7], seed: 151, ticks: 16000 }, { fighters: [5, 6], seed: 141, ticks: 16000 }, { fighters: [0, 1], seed: 91, ticks: 16000 }, { fighters: [4, 5], seed: 61, ticks: 16000 }, { fighters: [1, 3], seed: 71, ticks: 16000 }]), air = [parts.flatMap((p) => p[0]), parts.flatMap((p) => p[1])];
     const stat = (v: number[]): { med: number; far: number } => { const o = [...v].sort((x, y) => x - y); return { med: o[o.length >> 1], far: v.filter((x) => x > 0.1).length / v.length }; }, up = stat(air[0]), held = stat(air[1]);
     expect(air[0].length).toBeGreaterThan(100); expect(air[1].length).toBeGreaterThan(60);
     // Measured at integration: standing 2.6 cm median and 7% beyond 10 cm; clinch and ground -0.4 cm and 12%. Before: 3.5 / 17% and 10.6 / 52%.

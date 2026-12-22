@@ -373,7 +373,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
 
   // --- bodies move when they are hit
   const heavy = WEIGHT_CLASSES[s.weightClass].shove, teep = d.weapon === Weapon.Foot && d.zone === Zone.Body;
-  const shove = (teep ? (0.9 + d.damage * 1.1) * (1 - 0.25 * Math.min(2, f.repeatN)) * (res === HitResult.Blocked ? 0.5 : 1) : 0.32 * impact + 0.12 * d.damage) * h.q * heavy * (v.balance < 0.5 ? 1.3 : 1);
+  const shove = (teep ? (0.9 + d.damage * 1.1) * (1 - 0.25 * Math.min(2, f.repeatN)) * (res === HitResult.Blocked ? 0.5 : 1) : 0.52 * impact + 0.18 * d.damage) * h.q * heavy * (v.balance < 0.5 ? 1.3 : 1);
   if (v.mode === Mode.Standing && zone !== Zone.Legs) { v.vx += nx * shove; v.vz += nz * shove; if (teep) v.balance = Math.max(0, v.balance - 0.22); }
   if (res === HitResult.Blocked) { a.recovery += Math.round(2 * d.commit * 4); return; }
   if (v.mode !== Mode.Standing || out >= StrikeOutcome.Rocked) return;
