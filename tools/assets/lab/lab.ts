@@ -46,6 +46,7 @@ const lab = {
   runCam(script: any[], local: 0 | 1 = 0): any { const c = cameraFor(s!); if (c !== camMode) mr!.setCamera(camMode = c); return lab.run(script, true, local); },
   edit(fn: string): void { new Function('s', fn)(s); }, camera(m: any): void { mr!.setCamera(m); }, settle(n: number): void { (mr as any).skipDraw = true; for (let i = 0; i < n; i++) mr!.frame({ prev: s!, curr: s!, alpha: 1 }, [], 1 / 30, 0); (mr as any).skipDraw = false; },
   /** One render frame of dt seconds without advancing the sim: replays and camera moves. */
+  /** Another picture size, as when the resolution is lowered. */ size(a: number, b: number): void { mr!.resize(a, b, 1); },
   tick(dt: number, draw = false): void { (mr as any).skipDraw = !draw; mr!.frame({ prev: s!, curr: s!, alpha: 1 }, [], dt, 0); (mr as any).skipDraw = false; }, state(): any { return { phase: s!.phase, phaseT: s!.phaseT, finish: s!.finish, winner: s!.winner, modes: s!.fighters.map((f) => f.mode) }; },
   /** The referee at a given solidity, drawn without moving anything else. */
   fadeRef(f: number): void { const m = mr as any; for (let i = 0; i < 3; i++) { m.skipDraw = i < 2; const keep = m.clearOfLens; m.clearOfLens = () => f; mr!.frame({ prev: s!, curr: s!, alpha: 1 }, [], 1 / 60, 0); m.clearOfLens = keep; } },
