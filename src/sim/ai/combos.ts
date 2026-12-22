@@ -42,19 +42,22 @@ const SIGNATURE: Record<string, readonly Beat[][]> = {
 };
 /** Counters: quick, straight at the opening. */
 export const COUNTERS: readonly Beat[][] = [[S.Cross], [S.Cross, S.LeadHook], [S.LeadHook], [S.RearUppercut, S.LeadHook], [S.Jab, S.Cross], [S.RearLowKick], [S.Overhand]];
+/** For a man coming in with his hands reaching. */
+export const INTERCEPT: readonly Beat[][] = [[S.RearUppercut], [S.Cross, S.LeadHook], [S.RearKnee], [S.LeadHook], [S.RearTeep], [S.Jab, S.Cross]];
 export const SWARM: readonly Beat[][] = [[S.Cross, S.LeadHook, S.RearHook], [S.LeadHook, S.RearHook, S.LeadUppercut], [S.Jab, S.Cross, S.LeadHook, S.Cross], [S.LeadBodyHook, S.RearUppercut, S.LeadHook], [S.RearElbow, S.LeadHook]];
 
 /** How well one beat suits this man, 0..~1.5. */
 function fit(f: FighterDef, b: Beat): number {
   const a = f.attr, st = f.style;
-  if (isEntry(b)) return b === Entry.Plum ? 0.2 + 1.2 * st.clinchBias * a.clinch * 0.01 : b === Entry.TieUp ? 0.1 + 1.1 * st.clinchBias : 0.05 + 1.6 * st.takedownBias * a.takedowns * 0.01;
+  // Tying up is a plan, not a habit: people who do not want to be there do not go there.
+  if (isEntry(b)) return b === Entry.Plum ? 0.75 * st.clinchBias * a.clinch * 0.01 : b === Entry.TieUp ? (st.clinchBias < 0.2 ? 0 : 0.6 * st.clinchBias + 0.25 * st.subBias) : st.takedownBias < 0.1 ? 0 : 1.35 * st.takedownBias * a.takedowns * 0.01 + 0.2 * st.subBias;
   const d = STRIKES[b];
-  if (isLegStrike(d)) return (isKick(d) ? 0.12 + 1.5 * st.kickBias : 0.3 + 0.8 * st.clinchBias) * (a.kickSpeed + a.kickPower) * 0.006;
+  if (isLegStrike(d)) return (isKick(d) ? 0.3 + 1.9 * st.kickBias : 0.3 + 0.8 * st.clinchBias) * (a.kickSpeed + a.kickPower) * 0.006;
   return (0.35 + 0.9 * (1 - st.kickBias)) * (a.handSpeed + a.handPower) * 0.006;
 }
 export function repertoire(f: FighterDef, maxBeats: number): Combo[] {
   const out: Combo[] = [], add = (list: readonly Beat[][], k: number): void => {
-    for (const beats of list) { const cut = beats.slice(0, maxBeats); let w = 1e9; for (const b of cut) w = Math.min(w, fit(f, b)); out.push({ beats: cut, weight: w * k }); }
+    for (const beats of list) { const cut = beats.slice(0, maxBeats); let sum = 0; for (const b of cut) sum += fit(f, b); const last = cut[cut.length - 1]; out.push({ beats: cut, weight: (isEntry(last) ? fit(f, last) : sum / cut.length) * k }); }
   };
   add(COMMON, 0.55); add(SIGNATURE[f.id] ?? [], 1.9);
   return out;

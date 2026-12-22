@@ -33,10 +33,10 @@ export interface Skill {
   reads: number;
 }
 export const SKILLS: readonly Skill[] = [
-  { delay: 22, defend: 0.3, timing: 0, combo: 2, pace: 0.55, range: 0.12, feint: 0, punish: 0.15, grapple: 0.2, reads: 0 },
-  { delay: 17, defend: 0.52, timing: 0.1, combo: 3, pace: 0.8, range: 0.07, feint: 0.05, punish: 0.4, grapple: 0.5, reads: 0.35 },
-  { delay: 14, defend: 0.72, timing: 0.25, combo: 4, pace: 1, range: 0.04, feint: 0.12, punish: 0.7, grapple: 0.75, reads: 0.7 },
-  { delay: 12, defend: 0.88, timing: 0.42, combo: 5, pace: 1.12, range: 0.02, feint: 0.18, punish: 0.95, grapple: 0.93, reads: 1 },
+  { delay: 22, defend: 0.3, timing: 0, combo: 2, pace: 0.65, range: 0.12, feint: 0, punish: 0.15, grapple: 0.2, reads: 0 },
+  { delay: 17, defend: 0.52, timing: 0.2, combo: 3, pace: 0.85, range: 0.07, feint: 0.05, punish: 0.4, grapple: 0.5, reads: 0.35 },
+  { delay: 13, defend: 0.74, timing: 0.45, combo: 4, pace: 0.95, range: 0.04, feint: 0.12, punish: 0.7, grapple: 0.75, reads: 0.7 },
+  { delay: 12, defend: 0.88, timing: 0.65, combo: 4, pace: 1, range: 0.02, feint: 0.18, punish: 0.95, grapple: 0.93, reads: 1 },
 ];
 export interface Cpu { think(s: MatchState): InputFrame }
 
@@ -55,7 +55,7 @@ export function createCpu(who: 0 | 1, level: Level, seed: number): Cpu {
         // Always happy to get on with it.
         return out(s.phaseT > 100 && s.phaseT % 30 === 0 ? Btn.LeadPunch : 0);
       }
-      if (me.mode !== mode) { mode = me.mode; standing.reset(); ground.reset(); }
+      if (me.mode !== mode) { standing.reset(mode === Mode.Grappling); ground.reset(); mode = me.mode; }
       if (me.mode === Mode.Grappling) return ground.step(s, seen);
       if (me.mode === Mode.KnockedDown) return down(s);
       if (me.mode !== Mode.Standing) return out(0);
