@@ -185,7 +185,7 @@ def paint(sid, f, ao, v):
     # ------------- ink sits under the top layer of skin, so it is never pure black
     ink = tattoo(L['tattoo'], P, J, N, SIZE) * (.86 + .14 * fbm(P, 200, 2, 4)); inkc = np.array([.10, .125, .15]) * (.6 + .5 * lum); col = col * (1 - ink[:, None]) + (inkc * .82 + col * .18) * ink[:, None]
     col = np.clip(col, .012, .98)
-    oil = np.clip(.42 + .35 * interp(NOSE) + .22 * head * sm(ey + .02, ey + .05, Y) + .12 * w('upper', 'chest', 'deltL', 'deltR') - .25 * pale_m + .35 * lip + .16 * (fbm(P, 40, 3, 70) - .5) - .2 * ink, 0, 1); hairm = np.clip(np.maximum(den, br * {'none': 0, 'stubble': .4}.get(L['beard'], .85)) + brow * .8, 0, 1)
+    oil = np.clip(.42 + .35 * interp(NOSE) + .22 * head * sm(ey + .02, ey + .05, Y) + .12 * w('upper', 'chest', 'deltL', 'deltR') - .25 * pale_m + .35 * lip + .16 * (fbm(P, 40, 3, 70) - .5) - .2 * ink, 0, 1); hairm = np.clip(np.maximum(den * (L['hair'] != 'bald'), br * {'none': 0, 'stubble': .4}.get(L['beard'], .85)) + brow * .8, 0, 1)
     os.makedirs(OUT, exist_ok=True); im = image(col); Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/{sid}_a.webp', quality=82 if f else 70, method=6)
     m = image(np.stack([np.clip(cav * 1.15, 0, 1), oil, hairm], 1)); m = np.stack([gaussian_filter(m[..., i], .8) for i in range(3)], -1); Image.fromarray((np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f'{OUT}/{sid}_m.webp', quality=78, method=6)
     print(sid, [os.path.getsize(f'{OUT}/{sid}_{x}.webp') // 1024 for x in 'amn'], 'KB')

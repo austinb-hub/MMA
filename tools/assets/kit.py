@@ -152,7 +152,7 @@ def atlas(sid, L):
     im.paste(im.crop((0, 0, 32, 512)), (640, 0))
     if L:
         dark = trim.mean() < main.mean(); ink = rgb(trim) if abs(trim.mean() - main.mean()) > .15 else (235, 235, 230); f = font(34); word = 'CAGEWORK'
-        if S['cut'] == 'muayThai': d.text((160, band_h + 74), word, font=font(40), fill=ink, anchor='mm'); d.text((480, band_h + 74), word, font=font(40), fill=ink, anchor='mm')
+        if S['cut'] == 'muayThai': d.text((236, band_h + 176), 'CW', font=font(54), fill=ink, anchor='mm'); d.text((480, band_h + 74), word, font=font(40), fill=ink, anchor='mm')  # front mark on the thigh: the fold between the legs swallows anything across the middle
         elif S['cut'] == 'board': t = Image.new('L', (230, 46), 0); ImageDraw.Draw(t).text((115, 23), word, font=f, fill=255, anchor='mm'); im.paste(ink, (238, 300), t.rotate(90, expand=True)); t2 = Image.new('L', (200, 40), 0); ImageDraw.Draw(t2).text((100, 20), word, font=font(30), fill=255, anchor='mm'); im.paste(ink, (380, 90), t2)
         else: d.text((480, 96), word, font=font(26), fill=ink, anchor='mm')
         # glove back: panel lines, corner-coloured tape goes on at run time through the tint swatch

@@ -5,7 +5,7 @@
  *            shared along the forearm the way radius and ulna do it, wrist limited
  *   feet  -> two-bone IK, ankle limited, sole kept on or above the canvas, toes bent when the heel is up
  */
-import { type Quat, type Vec, clampN, cross, dot, len, norm, perp, q4, qaxis, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qslerp, smooth, twistAngle, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
+import { type Quat, type Vec, clampN, cross, dot, len, norm, perp, q4, qarc, qaxis, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qslerp, smooth, twistAngle, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
 import { type LimbDef, Rig } from '../body/rig';
 import { CLAV, CURL, Goals, HUNCH, JAW, L_QW, THUMB, TOE, lo } from './goals';
 import { closest, segSeg } from './collide';
@@ -189,6 +189,12 @@ export class BodySolver {
     for (let limb = 0; limb < 4; limb++) {
       const s = limb & 1, leg = limb > 1, l = leg ? this.rig.leg[s] : this.rig.arm[s], P = this.pose, M = P.P[l.mid], E = P.P[l.end], r = leg ? 0.055 : 0.04; vcopy(V5, E); if (V5[1] < r) V5[1] = r; if (leg) this.sole(s, P.W[l.end], V5); if (M[1] >= r && V5[1] - E[1] < 0.003) continue;
       vcopy(VP, M); if (VP[1] < r) VP[1] = r; vsub(VP, VP, P.P[l.root]); vsub(V1, V5, P.P[l.root]); norm(V1); if (perp(VP, V1) < 0.035) { vset(V2, 1, 0, 0); qrot(V2, l.fLo, V2); qrot(V2, P.W[l.mid], V2); cross(VP, V1, V2); } if (leg) { this.two(l, V5, VP, LIMITS.kneeMin, limb); this.dressLeg(DUMMY, s); } else { qrel(QD, P.W[l.mid], P.W[l.end]); this.two(l, V5, VP, LIMITS.elbowMin, limb); qmul(this.handQ[s], P.W[l.mid], QD); this.dressArm(this.lastG, s); }
+    }
+    // a hip that is already on the floor cannot lift a pointed foot any further: the canvas turns the foot up instead
+    for (let s = 0; s < 2; s++) {
+      const P = this.pose, l = this.rig.leg[s], A = P.P[l.end], toe = P.P[this.ids[s ? 'toeR' : 'toeL']], r = 0.03; if (toe[1] >= r) continue;
+      vsub(V1, toe, A); const L = len(V1), h = Math.hypot(V1[0], V1[2]), y = clampN(r - A[1], -L, L), flat = Math.sqrt(Math.max(0, L * L - y * y)); if (h < 1e-3) continue;
+      vset(V2, (V1[0] / h) * flat, y, (V1[2] / h) * flat); norm(V1); norm(V2); qarc(QD, V1, V2); qmul(P.W[l.end], QD, P.W[l.end]); this.dressLeg(DUMMY, s);
     }
   }
   private lastG: Goals = DUMMY;

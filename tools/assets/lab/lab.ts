@@ -23,8 +23,8 @@ const lab = {
   },
   /** Run ticks with fixed inputs; animation advances every tick, the picture is drawn once at the end. inputs: [ticks, "Btn|Btn", mx, mz, "Btn", mx, mz][] */
   run(script: any[], draw = true, local: 0 | 1 = 0): any {
-    const bits = (t: string): number => t.split('|').reduce((n, k) => n | (k ? (Btn as any)[k] ?? 0 : 0), 0), an = mr!.debug.anim; let ev: SimEvent[] = [];
-    for (const [n, b0, x0, z0, b1, x1, z1] of script) for (let i = 0; i < n; i++) { prev = cloneState(s!); const inp: [InputFrame, InputFrame] = [{ b: bits(b0 ?? ''), mx: x0 ?? 0, mz: z0 ?? 0 }, { b: bits(b1 ?? ''), mx: x1 ?? 0, mz: z1 ?? 0 }]; stepMatch(s!, inp, (e) => ev.push(e)); an.update(prev, s!, 1, 1 / 60); }
+    const bits = (t: string): number => t.split('|').reduce((n, k) => n | (k ? (Btn as any)[k] ?? 0 : 0), 0); let ev: SimEvent[] = [];
+    for (const [n, b0, x0, z0, b1, x1, z1] of script) for (let i = 0; i < n; i++) { prev = cloneState(s!); const inp: [InputFrame, InputFrame] = [{ b: bits(b0 ?? ''), mx: x0 ?? 0, mz: z0 ?? 0 }, { b: bits(b1 ?? ''), mx: x1 ?? 0, mz: z1 ?? 0 }]; stepMatch(s!, inp, (e) => ev.push(e)); const now = ev; if (i || n > 1 || !draw) ev = []; (mr as any).skipDraw = true; mr!.frame({ prev, curr: s!, alpha: 1 }, now, 1 / 60, local); (mr as any).skipDraw = false; }
     if (draw) for (const m of (mr as any).meshes) { m.blink = 0; m.blinkAt = 1; } if (draw) mr!.frame({ prev: prev!, curr: s!, alpha: 1 }, ev, 1 / 600, local); return { calls: mr!.debug.gl.info.render.calls, tris: mr!.debug.gl.info.render.triangles, tick: s!.tick, a: s!.fighters.map((q) => [q.mode, q.action.kind, q.action.strike, q.action.t]), pos: s!.grapple.pos };
   },
   edit(fn: string): void { new Function('s', fn)(s); }, camera(m: any): void { mr!.setCamera(m); }, settle(n: number): void { (mr as any).skipDraw = true; for (let i = 0; i < n; i++) mr!.frame({ prev: s!, curr: s!, alpha: 1 }, [], 1 / 30, 0); (mr as any).skipDraw = false; },

@@ -65,7 +65,7 @@ export class FighterAnim {
   finish(v: FView, dt: number, key: number, t: number): void {
     const jumped = key !== this.key || t < this.lastT - 1.5 || t > this.lastT + dt * 60 + 4; this.key = key; this.lastT = t;
     this.inertia.apply(this.pose, dt, jumped, Math.hypot(v.vx, v.vz) * dt + 4 * dt);
-    if (this.inertia.active) { if (this.grounded) this.solver.aboveCanvas(); for (let i = 0; i < 2; i++) if (this.solver.plant[i]) this.solver.leg(this.g, i, undefined); } // seams must not drag a planted foot, nor push a limb through the mat
+    if (this.grounded) this.solver.aboveCanvas(); if (this.inertia.active) { for (let i = 0; i < 2; i++) if (this.solver.plant[i]) this.solver.leg(this.g, i, undefined); } // seams must not drag a planted foot, nor push a limb through the mat
     this.solver.caps.update(); this.last2.copy(this.last); this.last.copy(this.pose); this.lastDt = dt;
   }
   /** He is on the canvas: where he lies, in world goals. A grapple that starts from here starts from this, not from standing. */

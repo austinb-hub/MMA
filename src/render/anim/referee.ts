@@ -18,8 +18,10 @@ export class RefAnim {
     const a = p.ref, r = c.ref, cut = Math.hypot(r.x - a.x, r.z - a.z) > 0.5, k = cut ? 1 : al, x = a.x + (r.x - a.x) * k, z = a.z + (r.z - a.z) * k, dy = r.yaw - a.yaw, yaw = a.yaw + (dy - 2 * Math.PI * Math.round(dy / (2 * Math.PI))) * k, g = this.g, R = this.rig, s = this.solver, t = (r.t + k - 1) / 60, sig = r.signal, time = (c.tick + k) / 60;
     if (!this.started || cut) { this.feet.snap(x, z, yaw, this.spot); this.started = true; }
     this.feet.update(dt, x, z, yaw, r.vx, r.vz, 0, this.spot, 0, 0.1, [0, 0], [0.02, 0.12], false);
-    // he gets low when the fight is on the floor
-    const low = Math.min(heads[0][1], heads[1][1]) < 0.9 ? 1 : 0; this.crouch += (low - this.crouch) * Math.min(1, dt * 2.5); const cr = this.crouch, br = Math.sin(time * 1.6), sway = Math.sin(time * 0.9) * 0.012;
+    // a slow machine or a hidden tab skips frames: feet left behind would pull him down into the floor
+    if (this.feet.f.some((f) => Math.hypot(f.x - x, f.z - z) > 0.5 * R.legLen)) this.feet.snap(x, z, yaw, this.spot), this.feet.place(0), this.feet.place(1);
+    // he gets low when the fight is on the floor, but waves a fight off standing up, where everyone can see it
+    const low = Math.min(heads[0][1], heads[1][1]) < 0.9 ? (sig === RefSignal.WaveOff && t < 2.3 ? 0.12 : 1) : 0; this.crouch += (low - this.crouch) * Math.min(1, dt * 2.5); const cr = this.crouch, br = Math.sin(time * 1.6), sway = Math.sin(time * 0.9) * 0.012;
     vset(g.pelvis, x + sway * Math.cos(yaw), (R.legLen + R.ankleH) * (0.965 - 0.2 * cr), z - sway * Math.sin(yaw)); qeuler(g.pelvisQ, yaw, 0.05 + 0.35 * cr, 0); qeuler(g.chestQ, yaw, 0.08 + 0.5 * cr + 0.012 * br, 0); g.d[HUNCH] = 0.1;
     vlerp(A, heads[0], heads[1], 0.5); vsub(B, A, g.pelvis); B[1] = A[1] - (g.pelvis[1] + 0.66); const l = Math.hypot(B[0], B[2]); qeuler(g.headQ, Math.atan2(B[0], B[2]), clampN(-Math.atan2(B[1], Math.max(0.4, l)), -0.3, 0.8), 0); g.d[JAW] = sig === RefSignal.Fight || sig === RefSignal.Work || sig === RefSignal.FightBack ? 0.25 + 0.25 * Math.abs(Math.sin(time * 9)) * (t < 1.4 ? 1 : 0) : 0;
     // hands: offsets from each shoulder in his own frame, arm lengths
