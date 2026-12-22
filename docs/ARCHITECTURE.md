@@ -15,7 +15,7 @@ A browser game. Players open a link, share a room code, and fight. No install.
 | Networking client | `src/net` | A4 | |
 | Server | `src/server` | A4 | Authoritative |
 | Audio | `src/audio` | A1 | Driven by `SimEvent`s and state |
-| UI, input, app shell | `src/ui`, `src/input`, `src/app`, `index.html` | A5 | |
+| UI, input, app shell | `src/ui`, `src/input`, `src/app`, `index.html` | A5 | Reads state. Writes it only in practice, between ticks |
 
 ## The one idea everything hangs on
 The fight is a **pure function**: `stepMatch(state, [inputA, inputB])`, 60 times a second, on flat numeric state.
@@ -38,7 +38,7 @@ Y up, metres. `yaw = 0` faces +Z and grows toward +X. In three.js, `object.rotat
 Cage: eight panels, apothem 4.57 m, `src/sim/cage.ts`.
 
 ## Combat <-> grappling boundary
-- `stepMatch` calls `stepCombat` when `grapple.pos === None`, else `stepGrapple`. Exactly one owns the roots in any tick.
+- `stepMatch` calls `stepRules`, then `stepCombat` when `grapple.pos === None`, else `stepGrapple`. Exactly one owns the roots in any tick; during Intro, RoundBreak and Decision that is `sim/match`, with both in `Mode.Walkout`.
 - Combat starts grappling only through `tryEnterGrapple(...)`. Grappling returns to standing by clearing `pos`, setting both modes and leaving both `x,z,yaw` valid and at least 0.65 m apart.
 - While grappling, A2 must still keep `fighters[i].x/z/yaw` updated (body centre), because camera, referee and fence logic read them.
 - Strikes in clinch/ground: A2 decides *when* one starts and whether it is available; damage always goes through A1's `applyStrike(...)` exported from `src/sim/combat`, so all damage has one implementation. Stamina changes go through A1's `spendStamina(...)`.
@@ -47,6 +47,16 @@ Cage: eight panels, apothem 4.57 m, `src/sim/cage.ts`.
 - `action.{t,startup,active,recovery}` is the clock for strike animation. The weapon must be on the target point `(tx,ty,tz)` at `t = startup`. The renderer warps animation to match; it never asks the sim to wait.
 - `hx,hy,hz` displaces hurt volumes and the rendered head alike. What you see dodged was dodged.
 - Grapple poses: `grapple.pos/top/side` give the base pair pose; `move/to/toTop/toSide/mt/mdur` give the transition and its progress (which may slow or run backwards when contested); `sub.*` drives the overlay.
+
+## Match flow, practice and the shell
+- `src/sim/match` runs first in every tick and owns phases, clock, referee, judges and every ending (`docs/RULES.md`). It is the only code that sets `finish` and `winner`. Combat and grappling report through `mode` (Unconscious, Tapped) and never end a fight themselves. During `Stopped`, `sim/index.ts` feeds neutral input to both.
+- Real matches are created with `intro: true`. Tests and practice start at the bell.
+- `src/app/app.ts` shows one `Screen` at a time and disposes the last. `FightRunner` (`src/app/fight.ts`) is the only place that ties a `MatchSession`, the renderer and the sound together, whichever session it is. The renderer survives a rematch with the same fighters and is disposed on the way back to any menu; the menu preview is a second WebGL context that is released before a fight loads.
+- Practice changes state only from outside the simulation, between ticks, through `LocalSession.replace` and `afterTick` (`src/app/situations.ts`). Online sessions have no such door.
+- The CPU (`src/sim/ai`, `docs/AI.md`) is an input source like a player. It never runs online.
+
+## Input
+`src/input` turns keys and pads into `InputFrame`s, once per simulation tick. Standing, screen directions are converted with `renderer.cameraYaw`. While `mode === Grappling` the frame is fixed (right = toward, down = own right), because "toward the opponent" flips when bodies roll. UI hints and the controls screen read `STRIKE_MAP` and `availableMoves()`; there is no second copy of the control scheme.
 
 ## Networking summary
 WebRTC data channel (unordered, no retransmit) when available, WebSocket otherwise, same protocol. See `docs/NETWORKING.md` (A4).
