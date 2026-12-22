@@ -67,7 +67,7 @@ export class Wear {
 
   /** How much blood there is to be had from a man's face, 0..FULL. */
   private open(s: MatchState, i: number): number { const f = s.fighters[i]; let q = 0; for (let k = 0; k < FACE; k++) q += bleedWeight(f, k); return Math.min(FULL, Math.round(q * 800) + (this.men[i].soil[Soil.Face] >> 2)); }
-  private stain(i: number, k: Soil, v: number, tick: number): void { if (v <= 0) return; const b = this.men[i], was = b.soil[k]; b.soil[k] = Math.min(FULL, was + v); b.soilTick[k] = tick; if (was >> 4 !== b.soil[k] >> 4) b.rev++; }
+  private stain(i: number, k: Soil, v: number, tick: number): void { const b = this.men[i], was = b.soil[k]; if (was > 700) v >>= 2; else if (was > 400) v >>= 1; if (v <= 0) return; /* what is red already hardly gets redder */ b.soil[k] = Math.min(FULL, was + v); b.soilTick[k] = tick; if (was >> 4 !== b.soil[k] >> 4) b.rev++; }
   private scrape(i: number, k: Rub, v: number): void { const b = this.men[i], was = b.rub[k]; b.rub[k] = Math.min(FULL, was + v); if (was >> 5 !== b.rub[k] >> 5) b.rev++; }
 
   private contact(s: MatchState, e: Extract<SimEvent, { type: 'contact' }>): void {
@@ -103,14 +103,14 @@ export class Wear {
       b.run[old] = spot | (way << 5) | (shape(s.tick, spot, i + 7) << 8); b.runTick[old] = b.runFed[old] = s.tick; b.runMm[old] = 1; b.rev++;
     }
     // What runs off the chin lands on his own chest, and from there on the shorts.
-    if (sum > 0.15 && s.tick % 12 === i * 6 && way === Fall.Down) { this.stain(i, Soil.Chest, Math.round(sum * 2.5), s.tick); if (b.soil[Soil.Chest] > 400 && s.tick % 60 === i * 6) this.stain(i, Soil.Shorts, 1, s.tick); }
+    if (sum > 0.15 && s.tick % 12 === i * 6 && way === Fall.Down) { this.stain(i, Soil.Chest, Math.round(sum * 1.4), s.tick); if (b.soil[Soil.Chest] > 400 && s.tick % 60 === i * 6) this.stain(i, Soil.Shorts, 1, s.tick); }
   }
 
   /** Two bodies held together, twice a second. */
   private press(s: MatchState): void {
     const g = s.grapple, floor = isGround(g.pos), rear = isRear(g.pos), busy = g.move !== 0 || g.sub.id !== 0;
     for (let i = 0; i < 2; i++) {
-      const o = 1 - i, wet = this.open(s, i) >> 6, top = g.top === i;
+      const o = 1 - i, wet = this.open(s, i) >> 7, top = g.top === i;
       if (wet > 0) {
         if (rear) { if (top) this.stain(o, Soil.Back, wet, s.tick); else this.stain(o, Soil.Arms, wet, s.tick); }
         else { this.stain(o, Soil.Chest, wet, s.tick); if (floor && top) this.stain(o, Soil.Face, wet >> 1, s.tick); this.stain(o, Soil.Arms, wet >> 1, s.tick); if (floor && !top) this.stain(o, Soil.Shorts, wet >> 2, s.tick); }

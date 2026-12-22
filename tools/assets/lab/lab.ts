@@ -7,13 +7,14 @@ import { cameraFor } from '../../../src/app/fight';
 import { ROSTER } from '../../../src/data/roster';
 import { cloneState } from '../../../src/shared/stateCodec';
 import { Btn, type InputFrame } from '../../../src/shared/input';
+import { Night } from '../../../src/sim/night';
 import type { MatchState, SimEvent } from '../../../src/shared/state';
 import type { MatchRenderer, Quality } from '../../../src/shared/renderer';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const W = (n: string, d: number): number => +(new URLSearchParams(location.search).get(n) ?? d);
 let cv = document.getElementById('c') as HTMLCanvasElement; const w = W('w', 960), h = W('h', 540);
 const fresh = (): HTMLCanvasElement => { const n = document.createElement('canvas'); cv.replaceWith(n); n.style.width = w + 'px'; n.style.height = h + 'px'; return (cv = n); };
-let cpus: [Cpu, Cpu] | null = null, camMode = '';
+let cpus: [Cpu, Cpu] | null = null, camMode = '', night: Night | null = null;
 let pv: any = null, mr: (MatchRenderer & { debug: any; auto: boolean }) | null = null, s: MatchState | null = null, prev: MatchState | null = null;
 const lab = {
   /** cam: [eye xyz, target xyz, fov] */
@@ -22,12 +23,17 @@ const lab = {
     for (let i = 0; i < t; i++) for (const sl of pv.debug.slots) if (sl) sl.t += 0; pv.frame(t / 60); if (cam) { const c = pv.debug.cam as THREE.PerspectiveCamera; c.position.set(cam[0], cam[1], cam[2]); c.lookAt(cam[3], cam[4], cam[5]); c.fov = cam[6] ?? 24; c.updateProjectionMatrix(); pv.debug.gl.render(pv.debug.scene, c); } return pv.debug.gl.info.render;
   },
   async match(f: [number, number], quality: Quality, o: any = {}): Promise<void> {
-    cpus = null; camMode = ''; mr?.dispose(); mr = createRenderer(fresh(), { quality }) as any; mr!.auto = false; mr!.resize(w, h, 1); await mr!.load(f); s = createMatch({ seed: o.seed ?? 7, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: 3, roundSeconds: 300, ...(o.config ?? {}) }); if (o.dist) { s.fighters[0].z = -o.dist / 2; s.fighters[1].z = o.dist / 2; } prev = cloneState(s);
+    cpus = null; camMode = ''; mr?.dispose(); mr = createRenderer(fresh(), { quality }) as any; mr!.auto = false; mr!.resize(w, h, 1); await mr!.load(f); s = createMatch({ seed: o.seed ?? 7, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: 3, roundSeconds: 300, ...(o.config ?? {}) }); if (o.dist) { s.fighters[0].z = -o.dist / 2; s.fighters[1].z = o.dist / 2; } prev = cloneState(s); (mr as any).night = night = new Night(o.seed ?? 7);
   },
+  /** A CPU fight without pictures, for its damage: plays to round `r` (or the end) and returns what each man looks like. */
+  age(ticks: number, level: Level = 2): any { const c: [Cpu, Cpu] = [createCpu(0, level, 11), createCpu(1, level, 23)]; for (let i = 0; i < ticks && s!.phase < 3; i++) { const ev: SimEvent[] = []; stepMatch(s!, [c[0].think(s!), c[1].think(s!)], (e) => ev.push(e)); night!.step(s!, ev); } prev = cloneState(s!); return { tick: s!.tick, round: s!.round, phase: s!.phase, men: s!.fighters.map((f, i) => ({ cuts: f.cuts.map((v) => +v.toFixed(2)), swell: f.swelling.map((v) => +v.toFixed(2)), bruise: f.bruises.map((v) => +v.toFixed(2)), bleed: +f.body.bleed.toFixed(2), runs: [...night!.wear.men[i].runMm].filter((x) => x), soil: [...night!.wear.men[i].soil] })) }; },
+  /** Stand them back up in their corners' marks with whatever damage they have. */
+  stand(dist: number): void { const t = createMatch({ seed: 7, weightClass: s!.weightClass, fighters: [s!.fighters[0].def, s!.fighters[1].def], rounds: 3, roundSeconds: 300 }); t.tick = s!.tick; t.round = s!.round; t.phaseT = 1000; /* not the first tick of a round: that is when the corner has just wiped him down */ s!.fighters.forEach((f, i) => { const n = t.fighters[i]; n.cuts = [...f.cuts]; n.swelling = [...f.swelling]; n.bruises = [...f.bruises]; Object.assign(n.body, f.body, { stun: 0, stunTicks: 0 }); n.stamina = f.stamina; n.staminaMax = f.staminaMax; n.z = i ? dist / 2 : -dist / 2; }); s = t; prev = cloneState(s); },
+  night(): any { return night; }, mesh(i: number): any { return (mr as any).meshes[i]; }, gl(): any { return mr!.debug.gl; },
   /** Run ticks with fixed inputs; animation advances every tick, the picture is drawn once at the end. inputs: [ticks, "Btn|Btn", mx, mz, "Btn", mx, mz][] */
   run(script: any[], draw = true, local: 0 | 1 = 0): any {
     const bits = (t: string): number => t.split('|').reduce((n, k) => n | (k ? (Btn as any)[k] ?? 0 : 0), 0); let ev: SimEvent[] = [];
-    for (const [n, b0, x0, z0, b1, x1, z1] of script) for (let i = 0; i < n; i++) { prev = cloneState(s!); const inp: [InputFrame, InputFrame] = [{ b: bits(b0 ?? ''), mx: x0 ?? 0, mz: z0 ?? 0 }, { b: bits(b1 ?? ''), mx: x1 ?? 0, mz: z1 ?? 0 }]; stepMatch(s!, inp, (e) => ev.push(e)); const now = ev; if (i || n > 1 || !draw) ev = []; (mr as any).skipDraw = true; mr!.frame({ prev, curr: s!, alpha: 1 }, now, 1 / 60, local); (mr as any).skipDraw = false; }
+    for (const [n, b0, x0, z0, b1, x1, z1] of script) for (let i = 0; i < n; i++) { prev = cloneState(s!); const inp: [InputFrame, InputFrame] = [{ b: bits(b0 ?? ''), mx: x0 ?? 0, mz: z0 ?? 0 }, { b: bits(b1 ?? ''), mx: x1 ?? 0, mz: z1 ?? 0 }]; stepMatch(s!, inp, (e) => ev.push(e)); const now = ev; night!.step(s!, now); if (i || n > 1 || !draw) ev = []; (mr as any).skipDraw = true; mr!.frame({ prev, curr: s!, alpha: 1 }, now, 1 / 60, local); (mr as any).skipDraw = false; }
     if (draw) for (const x of (mr as any).anim.face) { x.blink = 0; x.next = 2; } if (draw) mr!.frame({ prev: prev!, curr: s!, alpha: 1 }, ev, 1 / 600, local); return { calls: mr!.debug.gl.info.render.calls, tris: mr!.debug.gl.info.render.triangles, tick: s!.tick, a: s!.fighters.map((q) => [q.mode, q.action.kind, q.action.strike, q.action.t]), pos: s!.grapple.pos };
   },
   /** CPU against CPU for n ticks (or until `until(s)` is true), camera cut as the app would cut it. Draws the last tick. Returns a summary. */
@@ -52,6 +58,6 @@ const lab = {
   /** Somebody hits the fence; somebody is knocked out by a clean hook. */
   fence(x: number, z: number, p: number): void { (mr as any).arena.hitFence(x, 1.05, z, p); }, ko(i: number): void { const f = s!.fighters[i]; f.mode = 4; f.modeT = 0; Object.assign(f.react, { t: 0, dur: 30, region: 0, mag: 1.2, dx: -0.6, dy: 0.1, dz: i ? 0.8 : -0.8, result: 1 }); },
   yawOf(i: number): number { return s!.fighters[i].yaw; },
-  look(cam: number[]): void { const d = mr!.debug, c = d.op.cam; c.position.set(cam[0], cam[1], cam[2]); c.up.set(0, 1, 0); c.lookAt(cam[3], cam[4], cam[5]); c.fov = cam[6] ?? 30; c.updateProjectionMatrix(); d.gl.render(d.scene, c); },
+  look(cam: number[]): void { const d = mr!.debug, c = d.op.cam; c.position.set(cam[0], cam[1], cam[2]); c.up.set(0, 1, 0); c.lookAt(cam[3], cam[4], cam[5]); c.fov = cam[6] ?? 30; c.updateProjectionMatrix(); (mr as any).arena.before(c, [...(mr as any).anim.f.map((f: any) => f.solver.caps), (mr as any).ref.solver.caps], s!.fighters[0].x, s!.fighters[0].z, cam[7] === 1); d.gl.render(d.scene, c); },
 };
 (window as any).lab = lab; (window as any).ready = true;
