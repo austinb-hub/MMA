@@ -242,7 +242,7 @@ describe('footwork', () => {
     const s = arena(3); run(s, 4, tap(Btn.SwitchStance)); expect(s.fighters[0].stance).toBe(Stance.Orthodox); run(s, 30, idle); expect(s.fighters[0].stance).toBe(Stance.Southpaw); expect(s.fighters[0].action.kind).toBe(0);
   });
   it('fighters never overlap or leave the cage', () => {
-    const s = arena(1.5); run(s, 900, (t) => ({ b: t % 50 === 0 ? X : 0, mx: 127, mz: 0 }), hold(0, -127, 40), (st) => { const [p, q] = st.fighters; expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeGreaterThan(0.6); for (const f of st.fighters) expect(Math.hypot(f.x, f.z)).toBeLessThan(4.95); return false; });
+    const s = arena(1.5); run(s, 900, (t) => ({ b: t % 50 === 0 ? X : 0, mx: 127, mz: 0 }), hold(0, -127, 40), (st) => { const [p, q] = st.fighters; expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeGreaterThan(0.615); for (const f of st.fighters) expect(Math.hypot(f.x, f.z)).toBeLessThan(4.95); return false; });
   });
 });
 

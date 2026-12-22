@@ -130,6 +130,12 @@ export function separate(s: MatchState, emit: Emit): void {
     const hit = constrainToCage(s.fighters[i]);
     if (hit > 0.9) emit({ type: 'fence', tick: s.tick, who: i, power: clamp01((hit - 0.6) / 3) });
   }
+  // The fence does not give: whatever it handed back to the man against it, the other one has to make room for.
+  const ex = q.x - p.x, ez = q.z - p.z, e = Math.sqrt(ex * ex + ez * ez);
+  if (e < min && e > 1e-6) {
+    const pf = fenceGap(p) < fenceGap(q), m = pf ? q : p, k = ((min - e) / e) * (pf ? 1 : -1);
+    m.x += ex * k; m.z += ez * k; constrainToCage(m);
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ head movement
