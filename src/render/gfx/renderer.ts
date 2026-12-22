@@ -133,7 +133,7 @@ class Renderer implements MatchRenderer {
   setCamera(m: CameraMode): void { this.op.set(m); }
   setQuality(q: Quality): void { this.pace.reset(q); this.scale = 1; this.level(q); }
   private level(q: Quality): void { this.q = q; const l = LEVELS[q]; this.arena?.setQuality(l); for (const m of this.meshes) m.setLayers(l.layers); this.apply(); }
-  private apply(): void { this.gl.setPixelRatio(Math.min(this.dpr, LEVELS[this.q].dpr) * this.scale); this.gl.setSize(this.w, this.h, false); this.op.cam.aspect = this.w / Math.max(1, this.h); }
+  private apply(): void { this.gl.setPixelRatio(Math.min(this.dpr, LEVELS[this.q].dpr) * this.scale); this.gl.setSize(this.w, this.h, false); this.arena?.hall.fit(this.gl.domElement.height); this.op.cam.aspect = this.w / Math.max(1, this.h); }
   resize(w: number, h: number, dpr: number): void { this.w = w; this.h = h; this.dpr = dpr; this.apply(); }
   project(x: number, y: number, z: number): { x: number; y: number; visible: boolean } { const v = this.V.set(x, y, z).project(this.op.cam); return { x: (v.x * 0.5 + 0.5) * this.w, y: (-v.y * 0.5 + 0.5) * this.h, visible: v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 }; }
   get cameraYaw(): number { return this.op.yaw; }

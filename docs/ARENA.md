@@ -40,7 +40,7 @@ Introductions: roof to cage (1.7 s), blue; the crowd (1.1 s), red; wide for the 
 ## Quality
 | | low | medium | high |
 |---|---|---|---|
-| hall picture, lines | 360 | 540 | 720 |
+| hall picture, lines at most (never over three quarters of the picture) | 360 | 540 | 720 |
 | aperture samples | 12 | 22 | 32 |
 | crowd | 45% | 85% | 100% |
 | stain map | 1024 | 2048 | 2048 |

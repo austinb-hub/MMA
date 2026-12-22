@@ -116,8 +116,11 @@ export class Hall {
   private beyond(v: THREE.PerspectiveCamera): number {
     const d = this.dir, th = Math.tan((v.fov * Math.PI) / 360), R = CAGE_APOTHEM + 0.9; let near = 1e9; for (const x of [-1, 0, 1]) { d.set(x * th * v.aspect, 0, -1).applyQuaternion(v.quaternion); const a = d.x * d.x + d.z * d.z, b = v.position.x * d.x + v.position.z * d.z, c = v.position.x ** 2 + v.position.z ** 2 - R * R, q = b * b - a * c; near = Math.min(near, q > 0 ? (-b + Math.sqrt(q)) / a : a > 0 ? -b / a : 6); } return Math.max(0.4, Math.min(40, near));
   }
-  /** Crowd as a share of the full house, size of the picture, samples of the aperture. */
-  setQuality(crowd: number, height: number, taps: number): void { this.crowd.count = Math.floor(this.all * crowd); const w = Math.round((height * 16) / 9); if (this.sharp.height !== height) { this.sharp.setSize(w, height); this.soft.setSize(w, height); } this.blur.uniforms.uTaps.value = taps; /* a number, not a define: nothing is compiled when the quality steps down in a fight */ }
+  /** Crowd as a share of the full house, most lines of the picture, samples of the aperture. A number, not a define, for the last: nothing is compiled when the quality steps down in a fight. */
+  setQuality(crowd: number, lines: number, taps: number): void { this.crowd.count = Math.floor(this.all * crowd); this.most = lines; this.blur.uniforms.uTaps.value = taps; this.fit(this.shown); }
+  private most = 540; private shown = 1080;
+  /** The main picture is so many lines high. Out of focus as it is, the hall never needs more than three quarters of that, and when the resolution is lowered to help a slow machine the hall has to give way too. */
+  fit(lines: number): void { this.shown = lines; const h = Math.max(90, Math.min(this.most, Math.ceil((lines * 0.75) / 45) * 45)), w = Math.round((h * 16) / 9); if (this.sharp.height !== h) { this.sharp.setSize(w, h); this.soft.setSize(w, h); } }
   get size(): number { return this.all; }
   dispose(): void { for (const d of this.junk) d.dispose(); this.crowd.dispose(); this.sheet?.dispose(); }
 }
