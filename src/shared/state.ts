@@ -130,6 +130,7 @@ export interface GrappleState {
   // --- contest bookkeeping (sim/grapple only) ---
   edge: number;        // advantage fixed when the move began: attributes, set-up, timing, seeded roll
   burst: number;       // 1 when the move is the explosive version
+  entry: number;       // 1 while the pair is still coming together from standing (blend from the standing layer)
   hold: number;        // ticks the move has been contested, including time spent stalled or going backwards
   // Per fighter index: [0], [1]
   cd: number[];        // ticks until this fighter may start another move

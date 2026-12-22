@@ -1,0 +1,105 @@
+/**
+ * The referee is a person in the cage: he has to walk to where he can see, keep out of the way, and get
+ * there before he can stop anything. He affects the fight only through signals, stand-ups and the wave-off.
+ */
+import type { MatchState } from '../../shared/state';
+import { MatchPhase, Mode, Pos, RefSignal } from '../../shared/ids';
+import { CAGE_APOTHEM, DT, secs } from '../../shared/constants';
+import { TAU, angleDelta, approach, clamp, dcos, dsin, hypot2, yawTo } from '../../shared/math';
+import { constrainToCage, fenceDistance } from '../cage';
+
+export const isGround = (pos: number): boolean => pos >= Pos.FullGuard;
+const WALL = 0.34;
+/** Nearest he will stand to a fighter who is up / to the pile on the floor. */
+const CLEAR_UP = 1.05, CLEAR_DOWN = 0.95;
+const SPOTS = 16;
+
+export function signal(s: MatchState, kind: RefSignal): void { s.ref.signal = kind; s.ref.t = 0; }
+
+const middle = (s: MatchState): [number, number] => {
+  const [a, b] = s.fighters;
+  return s.grapple.pos ? [s.grapple.x, s.grapple.z] : [(a.x + b.x) / 2, (a.z + b.z) / 2];
+};
+
+/** How bad a viewing spot is. Lower is better. */
+function cost(s: MatchState, x: number, z: number, angle: number, now: number): number {
+  const [a, b] = s.fighters;
+  const inside = fenceDistance(x, z).dist - WALL;
+  const axis = yawTo(a.x, a.z, b.x, b.z);
+  // Side-on sees both faces; end-on sees one man's back.
+  const endOn = Math.abs(dcos(angle - axis));
+  const near = Math.min(hypot2(x - a.x, z - a.z), hypot2(x - b.x, z - b.z));
+  return (inside < 0 ? 6 - inside * 8 : 0) + endOn * 1.6 + Math.abs(angleDelta(now, angle)) * 0.42 + (near < 1.2 ? (1.2 - near) * 5 : 0);
+}
+
+function chooseSpot(s: MatchState, mx: number, mz: number, r: number): number {
+  const ref = s.ref, now = yawTo(mx, mz, ref.x, ref.z);
+  const at = (g: number): number => cost(s, mx + dsin(g) * r, mz + dcos(g) * r, g, now);
+  let best = ref.goal, bestCost = at(ref.goal) - 0.35; // Changing his mind has to be worth the walk.
+  for (let k = 0; k < SPOTS; k++) { const g = (k * TAU) / SPOTS, c = at(g); if (c < bestCost) { bestCost = c; best = g; } }
+  return best;
+}
+
+function move(s: MatchState, tx: number, tz: number, top: number, accel: number, clear: number): void {
+  const ref = s.ref, dx = tx - ref.x, dz = tz - ref.z, d = hypot2(dx, dz);
+  const sp = d < 0.06 ? 0 : Math.min(top, d * 2.6);
+  ref.vx = approach(ref.vx, d < 0.06 ? 0 : (dx / d) * sp, accel * DT);
+  ref.vz = approach(ref.vz, d < 0.06 ? 0 : (dz / d) * sp, accel * DT);
+  ref.x += ref.vx * DT; ref.z += ref.vz * DT;
+  // Fighters back into him all the time. He gives way, sliding along the fence if that is all there is.
+  for (let n = 0; n < 4; n++) {
+    let moved = false;
+    for (const f of s.fighters) {
+      let ox = ref.x - f.x, oz = ref.z - f.z; const od = hypot2(ox, oz);
+      if (od >= clear) continue;
+      if (od < 1e-4) { ox = 1; oz = 0; } else { ox /= od; oz /= od; }
+      const push = clear - od, wall = fenceDistance(ref.x, ref.z).dist < WALL + 0.02;
+      ref.x += (ox + (wall ? -oz * 1.2 : 0)) * push; ref.z += (oz + (wall ? ox * 1.2 : 0)) * push;
+      moved = true;
+    }
+    constrainToCage(ref, WALL);
+    if (!moved) break;
+  }
+}
+
+export function stepReferee(s: MatchState): void {
+  const ref = s.ref, [a, b] = s.fighters;
+  ref.t++;
+  const [mx, mz] = middle(s);
+  const live = s.phase === MatchPhase.Fighting || s.phase === MatchPhase.Stopped;
+  if (!live) {
+    // In the middle while they are introduced, touch gloves, rest, and wait for the cards.
+    const between = s.phase === MatchPhase.Decision;
+    move(s, between ? 0 : 1.15, 0, 1.3, 4, between ? 0.55 : 0.9);
+    face(s, 0, 0, 0.2);
+    return;
+  }
+  const down = isGround(s.grapple.pos) || a.mode === Mode.KnockedDown || b.mode === Mode.KnockedDown;
+  const stopping = s.rules.stopIn > 0 || s.phase === MatchPhase.Stopped;
+  if (stopping) {
+    // Straight to the man who needs saving, not to a good view of him.
+    const v = s.winner >= 0 ? s.fighters[1 - s.winner] : s.rules.worry[0] >= s.rules.worry[1] ? a : b;
+    move(s, v.x, v.z, 4.6, 16, 0.62);
+    face(s, v.x, v.z, 0.35);
+    return;
+  }
+  const spread = hypot2(a.x - b.x, a.z - b.z) / 2;
+  const r = down ? 1.65 : s.grapple.pos ? 1.75 : clamp(1.7 + spread * 0.35, 1.9, 2.5);
+  // Re-reading the scene several times a second is as fast as a person does it.
+  if (s.tick % 12 === 0) ref.goal = chooseSpot(s, mx, mz, r);
+  // Walk around them, never through them.
+  const now = yawTo(mx, mz, ref.x, ref.z), turn = angleDelta(now, ref.goal);
+  const step = now + clamp(turn, -0.6, 0.6), rr = Math.abs(turn) > 0.6 ? Math.max(r, 1.8) : r;
+  const crowd = Math.min(hypot2(ref.x - a.x, ref.z - a.z), hypot2(ref.x - b.x, ref.z - b.z));
+  const worried = Math.max(s.rules.worry[0], s.rules.worry[1]);
+  move(s, mx + dsin(step) * rr, mz + dcos(step) * rr, crowd < 1.4 ? 3.4 : 1.7 + worried * 1.5, crowd < 1.4 ? 12 : 6, down ? CLEAR_DOWN : CLEAR_UP);
+  face(s, mx, mz, 0.16);
+  if (ref.signal !== RefSignal.None && ref.signal !== RefSignal.Watching && ref.t > secs(1.4)) signal(s, down ? RefSignal.Watching : RefSignal.None);
+  else if (ref.signal === RefSignal.None && down) signal(s, RefSignal.Watching);
+  else if (ref.signal === RefSignal.Watching && !down) signal(s, RefSignal.None);
+}
+function face(s: MatchState, x: number, z: number, rate: number): void {
+  s.ref.yaw += clamp(angleDelta(s.ref.yaw, yawTo(s.ref.x, s.ref.z, x, z)), -rate, rate);
+}
+/** Test hook: is he anywhere he should not be? */
+export const refereeOk = (s: MatchState): boolean => hypot2(s.ref.x, s.ref.z) < CAGE_APOTHEM * 1.09 && fenceDistance(s.ref.x, s.ref.z).dist > 0.2;
