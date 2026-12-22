@@ -23,7 +23,7 @@ export function fillView(o: FView, p: MatchState, c: MatchState, i: number, al: 
 export class MatchAnim {
   readonly f: [FighterAnim, FighterAnim]; readonly v: [FView, FView] = [newView(), newView()];
   readonly head: [Vec, Vec] = [v3(), v3()]; private readonly lx = [0, 0]; private readonly lz = [0, 0]; private readonly blow = [0, 0]; private readonly seam = [0, 0]; private started = false; private readonly pair: GrappleLayer; private n = 0;
-  constructor(rigs: [Rig, Rig], readonly roster: [number, number], lib: ClipLibrary) { this.f = [new FighterAnim(rigs[0], roster[0], lib), new FighterAnim(rigs[1], roster[1], lib)]; this.pair = new GrappleLayer(this.f); this.touch = new Contacts([this.f[0].solver, this.f[1].solver]); }
+  constructor(rigs: [Rig, Rig], readonly roster: [number, number], lib: ClipLibrary) { this.f = [new FighterAnim(rigs[0], roster[0], lib), new FighterAnim(rigs[1], roster[1], lib)]; for (const i of [0, 1]) this.f[i].foe = { k: rigs[1 - i].k, height: rigs[1 - i].height }; this.pair = new GrappleLayer(this.f); this.touch = new Contacts([this.f[0].solver, this.f[1].solver]); }
   /** Expressions, blinking and gaze. Bearded mouths move less: the beard is a separate shell. */ readonly face: [Face, Face] = [new Face(1), new Face(2)];
   private readonly touch: Contacts;
   /** Where skin is pressed this frame, strongest first (`anim/grapple/contact.ts`). Read the first `contactCount`, keep none of them. */
@@ -54,7 +54,7 @@ export class MatchAnim {
     const held = GrappleLayer.active(c) && this.pair.update(p, c, alpha, dt, this.v, (i) => this.f[i].update(this.v[i], dt, undefined, this.head[1 - i], cut[i]));
     // An opponent's blow can reach this screen when it is already half thrown. The limb is on its way at once, so that is a seam like any other.
     for (let i = 0; i < 2; i++) { const act = this.v[i].s.action, t = act.kind === ActionKind.Strike ? this.v[i].t : 0; if (held && t > this.blow[i] + dt * 60 + 3) this.seam[i] ^= 1; this.blow[i] = t; }
-    if (held) for (let i = 0; i < 2; i++) { this.f[i].grounded = true; const g = c.grapple; this.f[i].finish(this.v[i], dt, this.seam[i] * 2 ** 40 + 8 * 4096 + g.pos * 1024 + g.move * 8 + g.top * 2 + g.side + (g.sub.id * 16 + g.sub.stage) * 65536 * 4, 0); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
+    if (held) for (let i = 0; i < 2; i++) { this.f[i].grounded = true; const g = c.grapple; this.f[i].finish(this.v[i], dt, this.seam[i] * 2 ** 40 + 8 * 4096 + g.pos * 1024 + g.move * 8 + g.top * 2 + g.side + (g.sub.id * 16 + g.sub.stage) * 65536 * 4, 0, true); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
     else { this.pair.rest(); if (++this.n % 4 === 0) this.pair.prepare(); }
     if (!held) for (let i = 0; i < 2; i++) { this.f[i].frame(this.v[i], dt, this.started ? this.f[1 - i].solver.caps : undefined, this.head[1 - i], cut[i]); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
     for (let i = 0; i < 2; i++) this.face[i].update(this.f[i].pose, c, i, dt, this.head[1 - i], this.v[i].reactT, /full|goatee|moustache/.test(this.f[i].def.look.beard) ? 0.45 : 1);

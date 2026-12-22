@@ -402,7 +402,7 @@ export function stepHurt(s: MatchState, who: number, inp: InputFrame, emit: Emit
   const f = s.fighters[who], at = ROSTER[f.def].attr;
   if (f.mode === Mode.Standing) {
     if (f.crumpleT > 0 && --f.crumpleT === 0) {
-      if (f.crumple > 1.28) { knockDown(s, 1 - who, who, Math.round(150 + 150 * (f.crumple - 1)), emit); f.react.region = 1; f.body.wind = 1; f.stamina *= 0.5; }
+      if (f.crumple > 1.28) { knockDown(s, 1 - who, who, Math.round(150 + 150 * (f.crumple - 1)), emit); f.react.region = f.fall.region = 1; f.body.wind = 1; f.stamina *= 0.5; }
       else { setHitAction(f, ActionKind.Stunned, 38); f.action.dir = -1; f.stamina *= 0.75; f.body.wind = clamp01(f.body.wind + 0.4); }
     }
   } else if (f.mode === Mode.KnockedDown) {

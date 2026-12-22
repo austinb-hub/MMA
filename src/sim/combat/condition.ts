@@ -351,9 +351,17 @@ export function clearAction(f: FighterState): void {
   const a = f.action;
   a.kind = 0; a.strike = 0; a.phase = 0; a.t = 0; a.startup = 0; a.active = 0; a.recovery = 0; a.power = 0; a.resolved = -1; a.dir = 0; a.combo = 0;
 }
+/** Write down how he goes down, for the picture (see FallState). Changes nothing the fight reads. */
+function recordFall(s: MatchState, attacker: number, victim: number, out: number): void {
+  const v = s.fighters[victim], o = s.fighters[attacker], r = v.react, f = v.fall;
+  f.n++; f.x = v.x; f.z = v.z; f.yaw = v.yaw; f.vx = v.vx; f.vz = v.vz; f.hx = v.hx; f.hy = v.hy; f.hz = v.hz; f.stance = v.stance;
+  f.region = r.region; f.mag = r.mag; f.dx = r.dx; f.dy = r.dy; f.dz = r.dz; f.out = out; f.ox = o.x; f.oz = o.z; f.oyaw = o.yaw; f.rx = s.ref.x; f.rz = s.ref.z;
+  let h = Math.imul(s.tick + 1, 0x9e3779b1) ^ Math.imul(f.n * 7 + victim, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); f.seed = ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+}
 /** Put a standing fighter on the canvas, conscious. `minTicks` before they can start to get up. */
 export function knockDown(s: MatchState, attacker: number, victim: number, minTicks: number, emit: Emit): void {
   const v = s.fighters[victim];
+  recordFall(s, attacker, victim, 0);
   clearAction(v); v.mode = Mode.KnockedDown; v.modeT = 0; v.downT = minTicks; v.guard = 0; v.guardT = 0; v.headMove = 0; v.headT = 0; v.hx = 0; v.hy = 0; v.hz = 0;
   v.crumpleT = 0; v.vx *= 0.4; v.vz *= 0.4; v.balance = 0.4; v.buffer = 0; v.bufferT = 0;
   v.body.knockdowns++; s.fighters[attacker].stats.knockdowns++;
@@ -362,6 +370,7 @@ export function knockDown(s: MatchState, attacker: number, victim: number, minTi
 /** Lights out. Works standing or mid-grapple; records the strike so the referee can call it. */
 export function knockOut(s: MatchState, attacker: number, victim: number, strike: StrikeId, emit: Emit): void {
   const v = s.fighters[victim], fell = v.mode === Mode.Standing || v.mode === Mode.GettingUp;
+  if (fell) recordFall(s, attacker, victim, 1);
   clearAction(v); v.mode = Mode.Unconscious; v.modeT = 0; v.guard = 0; v.guardT = 0; v.headMove = 0; v.headT = 0; v.hx = 0; v.hy = 0; v.hz = 0;
   v.body.stun = 1; v.body.stunTicks = 0; v.crumpleT = 0; v.buffer = 0; v.bufferT = 0;
   s.finishStrike = strike;

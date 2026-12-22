@@ -45,7 +45,7 @@ export class Inertia {
    * `cue`: the caller knows this is a seam. Rewrites the pose in place. hipSlack: metres the hips may legitimately move this
    * frame. Trunk, neck and collarbones only: arms and legs have a LimbSeam each.
    */
-  apply(p: Pose, dt: number, cue: boolean, hipSlack: number): void {
+  apply(p: Pose, dt: number, cue: boolean, hipSlack: number, /** the pose comes out of physics: only a cue is a seam */ trust = false): void {
     const W = p.W, n = this.rig.n, par = this.rig.parent, L = this.L, hips = p.P[0]; dt = Math.max(1e-4, dt); const old = this.n > 0, w = this.rate; this.absorbed *= 0.9; let busy = false;
     qcopy(L[0], W[0]); for (let i = 1; i < n; i++) qrel(L[i], W[par[i]], W[i]); if (cue && old) this.why = 'cue';
     // a slow frame covers more ground: the limit is on speed gained, plus the little that a new key pose may jump unseen
@@ -54,14 +54,14 @@ export class Inertia {
       qconj(Q, this.want[i]); qmul(Q, L[i], Q); qlog(V, Q); // how far the target turned, in the frame the offset lives in
       const fresh = o.wait > 0; if (fresh) { vmad(o.v, o.v, V, -o.wait / dt); this.cap(o.v); o.wait = 0; } // now the new target's speed is known
       o.step(w, dt); if (fresh && !cue) vmul(o.u, V, 1 / dt); else {
-        vmul(U, o.u, dt); qexp(Q, U); vmul(J, V, -1); qexp(R, J); qmul(Q, Q, R); qlog(J, Q); const j = len(J), soft = this.limit[i] > 1e8, free = soft || this.limb[i] >= 0, most = this.limit[i] * dt * dt + 0.012, part = cue ? (soft || this.limb[i] >= 0 ? 0 : 1) : free || j <= most ? 0 : 1 - most / j;
+        vmul(U, o.u, dt); qexp(Q, U); vmul(J, V, -1); qexp(R, J); qmul(Q, Q, R); qlog(J, Q); const j = len(J), soft = this.limit[i] > 1e8, free = soft || trust || this.limb[i] >= 0, most = this.limit[i] * dt * dt + 0.012, part = cue ? (soft || this.limb[i] >= 0 ? 0 : 1) : free || j <= most ? 0 : 1 - most / j;
         if (part > 0) { if (!cue && j * part > 0.1) this.why = this.rig.names[i]; if (j * part > this.absorbed) this.absorbed = j * part; vmul(J, J, part); qexp(R, J); qexp(Q, o.x); qmul(Q, Q, R); qlog(o.x, Q); vmad(o.v, o.v, o.u, part); this.cap(o.v); o.wait = part; } vmul(o.u, V, 1 / dt);
       }
       qcopy(this.want[i], L[i]); if (Math.abs(o.x[0]) + Math.abs(o.x[1]) + Math.abs(o.x[2]) > 1e-4) { busy = true; const a = len(o.x); if (a > 2.6) vmul(o.x, o.x, 2.6 / a); qexp(R, o.x); qmul(L[i], R, L[i]); }
     }
     const h = this.hip; if (old) {
       vsub(V, hips, this.hipWant); const fresh = h.wait > 0; if (fresh) { vmad(h.v, h.v, V, -h.wait / dt); h.wait = 0; } h.step(w, dt);
-      if (len(V) > 1.2) h.clear(); else if (!fresh || cue) { vmul(U, h.u, dt); vsub(J, U, V); const j = len(J), most = Math.max(0.006, hipSlack * 0.35), part = cue ? 1 : j <= most ? 0 : 1 - most / j; if (part > 0) { if (!cue && j * part > 0.03) this.why = 'hips'; vmad(h.x, h.x, J, part); vmad(h.v, h.v, h.u, part); h.wait = part; } } vmul(h.u, V, 1 / dt);
+      if (len(V) > 1.2) h.clear(); else if (!fresh || cue) { vmul(U, h.u, dt); vsub(J, U, V); const j = len(J), most = trust ? 9 : Math.max(0.006, hipSlack * 0.35), part = cue ? 1 : j <= most ? 0 : 1 - most / j; if (part > 0) { if (!cue && j * part > 0.03) this.why = 'hips'; vmad(h.x, h.x, J, part); vmad(h.v, h.v, h.u, part); h.wait = part; } } vmul(h.u, V, 1 / dt);
       for (let k = 0; k < 3; k++) h.v[k] = clampN(h.v[k], -4, 4);
     } else h.clear();
     vcopy(this.hipWant, hips); if (len(h.x) > 2e-4) busy = true;
@@ -82,11 +82,11 @@ export class LimbSeam {
   constructor(/** Gains of speed that are still movement and not a seam: end m/s2, hand or foot rad/s2, elbow or knee rad/s2. */ private readonly most: readonly [number, number, number]) {}
   clear(): void { this.known = false; this.oe.clear(); this.ot.clear(); this.ok.clear(); this.busy = false; }
   /** `free`: it is striking. However fast it goes that is the technique, and hiding it would make the blow arrive after it has landed. */
-  update(w: number, dt: number, cue: boolean, free: boolean, axis: RO3): void {
+  update(w: number, dt: number, cue: boolean, free: boolean, axis: RO3, trust = false): void {
     const o = this.oe, M = this.most; if (!this.known) { this.clear(); this.known = true; this.keep(); return; }
-    vsub(V, this.end, this.we); absorb(o, V, w, dt, cue, free ? 1e9 : M[0] * dt * dt + 0.006, 7);
-    qconj(Q, this.wt); qmul(Q, this.turn, Q); qlog(V, Q); absorb(this.ot, V, w, dt, cue, M[1] * dt * dt + 0.012, COAST);
-    vcopy(U, this.wk); let a = 0; if (perp(U, axis) > 0.05) { cross(J, U, this.knee); a = Math.atan2(J[0] * axis[0] + J[1] * axis[1] + J[2] * axis[2], U[0] * this.knee[0] + U[1] * this.knee[1] + U[2] * this.knee[2]); } vset(V, a, 0, 0); absorb(this.ok, V, w, dt, cue, M[2] * dt * dt + 0.012, COAST); this.keep();
+    vsub(V, this.end, this.we); absorb(o, V, w, dt, cue, free || trust ? 1e9 : M[0] * dt * dt + 0.006, 7);
+    qconj(Q, this.wt); qmul(Q, this.turn, Q); qlog(V, Q); absorb(this.ot, V, w, dt, cue, trust ? 1e9 : M[1] * dt * dt + 0.012, COAST);
+    vcopy(U, this.wk); let a = 0; if (perp(U, axis) > 0.05) { cross(J, U, this.knee); a = Math.atan2(J[0] * axis[0] + J[1] * axis[1] + J[2] * axis[2], U[0] * this.knee[0] + U[1] * this.knee[1] + U[2] * this.knee[2]); } vset(V, a, 0, 0); absorb(this.ok, V, w, dt, cue, trust ? 1e9 : M[2] * dt * dt + 0.012, COAST); this.keep();
     this.busy = len(o.x) > 1e-4 || len(this.ot.x) > 1e-3 || Math.abs(this.ok.x[0]) > 1e-3; if (!this.busy) return;
     vadd(this.end, this.end, o.x); qexp(R, this.ot.x); qmul(this.turn, R, this.turn); const b = clampN(this.ok.x[0], -2.6, 2.6); cross(J, axis, this.knee); for (let k = 0; k < 3; k++) this.knee[k] = this.knee[k] * Math.cos(b) + J[k] * Math.sin(b);
   }

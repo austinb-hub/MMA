@@ -35,6 +35,21 @@ export interface HitReact {
   mag: number;         // 0..1.5 visual magnitude
   dx: number; dy: number; dz: number; // unit direction of force, world
 }
+/**
+ * How he went down, written once on the tick a knockdown or knockout happens and constant until the next one. The simulation never
+ * reads it. The picture of a fall is computed from this alone, in fixed steps, so both players and every replay see the same fall.
+ */
+export interface FallState {
+  n: number;           // falls so far, 0 = none
+  x: number; z: number; yaw: number; vx: number; vz: number; // his root just before
+  hx: number; hy: number; hz: number;                        // head offset he was hit at
+  stance: number; region: number; mag: number;
+  dx: number; dy: number; dz: number;                        // direction of the blow
+  out: number;         // 1 = knocked out, 0 = still there
+  ox: number; oz: number; oyaw: number;                      // the man who did it
+  rx: number; rz: number;                                    // the referee
+  seed: number;        // 0..1, made from the numbers above (no draw from the match's own dice)
+}
 export interface BodyState {
   /** 0 fresh .. 1 wrecked. Limbs are anatomical left/right. */
   head: number; body: number; leftArm: number; rightArm: number; leftLeg: number; rightLeg: number;
@@ -85,6 +100,7 @@ export interface FighterState {
   crumpleT: number;    // ticks until a liver/solar shot folds them (0 = none pending)
   crumple: number;     // how bad that will be
   downT: number;       // ticks they must stay down before they can stand
+  fall: FallState;
   // --- stats for the results screen and judges ---
   stats: FighterStats;
 }
@@ -188,7 +204,7 @@ export const JUDGES = 3;
 /** One-shot outputs of a tick. Never stored in state. Used for sound, blood, commentary, camera. */
 export type SimEvent =
   | { type: 'strike'; tick: number; who: number; strike: StrikeId }
-  | { type: 'contact'; tick: number; who: number; victim: number; strike: StrikeId; result: HitResult; region: Region; spot: Spot; power: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; cut: boolean }
+  | { type: 'contact'; tick: number; who: number; victim: number; strike: StrikeId; result: HitResult; region: Region; spot: Spot; power: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; cut: boolean; /** Online: this blow was announced as a touch a moment ago, and this is the rest of it (net/doubts.ts). */ late?: boolean }
   | { type: 'knockdown'; tick: number; who: number }
   | { type: 'rocked'; tick: number; who: number }
   | { type: 'grapple'; tick: number; who: number; move: number; from: number; to: number; outcome: 'start' | 'success' | 'fail' }

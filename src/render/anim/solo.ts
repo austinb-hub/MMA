@@ -36,3 +36,9 @@ export const CURLED: BodyPose = {
   handL: { at: { on: 'own.belly', off: [0.05, 0, 0.02] }, pole: [1, 0.1, 0], grip: 'cup' }, handR: { at: [-0.2, 0.04, 0.42], pole: [-1, 0.3, 0], grip: 'post', dir: [0, -1, 0] },
   footL: { at: [0.16, 0.09, -0.56], pole: [0.2, -1, 0.6], dir: [0, -0.9, -0.5] }, footR: { at: [-0.16, 0.09, -0.52], pole: [-0.2, -1, 0.6], dir: [0, -0.9, -0.5] },
 };
+/** One foot under him, an arm still across the ribs, the other hand pushing off the knee. */
+export const KNEEL: BodyPose = {
+  pelvis: { at: [0, 0.47, -0.04], fwd: [0, -0.25, 1], up: [0, 1, 0.25] }, chest: { fwd: [-0.08, -0.5, 1], up: [0, 1, 0.5] }, head: { look: [0, -0.2, 1] },
+  handL: { at: { on: 'own.kneeL', off: [0, 0.05, 0.03] }, pole: [1, 0.3, -0.4], grip: 'cup' }, handR: { at: { on: 'own.belly', off: [-0.07, 0.02, 0.03] }, pole: [-1, -0.2, -0.2], grip: 'cup' },
+  footL: { at: [0.16, 0.08, 0.3], pole: [0.2, 0.5, 1], dir: [0.1, 0, 1] }, footR: { at: [-0.15, 0.11, -0.5], pole: [-0.1, -1, 0.5], dir: [0, -0.8, -0.3] },
+};
