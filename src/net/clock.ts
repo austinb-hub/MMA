@@ -8,9 +8,9 @@
 import { TICK_MS } from './protocol';
 
 const OFFSET_WINDOW_MS = 4000;
-const NEED_WINDOW = 180;
-/** Share of inputs allowed to be late. Chasing the last few would add latency to every other one. */
-const LATE_SHARE = 0.025;
+const NEED_WINDOW = 240;
+/** Share of inputs allowed to be late. Chasing the last few would deepen every rollback for their sake. */
+const LATE_SHARE = 0.015;
 const SAFETY_MS = 2;
 const MAX_LEAD_MS = 420;
 /** Beyond this error, slewing would take too long: jump. */
@@ -25,8 +25,10 @@ export class NetClock {
   /** ms ahead of the server the displayed input tick runs. */
   lead = 0;
   private offsets: { at: number; rtt: number; offset: number }[] = [];
-  private needs: number[] = [];
-  private leadAt = new Float64Array(256);
+  /** Measured travel time of recent inputs, creation to arrival, on the estimated server clock. */
+  private transits: number[] = [];
+  private bornAt = new Float64Array(256);
+  private frameMs = TICK_MS;
   private synced = false;
   private lastDelayChange = -1e9;
   private lastAt = 0;
@@ -44,20 +46,22 @@ export class NetClock {
     while (this.offsets.length && this.offsets[0].at < now - OFFSET_WINDOW_MS) this.offsets.shift();
     this.offsets.push({ at: now, rtt: rttSample, offset: serverTicks * TICK_MS + rttSample / 2 - now });
   }
-  /** Input for `tick` is being created now: remember how far ahead of the server we really are, slewing included. */
-  noteInput(tick: number, now: number): void { this.leadAt[tick & 255] = this.ready ? (this.position + this.inputDelay) * TICK_MS - now - this.offset() : this.lead; }
+  /** Input for `tick` is being created now. */
+  noteInput(tick: number, now: number): void { this.bornAt[tick & 255] = this.ready ? now + this.offset() : NaN; }
   onMargin(tick: number, marginMs: number): void {
-    this.needs.push(this.leadAt[tick & 255] - marginMs);
-    if (this.needs.length > NEED_WINDOW) this.needs.shift();
+    const transit = tick * TICK_MS - marginMs - this.bornAt[tick & 255];
+    if (!Number.isFinite(transit)) return;
+    this.transits.push(transit);
+    if (this.transits.length > NEED_WINDOW) this.transits.shift();
   }
 
   private offset(): number { let best = this.offsets[0]; for (const o of this.offsets) if (o.rtt < best.rtt) best = o; return best.offset; }
   private wantedLead(): number {
     // Until the server has reported on real inputs, assume a symmetric link and leave room for jitter.
-    const guess = this.rtt / 2 + 2 * this.jitter + 12;
-    if (this.needs.length < 20) return Math.min(MAX_LEAD_MS, guess);
-    const sorted = this.needs.slice().sort((a, b) => b - a);
-    return Math.max(0, Math.min(MAX_LEAD_MS, sorted[Math.floor(sorted.length * LATE_SHARE)] + SAFETY_MS));
+    let travel = this.rtt / 2 + 2 * this.jitter + 8;
+    if (this.transits.length >= 20) { const sorted = this.transits.slice().sort((a, b) => b - a); travel = sorted[Math.floor(sorted.length * LATE_SHARE)]; }
+    // Inputs are born on frames, up to one frame after the moment their tick is reached.
+    return Math.max(0, Math.min(MAX_LEAD_MS, travel + this.frameMs + SAFETY_MS));
   }
   private adaptDelay(now: number): void {
     // A little input delay buys a shallower rollback. It only pays on slower links, and changing it is felt, so rarely.
@@ -73,6 +77,7 @@ export class NetClock {
   /** Advance `position` to `now`. */
   update(now: number): void {
     const dt = Math.max(0, now - this.lastAt); this.lastAt = now;
+    if (dt > 0) this.frameMs += (Math.min(50, dt) - this.frameMs) * 0.05;
     if (!this.ready) return;
     this.adaptDelay(now);
     const want = this.wantedLead();

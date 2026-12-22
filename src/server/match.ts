@@ -4,7 +4,7 @@
  */
 import { NEUTRAL_INPUT, inputEquals, type InputFrame } from '../shared/input';
 import { MatchPhase } from '../shared/ids';
-import type { MatchState } from '../shared/state';
+import type { Emit, MatchState } from '../shared/state';
 import { ROUND_BREAK_SECONDS } from '../shared/constants';
 import { createMatch, stepMatch, type MatchConfig } from '../sim';
 import { applyDirective, guessInput } from '../net/authority';
@@ -75,6 +75,8 @@ export class MatchHost {
   private endedAt = 0; private reported = false;
   private hardLimit: number;
   bytesOut = 0; packetsOut = 0;
+  /** Observes authoritative events. The game does not need it; tests compare it with what clients heard. */
+  tap: Emit | undefined;
 
   constructor(readonly config: MatchConfig, readonly tag: number, private io: MatchIo, now: number, private timing: MatchTiming = DEFAULT_TIMING) {
     this.state = createMatch(config);
@@ -220,8 +222,8 @@ export class MatchHost {
     const t = ++this.tick;
     if (t % SALT_EVERY === 0) this.directives.push({ tick: t + SALT_AHEAD, kind: DirectiveKind.Salt, value: this.io.random32() });
     const inputs: [InputFrame, InputFrame] = [this.take(0, t), this.take(1, t)];
-    for (const d of this.directives) if (d.tick === t) applyDirective(this.state, d);
-    stepMatch(this.state, inputs);
+    for (const d of this.directives) if (d.tick === t) applyDirective(this.state, d, this.tap);
+    stepMatch(this.state, inputs, this.tap);
     for (const s of this.seats) { s.frames[t % RING] = null; if (s.contiguous < t) { s.contiguous = t; while (s.frames[(s.contiguous + 1) % RING]) s.contiguous++; } }
     // Directives stay listed until every client must have them: they are only sent with records.
     if (this.directives[0]?.tick < t - RING) this.directives.shift();
