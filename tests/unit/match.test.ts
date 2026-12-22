@@ -3,7 +3,8 @@ import { createMatch, DEFAULT_CONFIG, stepMatch, type MatchConfig } from '../../
 import { BREAK, INTRO, decide, endByForfeit, scoreRound, JUDGE_EYES, STOPPED_TICKS } from '../../src/sim/match';
 import { refereeOk } from '../../src/sim/match/referee';
 import { Btn, NEUTRAL_INPUT, type InputFrame } from '../../src/shared/input';
-import { Finish, MatchPhase, Mode, RefSignal, Region, Spot } from '../../src/shared/ids';
+import { Finish, MatchPhase, Mode, Pos, RefSignal, Region, Spot } from '../../src/shared/ids';
+import { placeInPosition } from '../../src/sim/grapple';
 import type { MatchState, SimEvent } from '../../src/shared/state';
 import { flatten, hashState } from '../../src/shared/stateCodec';
 
@@ -155,6 +156,13 @@ describe('referee', () => {
     expect(n).toBeGreaterThan(3000);
     expect(overlap / n, `closest ${worst.toFixed(2)} m`).toBeLessThan(0.002); expect(blind / n).toBeLessThan(0.03);
   });
+  it('stands a pinned pair up without a cut, from every position on the floor, and nobody vanishes at the bell', () => {
+    for (const pos of [Pos.FullGuard, Pos.ClosedGuard, Pos.HalfGuard, Pos.ButterflyGuard, Pos.SideControl, Pos.Mount, Pos.NorthSouth, Pos.KneeOnBelly, Pos.BackControl, Pos.BackMount, Pos.Turtle, Pos.OpenGuardStanding, Pos.SeatedFence, Pos.SprawlPos]) for (const bell of [false, true]) {
+      const s = createMatch(cfg({ roundSeconds: 120 })); placeInPosition(s, pos, 0); s.grapple.stall = bell ? 0 : 5000; if (bell) s.clock = 3; let step = 0, up = 0;
+      for (let t = 0; t < 200; t++) { const was = s.fighters.map((f) => [f.x, f.z]); stepMatch(s, [N, N]); s.fighters.forEach((f, i) => { step = Math.max(step, Math.hypot(f.x - was[i][0], f.z - was[i][1])); }); if (!up && !s.grapple.pos) up = t; }
+      expect(step, `${Pos[pos]} ${bell ? 'bell' : 'referee'}`).toBeLessThan(0.05); expect(up, Pos[pos]).toBeGreaterThan(0); const [a, b] = s.fighters; expect(Math.hypot(a.x - b.x, a.z - b.z), Pos[pos]).toBeGreaterThan(bell ? 0.8 : 1.2);
+    }
+  });
   it('tells stalled grapplers to work, then separates them', () => {
     const s = createMatch(cfg({ roundSeconds: 120 })), seen: number[] = [];
     for (let t = 0; t < 60 * 40; t++) {
@@ -163,6 +171,9 @@ describe('referee', () => {
       if (seen.includes(RefSignal.Separate)) break;
     }
     expect(seen).toContain(RefSignal.Work); expect(seen).toContain(RefSignal.Separate);
+    // letting go is a movement, not a cut: nobody travels faster than a man can, and in under a second they stand apart
+    let step = 0; for (let t = 0; t < 60 && s.grapple.pos; t++) { const was = s.fighters.map((f) => [f.x, f.z]); stepMatch(s, [N, N]); s.fighters.forEach((f, i) => { step = Math.max(step, Math.hypot(f.x - was[i][0], f.z - was[i][1])); }); }
+    expect(step).toBeLessThan(0.05); expect(s.grapple.pos).toBe(0);
     expect(s.fighters[0].mode).toBe(Mode.Standing);
     expect(Math.hypot(s.fighters[0].x - s.fighters[1].x, s.fighters[0].z - s.fighters[1].z)).toBeGreaterThan(1.2);
   });

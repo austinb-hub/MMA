@@ -491,6 +491,11 @@ const AUTO_ROWS: readonly [P, By, M, P, boolean, string, Opt?][] = [
   [P.ThaiClinch, T, M.EnterThai, P.ThaiClinch, me, 'Double collar tie', {}],
   [P.DoubleLegShot, T, M.ShootDouble, P.DoubleLegShot, me, 'Double leg', {}],
   [P.SingleLegHold, T, M.ShootSingle, P.SingleLegHold, me, 'Catch the kick', {}],
+  // the referee stands them up: every ground position needs a way out for the man on top (the others have one of their own)
+  [P.FullGuard, T, M.LetUp, P.None, me, 'Stood up', {}],
+  [P.ClosedGuard, T, M.LetUp, P.None, me, 'Stood up', {}],
+  [P.HalfGuard, T, M.LetUp, P.None, me, 'Stood up', {}],
+  [P.ButterflyGuard, T, M.LetUp, P.None, me, 'Stood up', {}],
   [P.OpenGuardStanding, T, M.KnockdownFollow, P.FullGuard, me, 'Follow them down', {}],
   [P.OpenGuardStanding, T, M.KnockdownFollow, P.SideControl, me, 'Follow them down', {}],
   [P.OpenGuardStanding, T, M.KnockdownFollow, P.Mount, me, 'Follow them down', {}],

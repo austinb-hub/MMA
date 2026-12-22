@@ -16,7 +16,7 @@ import type { Edge } from './graph';
 import { Dir, Fam, MOVE_DEFS, POSITIONS, activeEdge, autoEdge, edgesFrom, findEdge, isGuard } from './graph';
 import { cmdAlt, cmdBurst, cmdDir, cmdFam, cmdRight, readCommand, stickDir } from './scheme';
 import { GT, advantage, attrOf, exposed, roleOf, tire } from './contest';
-import { advanceFrame, cageFrame, driveFrame, moveRoots, rootTarget } from './bodies';
+import { BROKEN, advanceFrame, cageFrame, driveFrame, moveRoots, rootTarget } from './bodies';
 import { ready, stepStrikes } from './strikes';
 import { SubResult, clearSub, lockSub, startSub, stepSub } from './subs';
 import { findSub, onlySub, subEntry } from './subTable';
@@ -160,7 +160,7 @@ function mayStrike(s: MatchState, i: number): boolean {
   const g = s.grapple;
   if (g.sub.id !== Sub.None) return false;
   if (g.move === M.None) return true;
-  if (g.move === M.BreakClinch) return i === g.mover && g.mt < g.mdur * 0.55 && g.pos !== P.RearStanding && g.pos !== P.SingleLegHold;
+  if (g.move === M.BreakClinch) return g.burst !== BROKEN && i === g.mover && g.mt < g.mdur * 0.55 && g.pos !== P.RearStanding && g.pos !== P.SingleLegHold;
   // meeting a shot with a knee or an uppercut
   return i !== g.mover && (g.move === M.ShootDouble || g.move === M.ShootSingle) && g.success < 1;
 }
@@ -463,7 +463,7 @@ function dropped(s: MatchState, victim: number, emit: Emit): void {
 
 // ================================================================================================ for the rules, HUD and AI
 export const controlYaw = (s: MatchState, who: number): number => s.fighters[who].yaw;
-/** The referee's hands: whatever is happening stops, both on their feet 1.6 m apart, facing each other. Also used at the bell. */
+/** Whatever is happening stops, both on their feet 1.6 m apart at once, facing each other. For setting up situations in the gym; in a fight see refereeBreak and bellBreak. */
 export function forceStandUp(s: MatchState, emit: Emit): void {
   const g = s.grapple, a = s.fighters[0], b = s.fighters[1];
   if (g.pos !== P.None) emit({ type: 'grapple', tick: s.tick, who: g.top, move: M.LetUp, from: g.pos, to: 0, outcome: 'success' });
@@ -474,6 +474,26 @@ export function forceStandUp(s: MatchState, emit: Emit): void {
   leave(s);
   a.x = x - sx; a.z = z - sz; b.x = x + sx; b.z = z + sz;
   a.yaw = yaw; b.yaw = wrapAngle(yaw + PI); a.vx = a.vz = b.vx = b.vz = 0;
+}
+/** The bell: nobody holds anybody any more, and both are where they are. How they get up from there is for `sim/match` and the picture. */
+export function bellBreak(s: MatchState, emit: Emit): void {
+  const g = s.grapple; if (g.pos === P.None) return;
+  emit({ type: 'grapple', tick: s.tick, who: g.top, move: M.LetUp, from: g.pos, to: 0, outcome: 'success' });
+  leave(s);
+}
+/**
+ * The referee has seen enough: they let go or get up, uncontested, and end 1.6 m apart. False if there is nothing to break.
+ * It is a movement like any other, so both screens show two men getting to their feet and not two men who are suddenly standing.
+ */
+export function refereeBreak(s: MatchState, emit: Emit): boolean {
+  const g = s.grapple, T = g.top;
+  if (g.pos === P.None || g.move !== M.None || g.sub.id !== Sub.None) return false;
+  const e = findEdge(g.pos, 0, Fam.D, Dir.Away, false), out = e && e.to === P.None ? e : autoEdge(g.pos, 0, M.LetUp);
+  if (!out) return false;
+  for (let i = 0; i < 2; i++) { smother(s, i); g.cmd[i] = 0; g.cmdT[i] = 0; }
+  beginMove(s, out, T, false, g.side, 1.2, emit);
+  g.success = 1; g.burst = BROKEN; g.mdur = POSITIONS[g.pos].standing ? 44 : 84;
+  return true;
 }
 /** Open gym, lessons and tests: a clean, settled position where the two of them already are. */
 export function placeInPosition(s: MatchState, pos: P, top: number, o: { side?: number; control?: number } = {}): void {

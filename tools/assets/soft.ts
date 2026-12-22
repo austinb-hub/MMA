@@ -56,14 +56,14 @@ export class Sheet {
     writeFileSync(path, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', h), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
   }
   /** Draw bodies into a tile. */
-  tile(X: number, Y: number, W: number, H: number, cam: Cam, bodies: { v: Float32Array; m: Mesh; rgb: number[]; pose?: Pose }[], dots: { p: ArrayLike<number>; rgb: number[] }[] = []): void {
+  tile(X: number, Y: number, W: number, H: number, cam: Cam, bodies: { v: Float32Array; m: Mesh; rgb: number[]; pose?: Pose }[], dots: { p: ArrayLike<number>; rgb: number[] }[] = [], /** 0..1 light that reaches the canvas at x, z: contact shadows show who floats */ lit?: (x: number, z: number) => number): void {
     const n3 = (a: number[]): number[] => { const l = Math.hypot(...a); return a.map((x) => x / l); }, cr = (a: number[], b: number[]): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const f = n3(cam.at.map((x, i) => x - cam.eye[i])), r = n3(cr(f, Math.abs(f[1]) > 0.98 ? [0, 0, 1] : [0, 1, 0])), u = cr(r, f), s = H / 2 / Math.tan(((cam.fov ?? 32) * Math.PI) / 360), Z = new Float32Array(W * H).fill(1e9), px = this.px, SW = this.w;
     const proj = (x: number, y: number, z: number): [number, number, number] => { const a = x - cam.eye[0], b = y - cam.eye[1], c = z - cam.eye[2], d = a * f[0] + b * f[1] + c * f[2]; return [W / 2 + ((a * r[0] + b * r[1] + c * r[2]) / d) * s, H / 2 - ((a * u[0] + b * u[1] + c * u[2]) / d) * s, d]; };
     // canvas with half-metre grid
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const a = (x + 0.5 - W / 2) / s, b = -(y + 0.5 - H / 2) / s, d = [f[0] + r[0] * a + u[0] * b, f[1] + r[1] * a + u[1] * b, f[2] + r[2] * a + u[2] * b], o = ((Y + y) * SW + X + x) * 3; let c = 46;
-      if (d[1] < -1e-3) { const t = -cam.eye[1] / d[1], gx = cam.eye[0] + d[0] * t, gz = cam.eye[2] + d[2] * t; Z[y * W + x] = t; const e = 0.006 * t * 0.3; c = Math.abs(gx * 2 - Math.round(gx * 2)) < e || Math.abs(gz * 2 - Math.round(gz * 2)) < e ? 120 : 150; if (t > 14) c = 46; }
+      if (d[1] < -1e-3) { const t = -cam.eye[1] / d[1], gx = cam.eye[0] + d[0] * t, gz = cam.eye[2] + d[2] * t; Z[y * W + x] = t; const e = 0.006 * t * 0.3; c = Math.abs(gx * 2 - Math.round(gx * 2)) < e || Math.abs(gz * 2 - Math.round(gz * 2)) < e ? 120 : 150; if (t > 14) c = 46; else if (lit) c *= lit(gx, gz); }
       px[o] = c; px[o + 1] = c; px[o + 2] = c;
     }
     const L1 = n3([0.5, 1, 0.35]), L2 = n3([-0.7, 0.3, -0.6]);

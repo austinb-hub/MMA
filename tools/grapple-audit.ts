@@ -14,6 +14,8 @@
  *   float      cm of air under a man who ought to be lying, kneeling or standing on something
  *   root       cm between where the simulation has him and where he is drawn
  *   short      cm between the striking surface and the skin it is aimed at when a blow lands
+ *   jump       cm a hand, foot or head travels in one tick in the world
+ *   deep       ticks of the case in which a limb is over 9 cm, or a trunk over 8 cm, inside the other man's trunk
  *   face       degrees a man looks away from the other half a second after they come apart
  */
 import { writeFileSync } from 'node:fs';
@@ -34,19 +36,19 @@ import { q4, qrel, qrotInv, v3, vsub } from '../src/render/core/q';
 import type { BodySolver } from '../src/render/anim/solver';
 import type { Hold } from '../src/render/anim/pair';
 
-export const METRICS = ['arm', 'leg', 'roll', 'trunk', 'hip', 'torso', 'limb', 'cross', 'floor', 'grip', 'float', 'root', 'face', 'short'] as const;
+export const METRICS = ['arm', 'leg', 'roll', 'trunk', 'hip', 'torso', 'limb', 'cross', 'floor', 'grip', 'float', 'root', 'face', 'short', 'jump', 'deep'] as const;
 export type Metric = (typeof METRICS)[number];
 /** What is worth looking at: a value over this is counted as a fault. */
-export const LIMIT: Record<Metric, number> = { arm: 40, leg: 32, roll: 60, trunk: 14, hip: 8, torso: 8, limb: 9, cross: 6, floor: 3, grip: 6, float: 7, root: 30, face: 25, short: 5 };
+export const LIMIT: Record<Metric, number> = { arm: 40, leg: 32, roll: 60, trunk: 14, hip: 8, torso: 8, limb: 9, cross: 6, floor: 3, grip: 6, float: 7, root: 30, face: 25, short: 5, jump: 26, deep: 6 };
 export interface Worst { v: number; at: string }
 export interface Result { name: string; pair: string; m: Record<Metric, Worst> }
 const DEG = 180 / Math.PI, hit = closest(), Q = q4(), V = v3(), U = v3();
 const IDLE: InputFrame = { b: 0, mx: 0, mz: 0 };
 
 export class Rig2 {
-  readonly an: MatchAnim; s: MatchState; private prev: { q: Float64Array; d: number[][]; hip: number[] }[] = []; m!: Record<Metric, Worst>;
+  readonly an: MatchAnim; s: MatchState; private prev: { q: Float64Array; d: number[][]; hip: number[]; pt: number[][] }[] = []; private deepN = 0; m!: Record<Metric, Worst>;
   constructor(readonly a: number, readonly b: number) { this.an = new MatchAnim([nodeRig(a), nodeRig(b)], [a, b], nodeClips()); this.s = this.fresh(1); this.clear(); }
-  clear(): void { this.m = Object.fromEntries(METRICS.map((k) => [k, { v: 0, at: '' }])) as Record<Metric, Worst>; this.prev = []; }
+  clear(): void { this.m = Object.fromEntries(METRICS.map((k) => [k, { v: 0, at: '' }])) as Record<Metric, Worst>; this.prev = []; this.deepN = 0; }
   fresh(seed: number, gap = 0.9): MatchState {
     const s = createMatch({ seed, weightClass: ROSTER[this.a].weightClass, fighters: [this.a, this.b], rounds: 3, roundSeconds: 300 }), [p, q] = s.fighters;
     s.phase = MatchPhase.Fighting; s.phaseT = 0; p.mode = q.mode = Mode.Standing; p.x = q.x = 0; p.z = -gap / 2; q.z = gap / 2; p.yaw = 0; q.yaw = Math.PI; return s;
@@ -63,13 +65,14 @@ export class Rig2 {
       const o = S[i], P = o.pose, rig = o.rig, id = rig.id, n = rig.n, L = new Float64Array(n * 4), who = `${i === g.top ? 'top' : 'bot'}`;
       for (let b = 0; b < n; b++) { const pa = rig.parent[b]; if (pa < 0) L.set(P.W[b], b * 4); else { qrel(Q, P.W[pa], P.W[b]); L.set(Q, b * 4); } }
       const dirs: number[][] = []; for (let l = 0; l < 4; l++) { const d = l < 2 ? rig.arm[l] : rig.leg[l - 2], base = P.W[l < 2 ? id.upper : id.hips]; for (const [x, y] of [[d.root, d.mid], [d.mid, d.end]]) { vsub(V, P.P[y], P.P[x]); qrotInv(U, base, V); const h = Math.hypot(U[0], U[1], U[2]) || 1; dirs.push([U[0] / h, U[1] / h, U[2] / h]); } }
-      const hip = [P.P[0][0], P.P[0][1], P.P[0][2]], old = this.prev[i];
+      const hip = [P.P[0][0], P.P[0][1], P.P[0][2]], pt = [id.handL, id.handR, id.footL, id.footR, id.head].map((b) => [P.P[b][0], P.P[b][1], P.P[b][2]]), old = this.prev[i];
       if (old && measure) {
         for (let k = 0; k < 8; k++) { const a = dirs[k], b = old.d[k], c = Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])); this.put(k < 4 ? 'arm' : 'leg', Math.acos(c) * DEG, `${who} ${['uarmL', 'farmL', 'uarmR', 'farmR', 'thighL', 'shinL', 'thighR', 'shinR'][k]} ${where}`); }
         for (let b = 0; b < n; b++) { const nm = rig.names[b]; if (/^f\d|^eye|jaw|T[LR]$|delt|glute|toe/.test(nm)) continue; const k = b * 4, d = Math.abs(L[k] * old.q[k] + L[k + 1] * old.q[k + 1] + L[k + 2] * old.q[k + 2] + L[k + 3] * old.q[k + 3]), a = 2 * Math.acos(Math.min(1, d)) * DEG; this.put(/arm|hand|clav|thigh|shin|foot/.test(nm) ? 'roll' : 'trunk', a, `${who} ${nm} ${where}`); }
+        pt.forEach((q, k) => this.put('jump', Math.hypot(q[0] - old.pt[k][0], q[1] - old.pt[k][1], q[2] - old.pt[k][2]) * 100, `${who} ${['handL', 'handR', 'footL', 'footR', 'head'][k]} ${where}`));
         this.put('hip', Math.hypot(hip[0] - old.hip[0], hip[1] - old.hip[1], hip[2] - old.hip[2]) * 100, `${who} ${where}`);
       }
-      this.prev[i] = { q: L, d: dirs, hip }; if (!measure) continue;
+      this.prev[i] = { q: L, d: dirs, hip, pt }; if (!measure) continue;
       let low = 9; for (const c of o.caps.all) { const y = Math.min(c.a[1], c.b[1]) - c.r; low = Math.min(low, y); this.put('floor', -y * 100, `${who} ${c.name} ${where}`); }
       const f = s.fighters[i]; if (g.pos) this.put('root', Math.hypot(hip[0] - f.x, hip[2] - f.z) * 100, `${who} ${where}`);
       if (g.pos && !g.move && g.t > 20) this.support(i, S, `${who} ${where}`, low);
@@ -77,8 +80,10 @@ export class Rig2 {
     }
     if (measure && g.pos) for (let i = 0; i < 2; i++) { const a = s.fighters[i].action; if (a.kind === ActionKind.Strike && a.t === a.startup) this.put('short', this.an.f[i].weaponError * 100, `${i === g.top ? 'top' : 'bot'} ${StrikeId[a.strike]} ${where}`); }
     if (measure) {
+      const t0 = this.m.torso.v, l0 = this.m.limb.v; this.m.torso.v = 0; this.m.limb.v = 0; const ta = this.m.torso.at, la = this.m.limb.at;
       for (const a of S[0].caps.torso) for (const b of S[1].caps.torso) { if (a.name === 'neck' || b.name === 'neck') continue; segSeg(hit, a.a, a.b, b.a, b.b); this.put('torso', (a.r + b.r - hit.d) * 100, `${a.name}/${b.name} ${where}`); }
       for (let i = 0; i < 2; i++) for (const a of [...S[i].caps.legs, ...S[i].caps.arms]) { for (const b of S[1 - i].caps.torso) { if (b.name === 'neck') continue; segSeg(hit, a.a, a.b, b.a, b.b); this.put('limb', (a.r + b.r - hit.d) * 100, `${i === g.top ? 'top' : 'bot'} ${a.name} in ${b.name} ${where}`); } if (i === 0) for (const b of [...S[1].caps.legs, ...S[1].caps.arms]) { segSeg(hit, a.a, a.b, b.a, b.b); this.put('cross', (a.r + b.r - hit.d) * 100, `f0 ${a.name}/f1 ${b.name} ${where}`); } }
+      if (this.m.torso.v > 8 || this.m.limb.v > 9) this.put('deep', ++this.deepN, `${this.m.torso.v > 8 ? this.m.torso.at : this.m.limb.at}`); if (t0 >= this.m.torso.v) this.m.torso = { v: t0, at: ta }; if (l0 >= this.m.limb.v) this.m.limb = { v: l0, at: la };
     }
   }
   /** Air between a settled man and whatever holds him up: canvas or the other body. */

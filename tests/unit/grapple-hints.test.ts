@@ -1,3 +1,4 @@
+import { RefSignal } from '../../src/shared/ids';
 import { describe, expect, it } from 'vitest';
 import { MatchPhase, Mode, Move, Pos, StrikeId, Sub, SubStage } from '../../src/shared/ids';
 import type { MatchState } from '../../src/shared/state';
@@ -40,7 +41,7 @@ describe('the referee\'s clock', () => {
   it('counts down to the tick he really breaks a clinch, and stands up a stalled floor', () => {
     for (const [pos, stall, clinch] of [[Pos.OverUnder, 400, 0], [Pos.OverUnder, 0, 32 * 60 - 120], [Pos.HalfGuard, 1000, 0]] as const) {
       const s = at(pos, 0)!; s.grapple.stall = stall; s.grapple.clinchT = clinch; s.phase = MatchPhase.Fighting; const said = breakIn(s); let t = 0;
-      while (s.grapple.pos !== Pos.None && t < 2000) { stepMatch(s, [IDLE, IDLE]); t++; }
+      let broke = false; while (!broke && t < 2000) { stepMatch(s, [IDLE, IDLE], (e) => { broke ||= e.type === 'ref' && (e.signal === RefSignal.Separate || e.signal === RefSignal.StandUp); }); t++; } // the moment he steps in; getting up takes them a second more
       expect(said, Pos[pos]).toBeGreaterThan(0); expect(Math.abs(t - said), `${Pos[pos]} said ${said}, was ${t}`).toBeLessThanOrEqual(2);
     }
     expect(breakIn(standing(2, 0))).toBe(-1);

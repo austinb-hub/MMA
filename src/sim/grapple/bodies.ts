@@ -11,6 +11,8 @@ import { POSITIONS, activeEdge, frameDelta } from './graph';
 /** Fastest a body's root may travel (m/s) and turn (rad/s). Shots and throws are allowed to be quicker than a walk. */
 export const ROOT_SPEED = 1.9, SHOT_SPEED = 3.4, ROOT_TURN = 9;
 
+/** Value of `grapple.burst` while the referee is breaking them: they end further apart than when a man works himself free. */ export const BROKEN = 2;
+
 export interface Frame { x: number; z: number; yaw: number }
 const START: Frame = { x: 0, z: 0, yaw: 0 }, END: Frame = { x: 0, z: 0, yaw: 0 };
 /** Frames at both ends of the current move. They ride along with g, which sits between them at p. Shared objects: copy to keep. */
@@ -37,7 +39,7 @@ export function advanceFrame(g: GrappleState, e: Edge, p0: number, p1: number): 
   g.yaw = wrapAngle(START.yaw + (END.yaw - START.yaw) * p1);
 }
 
-const root = { x: 0, z: 0, yaw: 0 };
+const root = { x: 0, z: 0, yaw: 0 }, APART = { x: 0, z: 0, yaw: 0 };
 function place(fr: Frame, r: RootDef, side: number, out: Frame): void {
   const sn = dsin(fr.yaw), cs = dcos(fr.yaw), x = side === 1 ? -r.x : r.x;
   out.x = fr.x + x * cs + r.z * sn; out.z = fr.z - x * sn + r.z * cs;
@@ -54,7 +56,7 @@ export function rootTarget(g: GrappleState, i: number, e: Edge | null): Frame {
   const to = POSITIONS[g.to], topAfter = i === g.toTop;
   if (g.entry === 1) { place(END, topAfter ? to.top : to.bottom, g.toSide, root); return root; }
   // Leaving: whoever stands where keeps their own end, so nobody walks through anybody.
-  if (g.to === P.None) place(END, isTop ? to.top : to.bottom, 0, B);
+  if (g.to === P.None) { const r = isTop ? to.top : to.bottom, k = g.burst === BROKEN ? 0.8 / 0.45 : 1; APART.x = r.x; APART.z = r.z * k; APART.yaw = r.yaw; place(END, APART, 0, B); }
   else place(END, topAfter ? to.top : to.bottom, g.toSide, B);
   let dx = B.x - A.x, dz = B.z - A.z;
   root.x = A.x + dx * w; root.z = A.z + dz * w;
