@@ -375,12 +375,18 @@ export class FighterAnim {
         vmad(A, B, F3, l.b); vsub(D, B, root); vsub(E3, A, root); norm(E3); vcopy(N3, D); perp(N3, E3); vlerp(g.pos[limb], g.pos[limb], A, c); vlerp(g.pole[limb], g.pole[limb], N3, c); norm(g.pole[limb]); S.trunk(g); S.caps.update(); two(); this.kickFoot(sp, s, limb, 1);
       }
     }
+    if (sp.tip !== 'shin') {
+      // A target beyond the limb is reached with the hips, and hips take the whole extension to get there. Left to the
+      // exact pass below they would cover the distance in the one frame in which the blow lands.
+      const root = P.P[l.root]; vsub(C, T, root); const short = norm(C) - (l.a + l.b + (kick ? 0.1 : 0.07) * R.k) * 0.985;
+      if (short > 0.004) { const mv = Math.min(short, kick ? 0.45 : 0.3) * Math.sqrt(c); g.pelvis[0] += C[0] * mv; g.pelvis[2] += C[2] * mv; g.pelvis[1] += C[1] * mv * 0.5; }
+    }
     for (let it = 0; it < 8; it++) {
       if (standing && it) this.keepLegs(kick ? s : -1); S.trunk(g); if (it === 0) S.caps.update(); two(); if (!kick) { this.fistTurn(sp, s, c); two(); } else { this.kickFoot(sp, s, limb, 1); two(); }
       this.tip(A, sp, s); vsub(B, T, A); this.weaponError = len(B); if (this.weaponError < 0.004) break;
       vmad(g.pos[limb], g.pos[limb], B, it === 0 ? c : c * 0.95);
       const miss = S.miss[limb]; if (it > 0 && miss > 0.003) { vcopy(C, B); const q = norm(C), mv = Math.min(kick ? 0.1 : 0.06, q) * (kick ? 0.8 : 0.6) * c; g.pelvis[0] += C[0] * mv; g.pelvis[2] += C[2] * mv; g.pelvis[1] += C[1] * mv * 0.5; vset(D, 1, 0, 0); qrot(D, g.chestQ, D); if (!kick) { qaxis(Q1, D[0], D[1], D[2], Math.min(0.05, mv)); qmul(g.chestQ, Q1, g.chestQ); } }
-      if (c < 0.999 && (it >= 2 || miss <= 0.003)) break; // only a blow that is landing has to be exact, but a target at the end of his reach has to pull the hips in on the way there, not all at once on the last frame
+      if (c < 0.999) break; // only a blow that is landing has to be exact
     }
     if (standing) this.keepLegs(kick ? s : -1); S.trunk(g); S.limbs(g, opp); this.tip(A, sp, s); this.weaponError = dist(A, T);
   }
