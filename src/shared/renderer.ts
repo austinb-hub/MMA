@@ -29,3 +29,11 @@ export interface FighterPreview {
  * and the menus cut posters out of the picture by it, so it is written down once.
  */
 export const PREVIEW_STAGE = { stand: 0.62, headroom: 1.12, shortest: 1.8 } as const;
+/**
+ * Where broadcast graphics may sit during a round, as shares of the picture HEIGHT (type scales with height, so these
+ * hold from 1280x720 to ultra-wide). The camera keeps both fighters, soles and raised hands included, between `top`
+ * and `bottom`. `side` is the strip at the left and right edges where option lists and the submission display stand
+ * while the pair is tied up or on the floor; keep heads and hands out of it then when the window is wide enough.
+ * The HUD is laid out to this and tests/e2e/sizes.mjs holds it to it.
+ */
+export const SAFE_AREA = { top: 0.09, bottom: 0.14, side: 0.42 } as const;

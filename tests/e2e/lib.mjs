@@ -1,6 +1,8 @@
 /** Shared by the browser scripts. Run them through tools/browser-lock.sh. */
 import { chromium } from 'playwright-core';
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 export const launch = () => chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
@@ -14,15 +16,39 @@ export async function openPage(browser, name, errors, size = { width: 1280, heig
 export const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? '1']));
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+/** Everything a build depends on, as one short name. */
+function sourceKey() {
+  const h = createHash('sha1');
+  const walk = (d) => { for (const e of readdirSync(join(root, d), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else { const st = statSync(join(root, p)); h.update(`${p}:${st.size}:${Math.round(st.mtimeMs)};`); } } };
+  for (const d of ['src', 'public']) walk(d);
+  for (const f of ['index.html', 'vite.config.ts', 'package-lock.json', 'tools/build-server.mjs']) h.update(readFileSync(join(root, f)));
+  return h.digest('hex').slice(0, 12);
+}
+/**
+ * Builds the current source into a folder of its own, never into dist/, so several people can test one checkout at
+ * once without testing each other's builds. An unchanged tree is built once: a full pass of every script shares it.
+ */
+export function buildGame() {
+  const store = join(root, 'node_modules/.cache/cagework-e2e'), dir = join(store, sourceKey());
+  if (existsSync(join(dir, 'ready'))) return dir;
+  mkdirSync(store, { recursive: true });
+  for (const old of readdirSync(store)) if (Date.now() - statSync(join(store, old)).mtimeMs > 6 * 3600e3) rmSync(join(store, old), { recursive: true, force: true });
+  const tmp = `${dir}.${process.pid}`;
+  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', join(tmp, 'client'), '--logLevel', 'error'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync(process.execPath, ['tools/build-server.mjs', join(tmp, 'server/index.js')], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+  writeFileSync(join(tmp, 'ready'), '');
+  // Whoever finishes first wins; both built the same thing.
+  try { renameSync(tmp, dir); } catch { rmSync(tmp, { recursive: true, force: true }); }
+  return dir;
+}
 /**
  * The address to test. With --base=URL that server is used as it is. Otherwise the game is built from the current
  * source and served on a free port for as long as this script lives, so a script never tests a stale build or
  * somebody else's server.
  */
-export async function serve() {
+export async function serve(env = {}) {
   if (args.base) return args.base;
-  execFileSync('npm', ['run', 'build', '--silent'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
-  const child = spawn(process.execPath, ['dist/server/index.js'], { cwd: root, env: { ...process.env, PORT: '0', CAGEWORK_SERVER_PORT: '0', CAGEWORK_DEV: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const child = spawn(process.execPath, [join(buildGame(), 'server/index.js')], { cwd: root, env: { ...process.env, PORT: '0', CAGEWORK_SERVER_PORT: '0', CAGEWORK_DEV: '1', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
   const stop = () => { child.kill('SIGTERM'); };
   process.on('exit', stop); for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1));
   return new Promise((ok, bad) => {
