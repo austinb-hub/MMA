@@ -98,7 +98,7 @@ export class Client implements Member {
 
 const cleanName = (v: unknown): string => {
   const s = typeof v === 'string' ? v.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim() : '';
-  return [...s].slice(0, 16).join('') || 'Fighter';
+  return [...s].slice(0, 18).join('') || 'Fighter';
 };
 
 export class GameServer {

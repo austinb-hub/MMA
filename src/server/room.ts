@@ -55,7 +55,7 @@ export class Room {
     this.toSelect();
     return { token: t };
   }
-  private uniqueName(name: string, other: 0 | 1): string { return this.players[other]?.name === name ? `${name} (2)`.slice(0, 20) : name; }
+  private uniqueName(name: string, other: 0 | 1): string { return this.players[other]?.name === name ? `${name} (2)`.slice(0, 22) : name; }
 
   /** After join: bring the client up to date. */
   welcome(m: Member, now: number): void {

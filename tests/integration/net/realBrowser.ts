@@ -17,6 +17,7 @@ await build({ entryPoints: ['tests/integration/net/page.ts'], bundle: true, form
 writeFileSync(join(dir, 'index.html'), '<!doctype html><link rel="icon" href="data:,"><title>net test</title><script type="module" src="/page.js"></script>');
 const server = await startServer({ port: 5140, clientDir: dir, stun: [], game: { minRoundSeconds: 5, intro: false } });
 const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--disable-gpu'] });
+let blockUdp = false;
 let failures = 0;
 const check = (ok: boolean, what: string, extra: unknown = ''): void => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`, extra); if (!ok) failures++; };
 const wait = (p: Page, f: string, ms = 40000): Promise<unknown> => p.waitForFunction(f, undefined, { timeout: ms, polling: 50 });
@@ -25,6 +26,8 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 
 async function open(query: string): Promise<Page> {
   const ctx = await browser.newContext(); const p = await ctx.newPage();
+  // Neither side ever learns an address of the other that works.
+  if (blockUdp) await p.addInitScript(() => { RTCPeerConnection.prototype.addIceCandidate = async () => {}; });
   p.on('pageerror', (e) => check(false, 'page error', e.message)); p.on('console', (m) => { if (m.type() === 'error') console.log('  console:', m.text()); });
   await p.goto(`http://localhost:${server.port}/${query}`); await wait(p, '!!window.net'); return p;
 }
@@ -80,6 +83,13 @@ try {
     check(await ev(b, (n) => n.view().players[0]?.connected === false), `${name}: closing a tab is noticed at once`);
     await b.context().close();
   }
+  // A network that swallows UDP, as behind most HTTPS proxies: WebRTC is attempted, fails, and nobody notices.
+  blockUdp = true;
+  const [a, b, code] = await setup('', 10), truth = truthOf(code); await sleep(3000);
+  check((await ev(a, (n) => n.report().status.transport)) === 'websocket', 'UDP blocked: falls back to WebSocket by itself');
+  check(await a.evaluate('!!net.lobby.link.pc && net.lobby.link.dc === null') as boolean, 'UDP blocked: WebRTC really was attempted');
+  for (const p of [a, b]) await wait(p, "net.view().stage === 'results'", 60000);
+  await agree('UDP blocked', a, b, truth);
 } catch (e) { check(false, 'exception', e); }
 finally { await browser.close(); await server.stop(); rmSync(dir, { recursive: true }); }
 console.log(failures ? `${failures} FAILED` : 'all passed'); process.exit(failures ? 1 : 0);
