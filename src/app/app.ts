@@ -174,18 +174,20 @@ export class App {
   }
 
   // ------------------------------------------------------------------------------------ menus
+  /** Who stands beside the plain screens: whoever was on the poster last. */
+  private face = 0;
   private title(notice?: string): void {
     this.closeRoom();
-    const pool = fightersIn(pickOne([WeightClass.Lightweight, WeightClass.Heavyweight])), a = pickOne(pool), b = pickOne(pool.filter((i) => i !== a));
+    const pool = fightersIn(pickOne([WeightClass.Lightweight, WeightClass.Heavyweight])), a = pickOne(pool), b = pickOne(pool.filter((i) => i !== a)); this.face = a;
     this.show(titleScreen({
       friend: () => this.join(''), cpu: () => this.cpuSetup(), lessons: () => void this.lessons(), practice: () => void this.gym(),
       controls: () => this.show(controlsScreen(this.input, () => this.title())),
-      settings: () => this.show(settingsScreen(this.settings, (p) => this.change(p), () => this.title())),
+      settings: () => this.show(this.preview.beside(settingsScreen(this.settings, (p) => this.change(p), () => this.title()), this.face)),
     }, this.preview, [a, b], notice, this.newcomer()));
   }
   /** Has never finished a lesson or a fight here. */
   private newcomer(): boolean { try { return !localStorage.getItem('cagework.lessons.v1') && !localStorage.getItem(FOUGHT); } catch { return false; } }
-  private cpuSetup(): void { this.show(cpuScreen(this.cpu, (s) => { this.cpu = s; }, () => this.pickBoth(() => this.cpuSetup(), 'The CPU', (f) => this.cpuTape(f)), () => this.title())); }
+  private cpuSetup(): void { this.show(this.preview.beside(cpuScreen(this.cpu, (s) => { this.cpu = s; }, () => this.pickBoth(() => this.cpuSetup(), 'The CPU', (f) => this.cpuTape(f)), () => this.title()), this.face)); }
 
   /** Choose your own fighter, then the other one. */
   private pickBoth(back: () => void, other: string, done: (f: [number, number]) => void): void {
@@ -330,7 +332,7 @@ export class App {
   private async lessons(): Promise<void> { const { openLessons } = await import('./practice'); openLessons(this.practiceHost()); }
   private practiceHost(): PracticeHost {
     return {
-      input: this.input, preview: this.preview, title: () => this.title(), show: (s) => this.show(s),
+      input: this.input, preview: this.preview, title: () => this.title(), show: (s) => this.show(this.preview.beside(s, this.face)),
       pick: (back, done) => this.pickBoth(back, 'Partner', done),
       fight: (f, make, overlay, hints) => this.fight(f, make, { quit: () => this.title(), onOver: () => this.title(), overlay, practice: true, hints }),
     };
@@ -347,7 +349,7 @@ export class App {
       join: (c, name) => { this.change({ name }); s.busy(`Joining ${c}`); this.setUrl(c); void this.connect(s, (l) => l.join(c, name)); },
       back: () => this.title(),
     });
-    this.show(s);
+    this.show(this.preview.beside(s, this.face));
     if (problem) s.error(problem);
   }
   /** Following an invite link. With a name already saved there is nothing to ask. */
@@ -416,7 +418,7 @@ export class App {
       case 'waiting': {
         if (cur?.kind === 'lobby') { cur.s.update(v); return; }
         const s = lobbyScreen(v, { leave: () => this.title(), rounds: (rounds) => this.lobby?.configure({ rounds }), length: (roundSeconds) => this.lobby?.configure({ roundSeconds }) });
-        this.online = { kind: 'lobby', s }; this.show(s); return;
+        this.online = { kind: 'lobby', s }; this.show(this.preview.beside(s, this.face)); return;
       }
       case 'select': {
         const m = this.selectModel(v);

@@ -1,6 +1,7 @@
 import { PREVIEW_STAGE, type FighterPreview, type Quality } from '../shared/renderer';
 import { ROSTER } from '../data/roster';
 import { makePreview } from '../app/deps';
+import type { Screen } from '../app/screen';
 import { h } from './dom';
 
 /** Share of the picture above the taller fighter's crown. */
@@ -30,6 +31,11 @@ export class PreviewHost {
     this.box = null; this.zoom = zoom; this.open(); this.canvas!.remove();
     this.cutouts = [left, right].map((box) => { const c = h('canvas', { class: 'preview', 'aria-hidden': 'true' }); box.append(c); return { box, c }; });
     this.fit();
+  }
+  /** One fighter standing beside what a plain screen has to say. */
+  beside(s: Screen, fighter: number): Screen {
+    const box = h('div', { class: 'beside', 'aria-hidden': 'true' }); s.el.querySelector('.mat')?.after(box);
+    return { ...s, enter: () => { this.attach(box); this.show(0, fighter); this.show(1, null); s.enter?.(); }, frame: (n, dt) => { this.frame(dt); s.frame?.(n, dt); }, resize: (w, hh, d) => { this.fit(); s.resize?.(w, hh, d); } };
   }
   private open(): void {
     if (this.canvas) return;
