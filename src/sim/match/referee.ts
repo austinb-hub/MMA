@@ -30,7 +30,7 @@ function cost(s: MatchState, x: number, z: number, angle: number, now: number): 
   const axis = yawTo(a.x, a.z, b.x, b.z);
   // End-on sees one man's back. Dead side-on is the best view in the house, which is why the cameras have it: each
   // player's is on a different side, so he works the diagonals, where he sees both faces and blocks neither lens.
-  const endOn = Math.abs(dcos(angle - axis)), off = endOn > DIAGONAL ? (endOn - DIAGONAL) * 4.2 : (DIAGONAL - endOn) * 2.6;
+  const endOn = Math.abs(dcos(angle - axis)), off = endOn > DIAGONAL ? (endOn - DIAGONAL) * 4.2 : (DIAGONAL - endOn) * 4.5;
   const near = Math.min(hypot2(x - a.x, z - a.z), hypot2(x - b.x, z - b.z));
   return (inside < 0 ? 6 - inside * 8 : 0) + off + Math.abs(angleDelta(now, angle)) * 0.42 + (near < 1.2 ? (1.2 - near) * 5 : 0);
 }
