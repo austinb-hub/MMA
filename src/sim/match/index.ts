@@ -173,8 +173,9 @@ function examine(s: MatchState): number {
     const f = s.fighters[i], c = f.cuts, w = f.swelling;
     const cut = Math.max(c[Spot.LeftEye], c[Spot.RightEye], c[Spot.Forehead] * 0.85);
     const shut = Math.max(w[Spot.LeftEye], w[Spot.RightEye]), both = Math.min(w[Spot.LeftEye], w[Spot.RightEye]);
-    if (cut < 0.7 && shut < 0.8) continue;
-    const p = clamp01((cut - 0.72) * 2.2 + f.body.bleed * 0.25) + clamp01((shut - 0.9) * 1.5) + clamp01((both - 0.7) * 1.8);
+    if (cut < 0.75 && shut < 0.85) continue;
+    // Rare on purpose. A bad cut is usually worked on and sent back out; one he cannot see through is not.
+    const p = clamp01((cut - 0.88) * 2.4) * (0.35 + 0.65 * f.body.bleed) + clamp01((both - 0.82) * 2.5);
     return (chance(s, clamp01(p)) ? 2 : 1) + i * 4;
   }
   return 0;

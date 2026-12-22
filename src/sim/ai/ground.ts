@@ -67,6 +67,7 @@ export class Ground {
     if (here > -0.55 && this.dice.chance(breath * (0.4 + 0.6 * k.grapple))) return null;
     // Underneath and flat: make space before trying anything clever.
     if (ground && !top && g.posture < 0 && me.stamina > 0.3 && this.dice.chance(0.45 * k.grapple)) return null;
+    const pinned = ground && !top && here < -0.3;
     const w = list.map((m) => {
       if (m.kind === 'strike') {
         if (!this.dice.chance(0.9)) return 0;
@@ -85,7 +86,8 @@ export class Ground {
       const e = LEADS.get(`${g.pos}|${m.id}|${m.label}`); if (!e) return 0.02;
       const gain = this.like(e.to, e.moverTop) - here + (e.takedown ? 0.25 * st.takedownBias : 0);
       const chance = k.grapple * m.chance + (1 - k.grapple) * 0.5;
-      const v = gain * chance - (1 - chance) * 0.3 * (m.danger ?? 0) * k.grapple - m.cost * (2 + 6 * tired);
+      // Pinned, a poor chance is worth taking, but a hopeless one only feeds him: frame and wait for a better one.
+      const v = pinned ? (m.chance < 0.17 * k.grapple || me.stamina < 0.2 * k.grapple ? 0 : gain * (0.1 + chance) - m.cost * 2) : gain * chance - (1 - chance) * 0.3 * (m.danger ?? 0) * k.grapple - m.cost * (2 + 6 * tired);
       return Math.max(0, v) * 1.5;
     });
     // The settled strikers' instinct: if nothing is better than here, stay and work.
