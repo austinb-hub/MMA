@@ -9,6 +9,7 @@ import { FighterAnim, type FView, newView } from './fighter';
 import type { CapsuleSet, Pose } from './solver';
 import { Face } from './face';
 import { GrappleLayer } from './grapple/layer';
+import { HEARING, INTROS, LOSSES, READY, WAITING, WINS, newAct, play } from './stage';
 import { Contacts, type SkinContact } from './grapple/contact';
 
 const lerpA = (a: number, b: number, t: number): number => a + (b - a - 2 * Math.PI * Math.round((b - a) / (2 * Math.PI))) * t;
@@ -31,15 +32,18 @@ export class MatchAnim {
   /** Whoever else stands in the cage: falling men land on him, not in him. */
   set others(o: readonly CapsuleSet[]) { for (const f of this.f) f.others = o; }
   /** Hand the referee lifts at the decision, or null. */ readonly lifted = v3(); liftBy: 0 | 1 | -1 = -1;
-  /** Behaviour around the fighting: glove touch, stools, the winner's arms. */
+  private readonly acts = [newAct(), newAct()];
+  /** Behaviour around the fighting: introductions, the stare, gloves, stools, winning and losing. From the phase clock alone. */
   private stage(s: MatchState): void {
     const t = s.phaseT, A = s.fighters[0], B = s.fighters[1]; this.liftBy = -1;
     for (let i = 0; i < 2; i++) {
-      const m = this.f[i].mood, f = s.fighters[i], up = f.mode === Mode.Standing || f.mode === Mode.Walkout; m.ease = 0; m.arms = 0; m.sit = 0; m.touch = 0; m.lifted = -1;
-      if (s.phase === MatchPhase.Intro) { m.touch = smooth(INTRO.touch - 6, INTRO.touch + 14, t) * (1 - smooth(INTRO.touch + 26, INTRO.touch + 46, t)); m.arms = t < INTRO.centre && (i === 0 ? t > 90 && t < 200 : t > INTRO.red + 90 && t < INTRO.red + 200) && this.f[i].def.style.swagger > 0.3 ? 1 : 0; }
-      else if (s.phase === MatchPhase.RoundBreak) { m.ease = 1; const still = Math.hypot(f.vx, f.vz) < 0.03; m.sit = still && t > 200 && t < BREAK.walkOut - 60 ? 1 : 0; }
-      else if (s.phase === MatchPhase.Stopped && up) { m.ease = 1; m.arms = s.winner === i ? smooth(50, 80, t) * (1 - smooth(STOPPED_TICKS - 120, STOPPED_TICKS - 60, t)) : 0; }
-      else if (s.phase >= MatchPhase.Decision && up) { m.ease = 1; if (s.winner === i && t > DECISION.reveal - 4 && s.phase === MatchPhase.Decision) { const rx = s.ref.x - f.x, rz = s.ref.z - f.z, left = rx * Math.cos(f.yaw) - rz * Math.sin(f.yaw) > 0; m.lifted = left ? 0 : 1; this.liftBy = i as 0 | 1; } }
+      const m = this.f[i].mood, f = s.fighters[i], up = f.mode === Mode.Standing || f.mode === Mode.Walkout, who = f.def, do_ = (q: [number, unknown][], from: number): void => { m.act = play(q as Parameters<typeof play>[0], (t - from) / 60, this.acts[i]); }; m.ease = 0; m.act = null; m.sit = 0; m.touch = 0; m.lifted = -1; m.stare = 0;
+      if (s.phase === MatchPhase.Intro) {
+        m.touch = smooth(INTRO.touch - 6, INTRO.touch + 14, t) * (1 - smooth(INTRO.touch + 26, INTRO.touch + 46, t)); m.stare = smooth(INTRO.centre + 60, INTRO.centre + 110, t);
+        if (t < INTRO.centre) do_(i === 0 ? (t < INTRO.red ? INTROS[who] : WAITING) : t < INTRO.red ? WAITING : INTROS[who], (i === 0) === t < INTRO.red ? (i === 0 ? INTRO.blue + 20 : INTRO.red + 20) : i === 0 ? INTRO.red : 0); else if (t > INTRO.touch + 50) do_(READY, INTRO.touch + 50);
+      } else if (s.phase === MatchPhase.RoundBreak) { m.ease = 1; const still = Math.hypot(f.vx, f.vz) < 0.03; m.sit = still && t > 200 && t < BREAK.walkOut - 60 ? 1 : 0; if (t > BREAK.walkOut + 60) do_(READY, BREAK.walkOut + 60); }
+      else if (s.phase === MatchPhase.Stopped && up) { m.ease = 1; do_(s.winner === i ? WINS[who] : LOSSES[who], 0); }
+      else if (s.phase >= MatchPhase.Decision && up) { m.ease = 1; const after = t - DECISION.reveal; if (s.phase === MatchPhase.Decision && after < 0) do_(HEARING, 0); else if (s.winner === i) { if (s.phase === MatchPhase.Decision && after < 150) { const rx = s.ref.x - f.x, rz = s.ref.z - f.z, left = rx * Math.cos(f.yaw) - rz * Math.sin(f.yaw) > 0; m.lifted = left ? 0 : 1; this.liftBy = i as 0 | 1; } else do_(WINS[who], DECISION.reveal + 110); } else if (s.winner >= 0) do_(LOSSES[who], DECISION.reveal); }
     }
     const mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2, h = 1.28 * (this.f[0].rig.k + this.f[1].rig.k) / 2; for (let i = 0; i < 2; i++) { const f = s.fighters[i], d = Math.hypot(f.x - mx, f.z - mz) || 1; vset(this.f[i].touchAt, mx + ((f.x - mx) / d) * 0.055, h, mz + ((f.z - mz) / d) * 0.055); }
   }
