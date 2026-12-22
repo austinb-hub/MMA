@@ -328,7 +328,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
   if (Math.abs(bearing) > 0.9) side = bearing > 0 ? -1 : 1;
   if (zone === Zone.Legs) { const lead = h.vol === Vol.LeadThigh || h.vol === Vol.LeadShin, ls = -limbSide(v, Limb.RearLeg); side = lead ? ls : -ls; }
 
-  let quality = h.q * (downed ? 1 : rangeQuality(d, dist / rangeScale(ROSTER[f.def], isLegStrike(d)))) * (1 - 0.06 * staleness(f, d));
+  let quality = h.q * (downed ? 1 : rangeQuality(d, dist / rangeScale(ROSTER[f.def], isLegStrike(d)))) * (1 - 0.07 * staleness(f, d));
   if (f.stance !== ROSTER[f.def].stance) quality *= 0.92; // the other side is never quite as good
   if (quality < 0.17) return; // brushed him: that is a miss, and costs what a miss costs
   const closing = (f.vx - v.vx) * nx + (f.vz - v.vz) * nz;

@@ -33,8 +33,8 @@ export interface Skill {
   reads: number;
 }
 export const SKILLS: readonly Skill[] = [
-  { delay: 24, defend: 0.22, timing: 0, combo: 2, pace: 0.5, range: 0.16, feint: 0, punish: 0.08, grapple: 0.15, reads: 0 },
-  { delay: 18, defend: 0.5, timing: 0.2, combo: 2, pace: 0.72, range: 0.09, feint: 0.02, punish: 0.3, grapple: 0.42, reads: 0.3 },
+  { delay: 24, defend: 0.12, timing: 0, combo: 2, pace: 0.36, range: 0.16, feint: 0, punish: 0.08, grapple: 0.08, reads: 0 },
+  { delay: 20, defend: 0.4, timing: 0.2, combo: 2, pace: 0.6, range: 0.09, feint: 0.02, punish: 0.2, grapple: 0.35, reads: 0.3 },
   { delay: 14, defend: 0.75, timing: 0.5, combo: 3, pace: 0.92, range: 0.05, feint: 0.06, punish: 0.62, grapple: 0.7, reads: 0.65 },
   { delay: 12, defend: 0.95, timing: 0.8, combo: 4, pace: 1.12, range: 0.02, feint: 0.1, punish: 1, grapple: 0.95, reads: 1 },
 ];

@@ -35,8 +35,8 @@ export const skill = (v: number): number => (v - 50) / 50;
 export const REPEAT_MEMORY = 540;
 /** 0..~9 how well the other man knows what this one is about to throw. Small quick strikes stay useful longest. */
 export const staleness = (f: FighterState, d: StrikeDef): number => (f.repeatId === d.id ? f.repeatN * (0.35 + d.commit) : 0);
-/** 0 fresh .. 1 empty: how much tiredness is costing right now. */
-export const fatigueOf = (f: FighterState): number => clamp01((0.62 - f.stamina) / 0.62) * 0.85 + (1 - f.staminaMax) * 0.22;
+/** 0 fresh .. 1 empty, up to about 1.15 for a man with nothing left at all, whose arms no longer do what he tells them. */
+export const fatigueOf = (f: FighterState): number => clamp01((0.62 - f.stamina) / 0.62) * 0.8 + clamp01((0.12 - f.stamina) / 0.12) * 0.2 + (1 - f.staminaMax) * 0.22;
 export const leadIsLeft = (f: FighterState): boolean => f.stance === Stance.Orthodox;
 export const legDamage = (f: FighterState, lead: boolean): number => (lead === leadIsLeft(f) ? f.body.leftLeg : f.body.rightLeg);
 export const armDamage = (f: FighterState, lead: boolean): number => (lead === leadIsLeft(f) ? f.body.leftArm : f.body.rightArm);
@@ -227,7 +227,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
   let outcome = StrikeOutcome.None, cut = false;
   if (result === HitResult.Checked) {
     // Shin met shin. The one who swung pays.
-    const hurt = e * TUNE.leg * 0.85 / lerpAttr(da.attr.legToughness, 0.6, 1.3);
+    const hurt = e * TUNE.leg * 1.25 / lerpAttr(da.attr.legToughness, 0.6, 1.3);
     if (wside < 0) a.body.leftLeg = clamp01(a.body.leftLeg + hurt); else a.body.rightLeg = clamp01(a.body.rightLeg + hurt);
     const shin = wside < 0 ? Spot.LeftCalf : Spot.RightCalf; a.bruises[shin] = clamp01(a.bruises[shin] + e * 0.12);
     a.balance = Math.max(0, a.balance - 0.35);

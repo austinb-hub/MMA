@@ -11,7 +11,7 @@ import { STRIKES, isKick, isLegStrike } from '../combat/strikes';
 import { fatigueOf } from '../combat/condition';
 import { effective } from '../match/judges';
 import { fenceDistance } from '../cage';
-import { COUNTERS, INTERCEPT, ENTRY_BITS, Entry, SWARM, firstReach, isEntry, minReach, pressFor, repertoire, type Beat, type Combo } from './combos';
+import { COUNTERS, INTERCEPT, INSIDE, ENTRY_BITS, Entry, SWARM, firstReach, isEntry, minReach, pressFor, repertoire, type Beat, type Combo } from './combos';
 import { Senses, type Dice, type Sight } from './senses';
 import type { Skill } from './index';
 
@@ -34,6 +34,8 @@ export class Standing {
   private readonly seenN = new Float64Array(S.COUNT); private total = 0; private fav = 0; private favShare = 0;
   /** Ticks of covering up left after finishing his own attack: the hands come home before anything else. */
   private home = 0;
+  /** How long the other man has been in his chest, in ticks, forgotten at half speed. */
+  private crowd = 0;
 
   constructor(private readonly who: 0 | 1, def: number, private readonly k: Skill, private readonly dice: Dice) {
     this.def = ROSTER[def]; this.armS = rangeScale(this.def, false); this.legS = rangeScale(this.def, true);
@@ -59,7 +61,7 @@ export class Standing {
       } else {
         this.react = null;
         // Made to miss or parried, he is open. Merely blocked, he may have another one on the way.
-        const open = me.action.kind === ActionKind.Parry || (r.b === Btn.Head && me.react.t > 20);
+        const open = me.action.kind === ActionKind.Parry || (r.b === Btn.Head && me.react.t > 20) || (me.action.kind === ActionKind.CheckKick && me.react.t < 30);
         if (r.counter && dist < 1.55 && dice.chance(this.k.punish * (open ? 0.9 : 0.25 + 0.4 * st.counter))) this.begin(this.choose(COUNTERS, dist), now);
       }
     }
@@ -84,6 +86,18 @@ export class Standing {
         out.mx = -127; out.mz = this.roomSide(s) * 127; if (me.stamina > 0.5 && dice.chance(0.05 * this.wary)) out.b = Btn.Burst; return out;
       }
     }
+    // --- a man with one weapon: guess. Lifting a shin at the right distance costs nothing if nothing comes.
+    if (me.action.kind === ActionKind.None && this.favShare > 0.45 && STRIKES[this.fav].zone === Zone.Legs && seen.kind !== ActionKind.Strike && dist < (STRIKES[this.fav].maxRange + 0.12) * this.legS && dice.chance(0.05 * this.k.reads)) { out.b = Btn.Guard | Btn.LeadKick; return out; }
+    // --- smothered, or with the fence behind him: waiting for a better moment is how he loses the round
+    const cornered = fenceDistance(me.x, me.z).dist < 0.95 && dist < 1.5, close = dist < 0.92 * this.armS; this.crowd = close ? Math.min(400, this.crowd + 1) : Math.max(0, this.crowd - 0.5);
+    const smothered = close && this.crowd > 80;
+    if (cornered && me.action.kind === ActionKind.None && me.stamina > 0.3 && dice.chance(0.035 * this.k.punish)) { out.b = Btn.Burst; out.mx = 0; out.mz = this.roomSide(s) * 127; return out; }
+    // Blown and crowded: tie him up or get out of there. Trading like this is what he wants.
+    if (smothered && me.stamina < 0.4 && me.action.kind === ActionKind.None && !this.easy) {
+      if (this.crowd > 200 && dice.chance(0.03 * this.k.punish * (0.2 + this.def.attr.clinch * 0.008))) { out.b = Btn.Grapple; out.mx = out.mz = 0; return out; }
+      if (me.stamina > 0.06 && dice.chance(0.05 * this.k.punish)) { out.b = Btn.Burst; out.mx = -90; out.mz = this.roomSide(s) * 127; return out; }
+    }
+    if (smothered && me.stamina > 0.18) this.nextAttack = Math.min(this.nextAttack, dice.range(60, 170) / (0.3 + this.k.punish) / (0.3 + me.stamina)); else if (cornered || this.favShare > 0.5) this.nextAttack -= 2.5 * this.k.punish;
     // --- pick the next moment
     if (this.exit > 0) this.exit--;
     // A big miss: go only if he will still be stuck when the punch arrives.
@@ -95,7 +109,7 @@ export class Standing {
       // Swinging into the middle of his combination is how you get knocked out. Let it pass, then go.
       if (seen.kind === ActionKind.Strike && seen.phase !== Phase.Recovery && dist < 1.6 && dice.chance(this.k.reads)) { this.nextAttack = dice.range(8, 20); return out; }
       const swarm = seen.hurt === 1 && !this.easy;
-      this.begin(swarm ? this.choose(SWARM, dist) : this.pickCombo(seen, dist, tired), now);
+      this.begin(swarm ? this.choose(SWARM, dist) : smothered && dice.chance(0.3 + this.k.punish) ? this.choose(INSIDE, dist) : this.pickCombo(seen, dist, tired), now);
       this.nextAttack = this.interval(s, tired, swarm) * waiting;
       // Show him something first.
       this.feint = !swarm && dice.chance(this.k.feint * (0.5 + 0.5 * st.counter + 0.3 * st.swagger)) ? (dice.chance(0.5) ? 1 : 2) : 0;

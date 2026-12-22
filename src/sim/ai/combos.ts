@@ -44,6 +44,8 @@ const SIGNATURE: Record<string, readonly Beat[][]> = {
 export const COUNTERS: readonly Beat[][] = [[S.Cross], [S.Cross, S.LeadHook], [S.LeadHook], [S.RearUppercut, S.LeadHook], [S.Jab, S.Cross], [S.RearLowKick], [S.Overhand]];
 /** For a man coming in with his hands reaching. */
 export const INTERCEPT: readonly Beat[][] = [[S.RearUppercut], [S.Cross, S.LeadHook], [S.RearKnee], [S.LeadHook], [S.RearTeep], [S.Jab, S.Cross]];
+/** Chest to chest there is no room for a straight punch. */
+export const INSIDE: readonly Beat[][] = [[S.RearElbow, S.LeadElbow], [S.LeadElbow, S.RearUppercut], [S.RearUppercut, S.LeadHook], [S.RearKnee], [S.LeadBodyHook, S.RearElbow], [S.LeadUppercut, S.RearHook]];
 export const SWARM: readonly Beat[][] = [[S.Cross, S.LeadHook, S.RearHook], [S.LeadHook, S.RearHook, S.LeadUppercut], [S.Jab, S.Cross, S.LeadHook, S.Cross], [S.LeadBodyHook, S.RearUppercut, S.LeadHook], [S.RearElbow, S.LeadHook]];
 
 /** How well one beat suits this man, 0..~1.5. */
