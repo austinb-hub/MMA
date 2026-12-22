@@ -340,7 +340,7 @@ export class FighterAnim {
     if (kick) { const f = this.feet.f[s]; vlerp(g.pos[limb], f.ankle, A, tau < 0 ? we : Math.min(1, we)); } else vlerp(g.pos[limb], g.pos[limb], A, we);
     vlerp(g.pole[limb], g.pole[limb], B, we); norm(g.pole[limb]);
     // arrival: skin of the target, not its centre
-    const T = vset(this.tgt, v.tx, v.ty, v.tz), rad = sdg.zone === Zone.Head ? 0.085 : sdg.zone === Zone.Body ? 0.12 : 0.075; vsub(N3, T, root); norm(N3); vmad(T, T, N3, -rad * k); const reached = a.resolved !== HitResult.Miss && a.resolved >= 0;
+    const T = vset(this.tgt, v.tx, v.ty, v.tz), rad = sdg.zone === Zone.Head ? 0.085 : sdg.zone === Zone.Body ? 0.12 : 0.075; vsub(N3, T, root); norm(N3); vmad(T, T, N3, -rad * k); if (opp && over <= 0) this.landOn(T, N3, sdg.zone, a.resolved, opp); const reached = a.resolved !== HitResult.Miss && a.resolved >= 0;
     if (over > 0) { vset(C, -sd * sdg.arcSide, sdg.arcUp > 0.3 ? 0.8 : -Math.min(0, sdg.arcUp) * -1.5, sdg.arcSide > 0.2 ? 0.15 : 0.5); qrot(C, QH, C); norm(C); vmad(T, T, C, over * (sp.over ?? 0.05) * k); }
     else if (reached && tau > 0) vmad(T, T, N3, 0.035 * k * Math.sin(Math.PI * sat(tau / 0.12)));
     // closing on the target like something thrown: slow to leave the captured path, fastest as it lands
@@ -349,6 +349,19 @@ export class FighterAnim {
     if (c > 0.001) this.aim(sp, s, kick, limb, T, c, opp);
     else { if (!kick) this.fistTurn(sp, s, we); else this.kickFoot(sp, s, limb, we); S.trunk(g); S.limbs(g, opp); }
       }
+  /**
+   * The simulation hits a simplified man; the picture shows one who leans, crouches and covers up. Move the landing point onto the skin
+   * that is drawn, or onto the arms that stopped it. Beyond a hand's breadth it is a miss and stays one.
+   */
+  private landOn(T: Vec, dir: Vec, zone: number, res: number, opp: CapsuleSet): void {
+    const stopped = res === HitResult.Blocked || res === HitResult.Parried, by = opp.by, set = stopped && zone !== Zone.Legs ? opp.arms : zone === Zone.Head ? [by.head] : zone === Zone.Body ? [by.chest, by.belly, by.pelvis] : opp.legs; let best = 9; vset(L1, 0, 0, 0);
+    for (const c of set) {
+      vsub(L2, c.b, c.a); vsub(L3, T, c.a); const l = L2[0] * L2[0] + L2[1] * L2[1] + L2[2] * L2[2], u = l > 1e-9 ? sat((L2[0] * L3[0] + L2[1] * L3[1] + L2[2] * L3[2]) / l) : 0; vmad(L2, c.a, L2, u); vsub(L3, T, L2); const d = len(L3); if (d - c.r >= best) continue; best = d - c.r;
+      // outside him: straight in to the nearest skin. Inside: back out the way the blow came.
+      const q = smooth(0.4, 1, d / c.r); vmul(L3, L3, q / Math.max(1e-6, d)); vmad(L3, L3, dir, -(1 - q)); norm(L3); vmad(L1, L2, L3, c.r);
+    }
+    vlerp(T, T, L1, 1 - smooth(0.12, 0.3, Math.abs(best)));
+  }
   private fistTurn(sp: StrikeSpec, s: number, w: number): void {
     if (w <= 0 || sp.tip !== 'fist') return; const P = this.pose, R = this.rig, l = R.arm[s], sd = s ? -1 : 1, g = this.g; vsub(D, P.P[l.end], P.P[l.mid]); if (norm(D) < 1e-6) return;
     const n = sp.palm ?? 'down'; vset(F3, n === 'in' ? -sd : n === 'chop' ? -sd * 0.6 : 0, n === 'down' ? -1 : n === 'up' ? 0.75 : n === 'chop' ? -0.6 : -0.12, n === 'up' ? -1 : 0); qrot(F3, QH, F3); handFromPalm(Q1, R, s, F3, D); qslerp(g.q[s], g.q[s], Q1, w); g.d[lo(s) + L_QW] = mix(g.d[lo(s) + L_QW], 1, w);
@@ -433,6 +446,6 @@ export class FighterAnim {
     qrotY(D, N3, -v.yaw); vmul(E3, C, 0.55 * h * (r.dy > 0.4 ? 1.4 : 1)); E3[1] += D[0] * 0.7 * h; qexp(QE, E3); qmul(this.g.headQ, QE, this.g.headQ);
   }
 }
-const D2 = v3(), F4 = v3(), A2 = v3(), HC = v3(), NB = v3(), QG = q4();
+const L1 = v3(), L2 = v3(), L3 = v3(), D2 = v3(), F4 = v3(), A2 = v3(), HC = v3(), NB = v3(), QG = q4();
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const qrotY = (o: Vec, a: Vec, y: number): Vec => { const c = Math.cos(y), s = Math.sin(y); return vset(o, a[0] * c + a[2] * s, a[1], -a[0] * s + a[2] * c); };
