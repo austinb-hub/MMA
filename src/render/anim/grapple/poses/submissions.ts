@@ -34,7 +34,7 @@ const guil: Edit = { hR: L(opp('chin', 0, -0.03, 0.01), [-0.8, -0.5, -0.1], 'hoo
 const guilTop = (p: P): Three => {
   const b = pos(p).top, a = b.pelvis.at;
   return at3(p, [{ hR: guil.hR, hL: L(opp('upperBack'), [0.8, 0, 0], 'cup') }, fight], [guil, fight],
-    [{ ...guil, p: [[a[0], a[1] + (p === P.FrontHeadlock ? 0.1 : 0.05), a[2] + 0.1], [0, p === P.FrontHeadlock ? -0.1 : b.pelvis.fwd[1], 1], p === P.FrontHeadlock ? [0, 1, 0.1] : b.pelvis.up], c: p === P.FrontHeadlock ? [[0, -0.2, 1], [0.1, 1, 0.15]] : [b.chest.fwd, b.chest.up] }, { ...fight, hL: L(opp('wristR'), [-0.7, -0.6, 0], 'cup') }]);
+    [{ ...guil, p: [[a[0], a[1] + (p === P.FrontHeadlock ? 0 : 0.05), a[2] + 0.1], p === P.FrontHeadlock ? [0, -0.5, 1] : b.pelvis.fwd, p === P.FrontHeadlock ? [0, 1, 0.5] : b.pelvis.up], c: p === P.FrontHeadlock ? [[0, -0.9, 0.7], [0.08, 0.62, 1]] : [b.chest.fwd, b.chest.up] /* hips in, chest stays on the back of the neck */ }, { ...fight, hL: L(opp('wristR'), [-0.7, -0.6, 0], 'cup') }]);
 };
 /** The one being driven into takes the neck: the head is under his right armpit, chest on the back of it, then hips in and up. */
 const guilFeet = (p: P): Three => {
@@ -220,7 +220,7 @@ for (const [s, p, who, t] of [
 ] as [S, P, 'top' | 'bottom', Three][]) { SUBS_AT[`${s}:${p}`] ??= by(who, t); SUBS_AT[`${s}:${p}:${who}`] = by(who, t); }
 /** Turtle top: reaches over for the far wrist. */
 function headArmKimura(): Three {
-  const g = (k: number): Edit => ({ hL: L(opp('wristL'), [0.8, 0, 0.2], 'cup'), hR: k === 0 ? L(opp('bicepL'), [-0.5, 0.6, 0], 'cup') : L(own('wristL'), [-0.4, 0.6, 0], 'clasp') });
+  const g = (k: number): Edit => ({ hL: L(opp('wristL'), [0.8, 0, 0.2], 'cup'), hR: k === 0 ? L(opp('bicepL'), [-0.6, 0.1, 0.7], 'cup') : L(own('wristL'), [-0.6, 0.1, 0.7], 'clasp') });
   const a = (v: [number, number, number]): Edit => ({ hL: L(v, [0.9, 0.2, 0.3], 'fist') });
-  return at3(P.Turtle, [g(0), a([0.24, 0.12, 0.4])], [g(1), a([0.3, 0.26, 0.26])], [g(2), a([0.18, 0.52, 0.06])]);
+  return at3(P.Turtle, [g(0), a([0.24, 0.12, 0.4])], [g(1), a([0.3, 0.26, 0.26])], [g(2), a([0.2, 0.4, 0.04])]);
 }
