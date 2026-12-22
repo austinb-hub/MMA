@@ -33,12 +33,19 @@ Brought up to date by animation QA (phase 3). Numbers: `tools/assets/check.ts`, 
 - Spinning elbows overlap the opponent by up to 15 cm, and spinning heel kicks the striker's own body by up to 15 cm. An arm still turns up to 84 degrees in one tick (rear uppercuts), a leg up to 52.
 - Hips travel 21 to 32 cm into a round kick; the motion capture has about 45. Lead-hand punches turn hips and shoulders less than the capture, partly because our men start more side-on.
 - Falls: an arm turns over 100 degrees in one tick in 6 of 88 knockdowns and knockouts. Some knocked-out men come to rest folded over their own knees. A body can still overlap the winner or the referee by up to 15 cm.
-- Raised arms: the shoulders no longer break into facets, but chest and flank look very broad. The skin beside the armpit still folds.
-- Vaskelis's pale mouthguard still shows as a light patch when he breathes through his mouth.
-- Faces do not talk. The beard is a separate shell and does not follow the lips, so bearded mouths move less than half as far.
-- Hair close up: dark hair still meets the forehead with strong contrast. Seen at all three quality levels at broadcast distance only.
+- Faces do not talk.
 - Fence flex was not judged: the one picture taken does not show whether it moves.
 - The crowd is painted cards. Nobody but the referee is in the cage: no cornermen, doctor or ring announcer is modelled.
+
+### Bodies and damage (phase 4)
+- All judged from stills in headless Chromium with software rendering. Nobody has seen skin, cloth or hair move on a real screen, and the cost of the new skin shader on a graphics card is unmeasured.
+- Skin has no real subsurface scattering: a wrapped, tinted light and a warm shadow edge stand in for it. Ears do not glow against the light.
+- Inside the head: teeth and guard are simple shapes, there is no tongue.
+- Cloth is not simulated: loose shorts hang, sag under a raised thigh and trail a moving knee, but do not touch the other man or the canvas.
+- Blood trails follow the way he was lying when they ran (five directions from the grappling position), not the exact angle of the head. Trails are not drawn over hair or beard.
+- Bruises go from red to purple. They do not reach the green and yellow of the days after, because a fight is too short.
+- At most 40 blows a man are remembered; later weak ones only deepen what is on their spot.
+- The knee sleeve's upper edge is slightly uneven in a bent leg.
 
 ## Found or left open at integration (phase 2)
 Numbers are from `tools/probe` and `tools/assets/fight.ts audit` on 22 December.

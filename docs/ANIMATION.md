@@ -40,7 +40,22 @@ python3 tools/assets/kit.py      # gloves, shorts, sleeves, mouthguard, eyes, ha
 python3 tools/assets/clips.py    # strikes cut from motion capture
 ```
 `MH_DATA` and `CMU_DATA` point at the sources. One shared topology (26,756 triangles, 65 bones). Per-fighter looks live in `shapes.py` and in `src/data/roster.ts` (`physique`, `look`).
-Skinning is dual-quaternion (`gfx/dqs.ts`). Skin (`gfx/fighterMesh.ts`): softened terminator, anatomical relief map, two scales of pores, oil and sweat, exertion flush, swelling as geometry; bruises, cuts and blood are painted from state into one texture per fighter (`gfx/damage.ts`). Hair is blended shells: length grows from zero at the hairline, density comes from a painted map, opacity follows the path of the eye through the hair.
+Skinning is dual-quaternion (`gfx/dqs.ts`). Order in the pipeline matters: `bodies.py` writes scratch files that `skins.py` and `kit.py` read.
+
+### Skin, hair, cloth (phase 4)
+| File | What |
+|---|---|
+| `gfx/skinMaterial.ts` | shape on top of the pose (expression, swelling, breath, working muscle, pressed flesh, raised arm) and how skin takes light: softened red terminator, two highlights (skin, film of oil and sweat), pores at one real size everywhere, sweat beads, damage turned into colour by multiplying, so one rule serves every tone |
+| `gfx/skinPaint.ts` | damage painted by the graphics card into two targets per man (face 4 px a mm on high, body), never uploaded. Channels: redness, depth, blood, wetness. Cuts and trails are ribbons traced over the skin |
+| `gfx/swell.ts` | swelling as height and leaning normals, sent only when a level changes; beard and brows ride on it |
+| `gfx/softShadow.ts` | shadow edge without three's per-pixel noise (that was the dotted pattern on torsos) |
+| `gfx/fighterMesh.ts` | one person: skin, kit, eyes, hair shells, single hairs. Shape inputs must start at zero: a `Vector4` starts with w = 1 |
+| `tools/assets/bodies.py` | `vault` and `head_size` (skulls), `lifted` (corrective for raised arms, computed in the raised pose `raise.json`) |
+| `tools/assets/kit.py` | `shorts` builds garments from panels (rows at exact heights, lining inside), `strands` single hairs rooted in skin vertices, `atlas` prints with relief in the alpha channel |
+
+**What the fight leaves** is in `src/sim/night/wear.ts`: blows with place, strike and time, trails of blood with the direction that was down, stains on gloves, chest, arms and shorts, canvas burn, blood on the referee. Night steps it on confirmed ticks, encodes it for a player who comes back, and nothing in the simulation reads it. The state's per-spot levels say how bad a place is, the record says which blows made it and when. Ages move in steps of ten seconds and everything is rounded before painting, so the picture depends on the moment and not on when it was last painted.
+
+Tests: `tests/unit/wear.test.ts`; `tests/e2e/damage.mjs` (who watched and who joined: same paint to the bit; rematch clean; blood off); `tests/e2e/bodies.mjs` (nobody drawn far outside his skeleton at the worst damage; no skin through the shorts in any grappling position).
 
 ## Tools
 | | |
