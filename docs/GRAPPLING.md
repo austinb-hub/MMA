@@ -73,6 +73,23 @@ So escapes are earned in two steps: frame (Guard, stick away) until there is spa
 
 Heavyweights: moves take 1.22x as long, cost 1.35x, scrambles and get-ups are harder (`WEIGHT_CLASSES.scramble`, `getUp`), and being underneath recovers less.
 
+## Measured (21 December, CPU level 2, 60 fights a class unless stated; re-run the tools after any change)
+
+| What | Lightweight | Heavyweight | Tool |
+|---|---|---|---|
+| Share of the fight spent grappling | 48% | 47% | `tools/grapple-cpu.ts 5 2` |
+| Submissions, share of finishes | 18% | 38% | same; varies by about 10 points between runs of this size |
+| Entries a fight, seconds each | 6.5, 35 s | 5.4, 51 s | same |
+| One naked shot with chain ends on top (bots, 30 each pairing) | mean 31%, 0 to 80% | mean 28%, 0 to 57% | `tools/grapple-balance.ts` |
+
+Cost: about 5 to 13 microseconds a tick for `stepGrapple`.
+
+## Known weak spots
+
+- Pose library: the underhook get-ups (top man folds over the rising man, up to 14 cm of torso overlap for the tallest pairs), the hip slide out of back control, the north-south bridge, the mounted triangle's setup hand, the americana from half guard (grip 7 to 10 cm short on short arms), and the armbar from back mount (turns him over by blending, there is no key for it).
+- Lone shots by poor wrestlers against good ones land 0 to 10% of the time. That is intended, but nothing in the interface says so.
+- Submission success is sensitive: small changes to `ST.escape` or `ST.commitGood` move the finish share by 10 points or more.
+
 <!-- GENERATED -->
 ## Every position
 

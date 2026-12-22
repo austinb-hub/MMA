@@ -7,7 +7,8 @@ import { MatchPhase, Mode, Move, Pos, StrikeId, Sub } from '../../src/shared/ids
 import { cloneState, hashState } from '../../src/shared/stateCodec';
 import { angleDelta } from '../../src/shared/math';
 import { fenceDistance } from '../../src/sim/cage';
-import { availableMoves, forceStandUp, stepGrapple, tryEnterGrapple } from '../../src/sim/grapple';
+import { createCpu } from '../../src/sim/ai';
+import { availableMoves, forceStandUp, placeInPosition, stepGrapple, tryEnterGrapple } from '../../src/sim/grapple';
 import type { GrappleEntry } from '../../src/sim/grapple';
 import { By, EDGES, Fam, PLAYER_EDGE_COUNT, POSITIONS, edgesFrom } from '../../src/sim/grapple/graph';
 import { SUB_ENTRIES } from '../../src/sim/grapple/subTable';
@@ -284,6 +285,15 @@ describe('grappling invariants', () => {
       }
     }
     expect(checked).toBeGreaterThan(15);
+  }, 60000);
+  it('skill pays on the floor: the better CPU takes most of the control with the same body', () => {
+    const ctl = [0, 0];
+    for (const f of [2, 3, 7]) for (let k = 0; k < 8; k++) {
+      const c = k % 2, s = standing(f, f, k * 13 + 1); placeInPosition(s, k % 3 ? Pos.OverUnder : Pos.Scramble, 0);
+      const a = [createCpu(0, c ? 0 : 3, k + 5), createCpu(1, c ? 3 : 0, k + 77)];
+      for (let t = 0; t < 2400 && s.grapple.pos && s.phase === MatchPhase.Fighting && !over(s); t++) { stepMatch(s, [a[0].think(s), a[1].think(s)]); const g = s.grapple; if (g.pos && !POSITIONS[g.pos].neutral) ctl[(g.top === c) ? 0 : 1]++; }
+    }
+    expect(ctl[0]).toBeGreaterThan(ctl[1] * 1.3);
   }, 60000);
   it('freezes when the fight is stopped, and the referee can stand them up', () => {
     const r = reachAny(Pos.Mount, true)!, s = r.s; s.phase = MatchPhase.Stopped;

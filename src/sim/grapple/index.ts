@@ -144,7 +144,7 @@ export function stepGrapple(s: MatchState, inputs: readonly [InputFrame, InputFr
     const top = g.top === i, moving = g.move !== M.None || g.sub.id !== Sub.None || s.fighters[i].action.kind !== 0;
     // Being underneath is tiring, and heavier people are heavier.
     const under = !top && !p.standing && !p.neutral ? 0.25 + 0.3 * g.pressure * (s.weightClass === 1 ? 1.25 : 1) * p.dominance : 0.2;
-    stepCondition(s, i, moving ? 0.6 : held(inputs[i], Btn.Guard) ? under + 0.2 : under);
+    stepCondition(s, i, moving ? 0.6 : held(inputs[i], Btn.Guard) ? under + 0.06 : under);
   }
 }
 /** The fight is over or someone is out: hold the picture, let the bodies finish arriving. */
@@ -201,8 +201,8 @@ function settled(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
     if (bx < -0.35) tire(s, B, 0.00035);
     if (tx > 0.35) tire(s, T, 0.0002);
   }
-  if (tGuard) tire(s, T, 0.00016);
-  if (bGuard) tire(s, B, 0.00016);
+  if (tGuard) tire(s, T, 0.00006);
+  if (bGuard) tire(s, B, 0.00006);
 
   if (automatic(s, inputs, emit)) return;
   // Both may ask in the same tick. The quicker thinker (seeded, leaning on skill and freshness) goes; the other stays buffered.
@@ -296,7 +296,7 @@ function contest(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
     const shape = (1 - 0.45 * fatigueOf(s.fighters[op])) * (s.fighters[op].body.stunTicks > 0 ? 0.5 : 1) * skill;
     if (guard) {
       target -= sd === e.stop ? GT.match * shape : sd === -1 ? GT.guard * shape : GT.wrong;
-      tire(s, op, sd === e.stop ? 0.0006 : 0.0003);
+      tire(s, op, sd === e.stop ? 0.00022 : 0.0003); // good technique is economical; bracing the wrong way is not
     } else if (sd === e.stop) target -= GT.lean * shape;
     else if (sd === -1) target += GT.asleep; // nobody home
   }
