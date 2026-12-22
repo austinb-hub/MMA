@@ -23,6 +23,7 @@ describe('picture level', () => {
   it('gives up decorating the menus after repeated failures at the bottom, until it is told to start over', () => {
     const g = new Graphics(shelf(), card()); g.failed('low'); expect(g.failed('lite')).toBeNull(); expect(g.weary).toBe(false); g.failed('lite'); expect(g.weary).toBe(true); g.forget(); expect(g.weary).toBe(false); expect(g.start()).toBe('low');
   });
+  it('leaves out what stopped the driver, at every visit, without going down a level', () => { const s = shelf(), g = new Graphics(s, card()); g.trying('low'); g.leaveOut('crowd'); g.leaveOut('crowd'); expect(new Graphics(s, card()).skip).toEqual(['crowd']); expect(new Graphics(s, card()).start()).toBe('low'); });
   it('survives storage that is broken or forbidden', () => {
     const bad: Shelf = { getItem: () => '{nonsense', setItem: () => { throw new Error('full'); } }; const g = new Graphics(bad, card()); g.safe('medium'); expect(g.start()).toBe('medium'); expect(new Graphics(null, card()).start()).toBe('low');
   });

@@ -115,7 +115,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
         float up = mix(uFace.y, uFace.x, vSide), brow = smoothstep(.62 - .75 * up, -.05 - .7 * up, vEye.y); c *= mix(.34, 1., brow) * mix(1., .62, smoothstep(.55, 1.15, abs(vEye.x))); // in the shade of the lid and the corners
         diffuseColor.rgb = c;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.05, .16, eyeWhite);'), 'dq-eyes');
-    this.add(this.a.eyes, m, false);
+    this.add(this.a.eyes, m, false).name = 'eyes';
   }
   private hair(g: THREE.InstancedBufferGeometry): THREE.Mesh {
     // Shells are drawn inside out, so ordinary blending is already in the right order; the skull hides the far side.
@@ -134,7 +134,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
         if (diffuseColor.a < .012) discard;
         diffuseColor.rgb = (mix(uHair, vec3(dot(uHair, vec3(.3, .6, .1))), .10) * .86 + .007) * mix(.42, 1.12, h) * mix(.74 + .52 * st.g, 1., lod * .7) * (.76 + .42 * clump) * shade; // roots lie in the shadow of the tips`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .55 + .45 * h; reflectedLight.directSpecular = min(reflectedLight.directSpecular * (.06 + .16 * h) * (.4 + 1.2 * st.g), diffuseColor.rgb * .9 + .008); reflectedLight.indirectSpecular *= .3;'), 'dq-hair');
-    const o = this.add(g, m, false); o.renderOrder = 2; return o;
+    const o = this.add(g, m, false); o.renderOrder = 2; o.name = 'hair-shells'; o.userData.spare = true; return o;
   }
   /** Single hairs: thin ribbons that turn to the lens. Seen from afar fewer are drawn, each a little wider, so the head keeps its tone and nothing shimmers. */
   private strands(g: THREE.InstancedBufferGeometry): THREE.Mesh {
@@ -149,7 +149,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
       .replace('#include <map_fragment>', 'diffuseColor.rgb = (uHair * .95 + .004) * vHair.y * mix(.62, 1.12, vHair.x) * (vHair.z > 2.5 && vHair.z < 4.5 ? .35 : 1.) * (1. - .3 * uSweat); if (vHair.z > 1.5 && vHair.z < 2.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.17, .105, .07), .38); if (vHair.z > 4.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .20, .14), .55);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); // a ribbon has no back')
       .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular = min(reflectedLight.directSpecular * (.22 + .35 * uSweat), vec3(.25)); reflectedLight.indirectSpecular *= .3;'), 'dq-strand');
-    const o = this.add(g, m, false); o.renderOrder = 2.5; o.onBeforeRender = (_r, _s, cam): void => { const h = this.pose?.P[this.a.rig.id.head]; if (h && cam instanceof THREE.PerspectiveCamera) this.lens(Math.hypot(cam.position.x - h[0], cam.position.y - h[1], cam.position.z - h[2]), cam.fov); }; return o;
+    const o = this.add(g, m, false); o.renderOrder = 2.5; o.name = 'hair-strands'; o.userData.spare = true; o.onBeforeRender = (_r, _s, cam): void => { const h = this.pose?.P[this.a.rig.id.head]; if (h && cam instanceof THREE.PerspectiveCamera) this.lens(Math.hypot(cam.position.x - h[0], cam.position.y - h[1], cam.position.z - h[2]), cam.fov); }; return o;
   }
   /** 1 solid .. 0 gone. Shadows stay. Referee only. */
   set fade(v: number) {

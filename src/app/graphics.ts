@@ -28,8 +28,9 @@ interface Memory {
   /** Being tried right now. Still here at the next visit means that the tab or the browser went down with it. */ trying: Quality | null;
   /** Times a level that had worked before was lost. Once can be a driver update or a laptop waking up. */ strikes: number;
   /** Failures at the lightest level. */ hopeless: number;
+  /** Things in the picture that stopped this driver, and are left out since. */ skip: string[];
 }
-const STORE = 'cagework.graphics.v1', FRESH: Memory = { best: null, cap: 'high', trying: null, strikes: 0, hopeless: 0 };
+const STORE = 'cagework.graphics.v2', FRESH: Memory = { best: null, cap: 'high', trying: null, strikes: 0, hopeless: 0, skip: [] };
 export interface Shelf { getItem(k: string): string | null; setItem(k: string, v: string): void }
 
 export class Graphics {
@@ -39,7 +40,7 @@ export class Graphics {
   constructor(private readonly shelf: Shelf | null, private readonly look: () => Card = readCard) {
     try {
       const v = JSON.parse(shelf?.getItem(STORE) ?? '{}') as Partial<Memory>, q = (x: unknown): Quality | null => (ORDER.includes(x as Quality) ? (x as Quality) : null);
-      this.m = { best: q(v.best), cap: q(v.cap) ?? 'high', trying: q(v.trying), strikes: Number(v.strikes) || 0, hopeless: Number(v.hopeless) || 0 };
+      this.m = { best: q(v.best), cap: q(v.cap) ?? 'high', trying: q(v.trying), strikes: Number(v.strikes) || 0, hopeless: Number(v.hopeless) || 0, skip: Array.isArray(v.skip) ? v.skip.filter((x) => typeof x === 'string') : [] };
     } catch { /* unreadable: start afresh */ }
     if (this.m.trying) this.failed(this.m.trying);
   }
@@ -51,6 +52,11 @@ export class Graphics {
   get cap(): Quality { return least(this.m.cap, this.today); }
   /** How far the next picture may climb while it loads: nowhere, until this card has got through part of a real fight. A quick test says how fast a card is, not whether its driver survives. */
   get climb(): Quality | null { return this.m.best ? this.cap : null; }
+  /** Has not drawn a fight for a while yet. */
+  get unproven(): boolean { return !this.m.best; }
+  get skip(): readonly string[] { return this.m.skip; }
+  /** The driver stopped at one thing. It was not the level, so the level stays. */
+  leaveOut(label: string): void { this.m.trying = null; if (!this.m.skip.includes(label)) this.m.skip = [...this.m.skip, label]; this.save(); }
   get memory(): string { return JSON.stringify(this.m); }
   trying(q: Quality): void { this.m.trying = q; this.save(); }
   /** Whatever was being tried is over and nothing went wrong. With a level: it has drawn a fight for a while. */
@@ -64,5 +70,5 @@ export class Graphics {
   /** Too many failures at the lightest level to go on decorating the menus. */
   get weary(): boolean { return this.m.hopeless >= 2; }
   /** The player wants to choose, or to start over. */
-  forget(): void { this.m = { ...FRESH }; this.today = 'high'; this.save(); }
+  forget(): void { this.m = { ...FRESH, skip: this.m.skip }; this.today = 'high'; this.save(); }
 }

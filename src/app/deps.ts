@@ -6,7 +6,7 @@ import type { FighterPreview, MatchRenderer, Quality } from '../shared/renderer'
 import type { LobbyClient } from '../shared/lobby';
 
 export type GameAudio = ReturnType<(typeof import('../audio'))['createAudio']>;
-export async function makeRenderer(canvas: HTMLCanvasElement, o: { quality: Quality; reducedMotion?: boolean; blood?: number; climb?: Quality | null; note?: (what: string, more?: Record<string, unknown>) => void }): Promise<MatchRenderer> { return (await import('../render')).createRenderer(canvas, o); }
+export async function makeRenderer(canvas: HTMLCanvasElement, o: { quality: Quality; reducedMotion?: boolean; blood?: number; climb?: Quality | null; careful?: boolean; skip?: readonly string[]; fell?: (f: { label: string; detail: string; vital: boolean }) => void; note?: (what: string, more?: Record<string, unknown>) => void }): Promise<MatchRenderer> { return (await import('../render')).createRenderer(canvas, o); }
 export async function makePreview(canvas: HTMLCanvasElement, o: { quality: Quality; blood?: number }): Promise<FighterPreview> { return (await import('../render')).createPreview(canvas, o); }
 /** Fetched while the title is up: a tab left open for an hour may otherwise ask a sleeping or updated server for a file it no longer has. */
 export const warmLobby = (): void => { void import('../net').catch(() => {}); };

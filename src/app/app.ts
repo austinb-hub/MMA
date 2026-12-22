@@ -92,6 +92,9 @@ export class App {
   private readonly preview = new PreviewHost(() => this.quality(), () => this.dpr(), (e) => console.warn('fighter preview unavailable', e), () => this.debug.drawGap,
     (q) => { this.report.add('menu picture lost', { level: q }); this.demote(q); return ++this.previewsLost < 4 && !this.graphics.weary; }, () => !this.graphics.weary);
   private previewsLost = 0;
+  /** The last failure is explained: one thing stopped the driver, and it will be left out. */
+  private found = false;
+  private readonly fell = (f: { label: string; detail: string; vital: boolean }): void => { this.report.add('DRIVER STOPPED AT', { thing: f.label, vital: f.vital, detail: f.detail }); if (!f.vital) { this.graphics.leaveOut(f.label); this.found = true; } };
   private readonly report = new Report();
   private last = 0;
   /** Kept between a fight and its rematch, so running it back does not reload anything. */
@@ -167,7 +170,7 @@ export class App {
   /** The picture to draw: what the player chose, or what this card has been seen to manage. */
   private quality(): Quality { return this.debug.gfx ?? (this.settings.picture === 'auto' ? this.graphics.start() : this.settings.picture); }
   /** Something went wrong at this level. The next picture is a lighter one, whatever was chosen. Null: there is none. */
-  private demote(q: Quality): Quality | null { const next = this.graphics.failed(q); if (this.settings.picture !== 'auto') this.change({ picture: 'auto' }, true); return next; }
+  private demote(q: Quality): Quality | null { if (this.found) { this.found = false; return q; } const next = this.graphics.failed(q); if (this.settings.picture !== 'auto') this.change({ picture: 'auto' }, true); return next; }
   private applyMotion(): void { document.documentElement.classList.toggle('calm', reducedMotion(this.settings)); }
   private applyVolume(): void { this.audio?.setVolume('master', document.hidden ? 0 : this.settings.master); this.audio?.setVolume('crowd', this.settings.crowd); }
   private change(p: Partial<Settings>, quietly = false): void {
@@ -260,7 +263,7 @@ export class App {
         const q = this.quality();
         try { const stage = await this.build(f, load.el, load.progress, stale, q); if (!stage) return; this.stage = stage; } catch (e) {
           if (stale()) return;
-          if (e instanceof PictureLost || (e as Error).name === 'TooSlow') {
+          if (e instanceof PictureLost || (e as Error).name === 'TooSlow' || (e as Error).name === 'Fell') {
             console.warn(`picture "${q}" did not work:`, e); const next = this.demote(q);
             // The browser refuses a new picture for a moment after a driver has gone down.
             await new Promise((ok) => setTimeout(ok, 1200)); if (stale()) return;
@@ -275,7 +278,7 @@ export class App {
     }
     this.runFight(make(), x);
   }
-  private noGraphics(go: () => void, back: () => void): void { this.show(graphicsScreen(this.graphics.read(), () => this.graphics.read(true), go, back)); }
+  private noGraphics(go: () => void, back: () => void): void { this.show(graphicsScreen(this.graphics.read(), () => this.graphics.read(true), go, back, () => this.report.copy(), this.graphics.skip.length > 0)); }
   /** A canvas with both fighters loaded, or null when nobody wants it any more. Leaves nothing behind when it fails. */
   private async build(f: [number, number], host: HTMLElement, progress: (p: number) => void, stale: () => boolean, q: Quality): Promise<Stage | null> {
     const canvas = h('canvas', { 'aria-label': 'The fight' }); let renderer: MatchRenderer | null = null;
@@ -285,7 +288,7 @@ export class App {
     canvas.addEventListener('webglcontextlost', onLost); lost.catch(() => {});
     this.graphics.trying(q); const t0 = performance.now(); this.report.add('loading', { level: q, fighters: f.join('-') });
     try {
-      renderer = await makeRenderer(canvas, { quality: q, reducedMotion: reducedMotion(this.settings), blood: bloodAmount(this.settings), climb: this.settings.picture === 'auto' && !this.debug.gfx ? this.graphics.climb : null, note: this.report.add });
+      renderer = await makeRenderer(canvas, { quality: q, reducedMotion: reducedMotion(this.settings), blood: bloodAmount(this.settings), climb: this.settings.picture === 'auto' && !this.debug.gfx ? this.graphics.climb : null, careful: this.graphics.unproven, skip: this.graphics.skip, fell: this.fell, note: this.report.add });
       if (!stale()) { renderer.resize(innerWidth, innerHeight, this.dpr()); await Promise.race([lost, renderer.load(f, (p) => { if (!stale()) progress(p); })]); }
       canvas.removeEventListener('webglcontextlost', onLost);
       if (stale()) { this.graphics.safe(); renderer.dispose(); canvas.remove(); return null; }
@@ -321,7 +324,7 @@ export class App {
         if (n === 3) note('Still waiting for the picture', `The browser can hold 3D graphics back for a minute or two after that. ${session.status.online ? 'Reloading the page is sometimes quicker: the fight goes on and you walk straight back into it.' : 'If it stays like this, close the browser completely and open it again.'}`, copyReport()); // no button: the fight owns the keyboard, and F5 always works
         const card = this.graphics.read(true); this.report.add('asked for a new picture', { ok: card.ok, says: card.ok ? '-' : card.name }); if (!card.ok) continue;
         const q = this.quality();
-        try { const s = await this.build(session.config.fighters, el, () => {}, stale, q); if (!s) return; el.prepend(s.canvas); this.stage = s; run.renderer = s.renderer; canary.dispose(); canary = new Canary(); shownAt = performance.now(); pictures = 0; slowest = 0; prove(); this.say('The picture is back, one level lighter. Settings has a graphics report you can copy.'); watch(); this.resize(); lost.hidden = true; if (local) local.paused = false; return; } catch (e) { console.warn('no picture yet', e); if (e instanceof PictureLost || (e as Error).name === 'TooSlow') this.demote(q); }
+        try { const s = await this.build(session.config.fighters, el, () => {}, stale, q); if (!s) return; el.prepend(s.canvas); this.stage = s; run.renderer = s.renderer; canary.dispose(); canary = new Canary(); shownAt = performance.now(); pictures = 0; slowest = 0; prove(); this.say('The picture is back, one level lighter. Settings has a graphics report you can copy.'); watch(); this.resize(); lost.hidden = true; if (local) local.paused = false; return; } catch (e) { console.warn('no picture yet', e); if (e instanceof PictureLost || (e as Error).name === 'TooSlow' || (e as Error).name === 'Fell') this.demote(q); }
       }
       note('The picture will not come back', 'Close the browser completely, open it again, and come back.', copyReport());
     };

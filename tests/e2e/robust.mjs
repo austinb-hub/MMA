@@ -32,6 +32,12 @@ await section('crash', async (p) => {
   await p.goto(`${base}/?${soft}`); await p.waitForTimeout(3000); await p.getByRole('button', { name: 'Fight now' }).click(); await p.waitForSelector('.hud', { state: 'attached', timeout: 120000 }); ok(await p.evaluate(() => window.cageworkStage().quality) === 'lite', 'a driver that crashes on the ordinary picture gets the lightest one, without a word to the player');
   await p.reload(); await p.getByRole('button', { name: 'Fight now' }).click(); await p.waitForSelector('.hud', { state: 'attached', timeout: 120000 }); ok(await p.evaluate(() => window.cageworkStage().quality) === 'lite', 'and is not asked again the next time');
 });
+await section('culprit', async (p) => {
+  // A driver that falls over on one thing only: many copies at once, which is how the crowd is drawn.
+  await p.addInitScript(() => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, a) { const c = o.call(this, k, a); if (c && k === 'webgl2') { const d = c.drawElementsInstanced.bind(c); c.drawElementsInstanced = (m, n, t, f, i) => { d(m, n, t, f, i); if (i > 500) c.getExtension('WEBGL_lose_context')?.loseContext(); }; } return c; }; });
+  await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Fight now' }).click(); await p.waitForSelector('.hud', { state: 'attached', timeout: 60000 }); await p.waitForTimeout(9000);
+  const rep = await p.evaluate(() => JSON.parse(localStorage.getItem('cagework.report.v1')).join('\n')); if (args.v) console.log(rep); ok(/DRIVER STOPPED AT thing=crowd vital=false/.test(rep) && /DRIVER STOPPED AT thing=hair-strands vital=false/.test(rep), 'the things a driver cannot draw are found by name'); ok(!/PICTURE LOST/.test(rep) && /first pictures checked/.test(rep), 'and left out, and the fight goes on without it'); await shot(p, 'culprit');
+});
 await section('files', async (p) => {
   let fails = 2, dead = false, asked = 0; await p.route(/assets\/(bodies|kit|skin|motion)\//, (r) => { asked++; return dead || fails-- > 0 ? r.abort() : r.continue(); });
   await inFight(p); ok(asked > 14, 'two dropped requests are asked for again without a word');
