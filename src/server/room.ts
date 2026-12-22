@@ -1,0 +1,200 @@
+/** One private room: two seats, a stage machine and at most one fight. Every field is decided here, never by a client. */
+import { Finish, WeightClass } from '../shared/ids';
+import type { LobbyError, LobbyPlayer } from '../shared/lobby';
+import type { MatchState } from '../shared/state';
+import { ROSTER } from '../data/roster';
+import type { MatchConfig } from '../sim';
+import type { C2S, InputPacket, S2C, WireView } from '../net/protocol';
+import { MatchHost, type MatchTiming } from './match';
+
+/** A connected client as the room sees it. */
+export interface Member { send(m: S2C): void; sendFast(b: Uint8Array): void; ping: number; /** Forget the room without closing the connection. */ release(): void }
+interface Player { name: string; token: string; member: Member | null; fighter: number; ready: boolean; rematch: boolean; goneAt: number }
+
+export interface RoomOptions { timing: MatchTiming; minRoundSeconds: number; intro: boolean; seatHoldMs: number; idleMs: number; random32(): number; newToken(): string }
+
+export class Room {
+  players: [Player | null, Player | null] = [null, null];
+  weightClass: WeightClass = WeightClass.Lightweight;
+  rounds: 1 | 3 | 5 = 3;
+  roundSeconds = 300;
+  stage: WireView['stage'] = 'waiting';
+  score: [number, number] = [0, 0];
+  match: MatchHost | null = null;
+  lastResult: WireView['lastResult'];
+  closed = false;
+  private tag = 0;
+  private matchCount = 0;
+  private activeAt: number;
+  private emptyAt: number;
+  private viewAt = 0;
+  matchesPlayed = 0;
+
+  constructor(readonly code: string, readonly ownerIp: string, private o: RoomOptions, now: number) { this.activeAt = this.emptyAt = now; }
+
+  // ------------------------------------------------------------ seats
+  private indexOf(m: Member): 0 | 1 | null { return this.players[0]?.member === m ? 0 : this.players[1]?.member === m ? 1 : null; }
+
+  join(m: Member, name: string, token: string | undefined, soft: boolean, now: number): { token: string } | LobbyError {
+    this.activeAt = now;
+    const held = token ? this.players.findIndex((p) => p?.token === token && !(soft && p.member)) : -1;
+    if (held >= 0) {
+      const i = held as 0 | 1, p = this.players[i]!;
+      // Same seat from a second tab or a connection the server has not yet noticed is dead: the newest wins.
+      if (p.member && p.member !== m) { const old = p.member; p.member = null; old.send({ k: 'error', code: 'replaced' }); old.release(); this.match?.detach(i, now); }
+      p.member = m; p.goneAt = 0;
+      if (name) p.name = name;
+      return { token: p.token };
+    }
+    // A seat whose owner vanished outside a fight can be taken by the next visitor.
+    const free = this.stage === 'fighting' ? -1 : !this.players[0] ? 0 : !this.players[1] || !this.players[1].member ? 1 : -1;
+    if (free < 0) return 'room-full';
+    const t = this.o.newToken();
+    this.players[free as 0 | 1] = { name: this.uniqueName(name, 1 - free as 0 | 1), token: t, member: m, fighter: -1, ready: false, rematch: false, goneAt: 0 };
+    this.score = [0, 0]; this.lastResult = undefined;
+    this.toSelect();
+    return { token: t };
+  }
+  private uniqueName(name: string, other: 0 | 1): string { return this.players[other]?.name === name ? `${name} (2)`.slice(0, 20) : name; }
+
+  /** After join: bring the client up to date. */
+  welcome(m: Member, now: number): void {
+    const i = this.indexOf(m);
+    if (i === null) return;
+    this.broadcast();
+    if (this.match && this.stage === 'fighting') { this.match.attach(i, now); this.sendMatch(i); }
+  }
+  disconnect(m: Member, now: number): void {
+    const i = this.indexOf(m);
+    if (i === null) return;
+    const p = this.players[i]!;
+    p.member = null; p.goneAt = now; p.ready = this.stage === 'fighting' && p.ready;
+    if (this.stage === 'confirm') this.toSelect();
+    this.match?.detach(i, now);
+    if (!this.players.some((x) => x?.member)) this.emptyAt = now;
+    this.broadcast();
+  }
+  leave(m: Member, now: number): void {
+    const i = this.indexOf(m);
+    if (i === null) return;
+    if (this.match && !this.match.ended) { this.match.forfeit(i, now); this.match.detach(i, now); }
+    this.remove(i, now);
+  }
+  private remove(i: 0 | 1, now: number): void {
+    const wasFight = this.stage === 'fighting';
+    this.players[i] = null;
+    if (!this.players[1 - i]) { this.closed = true; return; }
+    if (!this.players[1 - i]!.member) this.emptyAt = now;
+    if (!wasFight) {
+      this.tell(1 - i as 0 | 1, { k: 'error', code: 'opponent-left' });
+      if (this.stage !== 'results') this.toSelect();
+    }
+    this.broadcast();
+  }
+
+  // ------------------------------------------------------------ stages
+  private toSelect(): void {
+    this.match = null; this.lastResult = undefined;
+    // The host is always seat 0.
+    if (!this.players[0] && this.players[1]) { this.players = [this.players[1], null]; this.score = [0, 0]; }
+    for (const p of this.players) if (p) { p.ready = false; p.rematch = false; }
+    this.stage = this.players[0] && this.players[1] ? 'select' : 'waiting';
+  }
+  command(m: Member, c: C2S, now: number): void {
+    const i = this.indexOf(m);
+    if (i === null) return;
+    const p = this.players[i]!;
+    this.activeAt = now;
+    const choosing = this.stage === 'waiting' || this.stage === 'select';
+    switch (c.k) {
+      case 'configure': {
+        if (i !== 0 || !choosing) return;
+        if (c.weightClass === 0 || c.weightClass === 1) this.weightClass = c.weightClass;
+        if (c.rounds === 1 || c.rounds === 3 || c.rounds === 5) this.rounds = c.rounds;
+        if (typeof c.roundSeconds === 'number' && Number.isFinite(c.roundSeconds)) this.roundSeconds = Math.round(Math.min(300, Math.max(this.o.minRoundSeconds, c.roundSeconds)));
+        for (const q of this.players) if (q) { q.ready = false; if (q.fighter >= 0 && ROSTER[q.fighter].weightClass !== this.weightClass) q.fighter = -1; }
+        break;
+      }
+      case 'pick':
+        if (!choosing || p.ready || !Number.isInteger(c.fighter) || ROSTER[c.fighter]?.weightClass !== this.weightClass) return;
+        p.fighter = c.fighter; break;
+      case 'ready':
+        if (this.stage === 'confirm' && c.on !== true) { this.toSelect(); break; }
+        if (!choosing && this.stage !== 'confirm') return;
+        if (c.on === true && p.fighter < 0) return;
+        p.ready = c.on === true;
+        if (this.stage !== 'waiting' && this.players[0]?.ready && this.players[1]?.ready) {
+          if (this.stage === 'select') { this.stage = 'confirm'; for (const q of this.players) q!.ready = false; } else this.start(now);
+        }
+        break;
+      case 'rematch':
+        if (this.stage !== 'results' || !this.players[1 - i]) return;
+        p.rematch = true;
+        if (this.players[0]!.rematch && this.players[1]!.rematch) this.start(now);
+        break;
+      case 'select': if (this.stage === 'results' || this.stage === 'confirm') this.toSelect(); else return; break;
+      case 'forfeit': if (this.stage === 'fighting') this.match?.forfeit(i, now); return;
+      case 'resync': if (this.match && c.tag === this.match.tag) { this.tell(i, { k: 'snap', tag: this.match.tag, snap: this.match.snapshot() }); this.match.acknowledge(i); } return;
+      default: return;
+    }
+    this.broadcast();
+  }
+
+  private start(now: number): void {
+    const [a, b] = this.players as [Player, Player];
+    const config: MatchConfig = { seed: this.o.random32(), weightClass: this.weightClass, fighters: [a.fighter, b.fighter], rounds: this.rounds, roundSeconds: this.roundSeconds, intro: this.o.intro };
+    this.tag = (this.tag + 1) & 0xff; this.matchCount++;
+    for (const p of [a, b]) { p.ready = false; p.rematch = false; }
+    this.lastResult = undefined; this.stage = 'fighting';
+    this.match = new MatchHost(config, this.tag, {
+      send: (i, bytes) => this.players[i]?.member?.sendFast(bytes),
+      random32: this.o.random32,
+      onEnd: (s) => this.finish(s),
+    }, now, this.o.timing);
+    this.broadcast();
+    for (const i of [0, 1] as const) { if (this.players[i]!.member) this.sendMatch(i); else this.match.detach(i, now); }
+  }
+  private sendMatch(i: 0 | 1): void {
+    const m = this.match!;
+    this.tell(i, { k: 'match', id: `${this.code}-${this.matchCount}`, tag: m.tag, you: i, config: m.config, snap: m.snapshot() });
+  }
+  private finish(s: MatchState): void {
+    // Hitting the safety limit without a result is a draw.
+    const finish = s.finish || Finish.Draw, winner = s.finish ? s.winner : -1;
+    if (winner === 0 || winner === 1) this.score[winner]++;
+    this.matchesPlayed++;
+    this.match = null; this.stage = 'results';
+    this.lastResult = { finish, winner, round: s.round, clock: s.clock };
+    this.broadcast();
+  }
+
+  // ------------------------------------------------------------ traffic
+  onInput(m: Member, p: InputPacket, now: number): void {
+    const i = this.indexOf(m);
+    if (i === null || !this.match) return;
+    this.match.onInput(i, p, now);
+    if (this.match.needsSnapshot(i)) { this.match.acknowledge(i); this.tell(i, { k: 'snap', tag: this.match.tag, snap: this.match.snapshot() }); }
+  }
+  private tell(i: 0 | 1, m: S2C): void { this.players[i]?.member?.send(m); }
+  view(you: 0 | 1): WireView {
+    const p = (x: Player | null): LobbyPlayer | null => x && { name: x.name, connected: !!x.member, fighter: x.fighter, ready: x.ready, rematch: x.rematch, ping: Math.round(x.member?.ping ?? 0) };
+    return { code: this.code, you, players: [p(this.players[0]), p(this.players[1])], weightClass: this.weightClass, rounds: this.rounds, roundSeconds: this.roundSeconds, stage: this.stage, score: this.score, lastResult: this.lastResult };
+  }
+  broadcast(): void { for (const i of [0, 1] as const) if (this.players[i]?.member) this.tell(i, { k: 'view', view: this.view(i) }); }
+
+  update(now: number): void {
+    if (this.match) { this.match.update(now); if (!this.match) this.activeAt = now; }
+    if (this.stage === 'fighting') { this.activeAt = now; return; }
+    for (const i of [0, 1] as const) {
+      const p = this.players[i];
+      if (p && !p.member && now - p.goneAt > this.o.seatHoldMs) { this.remove(i, now); if (this.closed) return; }
+    }
+    if (now - this.activeAt > this.o.idleMs) {
+      for (const i of [0, 1] as const) { const m = this.players[i]?.member; if (m) { m.send({ k: 'error', code: 'kicked-idle' }); m.release(); } }
+      this.closed = true; return;
+    }
+    // Keeps the pings on the lobby screen alive.
+    if (now - this.viewAt > 2000) { this.viewAt = now; this.broadcast(); }
+  }
+  nextDue(now: number): number { return this.match ? this.match.nextDue(now) : now + 250; }
+}
