@@ -96,6 +96,15 @@ def landmarks(v, J):
     m = (W[:, ID['jaw']] > .5) & (np.abs(b[:, 0]) < .02) & (b[:, 2] > mo[2] - .03); ch = b[m][np.argmin(b[m][:, 1] - .5 * b[m][:, 2])]
     return dict(mouth=mo, mouthW=float(np.abs(b[lips][:, 0]).max()), chin=ch, jawY=float(ch[1]), ear=ear)
 
+def inner_mouth(v, b):
+    """1 on the walls of the mouth: points that, looking straight out of the face, have the closed lips in front of them."""
+    G = mh.base()[2]; t = v[np.unique(np.concatenate([G[f'helper-{x}-teeth'][:, :, 0].ravel() for x in ('upper', 'lower')]))]; t0, t1 = t.min(0), t.max(0); T = b[TRI]; c = T.mean(1); N = mh.vnormals(b, QUADS); near = (np.abs(c[:, 0]) < .06) & (c[:, 1] > t0[1] - .05) & (c[:, 1] < t1[1] + .05) & (c[:, 2] > t0[2] - .06); T = T[near]; out = np.zeros(NB)
+    A, B, C = T[:, 0, :2], T[:, 1, :2], T[:, 2, :2]; area = (B[:, 0] - A[:, 0]) * (C[:, 1] - A[:, 1]) - (C[:, 0] - A[:, 0]) * (B[:, 1] - A[:, 1])
+    for k in np.nonzero((np.abs(b[:, 0]) < t1[0] + .012) & (b[:, 1] > t0[1] - .008) & (b[:, 1] < t1[1] + .008) & (N[:, 2] > -.35) & (b[:, 2] > t0[2] - .06) & (b[:, 2] < t1[2] + .012))[0]:
+        p = b[k, :2]; u = ((B[:, 0] - p[0]) * (C[:, 1] - p[1]) - (C[:, 0] - p[0]) * (B[:, 1] - p[1])) / np.where(np.abs(area) < 1e-12, 1e9, area); w = ((C[:, 0] - p[0]) * (A[:, 1] - p[1]) - (A[:, 0] - p[0]) * (C[:, 1] - p[1])) / np.where(np.abs(area) < 1e-12, 1e9, area)
+        z = u * T[:, 0, 2] + w * T[:, 1, 2] + (1 - u - w) * T[:, 2, 2]; out[k] = ((u > 1e-4) & (w > 1e-4) & (u + w < 1 - 1e-4) & (z > b[k, 2] + .004)).any()
+    return out
+
 # ------------------------------------------------------------------ ink
 def tattoo(kind, P, J, N, S):
     """Ink density 0..1. All invented: grids, waves, leaves and bands with no lettering and no borrowed cultural motifs."""
@@ -198,9 +207,8 @@ def paint(sid, f, ao, v):
     hairy = {'kobakhia': 1.0, 'vaskelis': .55, 'quintanal': .6, 'achterberg': .3, 'referee': .3}.get(sid, .12); strands = sm(.60, .78, noise(P * [1, .28, 1], 900, 13)); k = np.clip(hairy * strands * (chest + low + legs * .5), 0, .62); col = col * (1 - k[:, None]) + hair_c * k[:, None]
     # ------------- ink sits under the top layer of skin, so it is never pure black
     ink = tattoo(L['tattoo'], P, J, N, SIZE) * (.86 + .14 * fbm(P, 200, 2, 4)); inkc = np.array([.10, .125, .15]) * (.6 + .5 * lum); col = col * (1 - ink[:, None]) + (inkc * .82 + col * .18) * ink[:, None]
-    # inside the mouth: whatever faces into the cavity behind the lips is dark and wet, or an open mouth shows cheek-coloured walls
-    tv = v[np.unique(np.concatenate([mh.base()[2][f'helper-{x}-teeth'][:, :, 0].ravel() for x in ('upper', 'lower')]))]; t0, t1 = tv.min(0), tv.max(0); mid = np.array([0, (t0[1] + t1[1]) / 2, t0[2]]); shut = sm(.30, .10, cav)  # with the lips closed no light reaches it
-    cavity = shut * sm(t1[0] + .006, t1[0] - .004, np.abs(P[:, 0])) * sm(.045, .030, np.abs(P[:, 1] - mid[1])) * sm(t0[2] - .05, t0[2] - .03, P[:, 2]) * sm(t1[2] + .004, t1[2] - .002, P[:, 2]); col = col * (1 - cavity[:, None]) + np.array([.075, .02, .02]) * cavity[:, None]; cav = cav * (1 - cavity)
+    # inside the mouth it is dark and wet, or an open mouth shows cheek-coloured walls
+    cavity = interp(inner_mouth(v, b)); col = col * (1 - cavity[:, None]) + np.array([.075, .02, .02]) * cavity[:, None]; cav = cav * (1 - cavity)
     col = np.clip(col, .012, .98)
     oil = np.clip(.42 + .35 * interp(NOSE) + .22 * head * sm(ey + .02, ey + .05, Y) + .12 * w('upper', 'chest', 'deltL', 'deltR') - .25 * pale_m + .35 * lip + .16 * (fbm(P, 40, 3, 70) - .5) - .2 * ink, 0, 1); hairm = np.clip(np.maximum(den * (L['hair'] != 'bald'), br * {'none': 0, 'stubble': .4}.get(L['beard'], .85)) + brow * .8, 0, 1)
     os.makedirs(OUT, exist_ok=True); im = image(col); Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/{sid}_a.webp', quality=82 if f else 70, method=6)
