@@ -1,0 +1,100 @@
+/** OWNER: Agent 2. What a fighter can do right now, for the HUD and the CPU. Pure: reads state, changes nothing. */
+import type { MatchState } from '../../shared/state';
+import { Btn } from '../../shared/input';
+import { Mode, Move, StrikeId, Sub, SubStage } from '../../shared/ids';
+import { clamp01 } from '../../shared/math';
+import { STRIKES } from '../combat/strikes';
+import type { Edge } from './graph';
+import { Dir, Fam, MOVE_DEFS, POSITIONS, activeEdge, edgesFrom } from './graph';
+import { advantage, oddsFrom, roleOf } from './contest';
+import { ST, subAdvantage } from './subs';
+import { SUB_DEFS, chainTarget, subsFrom } from './subTable';
+import { strikeFor } from './strikes';
+import { WEIGHT_CLASSES } from '../../data/roster';
+
+export interface AvailableMove {
+  kind: 'move' | 'sub' | 'strike' | 'defend' | 'escape';
+  /** Move | Sub | StrikeId */
+  id: number;
+  label: string;
+  /** Btn bits to press. */
+  b: number;
+  /** -1 | 0 | 1 required direction, fighter-relative. Side options use mz = 1; either side works. */
+  mx: number; mz: number;
+  hold: boolean;
+  /** 0..1 rough current odds. */
+  chance: number;
+  /** Stamina, 0..1 of a full tank. */
+  cost: number;
+  /** 0..1 how bad it is if it fails. */
+  danger?: number;
+}
+export const NEAR_FENCE = 0.45;
+const dx = (d: Dir): number => (d === Dir.Toward ? 1 : d === Dir.Away ? -1 : 0), dz = (d: Dir): number => (d === Dir.Side ? 1 : 0);
+const famBtn = (f: Fam): number => (f === Fam.G ? Btn.Grapple : f === Fam.Alt ? Btn.Grapple | Btn.Mod : f === Fam.D ? Btn.Disengage : Btn.Sub);
+const risk = (e: Edge): number => (e.punish >= 0 ? 0.8 : e.takedown ? 0.35 : e.move === Move.BridgeAndRoll || e.move === Move.TakeBack ? 0.4 : 0.2);
+
+/** Best first. Empty while locked into your own move or a scripted one. */
+export function availableMoves(s: MatchState, who: number): AvailableMove[] {
+  const g = s.grapple, out: AvailableMove[] = [];
+  if (g.pos === 0 || s.fighters[0].mode !== Mode.Grappling || s.fighters[1].mode !== Mode.Grappling) return out;
+  const role = roleOf(s, who), u = g.sub, wc = WEIGHT_CLASSES[s.weightClass];
+  if (u.id !== Sub.None) {
+    const def = SUB_DEFS[u.id];
+    if (u.attacker === who) {
+      if (u.stage !== SubStage.Setup) {
+        out.push({ kind: 'sub', id: u.id, label: `Squeeze: ${def.name}`, b: Btn.Sub, mx: 0, mz: 0, hold: true, chance: u.tightness, cost: def.burn * 60 });
+        if (u.cdA === 0) for (const d of [Dir.Toward, Dir.Away, Dir.Side]) {
+          const t = chainTarget(g.pos, role, u.id, d);
+          if (t !== Sub.None) out.push({ kind: 'sub', id: t, label: `Switch to ${SUB_DEFS[t].name.toLowerCase()}`, b: Btn.Grapple, mx: dx(d), mz: dz(d), hold: false, chance: clamp01(0.35 + 0.4 * u.defense), cost: 0.016 });
+        }
+      }
+      out.push({ kind: 'escape', id: u.id, label: 'Let go', b: Btn.Disengage, mx: 0, mz: 0, hold: false, chance: 1, cost: 0 });
+    } else if (u.stage === SubStage.Setup) {
+      if (u.cdD === 0) out.push({ kind: 'escape', id: u.id, label: `Rip free early: ${def.name}`, b: Btn.Sub, mx: 0, mz: 0, hold: false, chance: u.progress < 0.45 ? 0.7 : 0.25, cost: 0.008 });
+      out.push({ kind: 'defend', id: u.id, label: 'Fight the hands', b: Btn.Guard, mx: 0, mz: 0, hold: true, chance: 0.6, cost: 0.02 });
+    } else {
+      const ex = u.ax - u.dx, ez = u.ay - u.dy, covered = Math.sqrt(ex * ex + ez * ez) < ST.cover;
+      out.push({ kind: 'defend', id: u.id, label: 'Match the grip', b: Btn.Guard, mx: Math.abs(u.ax) > 0.4 ? Math.sign(u.ax) : 0, mz: Math.abs(u.ay) > 0.4 ? Math.sign(u.ay) : 0, hold: true, chance: clamp01(0.4 + u.defense * 0.6), cost: 0.03 });
+      if (u.cdD === 0) out.push({ kind: 'escape', id: u.id, label: 'Explode out', b: Btn.Sub, mx: 0, mz: 0, hold: false, chance: covered ? 0.8 : 0.05, cost: 0.014, danger: covered ? 0.1 : 0.7 });
+      if (covered && u.cdD === 0) { const x = out[0]; out[0] = out[1]; out[1] = x; }
+    }
+    return out;
+  }
+  if (g.move !== Move.None) {
+    if (g.mover === who) return out;
+    const e = activeEdge(g.pos, g.move, g.to, 1 - role);
+    if (!e || g.success === 1) return out;
+    out.push({ kind: 'defend', id: g.move, label: `Stop it: ${e.label.toLowerCase()}`, b: Btn.Guard, mx: dx(e.stop), mz: dz(e.stop), hold: true, chance: clamp01(0.5 - 0.6 * (g.contest - 0.2)), cost: 0.02 });
+    if (g.cd[who] === 0) for (const c of edgesFrom(g.pos, role)) if (c.counter) {
+      out.push({ kind: 'move', id: c.move, label: c.label, b: famBtn(c.fam), mx: dx(c.dir), mz: dz(c.dir), hold: false, chance: oddsFrom(advantage(s, who, c) - 0.4 * g.contest), cost: MOVE_DEFS[c.move].cost * wc.staminaCost, danger: risk(c) });
+    }
+    return out;
+  }
+  if (g.cd[who] > 0) return out;
+  const near = g.fence > NEAR_FENCE;
+  let scoot = false;
+  for (const e of edgesFrom(g.pos, role)) {
+    if (e.fence && !near) continue;
+    if (e.fam === Fam.D) { if (scoot) continue; scoot = true; } // near the fence the first Disengage row wins
+    out.push({ kind: 'move', id: e.move, label: e.label, b: famBtn(e.fam), mx: dx(e.dir), mz: dz(e.dir), hold: false, chance: oddsFrom(advantage(s, who, e)), cost: MOVE_DEFS[e.move].cost * wc.staminaCost, danger: risk(e) });
+  }
+  for (const e of subsFrom(g.pos, role)) {
+    out.push({ kind: 'sub', id: e.sub, label: SUB_DEFS[e.sub].name, b: Btn.Sub | (e.alt ? Btn.Mod : 0), mx: dx(e.dir), mz: dz(e.dir), hold: false, chance: clamp01(0.3 + 0.55 * subAdvantage(s, who, e.sub, e.ease)), cost: 0.016 * wc.staminaCost, danger: e.out ? 0.6 : 0.25 });
+  }
+  const st = POSITIONS[g.pos].strikes;
+  if (role === 0 ? st.top : st.bottom) {
+    let seen = 0;
+    for (const [b, mods] of STRIKE_KEYS) {
+      const id = strikeFor(g.pos, role, b, mods);
+      if (id === StrikeId.None || out.some((m) => m.kind === 'strike' && m.id === id)) continue;
+      out.push({ kind: 'strike', id, label: STRIKES[id].name, b: b | mods, mx: 0, mz: 0, hold: false, chance: 0.7, cost: STRIKES[id].stamina * wc.staminaCost, danger: 0.15 });
+      if (++seen > 6) break;
+    }
+  }
+  return out.sort((a, b) => b.chance - a.chance);
+}
+const STRIKE_KEYS: readonly [number, number][] = [
+  [Btn.RearPunch, 0], [Btn.LeadPunch, 0], [Btn.RearPunch, Btn.Mod], [Btn.RearPunch, Btn.Body],
+  [Btn.RearKick, 0], [Btn.RearKick, Btn.Power], [Btn.LeadKick, 0], [Btn.LeadKick, Btn.Body],
+];
