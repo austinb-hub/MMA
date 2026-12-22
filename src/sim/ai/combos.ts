@@ -1,0 +1,63 @@
+/** What each fighter likes to throw, and how to ask for it with buttons. */
+import type { FighterDef } from '../../shared/fighter';
+import { Btn } from '../../shared/input';
+import { StrikeId as S } from '../../shared/ids';
+import { STRIKES, isKick, isLegStrike } from '../combat/strikes';
+import { STRIKE_MAP, mapStrike } from '../combat/strikemap';
+
+/** Grappling entries that can end a combination. Negative so they never collide with a StrikeId. */
+export enum Entry { TieUp = -1, Double = -2, Single = -3, Plum = -4, Guillotine = -5 }
+export type Beat = S | Entry;
+export const ENTRY_BITS: Record<Entry, number> = { [Entry.TieUp]: Btn.Grapple, [Entry.Double]: Btn.Grapple | Btn.Body, [Entry.Single]: Btn.Grapple | Btn.Body | Btn.Mod, [Entry.Plum]: Btn.Grapple | Btn.Mod, [Entry.Guillotine]: Btn.Sub };
+export const isEntry = (b: Beat): b is Entry => b < 0;
+
+/** Buttons that give `id` at this (range-scaled) distance, or 0 if nothing does from here. */
+export function pressFor(id: S, scaled: number, load: boolean): number {
+  let found = 0;
+  for (const e of STRIKE_MAP) {
+    if (e.strike !== id && e.close !== id && e.far !== id) continue;
+    if (mapStrike(e.button, e.mods, scaled, false, false) !== id) continue;
+    if (!found || ((e.mods & Btn.Power) !== 0) === load) found = e.button | e.mods;
+    if (!load && (e.mods & Btn.Power) === 0) break;
+  }
+  return found;
+}
+
+export interface Combo { beats: readonly Beat[]; weight: number }
+/** Bread and butter. Everyone knows these; attributes and bias decide how often they come out. */
+const COMMON: readonly Beat[][] = [
+  [S.Jab], [S.Jab, S.Jab], [S.Jab, S.Cross], [S.Cross], [S.Jab, S.Cross, S.LeadHook], [S.Jab, S.BodyCross], [S.LeadHook, S.Cross], [S.Cross, S.LeadHook],
+  [S.RearLowKick], [S.CalfKick], [S.LeadLowKick], [S.Jab, S.RearLowKick], [S.LeadTeep], [S.RearBodyKick], [S.Overhand], [S.Jab, S.Overhand], [S.LeadBodyHook, S.LeadHook], [S.RearUppercut, S.LeadHook],
+];
+/** What you would recognise them by with the sound off. */
+const SIGNATURE: Record<string, readonly Beat[][]> = {
+  achterberg: [[S.Jab, S.Cross, S.RearLowKick], [S.Jab, S.Cross, S.LeadHook, S.RearLowKick], [S.LeadHook, S.RearLowKick], [S.Cross, S.LeadHook, S.RearBodyKick], [S.Jab, S.RearHeadKick], [S.LeadTeep, S.Cross], [S.Jab, S.LeadBodyKick], [S.RearLowKick]],
+  quintanal: [[S.Jab, S.LeadBodyHook, S.LeadHook], [S.RearBodyHook, S.LeadHook], [S.LeadBodyHook, S.RearUppercut], [S.Jab, S.Cross, S.LeadBodyHook, S.RearHook], [S.BodyJab, S.Overhand], [S.Jab, S.RearBodyHook, S.LeadBodyHook], [S.LeadBodyHook, S.LeadHook, S.Cross]],
+  varnhagen: [[S.Jab, Entry.Double], [S.Cross, Entry.Double], [S.Jab, S.Cross, Entry.Single], [S.Overhand, Entry.Double], [Entry.Single], [S.Jab, S.Jab, Entry.Double], [S.Jab, S.Overhand]],
+  valadao: [[S.LeadTeep], [S.RearBodyKick], [S.FrontKickHead], [S.Jab, Entry.TieUp], [S.Jab, S.Cross, Entry.TieUp], [S.Cross, Entry.Single], [S.LeadTeep, S.Cross], [S.LeadLowKick]],
+  obiora: [[S.Cross], [S.Cross, S.LeadHook], [S.Jab], [S.RearHeadKick], [S.LeadHook], [S.SupermanPunch], [S.RearTeep]],
+  vaskelis: [[S.RearLowKick], [S.Jab, S.Cross, S.RearBodyKick], [S.LeadTeep, S.RearLowKick], [S.Jab, Entry.Plum], [S.Cross, Entry.Plum], [S.LeadElbow, S.RearElbow], [S.RearKnee], [S.Jab, S.RearElbow], [S.RearBodyKick], [Entry.Plum]],
+  rawhiti: [[S.Jab, S.Cross, S.RearLowKick], [S.Jab, S.Cross, Entry.Double], [S.Overhand, S.LeadHook], [S.Jab, S.RearBodyKick], [S.LeadHook, Entry.TieUp], [S.Jab, S.LeadBodyHook], [S.Cross, S.LeadHook, S.RearLowKick], [S.LeadTeep]],
+  kobakhia: [[Entry.TieUp], [S.Overhand, Entry.TieUp], [S.Jab, Entry.TieUp], [S.LeadHook, Entry.TieUp], [S.Overhand], [S.RearHook, Entry.TieUp], [S.LeadHook, S.RearHook]],
+};
+/** Counters: quick, straight at the opening. */
+export const COUNTERS: readonly Beat[][] = [[S.Cross], [S.Cross, S.LeadHook], [S.LeadHook], [S.RearUppercut, S.LeadHook], [S.Jab, S.Cross], [S.RearLowKick], [S.Overhand]];
+export const SWARM: readonly Beat[][] = [[S.Cross, S.LeadHook, S.RearHook], [S.LeadHook, S.RearHook, S.LeadUppercut], [S.Jab, S.Cross, S.LeadHook, S.Cross], [S.LeadBodyHook, S.RearUppercut, S.LeadHook], [S.RearElbow, S.LeadHook]];
+
+/** How well one beat suits this man, 0..~1.5. */
+function fit(f: FighterDef, b: Beat): number {
+  const a = f.attr, st = f.style;
+  if (isEntry(b)) return b === Entry.Plum ? 0.2 + 1.2 * st.clinchBias * a.clinch * 0.01 : b === Entry.TieUp ? 0.1 + 1.1 * st.clinchBias : 0.05 + 1.6 * st.takedownBias * a.takedowns * 0.01;
+  const d = STRIKES[b];
+  if (isLegStrike(d)) return (isKick(d) ? 0.12 + 1.5 * st.kickBias : 0.3 + 0.8 * st.clinchBias) * (a.kickSpeed + a.kickPower) * 0.006;
+  return (0.35 + 0.9 * (1 - st.kickBias)) * (a.handSpeed + a.handPower) * 0.006;
+}
+export function repertoire(f: FighterDef, maxBeats: number): Combo[] {
+  const out: Combo[] = [], add = (list: readonly Beat[][], k: number): void => {
+    for (const beats of list) { const cut = beats.slice(0, maxBeats); let w = 1e9; for (const b of cut) w = Math.min(w, fit(f, b)); out.push({ beats: cut, weight: w * k }); }
+  };
+  add(COMMON, 0.55); add(SIGNATURE[f.id] ?? [], 1.9);
+  return out;
+}
+export const firstReach = (b: Beat): number => (isEntry(b) ? (b === Entry.Double || b === Entry.Single ? 1.42 : b === Entry.Plum ? 0.95 : 1.02) : STRIKES[b].maxRange);
+export const minReach = (b: Beat): number => (isEntry(b) ? 0 : STRIKES[b].minRange);
