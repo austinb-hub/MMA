@@ -7,8 +7,10 @@ const b = await launch(), p = await openPage(b, 'tour', errors, { width: Number(
 const shot = async (n, wait = 500) => { await p.waitForTimeout(wait); await p.screenshot({ path: `${out}/${n}.png` }); };
 const click = (t) => p.getByRole('button', { name: t, exact: false }).first().click();
 const settle = Number(args.settle ?? 900);
+/** The first picture waits for the bodies; software rendering needs a while. */
+const drawn = (ms) => p.waitForTimeout(ms);
 try {
-  await p.goto(base); await shot('01-title', settle);
+  await p.goto(base); await drawn(settle * 3); await shot('01-title');
   await click('Settings'); await shot('02-settings'); await p.keyboard.press('Escape');
   await click('Controls'); await shot('03-controls'); await click('Change keys'); await shot('04-bindings'); await p.keyboard.press('Escape');
   await click('Play a friend'); await shot('05-friend'); await p.keyboard.press('Escape');

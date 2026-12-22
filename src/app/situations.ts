@@ -9,7 +9,7 @@ export function standApart(s: MatchState, z = MARK_Z): void {
   forceStandUp(s, () => {});
   s.fighters.forEach((f, i) => { settle(f, Mode.Standing); placeAt(f, i, z); });
 }
-export const putInPosition = (s: MatchState, pos: Pos, top: 0 | 1): void => placeInPosition(s, pos, top, { side: 0, control: 0.55 });
+export const putInPosition = (s: MatchState, pos: Pos, top: 0 | 1, control = 0.55): void => placeInPosition(s, pos, top, { side: 0, control });
 /** A submission already caught, so both sides can work the grip. */
 export function putInSub(s: MatchState, sub: Sub, pos: Pos, top: 0 | 1, attacker: 0 | 1, tightness: number): void {
   putInPosition(s, pos, top); placeSubmission(s, sub, attacker, () => {}); s.grapple.sub.tightness = tightness;

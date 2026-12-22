@@ -4,7 +4,7 @@ import { makePreview } from '../app/deps';
 import { h } from './dom';
 
 /** The preview stands its two fighters this far either side of the middle and frames the taller one with this headroom. */
-const STAND = 0.62, HEADROOM = 1.12, SHORTEST = 1.8;
+const STAND = 0.62, HEADROOM = 1.12, SHORTEST = 1.8, CROWN = 0.055;
 
 /**
  * One WebGL preview shared by the title, select and tale-of-the-tape screens. It moves between them with its
@@ -64,7 +64,8 @@ export class PreviewHost {
       const g = c.getContext('2d'); if (!g) return;
       g.clearRect(0, 0, c.width, c.height);
       const w = c.width * k, x = src.width / 2 + (i ? 1 : -1) * STAND * perM - w / 2;
-      g.drawImage(src, x, 0, w, c.height * k, 0, 0, c.width, c.height);
+      // Start just above the hair: empty air over his head is wasted poster.
+      g.drawImage(src, x, src.height * CROWN, w, c.height * k, 0, 0, c.width, c.height);
     });
   }
   /** Free the GPU before a fight takes it. */

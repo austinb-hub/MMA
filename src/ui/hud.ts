@@ -184,7 +184,7 @@ function subPad(): { el: HTMLElement; update(s: MatchState, me: number, input: I
     if (k === key) return; key = k;
     atk.className = `atk ${q.attacker ? 'red' : 'blue'}`; def.className = `def ${q.attacker ? 'blue' : 'red'}`;
     tell.replaceChildren(...(mine
-      ? ['Move your square away from the ring, hold it still, then hold ', h('kbd', {}, keyFor(input, 'sub')), ' to squeeze.']
+      ? ['Hold a direction to take your square away from the ring, keep it there, and hold ', h('kbd', {}, keyFor(input, 'sub')), ' to squeeze.']
       : ['Put your ring over the square. When it covers, tap ', h('kbd', {}, keyFor(input, 'burst')), ' to break out.']));
   } };
 }

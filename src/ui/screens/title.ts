@@ -22,7 +22,7 @@ export function titleScreen(go: TitleActions, preview: PreviewHost, pair: [numbe
         h('div', { class: 'row', style: 'gap:1.6rem' }, button('Controls', go.controls, { class: 'plain' }), button('Settings', go.settings, { class: 'plain' })))));
   return {
     el,
-    enter() { fitType(el); void document.fonts.ready.then(() => fitType(el)); preview.hang(hooks[0], hooks[1], 1.35); preview.show(0, pair[0]); preview.show(1, pair[1]); },
+    enter() { fitType(el); void document.fonts.ready.then(() => fitType(el)); preview.hang(hooks[0], hooks[1], 1.5); preview.show(0, pair[0]); preview.show(1, pair[1]); },
     frame: (_n, dt) => preview.frame(dt),
     resize: () => { fitType(el); preview.fit(); },
   };
