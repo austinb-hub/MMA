@@ -47,7 +47,7 @@ void main(){
 export class Stains {
   readonly target: THREE.WebGLRenderTarget; /** Channels as above. */ readonly map: THREE.Texture;
   private readonly scene = new THREE.Scene(); private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private readonly geo = quad(); private readonly mat: THREE.ShaderMaterial;
-  private readonly place: Float32Array; private readonly misc: Float32Array; private readonly when: Float32Array; private readonly painted = new Uint8Array(MAX_MARKS); private generation = -1; private night: Night | null = null; private beat = -1;
+  private readonly place: Float32Array; private readonly misc: Float32Array; private readonly when: Float32Array; private readonly painted = new Uint8Array(MAX_MARKS); private generation = -1; private night: Night | null = null; private beat = -1; private shown = -1;
   constructor(size: number) {
     this.target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8 }); this.map = this.target.texture;
     this.place = attribute(this.geo, 'place', MAX_MARKS, 4); this.misc = attribute(this.geo, 'misc', MAX_MARKS, 4); this.when = attribute(this.geo, 'when', MAX_MARKS, 1);
@@ -64,7 +64,7 @@ export class Stains {
   }
   /** Paints what has landed by `tick`. */
   update(gl: THREE.WebGLRenderer, night: Night, tick: number): void {
-    const wipe = night !== this.night || night.generation !== this.generation; if (wipe) { this.night = night; this.generation = night.generation; this.painted.fill(0); this.beat = -1; }
+    const wipe = night !== this.night || night.generation !== this.generation || tick < this.shown - 30; /* the last: a replay, before the blood of the finish had fallen */ this.shown = tick; if (wipe) { this.night = night; this.generation = night.generation; this.painted.fill(0); this.beat = -1; }
     const b = Math.floor(tick / EVERY); if (b === this.beat && !wipe) return; this.beat = b; let n = 0; const P = this.place, K = this.misc;
     for (let i = 0; i < night.count; i++) {
       if (this.painted[i] === night.rev[i] || night.tick[i] > tick && this.painted[i] === 0) continue; this.painted[i] = night.rev[i]; const k = night.kind[i], half = k === Mark.Drip || k === Mark.Pool ? 1e-3 : 5e-4, o = n * 4;
