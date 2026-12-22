@@ -13,6 +13,8 @@ const WALL = 0.34;
 /** Nearest he will stand to a fighter who is up / to the pile on the floor. */
 const CLEAR_UP = 1.05, CLEAR_DOWN = 0.95;
 const SPOTS = 16;
+/** |cos| of the angle between the fighters' line and his preferred line of sight: about 50 degrees off it. */
+const DIAGONAL = 0.64;
 
 export function signal(s: MatchState, kind: RefSignal): void { s.ref.signal = kind; s.ref.t = 0; }
 
@@ -26,10 +28,11 @@ function cost(s: MatchState, x: number, z: number, angle: number, now: number): 
   const [a, b] = s.fighters;
   const inside = fenceDistance(x, z).dist - WALL;
   const axis = yawTo(a.x, a.z, b.x, b.z);
-  // Side-on sees both faces; end-on sees one man's back.
-  const endOn = Math.abs(dcos(angle - axis));
+  // End-on sees one man's back. Dead side-on is the best view in the house, which is why the cameras have it: each
+  // player's is on a different side, so he works the diagonals, where he sees both faces and blocks neither lens.
+  const endOn = Math.abs(dcos(angle - axis)), off = endOn > DIAGONAL ? (endOn - DIAGONAL) * 4.2 : (DIAGONAL - endOn) * 2.6;
   const near = Math.min(hypot2(x - a.x, z - a.z), hypot2(x - b.x, z - b.z));
-  return (inside < 0 ? 6 - inside * 8 : 0) + endOn * 1.6 + Math.abs(angleDelta(now, angle)) * 0.42 + (near < 1.2 ? (1.2 - near) * 5 : 0);
+  return (inside < 0 ? 6 - inside * 8 : 0) + off + Math.abs(angleDelta(now, angle)) * 0.42 + (near < 1.2 ? (1.2 - near) * 5 : 0);
 }
 
 function chooseSpot(s: MatchState, mx: number, mz: number, r: number): number {
@@ -84,7 +87,7 @@ export function stepReferee(s: MatchState): void {
     return;
   }
   const spread = hypot2(a.x - b.x, a.z - b.z) / 2;
-  const r = down ? 1.65 : s.grapple.pos ? 1.75 : clamp(1.7 + spread * 0.35, 1.9, 2.5);
+  const r = down ? 1.65 : s.grapple.pos ? 1.9 : clamp(1.9 + spread * 0.45, 2.3, 2.9);
   // Re-reading the scene several times a second is as fast as a person does it.
   if (s.tick % 12 === 0) ref.goal = chooseSpot(s, mx, mz, r);
   // Walk around them, never through them.

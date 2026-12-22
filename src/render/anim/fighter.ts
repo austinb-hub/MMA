@@ -286,7 +286,7 @@ export class FighterAnim {
       const live = (1 - hi) * (1 - low); vset(F3, 0.012 * n2 * sd, 0.016 * (L ? n1 : n2) + 0.01 * br, (L ? 0.022 : 0.01) * n1); qrot(F3, QG, F3); vmad(g.pos[s], g.pos[s], F3, live * k * (0.6 + 0.8 * st.bounce));
       vmad(g.pos[s], g.pos[s], this.armKick, 1);
       if (this.relax > 0.01) { // hands down by the thighs, swinging with the walk; or both fists in the air
-        const w = this.relax, sh = P.P[this.rig.arm[s].root], ft = this.feet.f[1 - s], step = ft.down ? 0 : Math.sin(Math.PI * sat(ft.t / ft.dur)), up = this.mood.arms; vset(A, sd * 0.1 * k, -0.52 * k, (0.08 + 0.12 * step) * k); qrot(A, QG, A); vadd(A, A, sh); if (up > 0) { vset(B, sd * 0.2 * k, 0.46 * k, 0.1 * k); qrot(B, QG, B); vadd(B, B, sh); vlerp(A, A, B, up); } if (this.mood.lifted === s) { vset(A, sd * 0.1 * k, 0.56 * k, 0.02); qrot(A, QG, A); vadd(A, A, sh); } vlerp(g.pos[s], g.pos[s], A, w);
+        const w = this.relax, sh = P.P[this.rig.arm[s].root], ft = this.feet.f[1 - s], step = ft.down ? 0 : Math.sin(Math.PI * sat(ft.t / ft.dur)), up = this.mood.arms; vset(A, sd * 0.1 * k, -0.52 * k, (0.08 + 0.12 * step) * k); qrot(A, QG, A); vadd(A, A, sh); if (up > 0) { vset(B, sd * 0.4 * k, 0.24 * k, 0.12 * k); /* fists out and up, elbows bent: a full overhead reach is more than this body's shoulders carry well */ qrot(B, QG, B); vadd(B, B, sh); vlerp(A, A, B, up); } if (this.mood.lifted === s) { vset(A, sd * 0.1 * k, 0.56 * k, 0.02); qrot(A, QG, A); vadd(A, A, sh); } vlerp(g.pos[s], g.pos[s], A, w);
       }
       vset(F3, sd * mix(0.42, 0.12, Math.max(hi, low)), -1, mix(-0.1, 0.12, hi)); if (this.relax > 0) vlerp(F3, F3, vset(E3, sd * 0.5, 0, -1), this.relax); qrot(g.pole[s], QG, F3);
       // palms in, turned slightly to the face

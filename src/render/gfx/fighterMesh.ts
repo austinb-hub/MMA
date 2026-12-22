@@ -43,7 +43,7 @@ export class FighterMesh {
       dqT: { value: this.bones.tex }, uMask: { value: a.masks }, uRelief: { value: a.relief }, uDetail: { value: detail }, uDamage: { value: this.paint?.tex ?? null }, uSweat: { value: 0 }, uFlush: { value: 0 }, uTime: { value: 0 },
       uScatter: { value: new THREE.Vector3(0.125, 0.092, 0.08).multiplyScalar(0.55 + 0.75 * lum) }, uFace: { value: new THREE.Vector4() },
       uSwell: { value: FACE_SPOTS.map((s) => new THREE.Vector4(...(rig.body.spots[s].p as [number, number, number]), 0)) }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
-      uCorner: { value: corner === 0 ? lin([0.09, 0.24, 0.62]) : corner === 1 ? lin([0.66, 0.07, 0.08]) : lin([0.1, 0.1, 0.1]) }, uIris: { value: lin(IRIS[a.id] ?? [0.2, 0.12, 0.06]) }, uHair: { value: lin(look?.hairColor ?? [0.1, 0.09, 0.08]) }, uStrand: { value: strands }, uLid: { value: new THREE.Vector2() }, uBlood: { value: 0 },
+      uCorner: { value: corner === 0 ? lin([0.09, 0.24, 0.62]) : corner === 1 ? lin([0.66, 0.07, 0.08]) : lin([0.1, 0.1, 0.1]) }, uIris: { value: lin(IRIS[a.id] ?? [0.2, 0.12, 0.06]) }, uHair: { value: lin(look?.hairColor ?? [0.1, 0.09, 0.08]) }, uStrand: { value: strands }, uLid: { value: new THREE.Vector2() }, uBlood: { value: 0 }, uFade: { value: 1 },
     };
     this.skin(); this.kit(); this.eyes(); if (a.hair) { this.hairGeo = new THREE.InstancedBufferGeometry().copy(a.hair as THREE.InstancedBufferGeometry); this.hairGeo.boundingSphere = a.hair.boundingSphere; this.hairMesh = this.hair(this.hairGeo); this.setLayers(layers); }
   }
@@ -115,6 +115,8 @@ export class FighterMesh {
     if (f) { const S = u.uSwell.value as THREE.Vector4[]; FACE_SPOTS.forEach((s, i) => { S[i].w = Math.min(1, f.swelling[s]) * (i < 2 ? 0.011 : i === 2 ? 0.006 : i === 3 ? 0.006 : 0.009); }); sl = f.swelling[Spot.LeftEye]; sr = f.swelling[Spot.RightEye]; this.paint?.update(f); }
     const shut = (s: number): number => Math.min(1, Math.max(bl, s * 0.95, Math.max(face.lids, 0.06 + face.effort * 0.2 + face.pain * 0.6) - (face.up ?? 0) * 0.6 - 0.1)); (u.uFace.value as THREE.Vector4).set(shut(sl), shut(sr), 0.35 + 0.65 * Math.max(face.effort, face.pain), Math.max(face.effort * 0.6, face.pain * 0.9));
   }
+  /** 1 solid .. 0 gone. Shadows stay. */
+  set fade(v: number) { this.u.uFade.value = v; this.group.visible = v > 0.02; }
   dispose(): void { this.bones.dispose(); this.paint?.dispose(); for (const m of this.mats) m.dispose(); this.hairGeo?.dispose(); }
 }
 /** Tiling field of hair tips: R = strand height at this texel, G = per-strand shade. */

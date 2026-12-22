@@ -59,9 +59,27 @@ class Renderer implements MatchRenderer {
     this.ref!.update(prev, curr, alpha, dt, an.head, an.liftBy >= 0 ? an.lifted : null); A.stools(curr); this.refMesh!.update(this.ref!.solver.pose, dt, null, { sweat: 0.1, flush: 0.1 }, { jaw: 0, lids: 0, effort: 0, pain: 0 });
     this.excite = Math.max(0, this.excite - dt * 0.35); this.op.update(dt, this.sub, local, curr, ground);
     A.update(dt, this.op.cam.position, (this.sub[0].x + this.sub[1].x) / 2, (this.sub[0].z + this.sub[1].z) / 2, this.excite + (curr.phase === MatchPhase.Stopped ? 0.8 : 0));
-    // close shots are framed for one man: the referee is not allowed to stand between him and the lens
-    { const c = this.op.cam.position, r = this.ref!.solver.pose.P[this.refMesh!.a.rig.id.hips], q = this.sub[local]; this.refMesh!.group.visible = this.op.mode === 'broadcast' || this.op.mode === 'overhead' || Math.hypot(r[0] - c.x, r[2] - c.z) > Math.hypot(q.x - c.x, q.z - c.z) * 0.8; }
+    this.refMesh!.fade = this.refFade = this.clearOfLens(dt, local);
     if (!this.skipDraw) this.gl.render(this.scene, this.op.cam); this.governor(dt);
+  }
+  private refFade = 1;
+  /**
+   * How solid the referee is drawn. He has to stand somewhere, and each player's camera is on a different side, so
+   * sooner or later he walks between a lens and the fight: there he is faded rather than allowed to cover it.
+   */
+  private clearOfLens(dt: number, local: 0 | 1): number {
+    const c = this.op.cam.position, r = this.ref!.solver.pose.P[this.refMesh!.a.rig.id.hips], a = this.sub[0], b = this.sub[1]; let want = 1;
+    if (this.op.mode === 'overhead') want = 1;
+    else if (this.op.mode !== 'broadcast') { const q = this.sub[local]; want = Math.hypot(r[0] - c.x, r[2] - c.z) > Math.hypot(q.x - c.x, q.z - c.z) * 0.8 ? 1 : 0; } // close shots are framed for one man
+    else {
+      const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, dx = mx - c.x, dz = mz - c.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, t = ((r[0] - c.x) * ux + (r[2] - c.z) * uz) / d;
+      if (t < 0.93) {
+        // where his body falls on the fighters' plane, as the lens sees it
+        const lat = Math.abs((r[0] - c.x) * uz - (r[2] - c.z) * ux) / Math.max(0.15, t), half = Math.abs((a.x - mx) * uz - (a.z - mz) * ux) + 0.55, k = (lat - half - 0.35 / Math.max(0.15, t)) / 0.5;
+        want = Math.max(0, Math.min(1, k)); if (t < 0.3) want = 0;
+      }
+    }
+    const f = this.refFade + (want - this.refFade) * Math.min(1, dt * (want < this.refFade ? 9 : 4)); return dt > 0.2 ? want : f;
   }
   // ------------------------------------------------------------------ replays
   /** The last few seconds of states, kept by tick so a rollback simply overwrites what never happened. */

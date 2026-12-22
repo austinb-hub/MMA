@@ -41,9 +41,17 @@ export function skinVertex(src: string, h: SkinHooks = {}): string {
   else src = src.replace('#include <begin_vertex>', 'mat2x4 dqM = dqBlend(); vec3 bindN = normal;\n#include <begin_vertex>');
   return src.replace('#include <skinning_vertex>', `${h.bind ?? ''}\ntransformed = dqPt(dqM, transformed);`);
 }
+/** Screen-door fade, so a body can step out of the lens's way without a sorted transparent pass. */
+const FADE = /* glsl */`uniform float uFade;
+void main() {
+  if (uFade < .995) { float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (n >= uFade) discard; }`;
 export type Uniforms = Record<string, THREE.IUniform>;
 /** Apply hooks to a material; uniforms are shared by reference so one write reaches lit and shadow passes. */
 export function patch(m: THREE.Material, u: Uniforms, hooks: SkinHooks, frag: ((s: string) => string) | undefined, key: string): void {
-  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = skinVertex(s.vertexShader, hooks); if (frag) s.fragmentShader = frag(s.fragmentShader); };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u); s.vertexShader = skinVertex(s.vertexShader, hooks); if (frag) s.fragmentShader = frag(s.fragmentShader);
+    // Shadows are left alone: a faded body that still casts one reads as "someone is standing there".
+    if (u.uFade && !key.startsWith('dq-depth')) s.fragmentShader = s.fragmentShader.replace('void main() {', FADE);
+  };
   m.customProgramCacheKey = () => key;
 }

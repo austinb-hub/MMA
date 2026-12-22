@@ -34,7 +34,7 @@ export class Operator {
     if (this.mode === 'intro' || st.phase === MatchPhase.Intro) {
       const beat = introBeat(st.phaseT); if (beat !== this.lastBeat && (beat === 'blue' || beat === 'red' || beat === 'centre')) this.first = true; this.lastBeat = beat;
       if (beat === 'blue' || beat === 'red') { const i = beat === 'blue' ? 0 : 1, s = S[i], u = Math.min(1, (st.phaseT - (i ? INTRO.red : INTRO.blue)) / 300); yaw = s.yaw + Math.PI + (0.5 - u * 0.8) * (i ? -1 : 1); x = s.x; z = s.z; fov = 26 - 5 * u; d = 3.6 - 1.5 * u; h = s.top - 0.25 + 0.1 * u; ty = s.top - 0.35 + 0.12 * u; }
-      else if (beat === 'touch') { d = Math.max(3.4, d * 0.72); ty = top * 0.72; h = 1.75; fov = 28; }
+      else if (beat === 'touch') { const k = Math.min(1, Math.max(0, (sep - 1.5) / 0.9)); d = Math.max(3.4, d * (0.72 + 0.28 * k)); ty += (top * 0.72 - ty) * (1 - k); h += (1.75 - h) * (1 - k); fov = 28 + 2 * k; } // tight on the gloves, wide again as they walk back to their marks
     } else if (this.mode === 'corner') { const s = S[local]; yaw = Math.atan2(s.x, s.z) + 0.55; x = s.x * 0.97; z = s.z * 0.97; d = 3.1; h = s.top * 0.9 + 0.15 * Math.sin(this.t * 0.2); ty = s.top * 0.7; }
     else if (this.mode === 'overhead') { d = 0.01; h = 7.2; ty = 0; fov = 42; }
     else if (this.mode === 'replay') { yaw = this.replayYaw + this.modeT * 0.12; d = ground > 0.3 ? 3.4 : 3.9; h = 0.95 + 0.3 * Math.sin(this.modeT * 0.3); ty = Math.max(0.45, top * 0.6); fov = 32; }
