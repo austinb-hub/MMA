@@ -10,9 +10,9 @@ import { type Quat, qaxis, qmul, qrot, sat, smooth, q4, v3, vset } from '../../c
 import type { FView, FighterAnim } from '../fighter';
 import { FL, Goals, HUNCH } from '../goals';
 import { type Frame, PairPlayer, type PairKeyGoals } from '../pair';
-import type { PairPose } from './poseSpec';
 import { Blows } from './blows';
-import { MOVES, MOVES_AT, POSES, POSES_UP, SUBS, SUBS_AT, clipFor } from './poses';
+import { type PoseStore, poseStore } from './poseStore';
+import { POSES, POSES_UP, SUBS, SUBS_AT, clipFor } from './poses';
 
 const lerpF = (a: Frame, b: Frame, t: number, o: Frame): Frame => { o.x = a.x + (b.x - a.x) * t; o.z = a.z + (b.z - a.z) * t; const d = b.yaw - a.yaw; o.yaw = a.yaw + (d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * t; return o; };
 const EASE = { linear: (t: number) => t, smooth: (t: number) => t * t * (3 - 2 * t), in: (t: number) => t * t, out: (t: number) => t * (2 - t) };
@@ -23,18 +23,14 @@ const X = v3(), Q: Quat = q4(), Q2: Quat = q4(), B = v3();
 
 export class GrappleLayer {
   private readonly pp: PairPlayer; private readonly stand: [Goals, Goals] = [new Goals(), new Goals()]; private readonly fs: Frame = { x: 0, z: 0, yaw: 0 }; private readonly fe: Frame = { x: 0, z: 0, yaw: 0 }; 
-  private strain = 0; /** how far the top man has postured up */ private up = 0; private dt = 1 / 60; private warm: [PairPose, number, boolean][] | null = null; private was = false; private readonly blows = [new Blows(), new Blows()];
-  constructor(private readonly f: [FighterAnim, FighterAnim]) { this.pp = new PairPlayer([f[0].solver, f[1].solver], [f[0].g, f[1].g]); }
+  private strain = 0; /** how far the top man has postured up */ private up = 0; private dt = 1 / 60; private was = false; private readonly blows = [new Blows(), new Blows()];
+  private readonly store: PoseStore;
+  constructor(private readonly f: [FighterAnim, FighterAnim]) { this.store = poseStore(f[0].rig, f[1].rig); this.pp = new PairPlayer([f[0].solver, f[1].solver], [f[0].g, f[1].g], this.store.cache); }
+  /** For the checks: poses that had to be solved in the middle of a frame. */ get late(): number { return this.pp.late; }
   static active(s: MatchState): boolean { return s.grapple.pos !== Pos.None; }
 
-  /** Solve one unseen pose while nothing is happening, so the first takedown of the night does not cost a frame. */
-  prepare(): void {
-    if (!this.warm) {
-      const all: PairPose[] = []; for (const k in POSES) all.push(POSES[k as unknown as Pos]!); for (const set of [MOVES, MOVES_AT]) for (const c of Object.values(set)) for (const k of c.keys) all.push(k.pose); for (const p of Object.values(POSES_UP)) all.push(p!);
-      this.warm = []; for (const m of [false, true]) for (const t of [0, 1]) for (const p of all) this.warm.push([p, t, m]);
-    }
-    const w = this.warm.shift(); if (w) this.pp.key('', w[0], w[1], w[2]);
-  }
+  /** Without a worker: solve one unseen pose while nothing is happening, so the first takedown of the night does not cost a frame. */
+  prepare(): void { const w = this.store.spare(); if (w) { this.pp.key('', w[0], w[1], w[2]); this.pp.late--; } }
   private base(pos: Pos, top: number, side: number): PairKeyGoals | null { const p = POSES[pos]; return p ? this.pp.key('', p, top, side === 1) : null; }
 
   /** Returns false when there is no picture for this state (then the standing layer carries on). `standing(i)` fills fighter i's own goals as if free. */
