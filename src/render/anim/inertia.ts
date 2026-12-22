@@ -27,11 +27,13 @@ export class Offset {
     }
   }
 }
+/** How much more than by his own strength a man's trunk and neck may be accelerated by a hard blow. */ const JOLT = 12;
 export class Inertia {
   private readonly o: Offset[]; private readonly want: Quat[]; private readonly L: Quat[]; private readonly hip = new Offset(); private readonly hipWant = v3(); private n = 0; private quiet = 9;
   /** rad/s2 a joint's target may gain or lose without being taken for a seam. */ private readonly limit: Float64Array; /** which limb a bone belongs to (the solver's numbering), negative for the trunk */ private readonly limb: Int8Array;
   /** Biggest jump absorbed lately, radians. For the checks. */ absorbed = 0;
   /** Decay rate, 1/s: 32 settles in about 0.2 s. */ rate = 32;
+  /** 0..1 a blow has just landed on him: heads and trunks then really are thrown about, and that is not a seam to hide. */ jolt = 0;
   /** What set off the last seam: 'cue', 'hips' or a bone name. For the checks. */ why = '';
   constructor(private readonly rig: Rig) {
     const m = <T>(f: () => T): T[] => Array.from({ length: rig.n }, f); this.o = m(() => new Offset()); this.want = m(q4); this.L = m(q4); this.limit = new Float64Array(rig.n);
@@ -54,7 +56,7 @@ export class Inertia {
       qconj(Q, this.want[i]); qmul(Q, L[i], Q); qlog(V, Q); // how far the target turned, in the frame the offset lives in
       const fresh = o.wait > 0; if (fresh) { vmad(o.v, o.v, V, -o.wait / dt); this.cap(o.v); o.wait = 0; } // now the new target's speed is known
       o.step(w, dt); if (fresh && !cue) vmul(o.u, V, 1 / dt); else {
-        vmul(U, o.u, dt); qexp(Q, U); vmul(J, V, -1); qexp(R, J); qmul(Q, Q, R); qlog(J, Q); const j = len(J), soft = this.limit[i] > 1e8, free = soft || trust || this.limb[i] >= 0, most = this.limit[i] * dt * dt + 0.012, part = cue ? (soft || this.limb[i] >= 0 ? 0 : 1) : free || j <= most ? 0 : 1 - most / j;
+        vmul(U, o.u, dt); qexp(Q, U); vmul(J, V, -1); qexp(R, J); qmul(Q, Q, R); qlog(J, Q); const j = len(J), soft = this.limit[i] > 1e8, free = soft || trust || this.limb[i] >= 0, most = this.limit[i] * (1 + this.jolt * JOLT) * dt * dt + 0.012, part = cue ? (soft || this.limb[i] >= 0 ? 0 : 1) : free || j <= most ? 0 : 1 - most / j;
         if (part > 0) { if (!cue && j * part > 0.1) this.why = this.rig.names[i]; if (j * part > this.absorbed) this.absorbed = j * part; vmul(J, J, part); qexp(R, J); qexp(Q, o.x); qmul(Q, Q, R); qlog(o.x, Q); vmad(o.v, o.v, o.u, part); this.cap(o.v); o.wait = part; } vmul(o.u, V, 1 / dt);
       }
       qcopy(this.want[i], L[i]); if (Math.abs(o.x[0]) + Math.abs(o.x[1]) + Math.abs(o.x[2]) > 1e-4) { busy = true; const a = len(o.x); if (a > 2.6) vmul(o.x, o.x, 2.6 / a); qexp(R, o.x); qmul(L[i], R, L[i]); }

@@ -1,0 +1,87 @@
+/**
+ * What a blow does to the body it lands on. A small chain of masses on springs, stepped once a tick: head on neck on trunk on hips, two
+ * arms, two knees. A blow is a push at the place it hit, so a jab tips the head back, a hook spins it, an uppercut throws the chin up and
+ * an overhand drives it down without anybody saying so; a second blow adds to what the first is still doing. On top of the push comes
+ * what the man does about it himself, a moment later: he folds over a body shot and covers the place, he takes his weight off a kicked leg.
+ */
+import { type Vec, cross, len, smooth, v3, vmad, vmul, vset } from '../core/q';
+import type { FighterState } from '../../shared/state';
+import { ActionKind, HitResult, Limb, Region, Spot } from '../../shared/ids';
+import { STRIKES } from '../../sim/combat/strikes';
+
+/** Where on the head, from the top of the neck: left, up, forward, in metres. */
+const HEAD_SPOTS: Record<number, [number, number, number]> = {
+  [Spot.LeftEye]: [0.035, 0.13, 0.09], [Spot.RightEye]: [-0.035, 0.13, 0.09], [Spot.Nose]: [0, 0.11, 0.11], [Spot.Mouth]: [0, 0.07, 0.11], [Spot.LeftCheek]: [0.055, 0.09, 0.08], [Spot.RightCheek]: [-0.055, 0.09, 0.08], [Spot.Forehead]: [0, 0.18, 0.09], [Spot.LeftEar]: [0.075, 0.12, 0], [Spot.RightEar]: [-0.075, 0.12, 0],
+};
+const UP: Vec = v3(0, 1, 0), N = v3(), R = v3(), T = v3(), C = v3(), A = v3();
+/** Ordinary hits must be seen and the biggest must not break a neck: strength grows a little slower than the simulation's number. */
+const felt = (m: number): number => Math.pow(Math.min(1.5, m), 0.85);
+
+/** A vector on a damped spring. */
+class Sprung {
+  readonly x = v3(); readonly v = v3();
+  constructor(readonly w: number, readonly z: number) {}
+  clear(): void { vset(this.x, 0, 0, 0); vset(this.v, 0, 0, 0); }
+  /** `slack` < 1: a limp neck, legs that have gone. */
+  step(dt: number, slack = 1): void { const w = this.w * slack, k = w * w, c = 2 * w * (slack < 1 ? this.z * 0.85 : this.z); for (let i = 0; i < 3; i++) { this.v[i] += (-k * this.x[i] - c * this.v[i]) * dt; this.x[i] += this.v[i] * dt; } }
+}
+
+export class Shock {
+  /** Turn of the head against the trunk, of the trunk against the hips (rotation vectors, world). */ readonly neck = new Sprung(11.5, 0.56); readonly trunk = new Sprung(9.5, 0.6);
+  /** Hips pushed out of place. */ readonly hips = new Sprung(8.5, 0.72);
+  readonly arm = [new Sprung(21, 0.42), new Sprung(21, 0.42)]; readonly knee = [new Sprung(14, 0.45), new Sprung(14, 0.45)];
+  /** What he does about it: 0..1 doubled over, and which way (rotation vector of length 1). */ fold = 0; private foldV = 0; readonly over = v3(1, 0, 0);
+  /** 0..1 elbow pulled down over his left, right side. */ readonly cover = [0, 0];
+  /** 0..1 weight taken off a leg. */ readonly spare = [0, 0];
+  /** Knees giving way under him, metres. */ give = 0; private giveV = 0;
+  /** A foot knocked along by a kick this tick: which (or -1) and how far. */ swept = -1; readonly sweep = v3();
+  /** 0..1 how freshly he was hit (inertia.ts). */ jolt = 0;
+  private want = 0; private since = 9; private keep = 0; private side = 0; private late = 0; private readonly rest = [9, 9]; private readonly sore = [0, 0];
+  private lastT = 9999; private given = 0; private stung = false; private tick = -1;
+
+  clear(): void { for (const s of [this.neck, this.trunk, this.hips, ...this.arm, ...this.knee]) s.clear(); this.fold = this.foldV = this.want = this.give = this.giveV = this.late = 0; this.since = 9; for (let i = 0; i < 2; i++) { this.cover[i] = this.spare[i] = this.sore[i] = 0; this.rest[i] = 9; } this.lastT = 9999; this.given = 0; this.tick = -1; this.swept = -1; this.jolt = 0; }
+
+  /** One tick. `limp` 0..1: how badly he is hurt. Asked twice for the same tick it does nothing the second time. */
+  step(f: FighterState, tick: number, yaw: number, dt: number, limp: number): void {
+    if (tick === this.tick) return; this.tick = tick; this.swept = -1; this.jolt *= 0.55; const r = f.react;
+    if (r.t < this.lastT && r.t < 5 && r.mag > 0) { this.given = r.mag; this.hit(f, felt(r.mag), yaw); }
+    else if (r.t < 60 && r.mag > this.given + 0.02 && r.t < r.dur) { this.hit(f, felt(r.mag) - felt(this.given), yaw); this.given = r.mag; } // told as a touch first, in full a moment later (net/doubts.ts)
+    this.lastT = r.t;
+    // his own kick met a shin: it hurts him too
+    const a = f.action, stung = a.kind === ActionKind.Strike && a.resolved === HitResult.Checked; if (stung && !this.stung) { const d = STRIKES[a.strike]; if (d.limb >= Limb.LeadLeg) { const lead = f.stance === 0 ? 0 : 1, i = d.limb === Limb.LeadLeg ? lead : 1 - lead; vset(A, -Math.sin(yaw), 0, -Math.cos(yaw)); vmad(this.knee[i].v, this.knee[i].v, A, 5); vmad(this.hips.v, this.hips.v, A, 0.3); this.sore[i] = 1; this.rest[i] = 0; this.want = 0.3; this.keep = 0.3; this.since = 0; this.side = 0; vset(this.over, Math.cos(yaw), 0, -Math.sin(yaw)); } } this.stung = stung;
+    // the liver takes its time: nothing much at first, then it closes him up
+    this.late = f.crumpleT > 0 ? Math.min(1, this.late + dt * 3.2) : Math.max(0, this.late - dt * 2.5);
+    const slack = 1 - 0.3 * limp, h = dt / 2; for (let n = 0; n < 2; n++) {
+      // the trunk is dragged along by the neck, the head stays behind when the trunk is jerked away under it
+      const K = 0.075; for (let i = 0; i < 3; i++) { const w = this.neck.w * slack, pull = w * w * this.neck.x[i] + 2 * this.neck.z * w * this.neck.v[i]; this.trunk.v[i] += K * pull * h; }
+      A[0] = this.trunk.v[0]; A[1] = this.trunk.v[1]; A[2] = this.trunk.v[2]; this.trunk.step(h, slack); for (let i = 0; i < 3; i++) this.neck.v[i] -= 0.45 * (this.trunk.v[i] - A[i]); this.neck.step(h, slack); this.hips.step(h, slack); for (let i = 0; i < 2; i++) { this.arm[i].step(h); this.knee[i].step(h, slack); }
+      const l = len(this.neck.x); if (l > 0.75) { const m = (0.75 + 0.35 * Math.tanh((l - 0.75) / 0.35)) / l; vmul(this.neck.x, this.neck.x, m); } // the end of a neck's range comes softly
+      const t = this.since, aim = Math.max(this.want * smooth(0.02, 0.09, t) * (1 - smooth(this.keep, this.keep + 0.5, t)), 0.75 * this.late); this.foldV += (150 * (aim - this.fold) - 23 * this.foldV) * h; this.fold += this.foldV * h; this.since += h;
+      this.giveV += (-70 * this.give - 11.5 * this.giveV) * h; this.give += this.giveV * h;
+    }
+    for (let i = 0; i < 2; i++) { const mine = this.side === 0 ? 0.55 : (this.side > 0) === (i === 0) ? 1 : 0.15; this.cover[i] += (Math.min(1, this.fold * 1.7) * mine - this.cover[i]) * (1 - Math.exp(-dt * 16)); this.rest[i] += dt; this.spare[i] += (this.sore[i] * smooth(0.05, 0.16, this.rest[i]) * (1 - smooth(0.35 + 0.35 * this.sore[i], 0.8 + 0.7 * this.sore[i], this.rest[i])) - this.spare[i]) * (1 - Math.exp(-dt * 14)); }
+  }
+
+  private hit(f: FighterState, m: number, yaw: number): void {
+    this.jolt = 1; const r = f.react, part = r.result === HitResult.Partial ? 0.8 : 1; vset(N, r.dx, r.dy, r.dz); const l = len(N); if (l < 1e-4) return; vmul(N, N, 1 / l); m *= part;
+    if (r.region === Region.Head) this.head(r.spot, m, yaw);
+    else if (r.region === Region.Body) {
+      // the belly goes with the blow, chest and head stay behind: he closes over it, to the side it came from
+      vset(A, N[0], 0, N[2]); cross(C, UP, A); vmad(this.hips.v, this.hips.v, A, 1.15 * m); vmad(this.trunk.v, this.trunk.v, C, -2.1 * m); this.giveV += 0.5 * m;
+      if (m * 0.62 > this.want * (1 - smooth(this.keep, this.keep + 0.5, this.since))) { this.want = Math.min(0.85, 0.62 * m); this.keep = 0.12 + 0.34 * m; this.since = 0; vmul(this.over, C, -1); // mostly forward whatever side it came from: ribs do not bend far sideways
+        A[0] = Math.cos(yaw); A[2] = -Math.sin(yaw); vmul(this.over, this.over, 0.6); this.over[0] += A[0] * 0.6; this.over[2] += A[2] * 0.6; const q = Math.max(0.5, len(this.over)); vmul(this.over, this.over, 1 / q); this.side = r.spot === Spot.LeftRibs ? 1 : r.spot === Spot.RightRibs || r.spot === Spot.Liver ? -1 : 0; }
+    } else if (r.region === Region.LeftLeg || r.region === Region.RightLeg) {
+      const i = r.region === Region.LeftLeg ? 0 : 1, calf = r.spot === Spot.LeftCalf || r.spot === Spot.RightCalf, shin = r.result === HitResult.Checked; vset(A, N[0], 0, N[2]); cross(C, UP, A);
+      vmad(this.knee[i].v, this.knee[i].v, A, (shin ? 6 : calf ? 9 : 14) * m); vmad(this.hips.v, this.hips.v, A, 0.42 * m); vmad(this.trunk.v, this.trunk.v, C, -1.9 * m); this.giveV += (shin ? 0.35 : 1.35) * m; this.sore[i] = Math.min(1, Math.max(this.spare[i], shin ? 0.35 : 1.25 * m)); this.rest[i] = 0;
+      if (!shin && m > 0.3) { this.swept = i; vmul(this.sweep, A, (calf ? 0.24 : 0.15) * Math.min(1, m)); }
+    } else {
+      // on the guard: the forearms are driven back, the head behind them gets the rest
+      const i = r.region === Region.LeftArm ? 0 : 1; for (let q = 0; q < 2; q++) vmad(this.arm[q].v, this.arm[q].v, N, (q === i ? 7.2 : 3.6) * m); vset(A, N[0], 0, N[2]); cross(C, UP, A); vmad(this.trunk.v, this.trunk.v, C, 1.3 * m); vmad(this.hips.v, this.hips.v, A, 0.5 * m); vmad(this.neck.v, this.neck.v, C, 4.5 * m); this.giveV += 0.12 * m;
+    }
+  }
+  private head(spot: number, m: number, yaw: number): void {
+    const s = HEAD_SPOTS[spot] ?? HEAD_SPOTS[Spot.Nose]; vset(R, s[0], s[1] + 0.03, s[2]); const c = Math.cos(yaw), q = Math.sin(yaw), x = R[0]; R[0] = x * c + R[2] * q; R[2] = R[2] * c - x * q; cross(T, R, N); // torque about the top of the neck
+    T[1] *= 1.7; /* a head turns easier than it tips */ vmad(this.neck.v, this.neck.v, T, 190 * m);
+    vset(A, N[0], 0, N[2]); vmad(this.hips.v, this.hips.v, A, 0.5 * m); cross(C, UP, A); vmad(this.trunk.v, this.trunk.v, C, 1.0 * m); if (m > 0.55) this.giveV += 0.9 * (m - 0.55);
+  }
+}
