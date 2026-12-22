@@ -18,10 +18,13 @@ export class DamagePaint {
     const cv = document.createElement('canvas'); cv.width = cv.height = SIZE; this.c = cv.getContext('2d')!; this.tex = new THREE.CanvasTexture(cv); this.tex.flipY = false; this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 2; this.tex.premultiplyAlpha = true;
   }
   dispose(): void { this.tex.dispose(); }
-  update(f: FighterState): void {
+  /** Seconds until this texture may be sent to the card again, and until any may: an upload costs milliseconds, two in one frame are a hitch. */
+  private wait = 0; private static busy = 0;
+  update(f: FighterState, dt: number): void {
+    this.wait -= dt; if (this.wait > 0 || DamagePaint.busy > performance.now()) return;
     // steps of 1/14 are below what the eye picks up between frames
     let k = `${Math.round(f.body.bleed * 6)}`; for (let i = 0; i < Spot.COUNT; i++) k += `,${Math.round(f.cuts[i] * 14)}.${Math.round(f.bruises[i] * 14)}.${Math.round(f.swelling[i] * 7)}`;
-    if (k === this.key) return; this.key = k; const c = this.c; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, SIZE, SIZE);
+    if (k === this.key) return; this.key = k; this.wait = 0.25; DamagePaint.busy = performance.now() + 20; const c = this.c; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, SIZE, SIZE);
     for (let i = 0; i < Spot.COUNT; i++) this.bruise(i, f.bruises[i], f.swelling[i]);
     for (let i = 0; i < Spot.COUNT; i++) if (f.cuts[i] > 0.02) this.cut(i, f.cuts[i], f.body.bleed);
     this.tex.needsUpdate = true;

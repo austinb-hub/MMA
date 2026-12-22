@@ -28,7 +28,7 @@ const lab = {
   run(script: any[], draw = true, local: 0 | 1 = 0): any {
     const bits = (t: string): number => t.split('|').reduce((n, k) => n | (k ? (Btn as any)[k] ?? 0 : 0), 0); let ev: SimEvent[] = [];
     for (const [n, b0, x0, z0, b1, x1, z1] of script) for (let i = 0; i < n; i++) { prev = cloneState(s!); const inp: [InputFrame, InputFrame] = [{ b: bits(b0 ?? ''), mx: x0 ?? 0, mz: z0 ?? 0 }, { b: bits(b1 ?? ''), mx: x1 ?? 0, mz: z1 ?? 0 }]; stepMatch(s!, inp, (e) => ev.push(e)); const now = ev; if (i || n > 1 || !draw) ev = []; (mr as any).skipDraw = true; mr!.frame({ prev, curr: s!, alpha: 1 }, now, 1 / 60, local); (mr as any).skipDraw = false; }
-    if (draw) for (const m of (mr as any).meshes) { m.blink = 0; m.blinkAt = 1; } if (draw) mr!.frame({ prev: prev!, curr: s!, alpha: 1 }, ev, 1 / 600, local); return { calls: mr!.debug.gl.info.render.calls, tris: mr!.debug.gl.info.render.triangles, tick: s!.tick, a: s!.fighters.map((q) => [q.mode, q.action.kind, q.action.strike, q.action.t]), pos: s!.grapple.pos };
+    if (draw) for (const x of (mr as any).anim.face) { x.blink = 0; x.next = 2; } if (draw) mr!.frame({ prev: prev!, curr: s!, alpha: 1 }, ev, 1 / 600, local); return { calls: mr!.debug.gl.info.render.calls, tris: mr!.debug.gl.info.render.triangles, tick: s!.tick, a: s!.fighters.map((q) => [q.mode, q.action.kind, q.action.strike, q.action.t]), pos: s!.grapple.pos };
   },
   /** CPU against CPU for n ticks (or until `until(s)` is true), camera cut as the app would cut it. Draws the last tick. Returns a summary. */
   cpu(n: number, level: Level = 2, until = '', local: 0 | 1 = 0): any {
@@ -43,6 +43,8 @@ const lab = {
   tick(dt: number, draw = false): void { (mr as any).skipDraw = !draw; mr!.frame({ prev: s!, curr: s!, alpha: 1 }, [], dt, 0); (mr as any).skipDraw = false; }, state(): any { return { phase: s!.phase, phaseT: s!.phaseT, finish: s!.finish, winner: s!.winner, modes: s!.fighters.map((f) => f.mode) }; },
   /** The referee at a given solidity, drawn without moving anything else. */
   fadeRef(f: number): void { const m = mr as any; for (let i = 0; i < 3; i++) { m.skipDraw = i < 2; const keep = m.clearOfLens; m.clearOfLens = () => f; mr!.frame({ prev: s!, curr: s!, alpha: 1 }, [], 1 / 60, 0); m.clearOfLens = keep; } },
+  /** Close-up of one man's face, `a` radians round from straight in front of him, after `n` more frames of the same moment. */
+  face(i: number, a: number, r = 0.75, n = 40, over: any = {}): any { Object.assign(s!.fighters[i], over.f ?? {}); Object.assign(s!.fighters[i].body, over.body ?? {}); Object.assign(s!.fighters[i].react, over.react ?? {}); Object.assign(s!.fighters[i].action, over.action ?? {}); prev = cloneState(s!); (mr as any).skipDraw = true; for (let k = 0; k < n; k++) mr!.frame({ prev: s!, curr: s!, alpha: 1 }, [], 1 / 60, 0); (mr as any).skipDraw = false; const p = mr!.debug.anim.f[i].pose, h = p.P[p.rig.id.head], y = s!.fighters[i].yaw + a, F = mr!.debug.anim.face[i]; lab.look([h[0] + Math.sin(y) * r, h[1] + 0.07, h[2] + Math.cos(y) * r, h[0], h[1] + 0.055, h[2], 24]); return { brow: F.brow, pain: F.pain, raise: F.raise, blow: F.blow, jaw: F.jaw, lids: [F.lidL, F.lidR], gaze: [F.gx, F.gy] }; },
   look(cam: number[]): void { const d = mr!.debug, c = d.op.cam; c.position.set(cam[0], cam[1], cam[2]); c.up.set(0, 1, 0); c.lookAt(cam[3], cam[4], cam[5]); c.fov = cam[6] ?? 30; c.updateProjectionMatrix(); d.gl.render(d.scene, c); },
 };
 (window as any).lab = lab; (window as any).ready = true;

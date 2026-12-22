@@ -259,11 +259,12 @@ def spots(v, J, eye, quads, inv, uv):
         out.append(dict(p=b[i].round(4).tolist(), n=n[i].round(3).tolist(), uv=u[k].round(5).tolist(), dn=G[0].round(4).tolist(), sd=G[1].round(4).tolist()))
     return out
 
-FACE = [('caucasian/eye-left-closure', 0), ('caucasian/eye-right-closure', 0), ('caucasian/eyebrows-left-down', 1), ('caucasian/eyebrows-right-down', 1), ('caucasian/nose-compression', 1), ('caucasian/mouth-retraction', 2), ('caucasian/mouth-part-later', 2)]
+FACE = [(f'caucasian/{t}', k, w) for t, k, w in [('eye-left-closure', 0, 1), ('eye-right-closure', 0, 1), ('eyebrows-left-down', 1, 1), ('eyebrows-right-down', 1, 1), ('nose-compression', 1, 1), ('mouth-retraction', 2, 1), ('mouth-part-later', 2, 1),
+    ('eyebrows-left-inner-up', 3, 1), ('eyebrows-right-inner-up', 3, 1), ('nose-compression', 3, .8), ('mouth-upward-retraction', 3, .9), ('eyebrows-left-up', 4, 1), ('eyebrows-right-up', 4, 1), ('mouth-depression', 4, .4), ('mouth-pursing', 5, .7), ('mouth-protusion', 5, .6), ('nose-left-dilatation', 5, 1), ('nose-right-dilatation', 5, 1)]]
 def expressions(sc):
-    """Three shared face morphs (lids closed, brows down, lips drawn back over the guard) as int8 offsets of 25 mm full scale."""
-    out = np.zeros((3, NB, 3))
-    for t, k in FACE: i, d = mh.target('expression/units/' + t); m = i < NB; np.add.at(out[k], i[m], d[m] * sc)
+    """Six shared face morphs as int8 offsets of 25 mm full scale: lids closed, brows down, lips drawn back over the guard, pain, brows raised, blowing out."""
+    out = np.zeros((6, NB, 3))
+    for t, k, w in FACE: i, d = mh.target('expression/units/' + t); m = i < NB; np.add.at(out[k], i[m], d[m] * sc * w)
     return np.clip(out / .025 * 127, -127, 127).round().astype(np.int8)
 
 def mass(v):

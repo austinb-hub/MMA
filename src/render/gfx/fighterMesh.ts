@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Spot } from '../../shared/ids';
 import type { FighterState } from '../../shared/state';
+import type { Face } from '../anim/face';
 import type { Pose } from '../anim/solver';
 import type { FighterDef } from '../../shared/fighter';
 import { DamagePaint } from './damage';
@@ -13,9 +14,9 @@ const IRIS: Record<string, [number, number, number]> = { achterberg: [0.33, 0.45
 const lin = (c: number[]): THREE.Color => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
 
 const SKIN_VERT_PARS = /* glsl */`
-attribute vec4 mLid, mBrow, mLip; uniform vec4 uFace; uniform vec4 uSwell[8]; uniform vec4 uBreath[2];
+attribute vec4 mLid, mBrow, mLip, mPain, mRaise, mBlow; uniform vec4 uFace; uniform vec3 uMood; uniform vec4 uSwell[8]; uniform vec4 uBreath[2];
 vec3 skinShape(vec3 p, vec3 n){
-  float side = step(0., p.x); p += (mLid.xyz * mix(uFace.y, uFace.x, side) + mBrow.xyz * uFace.z + mLip.xyz * uFace.w) * .025;
+  float side = step(0., p.x); p += (mLid.xyz * mix(uFace.y, uFace.x, side) + mBrow.xyz * uFace.z + mLip.xyz * uFace.w + mPain.xyz * uMood.x + mRaise.xyz * uMood.y + mBlow.xyz * uMood.z) * .025;
   for (int i = 0; i < 8; i++) { vec3 d = p - uSwell[i].xyz; p += n * uSwell[i].w * exp(-dot(d, d) * 2600.); }
   for (int i = 0; i < 2; i++) { vec3 d = (p - uBreath[i].xyz) * vec3(.75, 1., 1.); p += n * uBreath[i].w * exp(-dot(d, d) * 55.); }
   return p;
@@ -36,13 +37,13 @@ export class FighterMesh {
   readonly group = new THREE.Group(); readonly bones: BoneTexture; readonly paint: DamagePaint | null;
   private readonly u: Uniforms; private readonly mats: THREE.Material[] = []; private readonly hairMesh: THREE.Mesh | null = null; private readonly hairGeo: THREE.InstancedBufferGeometry | null = null;
   /** The referee can be faded out. His own far side must not show through him, so his depth is laid down first, in meshes that exist only while he is half there. */ private readonly ghost: THREE.Mesh[] = []; private readonly solid: { m: THREE.Material; write: boolean }[] = []; private shown = -1;
-  private blink = 0; private blinkAt = 2; private clock = 0; private readonly rnd: number;
+  private clock = 0;
   constructor(readonly a: FighterAssets, readonly def: FighterDef | null, corner: number, detail: THREE.Texture, strands: THREE.Texture, layers: number) {
-    const rig = a.rig; this.bones = new BoneTexture(rig.n); const look = def?.look, lum = look ? (look.skin[0] + look.skin[1] + look.skin[2]) / 3 : 0.58; this.paint = def ? new DamagePaint(rig.body, lum) : null; this.rnd = def ? def.id.length * 0.37 : 0.9;
+    const rig = a.rig; this.bones = new BoneTexture(rig.n); const look = def?.look, lum = look ? (look.skin[0] + look.skin[1] + look.skin[2]) / 3 : 0.58; this.paint = def ? new DamagePaint(rig.body, lum) : null;
     const P = (n: string): [number, number, number] => { const i = rig.id[n] * 3; return [rig.rest[i], rig.rest[i + 1], rig.rest[i + 2]]; }, up = P('upper'), be = P('spine3');
     this.u = {
       dqT: { value: this.bones.tex }, uMask: { value: a.masks }, uRelief: { value: a.relief }, uDetail: { value: detail }, uDamage: { value: this.paint?.tex ?? null }, uSweat: { value: 0 }, uFlush: { value: 0 }, uTime: { value: 0 },
-      uScatter: { value: new THREE.Vector3(0.125, 0.092, 0.08).multiplyScalar(0.55 + 0.75 * lum) }, uFace: { value: new THREE.Vector4() },
+      uScatter: { value: new THREE.Vector3(0.125, 0.092, 0.08).multiplyScalar(0.55 + 0.75 * lum) }, uFace: { value: new THREE.Vector4() }, uMood: { value: new THREE.Vector3() },
       uSwell: { value: FACE_SPOTS.map((s) => new THREE.Vector4(...(rig.body.spots[s].p as [number, number, number]), 0)) }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
       uCorner: { value: corner === 0 ? lin([0.09, 0.24, 0.62]) : corner === 1 ? lin([0.66, 0.07, 0.08]) : lin([0.1, 0.1, 0.1]) }, uIris: { value: lin(IRIS[a.id] ?? [0.2, 0.12, 0.06]) }, uHair: { value: lin(look?.hairColor ?? [0.1, 0.09, 0.08]) }, uStrand: { value: strands }, uLid: { value: new THREE.Vector2() }, uLayers: { value: layers }, uFade: { value: 1 },
     };
@@ -74,7 +75,7 @@ export class FighterMesh {
     this.add(this.a.body, m, true, this.depth('skin'));
   }
   private kit(): void {
-    const m = new THREE.MeshStandardMaterial({ map: this.a.kitMap, roughness: 1, metalness: 0, side: THREE.DoubleSide });
+    const m = new THREE.MeshStandardMaterial({ map: this.a.kitMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, forceSinglePass: true });
     patch(m, this.u, { pars: 'attribute vec4 mat2p; varying vec2 vKit;', bind: 'vKit = mat2p.xy;' }, (s) => s
       .replace('#include <common>', '#include <common>\nvarying vec2 vKit; uniform vec3 uCorner; uniform sampler2D uDetail; uniform float uSweat;')
       .replace('#include <map_fragment>', '#include <map_fragment>\n if (vMapUv.x > .656 && vMapUv.y > .052 && vMapUv.y < .18 && vKit.y < .01) diffuseColor.rgb = uCorner;')
@@ -99,7 +100,7 @@ export class FighterMesh {
         vec3 comb = hk < .5 ? vec3(0., -.25, .1) : hk < 1.5 ? vec3(.10, .0, .45) : hk < 2.5 ? vec3(0., -.12, 0.) : hk < 3.5 ? vec3(0.) : hk < 4.5 ? vec3(0., .25, -.9) : vec3(0., -.75, .05); vec3 dir = normalize(bindN + comb * layer * (hk > 4.5 ? .8 : 1.)); transformed += dir * hairLen.x * layer + bindN * .0005;` }, (s) => s
       .replace('#include <common>', '#include <common>\nvarying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin; uniform vec3 uHair; uniform float uLayers; uniform sampler2D uStrand, uMask;')
       .replace('#include <map_fragment>', /* glsl */`float hk = vH.z, u = vLayer, shade = 1., tall = 1.; vec2 p = vH.xy;
-        if (hk < .5) p *= 38.; else if (hk < 1.5) p = p * vec2(24., 15.) + vec2(.02, -.22) * u; else if (hk < 2.5) { float w = u * 7. + p.x * 130.; tall = .5 + .5 * smoothstep(.15, .85, texture2D(uStrand, p * 2.3).r * .75 + .35 * texture2D(uStrand, p * 6.1 + .2).r); p = p * 14. + vec2(sin(w), cos(w + p.y * 90.)) * .05 * u; } // curls end at different heights, so the outline is broken up
+        if (hk < .5) p *= 38.; else if (hk < 1.5) p = p * vec2(24., 15.) + vec2(.02, -.22) * u; else if (hk < 2.5) { float w = u * 7. + p.x * 130.; tall = .5 + .5 * smoothstep(.15, .85, texture2D(uStrand, p * 2.3).r * .75 + .35 * texture2D(uStrand, p * 6.1 + .2).r); tall = mix(1., tall, smoothstep(.006, .016, vLen)); p = p * 14. + vec2(sin(w), cos(w + p.y * 90.)) * .05 * u; } // curls end at different heights, so the outline is broken up
         else if (hk < 3.5) { float r = abs(fract(p.x + .5) - .5) * 2., knot = .5 + .5 * sin(p.y * 620. + step(.5, fract(p.x * .5 + .25)) * 3.14 + (fract(p.x + .5) - .5) * 5.); tall = (1. - smoothstep(.45, .92, r)) * (.72 + .28 * knot); shade = .5 + .75 * knot * (1. - r * r); p = vec2(p.x * .7, p.y * 26.); } // plaits: rounded rows with a twist running along them
         else if (hk < 4.5) p *= vec2(36., 6.); else { float w = u * 4. + p.y * 160.; p = p * 24. + vec2(sin(w), cos(w)) * .05 * u; }
         vec4 st = texture2D(uStrand, p); vec2 fp = fwidth(p); float lod = smoothstep(.010, .045, max(fp.x, fp.y)), clump = texture2D(uStrand, p * .17 + .37).r; // a strand is a thirtieth of the tile: once it is a pixel wide, strands are a tone and no longer lines
@@ -114,7 +115,7 @@ export class FighterMesh {
   /** 1 solid .. 0 gone. Shadows stay. Referee only. */
   set fade(v: number) {
     v = v < 0.02 ? 0 : v > 0.98 ? 1 : v; if (v === this.shown) return; this.shown = v; this.u.uFade.value = v; const part = v > 0 && v < 1;
-    if (part && !this.ghost.length) for (const g of [this.a.body, this.a.kit]) { const m = g === this.a.body ? this.depth('skin') : this.depth('kit'); m.colorWrite = false; m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2; m.side = THREE.DoubleSide; this.ghost.push(this.add(g, m, false)); }
+    if (part && !this.ghost.length) for (const g of [this.a.body, this.a.kit]) { const m = g === this.a.body ? this.depth('skin') : this.depth('kit'); m.colorWrite = false; m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2; m.side = THREE.DoubleSide; m.forceSinglePass = true; this.ghost.push(this.add(g, m, false)); }
     if (!this.solid.length) for (const o of this.group.children as THREE.Mesh[]) if (!this.ghost.includes(o)) { const m = o.material as THREE.Material; this.solid.push({ m, write: m.depthWrite }); }
     for (const q of this.solid) { q.m.colorWrite = v > 0; q.m.depthWrite = v > 0 && q.write; }
     // in front of everything while he fades, because that is the only reason he does
@@ -123,12 +124,11 @@ export class FighterMesh {
   setLayers(n: number): void { if (!this.hairGeo) return; const l = new Float32Array(n); for (let i = 0; i < n; i++) l[i] = (i + 0.5) / n; this.hairGeo.setAttribute('layer', new THREE.InstancedBufferAttribute(l, 1)); this.hairGeo.instanceCount = n; this.u.uLayers.value = n; if (this.hairMesh) this.hairMesh.visible = n > 0; }
 
   /** Push a pose and the visible condition. */
-  update(p: Pose, dt: number, f: FighterState | null, look: Look, face: { jaw: number; lids: number; effort: number; pain: number; up?: number }): void {
+  update(p: Pose, dt: number, f: FighterState | null, look: Look, face: Face): void {
     this.bones.update(p); this.clock += dt; const u = this.u; u.uTime.value = this.clock; u.uSweat.value = look.sweat; u.uFlush.value = look.flush;
-    this.blinkAt -= dt; if (this.blinkAt < 0) { this.blinkAt = 1.4 + 3.2 * Math.abs(Math.sin(this.clock * 12.9898 + this.rnd * 78)); this.blink = 0.16; } this.blink = Math.max(0, this.blink - dt); const bl = this.blink > 0 ? Math.sin((this.blink / 0.16) * Math.PI) : 0;
     let sl = 0, sr = 0; const br = Math.sin(((f?.breath ?? this.clock * 0.25) % 1) * 6.283), hard = f ? Math.min(1, 0.25 + f.body.wind + (1 - f.stamina) * 0.8) : 0.25, B = u.uBreath.value as THREE.Vector4[]; B[0].w = 0.0045 * hard * br + 0.002; B[1].w = 0.007 * hard * -br;
-    if (f) { const S = u.uSwell.value as THREE.Vector4[]; FACE_SPOTS.forEach((s, i) => { S[i].w = Math.min(1, f.swelling[s]) * (i < 2 ? 0.011 : i === 2 ? 0.006 : i === 3 ? 0.006 : 0.009); }); sl = f.swelling[Spot.LeftEye]; sr = f.swelling[Spot.RightEye]; this.paint?.update(f); }
-    const shut = (s: number): number => Math.min(1, Math.max(bl, s * 0.95, Math.max(face.lids, 0.06 + face.effort * 0.2 + face.pain * 0.6) - (face.up ?? 0) * 0.6 - 0.1)); (u.uFace.value as THREE.Vector4).set(shut(sl), shut(sr), 0.35 + 0.65 * Math.max(face.effort, face.pain), Math.max(face.effort * 0.6, face.pain * 0.9));
+    if (f) { const S = u.uSwell.value as THREE.Vector4[]; FACE_SPOTS.forEach((s, i) => { S[i].w = Math.min(1, f.swelling[s]) * (i < 2 ? 0.011 : i === 2 ? 0.006 : i === 3 ? 0.006 : 0.009); }); sl = f.swelling[Spot.LeftEye]; sr = f.swelling[Spot.RightEye]; this.paint?.update(f, dt); }
+    (u.uFace.value as THREE.Vector4).set(Math.max(face.lidL, sl * 0.95), Math.max(face.lidR, sr * 0.95), face.brow, face.lips); (u.uMood.value as THREE.Vector3).set(face.pain, face.raise, face.blow);
   }
   dispose(): void { this.bones.dispose(); this.paint?.dispose(); for (const m of this.mats) m.dispose(); this.hairGeo?.dispose(); }
 }

@@ -14,7 +14,7 @@ import { type Quat, type Vec, clampN, cross, dist, len, mix, norm, perp, q4, qax
 import type { Rig } from '../body/rig';
 import type { Clip, ClipLibrary } from './clips';
 import { Feet, type StanceSpot } from './feet';
-import { CLAV, CURL, FL, Goals, HL, HUNCH, JAW, L_QW, LID, THUMB, lo } from './goals';
+import { CLAV, CURL, FL, Goals, HL, HUNCH, L_QW, THUMB, lo } from './goals';
 import { type BodyGoals, handFromPalm, newBodyGoals, poseToGoals, toWorld, updateHolds } from './pair';
 import { BodySolver, type CapsuleSet, Pose } from './solver';
 import { Inertia } from './inertia';
@@ -100,8 +100,9 @@ export class FighterAnim {
 
   /** Stance geometry from style. */
   private stance(v: FView): void {
-    const st = this.def.style, k = this.rig.k, s = this.spot, tired = 1 - v.s.stamina;
-    s.lead = v.s.stance === 0 ? 0 : 1; const w = st.stanceWidth;
+    const st = this.def.style, k = this.rig.k, s = this.spot, tired = 1 - v.s.stamina, sw = v.s.action;
+    // the simulation changes stance half way through the switch; the feet set off for it at once
+    s.lead = v.s.stance === 0 ? 0 : 1; if (sw.kind === ActionKind.SwitchStance && sw.t < sw.startup) s.lead = 1 - s.lead; const w = st.stanceWidth;
     s.fwdLead = (0.185 + 0.09 * w) * k; s.fwdRear = -(0.205 + 0.1 * w) * k; s.side = (0.115 + 0.055 * w - 0.045 * st.bladed + 0.01 * tired) * k;
     s.toeLead = -(0.1 + 0.3 * st.bladed); s.toeRear = -(0.75 + 0.35 * st.bladed); const r = this.relax; if (r > 0) { s.fwdLead *= 1 - 0.85 * r; s.fwdRear *= 1 - 0.85 * r; s.side = mix(s.side, 0.115 * k, r); s.toeLead = mix(s.toeLead, 0.12, r); s.toeRear = mix(s.toeRear, -0.12, r); }
   }
@@ -140,11 +141,16 @@ export class FighterAnim {
     this.lame[0] = f.body.leftLeg; this.lame[1] = f.body.rightLeg;
     const checking = a.kind === ActionKind.CheckKick, checkW = checking ? smooth(0, 5, v.t) * (1 - smooth(a.startup + a.active + a.recovery - 7, a.startup + a.active + a.recovery, v.t)) : 0;
     const airborne = spec?.jump ? smooth(-0.55, -0.1, tau) * (1 - smooth(0.05, 0.45, tau)) : 0;
+    const sprawlW = a.kind === ActionKind.Sprawl ? smooth(0, a.startup + 1, v.t) * (1 - smooth(a.startup + a.active, a.startup + a.active + a.recovery, v.t)) : 0; this.sprawl = sprawlW; if (sprawlW > 0) { spot.fwdLead = mix(spot.fwdLead, -0.72 * k, sprawlW); spot.fwdRear = mix(spot.fwdRear, -0.88 * k, sprawlW); spot.side = mix(spot.side, 0.27 * k, sprawlW); spot.toeLead = mix(spot.toeLead, 0.1, sprawlW); spot.toeRear = mix(spot.toeRear, 0.1, sprawlW); this.heel[0] = mix(this.heel[0], 0.95, sprawlW); this.heel[1] = mix(this.heel[1], 0.95, sprawlW); }
     const spinStep = spin && !kick && tau > -0.72 && tau < 0.5, flying = airborne > 0.02;
     this.flying = flying; const held = kick && tau > -0.93 && tau < 0.44 ? limbSide : spinStep ? rear : checking && checkW > 0.02 && checkW < 1.1 && v.t < a.startup + a.active + a.recovery - 4 ? lead : -1;
     for (let i = 0; i < 2; i++) { const want = held === i || flying; if (want || this.feet.f[i].held) { const t = this.pose.P[this.rig.id[i ? 'toeR' : 'toeL']]; vcopy(A, t); A[1] -= this.rig.rest[this.rig.id.toeL * 3 + 1]; this.feet.hold(i, want, want ? A : undefined, want ? this.feet.f[i].yaw : undefined); } }
     if (spec) this.stepIn(v, spec, tau, kick ? 1 - limbSide : lead, kick, limbSide); else this.stepped = false;
-    this.feet.update(dt, v.x, v.z, v.yaw, v.vx, v.vz, f.yawV, spot, a.kind === ActionKind.Burst || a.kind === ActionKind.Shoot ? 1 : striking ? 0.4 : 0, heavy, this.lame, this.heel, held >= 0 || flying || (striking && tau > -0.5 && tau < 0.25));
+    // hips thrown past the back foot drag it up after them, on its toes, before the leg runs out of length
+    if (spec && !spin && !spec.jump) for (let i = 0; i < 2; i++) {
+      const q = this.feet.f[i], P = this.pose.P, id = this.rig.id, h = P[id[i ? 'thighR' : 'thighL']]; if (!q.down || q.held || Math.hypot(h[0] - q.ankle[0], h[1] - q.ankle[1], h[2] - q.ankle[2]) < this.rig.legLen * 0.968) continue; vsub(A, P[0], q.ankle); A[1] = 0; const l = len(A); if (l < 0.3 * k) continue; const m = Math.min(0.32, l - 0.2 * k) / l; this.feet.step(i, A[0] * m, A[2] * m, 0.17);
+    }
+    this.feet.update(dt, v.x, v.z, v.yaw, v.vx, v.vz, f.yawV, spot, a.kind === ActionKind.Burst || a.kind === ActionKind.Shoot || a.kind === ActionKind.Stumble || a.kind === ActionKind.Sprawl ? 1 : a.kind === ActionKind.SwitchStance ? 0.7 : striking ? 0.4 : 0, heavy, this.lame, this.heel, held >= 0 || flying || (striking && tau > -0.5 && tau < 0.25));
     if (spin) this.pivot[lead] += e * this.spinAt(spin, tau);
     for (let i = 0; i < 2; i++) this.feet.place(i, this.pivot[i]);
 
@@ -177,6 +183,11 @@ export class FighterAnim {
       if (kick) { const sf = this.feet.f[1 - limbSide], w = env * 0.55 * (1 - airborne); g.pelvis[0] += clampN(sf.x - g.pelvis[0], -0.3, 0.3) * w; g.pelvis[2] += clampN(sf.z - g.pelvis[2], -0.3, 0.3) * w; }
     }
     if (a.kind === ActionKind.Shoot) { const w = smooth(0, a.startup, v.t); g.pelvis[1] -= 0.26 * k * w; qeuler(Q1, v.yaw, 0.55, 0); qslerp(g.chestQ, g.chestQ, Q1, w); qeuler(Q1, v.yaw, 0.3, 0); qslerp(g.pelvisQ, g.pelvisQ, Q1, w); }
+    if (a.kind === ActionKind.Stumble) { // legs gone: they buckle in turn, the trunk trails the way he is thrown, the hands forget the guard
+      const T = Math.max(8, a.recovery), w = smooth(0, 5, v.t) * (1 - smooth(T * 0.7, T, v.t)), dip = Math.abs(Math.sin(v.t * 0.31 + this.seed)), sx = Math.sin(v.yaw + a.dir), sz = Math.cos(v.yaw + a.dir); g.pelvis[1] -= (0.07 + 0.09 * dip) * w * k; g.pelvis[0] -= sx * 0.07 * w; g.pelvis[2] -= sz * 0.07 * w; d[HUNCH] += 0.12 * w;
+      vset(E3, sz, 0, -sx); vmul(E3, E3, 0.3 * w); qexp(Q1, E3); qmul(g.chestQ, Q1, g.chestQ); qaxis(Q1, 0, 1, 0, 0.16 * w * Math.sin(v.t * 0.23)); qmul(g.chestQ, Q1, g.chestQ); this.loosen = w;
+    } else this.loosen *= Math.exp(-dt * 7);
+    if (sprawlW > 0) { const back = 0.34 * sprawlW; g.pelvis[0] -= Math.sin(v.yaw) * back * k; g.pelvis[2] -= Math.cos(v.yaw) * back * k; g.pelvis[1] = mix(g.pelvis[1], 0.43 * k, sprawlW); qeuler(Q1, v.yaw, 1.12, 0); qslerp(g.chestQ, g.chestQ, Q1, sprawlW); qeuler(Q1, v.yaw, 0.82, 0); qslerp(g.pelvisQ, g.pelvisQ, Q1, sprawlW); }
     if (checking) { g.pelvis[1] += 0.02 * checkW; const sf = this.feet.f[rear]; g.pelvis[0] += (sf.x - g.pelvis[0]) * 0.45 * checkW; g.pelvis[2] += (sf.z - g.pelvis[2]) * 0.45 * checkW; }
     if (f.crumpleT > 0 || (a.kind === ActionKind.Stunned && a.dir < 0)) { const w = a.kind === ActionKind.Stunned ? smooth(0, 9, v.t) * (1 - smooth(a.recovery * 0.6, a.recovery, v.t)) : 0; d[HUNCH] += 0.35 * w; g.pelvis[1] -= 0.09 * w * k; qeuler(Q1, v.yaw + E * chYaw, 0.75, 0); qslerp(g.chestQ, g.chestQ, Q1, w); }
     if (this.stunW > 0.01) { const w = this.stunW, s1 = Math.sin(time * 7.1 + this.seed), s2 = Math.sin(time * 4.7); g.pelvis[1] -= (0.045 + 0.03 * s1) * w * k; g.pelvis[0] += 0.05 * s2 * w * Math.cos(v.yaw); g.pelvis[2] -= 0.05 * s2 * w * Math.sin(v.yaw); d[HUNCH] += 0.1 * w; }
@@ -193,36 +204,30 @@ export class FighterAnim {
     if (easy > 0.01) { qeuler(Q1, v.yaw + 0.2 * n2, 0.06, 0); qslerp(g.headQ, g.headQ, Q1, easy * 0.6); }
     const nh = neutralHeadY(this.def), nf = neutralHeadForward(this.def), sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), bob = k * 0.014 * bounce * beat + 0.006 * breathe * bAmp;
     vset(D, v.x + sy * (nf + v.hz) - cy * v.hx, nh + v.hy + bob + (spec?.jump ?? 0) * airborne * k, v.z + cy * (nf + v.hz) + sy * v.hx);
-    vadd(D, D, this.headKick); this.placeHead(D, (spin ? 1 - 0.75 * env : kick ? 1 - 0.35 * env : 1) * (1 - easy));
+    vadd(D, D, this.headKick); this.placeHead(D, (1 - 0.8 * sprawlW) * (spin ? 1 - 0.75 * env : kick ? 1 - 0.35 * env : 1) * (1 - easy));
 
     // ---------------------------------------------------------------- limbs
     this.turned = spin ? e * this.spinAt(spin, tau) : 0; this.guardHands(v, E, lead, breathe * bAmp, n1, n2, heavy);
     if (this.mood.touch > 0) { const q = lead, w = this.mood.touch; vlerp(g.pos[q], g.pos[q], this.touchAt, w); g.d[CURL + q] = mix(g.d[CURL + q], 1, w); g.d[lo(q) + L_QW] *= 1 - w; }
     if (a.kind === ActionKind.Parry) this.parry(v, lead);
     if (kick && spec?.armSwing) { const s = limbSide, sw = spec.armSwing, w = peak; vset(A, (s ? -1 : 1) * sw[0], sw[1], sw[2]); qrot(A, QH, A); vmad(g.pos[s], g.pos[s], A, w * k); vset(B, (s ? -1 : 1), -0.3, -0.45); qrot(B, QH, B); vlerp(g.pole[s], g.pole[s], B, w); d[lo(s) + L_QW] *= 1 - w * 0.7; }
+    if (this.loosen > 0.01) for (let i = 0; i < 2; i++) { const sd = i ? -1 : 1, sh = S.pose.P[this.rig.arm[i].root]; vset(A, sd * (0.34 + 0.08 * Math.sin(v.t * 0.27 + i * 2)) * k, (-0.3 + 0.1 * Math.sin(v.t * 0.33 + i * 3)) * k, 0.2 * k); qrot(A, QG, A); vadd(A, A, sh); vlerp(g.pos[i], g.pos[i], A, 0.75 * this.loosen); d[CURL + i] = mix(d[CURL + i], 0.35, this.loosen); d[lo(i) + L_QW] *= 1 - this.loosen; }
+    if (sprawlW > 0) for (let i = 0; i < 2; i++) { const sd = i ? -1 : 1; vset(A, sd * 0.2 * k, 0, 0.36 * k); qaxis(Q1, 0, 1, 0, v.yaw); qrot(A, Q1, A); vset(A, v.x + A[0], 0.14 * k, v.z + A[2]); vlerp(g.pos[i], g.pos[i], A, sprawlW); d[CURL + i] = mix(d[CURL + i], 0.25, sprawlW); d[lo(i) + L_QW] *= 1 - sprawlW; } // hands meet the canvas, or a man's shoulders
     if (a.kind === ActionKind.TieUp || a.kind === ActionKind.Shoot) this.reachOut(v, oppPos);
     this.legGoals(v, held, spinStep ? e * this.spinAt(spin, tau) : 0, airborne);
     if (checking) this.check(v, lead, checkW);
-    d[JAW] = sat(0.12 * this.hot + 0.35 * Math.max(0, heavy - 0.45) + 0.12 * this.hot * breathe + (spec ? 0.1 * peak : 0) + 0.35 * this.stunW); d[LID] = sat(0.05 + 0.35 * this.stunW);
     for (let i = 0; i < 2; i++) S.plant[i] = held !== i && !flying && this.feet.f[i].down;
     if (spec && clip) this.strike(v, spec, clip, tau, limbSide, kick, env, over, lead === 1, opp, e);
     else { S.trunk(g); S.limbs(g, opp); this.weaponError = 0; }
-    this.eyes(oppPos); if (held >= 0) this.wasHeld = held;
+    if (held >= 0) this.wasHeld = held;
   }
-  /** Radians the eyes are raised in their sockets: the upper lid goes with them. */ gazeUp = 0;
-  /** The chin is down, so the eyes look out from under the brow at the other man. */
-  private eyes(o: Vec): void {
-    const P = this.pose, id = this.rig.id, W = P.W[id.head]; vsub(A, o, P.P[id.eyeL]); if (norm(A) < 0.1) return; qconj(Q1, W); qrot(A, Q1, A);
-    qeuler(Q2, clampN(Math.atan2(A[0], A[2]), -0.45, 0.45), clampN(-Math.asin(clampN(A[1], -1, 1)), -0.42, 0.25), 0); this.gazeUp = Math.max(0, Math.asin(clampN(A[1], -1, 1))); qmul(P.W[id.eyeL], W, Q2); qmul(P.W[id.eyeR], W, Q2);
-  }
-
   /** Spin angle over the strike: all the way round by the end. */
   private spinAt(spin: number, tau: number): number { if (!spin || tau < -1) return 0; const full = -2 * Math.PI; return tau < 0 ? spin * smooth(-1.05, 0.05, tau) : mix(spin, full, smooth(-0.05, 0.62, tau)) - (tau > 0.999 ? full : 0); }
 
   /** Things that happen to a held man as well as a free one: blows and breath. Acts on this.g between mixing and solving. */
   dressPair(v: FView, bodyAmp: number): void {
     const f = v.s, g = this.g, b = Math.sin(v.breath * 6.283), hot = Math.max(1 - f.stamina, f.body.wind); g.d[HUNCH] += 0.035 * b * (0.35 + hot) * bodyAmp; for (let i = 0; i < 2; i++) g.d[CLAV + i * 2 + 1] += 0.05 * b * (0.3 + hot);
-    this.reactTrunk(v, 1); this.reactHead(v); vadd(g.pelvis, g.pelvis, vmul(A, this.headKick, 0.25)); g.d[JAW] = sat(0.15 * hot + 0.3 * Math.max(0, 0.45 - f.stamina) + 0.1 * hot * b); g.d[LID] = 0.05;
+    this.reactTrunk(v, 1); this.reactHead(v); vadd(g.pelvis, g.pelvis, vmul(A, this.headKick, 0.25));
     this.falling = 0; this.relax = 0;
   }
   /** A blow thrown while tied up or on the floor: cock the limb, drive it to the target point, take it back to its grip. */
@@ -239,13 +244,14 @@ export class FighterAnim {
     if (c > 0.001) this.aim(sp, s, kick, limb, T, c, undefined, false); else { S.trunk(g); S.limbs(g, opp); } return true;
   }
 
+  /** 0..1: arms swinging free of the guard; hips thrown back in a sprawl. */ private loosen = 0; private sprawl = 0;
   private stepped = false;
   /** Out of range, a man steps in behind the blow: the lead foot with a punch, the standing foot with a kick. Once per strike, before the hips commit. */
   private stepIn(v: FView, sp: StrikeSpec, tau: number, foot: number, kick: boolean, s: number): void {
     if (tau < -0.9) { this.stepped = false; return; } if (this.stepped || tau > -0.35 || sp.spin || sp.jump) return; const R = this.rig, l = kick ? R.leg[s] : R.arm[s], dx = v.tx - v.x, dz = v.tz - v.z, far = Math.hypot(dx, dz), sd = STRIKES[v.s.action.strike], rise = Math.abs(v.ty - (kick ? R.legLen + R.ankleH : R.height * 0.81));
     // how far the limb carries across the canvas from the hips, with the turn of the hips or shoulders behind it
-    const L = l.a + l.b + (kick ? 0.12 : 0.07) * R.k + (sd.zone === Zone.Head ? 0.085 : sd.zone === Zone.Body ? 0.12 : 0.075) * R.k, carry = Math.sqrt(Math.max(0.05, L * L - rise * rise)) * (sp.tip === 'shin' ? 0.86 : 1) + (kick ? 0.06 : 0.16) * R.k, need = far - carry; if (need < 0.03 || far < 0.3) return;
-    this.stepped = true; const m = Math.min(kick ? 0.42 : 0.3, need + 0.03), dur = Math.max(0.07, ((-0.1 - tau) * v.s.action.startup) / 60); this.feet.step(foot, (dx / far) * m, (dz / far) * m, dur);
+    const joint = sp.tip === 'knee' || sp.tip === 'elbow', L = (joint ? l.a : l.a + l.b) + (joint ? 0.045 : kick ? 0.12 : 0.07) * R.k + (sd.zone === Zone.Head ? 0.085 : sd.zone === Zone.Body ? 0.12 : 0.075) * R.k, carry = Math.sqrt(Math.max(0.05, L * L - rise * rise)) * (sp.tip === 'shin' ? 0.86 : 1) + (kick ? 0.06 : 0.16) * R.k, f = this.feet.f[foot], behind = kick ? (dx * (v.tx - f.x) + dz * (v.tz - f.z)) / Math.max(0.05, far) - carry - 0.17 * R.k : 0, need = Math.max(far - carry - (joint ? 0.08 : 0), behind); /* a kick stands on its other leg, so that foot has to come up under the hips */ if (need < 0.03 || far < 0.3) return;
+    this.stepped = true; const m = Math.min(kick ? 0.48 : 0.3, need + 0.03), dur = Math.max(0.07, ((-0.1 - tau) * v.s.action.startup) / 60); this.feet.step(foot, (dx / far) * m, (dz / far) * m, dur);
   }
 
   /** Pelvis low enough for both planted legs, high enough not to fold them. */

@@ -7,6 +7,7 @@ import type { Rig } from '../body/rig';
 import type { ClipLibrary } from './clips';
 import { FighterAnim, type FView, newView } from './fighter';
 import type { Pose } from './solver';
+import { Face } from './face';
 import { GrappleLayer } from './grapple/layer';
 
 const lerpA = (a: number, b: number, t: number): number => a + (b - a - 2 * Math.PI * Math.round((b - a) / (2 * Math.PI))) * t;
@@ -22,6 +23,7 @@ export class MatchAnim {
   readonly f: [FighterAnim, FighterAnim]; readonly v: [FView, FView] = [newView(), newView()];
   readonly head: [Vec, Vec] = [v3(), v3()]; private readonly lx = [0, 0]; private readonly lz = [0, 0]; private started = false; private readonly pair: GrappleLayer; private n = 0;
   constructor(rigs: [Rig, Rig], readonly roster: [number, number], lib: ClipLibrary) { this.f = [new FighterAnim(rigs[0], roster[0], lib), new FighterAnim(rigs[1], roster[1], lib)]; this.pair = new GrappleLayer(this.f); }
+  /** Expressions, blinking and gaze. Bearded mouths move less: the beard is a separate shell. */ readonly face: [Face, Face] = [new Face(1), new Face(2)];
   /** Hand the referee lifts at the decision, or null. */ readonly lifted = v3(); liftBy: 0 | 1 | -1 = -1;
   /** Behaviour around the fighting: glove touch, stools, the winner's arms. */
   private stage(s: MatchState): void {
@@ -47,6 +49,7 @@ export class MatchAnim {
     if (held) for (let i = 0; i < 2; i++) { this.f[i].grounded = true; const g = c.grapple; this.f[i].finish(this.v[i], dt, 8 * 4096 + g.pos * 1024 + g.move * 8 + g.top * 2 + g.side + (g.sub.id * 16 + g.sub.stage) * 65536 * 4, 0); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
     else { this.pair.rest(); if (++this.n % 4 === 0) this.pair.prepare(); }
     if (!held) for (let i = 0; i < 2; i++) { this.f[i].frame(this.v[i], dt, this.started ? this.f[1 - i].solver.caps : undefined, this.head[1 - i], cut[i]); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
+    for (let i = 0; i < 2; i++) this.face[i].update(this.f[i].pose, c, i, dt, this.head[1 - i], this.v[i].reactT, /full|goatee|moustache/.test(this.f[i].def.look.beard) ? 0.45 : 1);
     this.started = true; if (this.liftBy !== -1) { const f = this.f[this.liftBy], p2 = f.pose, q = p2.P[p2.rig.id[f.mood.lifted ? 'handR' : 'handL']]; vset(this.lifted, q[0], q[1] - 0.05, q[2]); }
   }
 }

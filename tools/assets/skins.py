@@ -198,6 +198,9 @@ def paint(sid, f, ao, v):
     hairy = {'kobakhia': 1.0, 'vaskelis': .55, 'quintanal': .6, 'achterberg': .3, 'referee': .3}.get(sid, .12); strands = sm(.60, .78, noise(P * [1, .28, 1], 900, 13)); k = np.clip(hairy * strands * (chest + low + legs * .5), 0, .62); col = col * (1 - k[:, None]) + hair_c * k[:, None]
     # ------------- ink sits under the top layer of skin, so it is never pure black
     ink = tattoo(L['tattoo'], P, J, N, SIZE) * (.86 + .14 * fbm(P, 200, 2, 4)); inkc = np.array([.10, .125, .15]) * (.6 + .5 * lum); col = col * (1 - ink[:, None]) + (inkc * .82 + col * .18) * ink[:, None]
+    # inside the mouth: whatever faces into the cavity behind the lips is dark and wet, or an open mouth shows cheek-coloured walls
+    tv = v[np.unique(np.concatenate([mh.base()[2][f'helper-{x}-teeth'][:, :, 0].ravel() for x in ('upper', 'lower')]))]; t0, t1 = tv.min(0), tv.max(0); mid = np.array([0, (t0[1] + t1[1]) / 2, t0[2]]); q = mid - P; q /= np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-6)
+    cavity = sm(.0, .25, (N * q).sum(1)) * sm(t1[0] + .010, t1[0], np.abs(P[:, 0])) * sm(.045, .030, np.abs(P[:, 1] - mid[1])) * sm(t0[2] - .05, t0[2] - .03, P[:, 2]) * sm(t1[2] + .001, t1[2] - .006, P[:, 2]); col = col * (1 - cavity[:, None]) + np.array([.15, .045, .045]) * cavity[:, None]
     col = np.clip(col, .012, .98)
     oil = np.clip(.42 + .35 * interp(NOSE) + .22 * head * sm(ey + .02, ey + .05, Y) + .12 * w('upper', 'chest', 'deltL', 'deltR') - .25 * pale_m + .35 * lip + .16 * (fbm(P, 40, 3, 70) - .5) - .2 * ink, 0, 1); hairm = np.clip(np.maximum(den * (L['hair'] != 'bald'), br * {'none': 0, 'stubble': .4}.get(L['beard'], .85)) + brow * .8, 0, 1)
     os.makedirs(OUT, exist_ok=True); im = image(col); Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/{sid}_a.webp', quality=82 if f else 70, method=6)

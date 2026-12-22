@@ -156,7 +156,7 @@ def atlas(sid, L):
         else: d.text((480, 96), word, font=font(26), fill=ink, anchor='mm')
         # glove back: panel lines, corner-coloured tape goes on at run time through the tint swatch
         g = hexc(L['gloves']); d.rectangle((672, 0, 1023, 392), fill=rgb(g)); d.rounded_rectangle((744, 112, 920, 262), 26, outline=rgb(g, 2.3), width=4); d.line([(744, 186), (920, 186)], fill=rgb(g, 1.8), width=3); tag = Image.new('L', (90, 56), 0); ImageDraw.Draw(tag).text((45, 28), 'CW', font=font(44), fill=255, anchor='mm'); im.paste((214, 214, 208), (787, 122), tag.rotate(180));  # reads upright when the fist is up d.rectangle((672, 20, 1023, 98), fill=(196, 192, 182)); d.rectangle((672, 26, 1023, 92), fill=rgb(g, 1.5))
-    hc = np.array(L['hairColor']) if L else np.array([.1, .09, .08]); sw = [(228, 224, 214), (30, 31, 35), (236, 234, 224), (150, 44, 48), rgb(np.clip(hc * 1.1 + .01, 0, 1)), (36, 38, 44), (52, 54, 60), (205, 200, 190), (50, 53, 60), (90, 24, 30)]
+    hc = np.array(L['hairColor']) if L else np.array([.1, .09, .08]); sw = [(228, 224, 214), (30, 31, 35), (236, 234, 224), (150, 44, 48), rgb(np.clip(hc * 1.1 + .01, 0, 1)), (36, 38, 44), (52, 54, 60), (205, 200, 190), (50, 53, 60), (122, 112, 98)]
     for i, c in enumerate(sw): x, y = 672 + (i % 5) * 64, 400 + (i // 5) * 56; d.rectangle((x, y, x + 63, y + 55), fill=c)
     px = np.asarray(im).astype(float); r = np.random.default_rng(3); px[:, :640] *= 1 + .05 * (r.random((512, 640, 1)) - .5); Image.fromarray(np.clip(px, 0, 255).astype(np.uint8)).save(f'{OUT}/{sid}_k.webp', quality=84, method=6)
 
@@ -201,7 +201,7 @@ def main():
         for part, sw in (('helper-upper-teeth', 0), ('helper-lower-teeth', 2)):
             q = F[part][:, :, 0]; u, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); tv = v[u]
             if part.endswith('upper-teeth') and f: c = tv.mean(0); tv = c + (tv - c) * [1.07, 1.25, 1.10]  # the guard is thicker than the teeth it covers
-            kit.add(tv, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), np.eye(len(BONES))[[ID['jaw' if 'lower' in part else 'head']] * len(u)], swatch([1, 0, 3, 2][sum(map(ord, sid)) % 4] if f and sw == 0 else 7), .3, 0)
+            kit.add(tv, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), np.eye(len(BONES))[[ID['jaw' if 'lower' in part else 'head']] * len(u)], swatch([1, 0, 3, 2][sum(map(ord, sid)) % 4] if f and sw == 0 else 9), .35, 0)
         if f:
             for s in 'LR':
                 _, h = glove(kit, B, J, b, n, s); skip |= h
