@@ -37,7 +37,7 @@ export function createGrappleState(): GrappleState {
   return {
     pos: 0, top: 0, side: 0, t: 0, x: 0, z: 0, yaw: 0,
     move: 0, mover: 0, to: 0, toTop: 0, toSide: 0, mt: 0, mdur: 0, contest: 0, success: -1,
-    control: 0, posture: 0, pressure: 0, fence: 0, stall: 0,
+    control: 0, posture: 0, pressure: 0, fence: 0, stall: 0, clinchT: 0,
     edge: 0, burst: 0, entry: 0, driveV: 0, hold: 0, cd: [0, 0], cmd: [0, 0], cmdT: [0, 0], tried: [0, 0], triedN: [0, 0], unanswered: [0, 0],
     sub: { id: 0, attacker: -1, stage: 0, t: 0, progress: 0, tightness: 0, defense: 0, ax: 0, ay: 0, dx: 0, dy: 0, danger: 0, still: 0, cdA: 0, cdD: 0 },
   };
@@ -104,7 +104,7 @@ export function tryEnterGrapple(s: MatchState, who: number, entry: GrappleEntry,
 }
 function resetPair(g: GrappleState): void {
   g.move = 0; g.mover = 0; g.to = 0; g.toTop = 0; g.toSide = 0; g.mt = 0; g.mdur = 0; g.contest = 0; g.success = -1;
-  g.control = 0; g.posture = 0; g.pressure = 0; g.fence = 0; g.stall = 0; g.edge = 0; g.burst = 0; g.entry = 0; g.driveV = 0; g.hold = 0;
+  g.control = 0; g.posture = 0; g.pressure = 0; g.fence = 0; g.stall = 0; g.clinchT = 0; g.edge = 0; g.burst = 0; g.entry = 0; g.driveV = 0; g.hold = 0;
   for (let i = 0; i < 2; i++) { g.cd[i] = 0; g.cmd[i] = 0; g.cmdT[i] = 0; g.tried[i] = 0; g.triedN[i] = 0; g.unanswered[i] = 0; }
 }
 
@@ -140,6 +140,7 @@ export function stepGrapple(s: MatchState, inputs: readonly [InputFrame, InputFr
   const p = POSITIONS[g.pos];
   if (!p.neutral) s.fighters[g.top].stats.controlTicks++;
   g.stall++;
+  g.clinchT = p.standing ? g.clinchT + 1 : 0;
   for (let i = 0; i < 2; i++) {
     const top = g.top === i, moving = g.move !== M.None || g.sub.id !== Sub.None || s.fighters[i].action.kind !== 0;
     // Being underneath is tiring, and heavier people are heavier.
@@ -501,13 +502,16 @@ export interface RefView {
   busy: boolean;
 }
 const rv: RefView = { stall: 0, standUp: false, separate: false, unanswered: [0, 0], busy: false };
+const CLINCH_LIMIT = 32 * 60, CLINCH_LIMIT_FENCE = 48 * 60;
 /** Shared object, valid until the next call. */
 export function refView(s: MatchState): RefView {
   const g = s.grapple, p = POSITIONS[g.pos];
   rv.stall = g.stall; rv.unanswered = g.unanswered; rv.busy = g.sub.id !== Sub.None || g.move !== M.None;
   // Dominant positions earn more patience.
   rv.standUp = g.pos !== P.None && !p.standing && !rv.busy && g.stall > 900 + 600 * p.dominance;
-  rv.separate = g.pos !== P.None && p.standing && !rv.busy && g.stall > 660;
+  // Knees and short elbows keep a clinch honest, but not for ever: in open space half a minute of it is a stalemate,
+  // and a man pinned on the fence gets a little longer.
+  rv.separate = g.pos !== P.None && p.standing && !rv.busy && (g.stall > 660 || g.clinchT > (g.fence > 0.5 ? CLINCH_LIMIT_FENCE : CLINCH_LIMIT));
   return rv;
 }
 export { edgesFrom };

@@ -127,6 +127,7 @@ export interface GrappleState {
   pressure: number;    // 0..1 top's weight on bottom
   fence: number;       // 0..1 against the fence
   stall: number;       // ticks without meaningful work; the referee reads this
+  clinchT: number;     // ticks the pair has been tied up on their feet without a break, whatever the grips; the referee reads this
   // --- contest bookkeeping (sim/grapple only) ---
   edge: number;        // advantage fixed when the move began: attributes, set-up, timing, seeded roll
   burst: number;       // 1 when the move is the explosive version
