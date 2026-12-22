@@ -37,7 +37,7 @@ export class Ground {
     if (this.pressNext) { this.pressNext = 0; return this.settle(s, out); }
     if (--this.think > 0) return this.settle(s, out);
     const m = this.decide(s);
-    this.think = Math.round(this.dice.range(22, 74) * (1.5 - 0.5 * this.k.pace) * (1 + 0.9 * fatigueOf(s.fighters[this.who])));
+    this.think = Math.round(this.dice.range(22, 74) * (1.7 - 0.8 * this.k.grapple) * (1 + 0.9 * fatigueOf(s.fighters[this.who])));
     if (!m) return this.settle(s, out);
     const burst = m.kind === 'move' && s.fighters[this.who].stamina > 0.5 && this.dice.chance(0.12 + 0.25 * (this.def.attr.explosiveness - 60) * 0.02);
     out.b = burst && (m.b & Btn.Grapple) !== 0 ? m.b | Btn.Burst : m.b; out.mx = m.mx * 127; out.mz = m.mz * (this.dice.chance(0.5) ? 127 : -127);
@@ -66,7 +66,7 @@ export class Ground {
     const breath = me.stamina < 0.18 ? 0.85 : me.stamina < 0.32 ? 0.6 : me.stamina < 0.45 ? 0.25 : 0;
     if (here > -0.55 && this.dice.chance(breath * (0.4 + 0.6 * k.grapple))) return null;
     // Underneath and flat: make space before trying anything clever.
-    if (ground && !top && g.posture < 0.1 && this.dice.chance(0.55 * k.grapple)) return null;
+    if (ground && !top && g.posture < 0 && me.stamina > 0.3 && this.dice.chance(0.45 * k.grapple)) return null;
     const w = list.map((m) => {
       if (m.kind === 'strike') {
         if (!this.dice.chance(0.9)) return 0;
@@ -99,19 +99,22 @@ export class Ground {
     const g = s.grapple, top = g.top === this.who, p = POSITIONS[g.pos];
     if (--this.moodT <= 0) { this.moodT = Math.round(this.dice.range(40, 130)); this.mood = this.dice.next(); }
     if (p.standing) {
+      if (s.fighters[this.who].stamina < 0.1 + 0.25 * this.k.reads) return out;
       if (this.mood < 0.35 + 0.3 * this.k.defend) out.b = Btn.Guard;
       else if (top || p.neutral) { out.mx = 100 * this.def.style.aggression; out.mz = this.mood > 0.8 ? 90 : 0; }
       return out;
     }
+    // Leaning on somebody and framing against him both burn. Do it to get somewhere, then rest where you are.
+    // Knowing when to stop pushing is most of what separates a champion from a strong beginner.
+    const me = s.fighters[this.who], spare = me.stamina - (0.12 + 0.3 * this.k.reads), work = spare > 0 || this.dice.chance(0.25 * (1 - this.k.reads));
     if (top) {
-      // Weight on to settle, then up to punch, then down again before they use the room.
-      const strike = this.mood < this.def.attr.gnp * 0.007 && g.control > 0.35;
-      if (strike) out.mx = -110; else { out.mx = 110; if (this.mood > 0.6) out.b = Btn.Guard; }
-      if (g.posture > 0.55 && strike) out.mx = 110;
+      const strike = this.mood < this.def.attr.gnp * 0.007 && g.control > 0.35 && work;
+      if (strike) out.mx = g.posture > 0.55 ? 110 : -110;
+      else if (work && (g.control < 0.6 || g.pressure < 0.45 || this.mood > 0.85)) { out.mx = 110; if (this.mood > 0.6) out.b = Btn.Guard; }
       return out;
     }
-    const hit = g.unanswered[this.who] > 0;
-    out.b = this.dice.chance(this.k.defend + (hit ? 0.3 : 0)) ? Btn.Guard : 0; out.mx = isGuard(g.pos) && this.mood < 0.35 ? 100 : -110;
+    if (g.unanswered[this.who] > 0 && this.dice.chance(this.k.defend + 0.3)) out.b = Btn.Guard;
+    if (g.posture < 0.4 && work) { out.b = Btn.Guard; out.mx = isGuard(g.pos) && this.mood < 0.3 ? 100 : -110; }
     return out;
   }
 

@@ -1,9 +1,9 @@
-type Child = Node | string | number | null | undefined | false | Child[];
+type Child = Node | string | number | null | undefined | false | readonly Child[];
 type Props = { class?: string; style?: string; data?: Record<string, string | number>; on?: { [K in keyof HTMLElementEventMap]?: (e: HTMLElementEventMap[K]) => void } } & Record<string, unknown>;
 
 const add = (el: Element, c: Child): void => {
-  if (Array.isArray(c)) c.forEach((x) => add(el, x));
-  else if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : String(c));
+  if (Array.isArray(c)) (c as readonly Child[]).forEach((x) => add(el, x));
+  else if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : String(c as string | number));
 };
 const assign = (el: HTMLElement | SVGElement, p: Props): void => {
   for (const [k, v] of Object.entries(p)) {

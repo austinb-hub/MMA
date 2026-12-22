@@ -1,0 +1,57 @@
+# Controls
+
+Everything can be changed under Controls, Change keys and buttons. The full list of techniques with your own keys is on the same screen, read from the simulation's strike table, so it is always right. The technique table itself is in `docs/COMBAT.md`; every grappling option by position is in `docs/GRAPPLING.md`.
+
+## Keyboard
+Keys are physical positions, so the layout works the same on AZERTY and QWERTZ. The game shows your keyboard's own letters where the browser tells it (Chrome and Edge).
+
+| Left hand | | Right hand | |
+|---|---|---|---|
+| W A S D | Move | J / K | Lead / rear punch |
+| Space (hold) | Guard | U / I | Lead / rear kick |
+| Shift (hold) | Head movement, with a direction | L (hold) | Aim at the body |
+| Q (hold) | Commit: more power, more risk | ; (hold) | Technique: hooks, elbows, teeps, knees |
+| E | Explode | H | Grapple |
+| R | Switch stance | Y | Submission |
+| F | Disengage, feint | Esc | Pause |
+
+The right hand rests on J K L ; and does not have to move. The left thumb owns guard.
+
+## Gamepad (Xbox names)
+| Input | Does | Input | Does |
+|---|---|---|---|
+| Left stick | Move | Right stick | Slip, pull, duck |
+| X / Y | Lead / rear punch | A / B | Lead / rear kick |
+| LT (hold) | Aim at the body | RT (hold) | Guard |
+| LB (hold) | Technique | RB (hold) | Commit |
+| R3 | Grapple | L3 | Explode |
+| D-pad up | Submission | D-pad down | Switch stance |
+| D-pad right | Disengage, feint | Start | Pause |
+
+## Directions
+On the feet, directions are screen directions. Your fighter starts on the left. "Toward him" is measured along the line between you; a key within 32 degrees of that line counts as exactly toward, so holding it never makes you drift round him.
+
+In the clinch and on the floor the mapping is fixed: **right = advance, left = back out, up or down = go round**. It does not flip when bodies turn over.
+
+## The ten things to learn first
+1. `J` `J` `K`: jab, jab, cross. Everything starts here.
+2. `;` + `J`: hook, or an elbow when you are close.
+3. `I`: low kick. `L` + `I`: body kick. `Q` + `I`: head kick.
+4. Hold `Space` to cover. Tap it just as a straight punch arrives to parry.
+5. `Shift` + `W` or `S`: slip. Hit back at once; he is open.
+6. `Space` + `U`: lift the shin into a low kick.
+7. `L` + `H`: shoot. Do it behind a punch, never from far away.
+8. `F` or left + `H` when he shoots: sprawl.
+9. On your back: hold `Space` and left to make space, then `H` + left or `F`.
+10. In a submission: attacker moves away from the ring, waits, holds `Y`. Defender puts the ring on the square and taps `E`.
+
+Learn to fight, on the main menu, teaches all of this in six short sessions.
+
+## Menus
+Arrow keys, W A S D or the d-pad move. Enter, Space or A confirms. Esc or B goes back. Q and E or the shoulder buttons change division on the select screen.
+
+## Details
+- Input is sampled 60 times a second. A tap shorter than one sample is still delivered as one tick down and one tick up (`src/input/latch.ts`).
+- Everything is released when the window loses focus.
+- Ctrl, Alt, the Windows or Command key, Tab, Esc and the function keys cannot be bound, because browsers use them (Ctrl+W closes the tab).
+- Bindings are kept in this browser only.

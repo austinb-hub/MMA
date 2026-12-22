@@ -74,7 +74,7 @@ kbd { display: inline-block; font: 680 0.86em/1 var(--face); font-stretch: 92%; 
 .title .menu .btn.main { font-size: 1.5rem; font-weight: 760; padding-block: 0.9rem 0.95rem; }
 .poster { position: absolute; inset: 0 0 0 27rem; display: grid; grid-template-columns: 1fr 1fr; }
 .slab { position: relative; background: var(--blue); animation: rise 0.7s cubic-bezier(0.16, 0.8, 0.2, 1) both; } .slab.red { background: var(--red); animation-name: drop; }
-.poster .stage { position: absolute; inset: 1.5rem 0 4.5rem; }
+.slab .preview { top: 1.4rem; height: calc(100% - 1.4rem); }
 .poster .billing { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; color: var(--chalk); }
 .poster .billing div { padding: 0.9rem 1.4rem 1.5rem; min-width: 0; background: var(--blue); animation: slide 0.6s 0.25s cubic-bezier(0.16, 0.8, 0.2, 1) both; } .poster .billing div + div { background: var(--red); text-align: right; --from: 3rem; }
 .fit { display: block; white-space: nowrap; font-weight: 900; font-stretch: 125%; letter-spacing: -0.035em; line-height: 1; font-size: var(--big, 4rem); width: max-content; max-width: none; padding-bottom: 0.06em; }
@@ -123,7 +123,6 @@ div + div > .fit { margin-left: auto; }
 /* --- tale of the tape: two corners closing in on the numbers */
 .tape { padding: 0; }
 .tape .slab { position: absolute; top: 0; bottom: 0; width: 22rem; left: 0; } .tape .slab.red { left: auto; right: 0; }
-.tape .stage { position: absolute; top: 1.2rem; bottom: 2.6rem; left: -18rem; right: -18rem; }
 .tape .billing { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; color: var(--chalk); z-index: 2; }
 .tape .billing div { display: grid; align-content: end; background: var(--blue); padding: 0.8rem 3rem 1.5rem; min-width: 0; animation: slide 0.6s 0.15s cubic-bezier(0.16, 0.8, 0.2, 1) both; } .tape .billing div + div { background: var(--red); text-align: right; --from: 3rem; }
 .billing small { font-size: 1.1rem; font-weight: 600; }

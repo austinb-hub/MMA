@@ -1,30 +1,42 @@
 import type { FighterPreview, Quality } from '../shared/renderer';
+import { ROSTER } from '../data/roster';
 import { makePreview } from '../app/deps';
 import { h } from './dom';
+
+/** The preview stands its two fighters this far either side of the middle and frames the taller one with this headroom. */
+const STAND = 0.62, HEADROOM = 1.12, SHORTEST = 1.8;
 
 /**
  * One WebGL preview shared by the title, select and tale-of-the-tape screens. It moves between them with its
  * canvas, so walking through the menus never rebuilds a context or reloads a body.
+ * On the select screen it is shown as it is. The posters cut the two fighters out and hang each in his own corner.
  */
 export class PreviewHost {
   private canvas: HTMLCanvasElement | null = null;
   private view: FighterPreview | null = null;
   private starting: Promise<void> | null = null;
   private box: HTMLElement | null = null;
+  private cutouts: { box: HTMLElement; c: HTMLCanvasElement }[] = [];
+  private zoom = 1;
   private shown: (number | null)[] = [null, null];
   private gen = 0;
   constructor(private readonly quality: () => Quality, private readonly fail: (e: unknown) => void) {}
 
-  /** Put the picture inside `box`, which decides its size. */
-  attach(box: HTMLElement): void {
-    this.box = box;
-    if (this.canvas) { box.append(this.canvas); this.fit(); return; }
-    const canvas = h('canvas', { class: 'preview', 'aria-hidden': 'true' }), gen = ++this.gen;
-    this.canvas = canvas; box.append(canvas);
+  /** Both fighters together, filling `box`. */
+  attach(box: HTMLElement): void { this.cutouts = []; this.box = box; this.open(); box.append(this.canvas!); this.fit(); }
+  /** One fighter per box, cropped from the head down. `zoom` 1 shows the whole body; more cuts him off lower. */
+  hang(left: HTMLElement, right: HTMLElement, zoom: number): void {
+    this.box = null; this.zoom = zoom; this.open(); this.canvas!.remove();
+    this.cutouts = [left, right].map((box) => { const c = h('canvas', { class: 'preview', 'aria-hidden': 'true' }); box.append(c); return { box, c }; });
+    this.fit();
+  }
+  private open(): void {
+    if (this.canvas) return;
+    const canvas = (this.canvas = h('canvas', { class: 'preview', 'aria-hidden': 'true' })), gen = ++this.gen;
     this.starting = makePreview(canvas, { quality: this.quality() }).then((v) => {
       if (gen !== this.gen) { v.dispose(); return; }
       this.view = v; this.fit();
-      this.shown.forEach((f, i) => { if (f !== null) void this.view?.show(i as 0 | 1, f).catch(this.fail); });
+      this.shown.forEach((f, i) => { if (f !== null) void v.show(i as 0 | 1, f).catch(this.fail); });
     }).catch(this.fail);
   }
   show(slot: 0 | 1, index: number | null): void {
@@ -33,16 +45,33 @@ export class PreviewHost {
     void this.view?.show(slot, index).catch(this.fail);
   }
   fit(): void {
-    if (!this.box || !this.view) return;
-    const r = this.box.getBoundingClientRect();
-    if (r.width > 0) this.view.resize(r.width, r.height, Math.min(devicePixelRatio, 2));
+    if (!this.view) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    if (this.box) { const r = this.box.getBoundingClientRect(); if (r.width > 0) this.view.resize(r.width, r.height, dpr); return; }
+    const r = this.cutouts[0]?.box.getBoundingClientRect(); if (!r || r.width === 0) return;
+    for (const { c } of this.cutouts) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }
+    this.view.resize(r.height * this.zoom * 1.3, r.height * this.zoom, dpr);
   }
-  frame(dt: number): void { this.view?.frame(dt); }
+  frame(dt: number): void {
+    const src = this.canvas;
+    if (!this.view || !src) return;
+    this.view.frame(dt);
+    if (!this.cutouts.length) return;
+    // Copied in the same task as the render, while the drawing buffer is still there to be read.
+    const tall = Math.max(SHORTEST, ...this.shown.map((i) => (i === null ? 0 : ROSTER[i].physique.heightM))), perM = src.height / (tall * HEADROOM);
+    const k = src.height / ((this.cutouts[0].c.height || 1) * this.zoom);
+    this.cutouts.forEach(({ c }, i) => {
+      const g = c.getContext('2d'); if (!g) return;
+      g.clearRect(0, 0, c.width, c.height);
+      const w = c.width * k, x = src.width / 2 + (i ? 1 : -1) * STAND * perM - w / 2;
+      g.drawImage(src, x, 0, w, c.height * k, 0, 0, c.width, c.height);
+    });
+  }
   /** Free the GPU before a fight takes it. */
   async release(): Promise<void> {
     this.gen++;
     await this.starting?.catch(() => {});
     this.view?.dispose(); this.canvas?.remove();
-    this.view = null; this.canvas = null; this.starting = null; this.shown = [null, null];
+    this.view = null; this.canvas = null; this.starting = null; this.cutouts = []; this.box = null; this.shown = [null, null];
   }
 }

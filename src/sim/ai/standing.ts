@@ -74,7 +74,7 @@ export class Standing {
       this.feint = !swarm && dice.chance(this.k.feint * (0.5 + 0.5 * st.counter + 0.3 * st.swagger)) ? (dice.chance(0.5) ? 1 : 2) : 0;
     }
     // Hands up while standing in the pocket is a habit, not a reaction. Which half of him he covers is what he has learned.
-    if (this.cover && dist < 1.7 && me.action.kind === ActionKind.None) { out.b |= Btn.Guard | (this.low ? Btn.Body : 0); out.mx = Math.trunc(out.mx * 0.8); }
+    if (this.cover && dist < 1.55 && me.action.kind === ActionKind.None) { out.b |= Btn.Guard | (this.low ? Btn.Body : 0); out.mx = Math.trunc(out.mx * 0.8); }
     return out;
   }
 
@@ -90,7 +90,10 @@ export class Standing {
     if (swarm) return this.dice.range(8, 26) / this.k.pace;
     const st = this.def.style;
     let base = this.dice.range(100, 380) * (1.5 - 0.85 * st.aggression) / this.k.pace;
-    base *= 1 + 1.7 * tired + (s.fighters[this.who].stamina < 0.3 ? 0.9 : 0);
+    base *= 1 + 1.7 * tired;
+    // The better the fighter, the more he keeps in the tank.
+    const keep = 0.25 + 0.3 * this.k.reads, have = s.fighters[this.who].stamina;
+    if (have < keep) base *= 1 + (1.2 + 1.6 * this.k.reads) * ((keep - have) / keep);
     // Fight the clock: chase a round that is slipping away, coast on one that is won.
     if (this.k.reads > 0.5 && s.clock < secs(60)) { const lead = effective(s, this.who) - effective(s, 1 - this.who); base *= lead < -1 ? 0.6 : lead > 4 ? 1.3 : 0.9; }
     return base;
@@ -101,7 +104,7 @@ export class Standing {
       const leg = !isEntry(first) && isLegStrike(STRIKES[first]), sc = dist / (leg ? this.legS : this.armS);
       // Prefer what can be thrown from about here; being a step short is fine, being smothered is not.
       if (sc < minReach(first) * 0.95) v *= 0.1; else if (sc > firstReach(first) + 0.9) v *= 0.4;
-      if (tired > 0.45) v *= c.beats.length > 2 ? 0.45 : 1;
+      if (tired > 0.25 && c.beats.length > 2) v *= 1 - 0.7 * this.k.reads;
       if (!isEntry(last)) {
         const z = STRIKES[last].zone;
         if (this.k.reads > 0.3) { if (z === Zone.Legs && seen.legs) v *= 1.9; if (z === Zone.Body && (seen.body || seen.tired > 0)) v *= 1.6; if (z === Zone.Body && seen.guard === 1) v *= 1.5; if (z === Zone.Head && seen.guard === 2) v *= 1.6; }
@@ -223,6 +226,8 @@ export class Standing {
       const v = seen.vx * rightX(me.yaw) + seen.vz * rightZ(me.yaw); if (Math.abs(v) > 0.3) out.mz = v > 0 ? 120 : -120;
       if (gap > -0.2) out.mx = Math.max(out.mx, 40);
     }
+    // Out of range is where you breathe: small steps, no dancing.
+    if (dist > want - 0.1 && me.stamina < 0.25 + 0.3 * this.k.reads) { out.mz = Math.trunc(out.mz * 0.45); if (Math.abs(gap) < 0.25) out.mx = Math.trunc(out.mx * 0.5); }
     if (tired > 0.55 && dist > 1.5) { out.mx = Math.trunc(out.mx * 0.6); out.mz = Math.trunc(out.mz * 0.6); }
     // Nobody backs up in a straight line to the wall if he can help it.
     if (out.mx < 0 && hypot2(me.x, me.z) > CAGE_APOTHEM * 0.55) out.mz = this.roomSide(s) * 100;

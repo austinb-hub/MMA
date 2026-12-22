@@ -38,7 +38,7 @@ export function readMatchup(a: number, b: number, units: 'metric' | 'imperial'):
 
 export function tapeScreen(first: TapeModel, act: { confirm(): void; back(): void }, preview: PreviewHost): TapeScreen {
   let model = first;
-  const stage = h('div', { class: 'stage' });
+  const hooks = [h('div', { class: 'slab' }), h('div', { class: 'slab red' })] as const;
   const [a, b] = first.fighters.map((i) => ROSTER[i]), wc = WEIGHT_CLASSES[a.weightClass];
   const name = (f: FighterDef, tag?: string): HTMLElement => h('div', {}, h('small', {}, tag ? `${f.first} (${tag})` : f.first), h('h2', { class: 'fit', data: { max: 6.2 } }, f.last));
   // Bars start from a floor value so that real differences of a few centimetres can be seen.
@@ -55,7 +55,7 @@ export function tapeScreen(first: TapeModel, act: { confirm(): void; back(): voi
     status.textContent = model.status;
     foot.replaceChildren(status, button(model.confirm ?? 'Waiting', act.confirm, { class: 'main', disabled: model.confirm === null, data: { first: 1, confirm: 1 } }), button(model.back, act.back, { class: 'plain', data: { back: 1 } }));
   });
-  const el = h('main', { class: 'screen tape' }, mat(), h('div', { class: 'slab' }), h('div', { class: 'slab red' }), stage,
+  const el = h('main', { class: 'screen tape' }, mat(), hooks,
     h('div', { class: 'centre' },
       h('p', { class: 'bout' }, `${wc.name}, ${model.rounds} × ${model.roundSeconds >= 60 ? `${model.roundSeconds / 60} minutes` : `${model.roundSeconds} seconds`}`),
       h('div', { class: 'measures' },
@@ -68,7 +68,7 @@ export function tapeScreen(first: TapeModel, act: { confirm(): void; back(): voi
   drawFoot();
   return {
     el,
-    enter() { fitType(el); void document.fonts.ready.then(() => fitType(el)); preview.attach(stage); preview.show(0, first.fighters[0]); preview.show(1, first.fighters[1]); },
+    enter() { fitType(el); void document.fonts.ready.then(() => fitType(el)); preview.hang(hooks[0], hooks[1], 1.25); preview.show(0, first.fighters[0]); preview.show(1, first.fighters[1]); },
     update(m) { model = { ...model, ...m }; const had = foot.contains(document.activeElement); drawFoot(); if (had) foot.querySelector<HTMLElement>('[data-confirm]:not([disabled])')?.focus(); },
     frame: (_n, dt) => preview.frame(dt),
     resize: () => { fitType(el); preview.fit(); },

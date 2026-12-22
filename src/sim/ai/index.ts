@@ -51,7 +51,7 @@ export function createCpu(who: 0 | 1, level: Level, seed: number): Cpu {
       if (s.phase !== MatchPhase.Fighting) {
         mode = -1;
         // Its corner will not send it out to be hurt.
-        if (s.phase === MatchPhase.RoundBreak && me.body.trauma > 0.97 && me.body.knockdowns >= 3 && level < 3) return out(Btn.Disengage);
+        if (s.phase === MatchPhase.RoundBreak && me.body.trauma > 0.97 && me.body.knockdowns >= 4 && level < 3) return out(Btn.Disengage);
         // Always happy to get on with it.
         return out(s.phaseT > 100 && s.phaseT % 30 === 0 ? Btn.LeadPunch : 0);
       }
