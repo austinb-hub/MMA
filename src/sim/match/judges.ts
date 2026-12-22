@@ -58,7 +58,7 @@ export function scoreRound(s: MatchState, eyes: Eyes, noise: number): [number, n
   const share = hi / (total + 0.01), gap = hi - lo;
   let loser = 9;
   if ((gap > 11 && share > 0.72) || (kd >= 1 && gap > 9 && share > 0.66) || (kd >= 2 && gap > 9)) loser = 8;
-  if (gap > 24 && share > 0.86 && kd >= 2) loser = 7;
+  if (gap > 34 && share > 0.86 && kd >= 2) loser = 7;
   return lead === 0 ? [10, loser] : [loser, 10];
 }
 

@@ -5,9 +5,9 @@ export const INTRO = {
   /** Blue is introduced, then red, then both walk to the referee. */
   blue: 0, red: secs(5), centre: secs(10),
   /** Gloves meet. */
-  touch: secs(12.5),
+  touch: secs(13.2),
   /** Both are back on their marks and the referee has raised a hand. */
-  marks: secs(15), fight: secs(16.5),
+  marks: secs(15.8), fight: secs(17.2),
 } as const;
 export const BREAK = { walkOut: secs(54), end: secs(60), /** The doctor finishes looking. */ doctor: secs(9) } as const;
 /** After a stoppage: long enough for the wave-off, the winner's reaction and the replay. */

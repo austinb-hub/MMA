@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import { createMatch, DEFAULT_CONFIG, stepMatch, type MatchConfig } from '../../src/sim';
+import { BREAK, INTRO, decide, endByForfeit, scoreRound, JUDGE_EYES, STOPPED_TICKS } from '../../src/sim/match';
+import { refereeOk } from '../../src/sim/match/referee';
+import { Btn, NEUTRAL_INPUT, type InputFrame } from '../../src/shared/input';
+import { Finish, MatchPhase, Mode, RefSignal, Region, Spot } from '../../src/shared/ids';
+import type { MatchState, SimEvent } from '../../src/shared/state';
+import { flatten, hashState } from '../../src/shared/stateCodec';
+
+const N = NEUTRAL_INPUT, TAP: InputFrame = { b: Btn.LeadPunch, mx: 0, mz: 0 };
+const cfg = (o: Partial<MatchConfig> = {}): MatchConfig => ({ ...DEFAULT_CONFIG, roundSeconds: 30, ...o });
+/** Random but reproducible button mashing. */
+const mash = (n: number): InputFrame => { const x = Math.imul(n + 1, 0x9e3779b1) >>> 0, y = Math.imul(x ^ (x >>> 13), 0x85ebca6b) >>> 0; return { b: x & (y >>> 3) & 0x3fff, mx: ((y >>> 7) % 255) - 127, mz: ((x >>> 9) % 255) - 127 }; };
+function run(s: MatchState, ticks: number, input: (t: number) => [InputFrame, InputFrame] = () => [N, N], each?: () => void): SimEvent[] {
+  const all: SimEvent[] = [];
+  for (let t = 0; t < ticks && s.phase !== MatchPhase.Over; t++) { stepMatch(s, input(t), (x) => all.push(x)); each?.(); }
+  return all;
+}
+
+describe('rounds', () => {
+  it('introductions, touch of gloves, then the bell', () => {
+    const s = createMatch(cfg({ intro: true }));
+    expect(s.phase).toBe(MatchPhase.Intro);
+    let closest = 9;
+    const e = run(s, INTRO.fight, undefined, () => { closest = Math.min(closest, Math.abs(s.fighters[0].z - s.fighters[1].z)); });
+    expect(s.phase).toBe(MatchPhase.Fighting);
+    expect(closest).toBeLessThan(1.4);
+    expect(Math.abs(s.fighters[0].z - s.fighters[1].z)).toBeGreaterThan(2.9);
+    expect(e.filter((x) => x.type === 'bell')).toHaveLength(1);
+    expect(s.clock).toBe(30 * 60);
+  });
+  it('introductions are skipped only when both agree', () => {
+    const s = createMatch(cfg({ intro: true }));
+    run(s, 100); run(s, 60, (t) => [t === 5 ? TAP : N, N]);
+    expect(s.readyMask).toBe(1); expect(s.phaseT).toBe(160);
+    run(s, 2, (t) => [N, t === 0 ? TAP : N]);
+    expect(s.phaseT).toBeGreaterThanOrEqual(INTRO.marks);
+    run(s, INTRO.fight - INTRO.marks + 5);
+    expect(s.phase).toBe(MatchPhase.Fighting);
+  });
+  it('plays every round, rests a minute, warns at ten seconds and ends in a decision', () => {
+    const s = createMatch(cfg());
+    let breakTicks = 0; const rounds = new Set<number>();
+    const e = run(s, 60 * 400, undefined, () => { if (s.phase === MatchPhase.RoundBreak) breakTicks++; if (s.phase === MatchPhase.Fighting) rounds.add(s.round); });
+    expect([...rounds]).toEqual([1, 2, 3]);
+    expect(breakTicks).toBe(2 * BREAK.end);
+    const bells = e.filter((x) => x.type === 'bell').map((x) => (x as { kind: string }).kind);
+    expect(bells.filter((k) => k === 'tenSeconds')).toHaveLength(3); expect(bells.filter((k) => k === 'end')).toHaveLength(3);
+    expect(s.phase).toBe(MatchPhase.Over);
+    expect(s.finish).toBe(Finish.Draw); // two men who never moved
+    expect(s.scoreA.slice(0, 3)).toEqual([10, 10, 10]);
+  });
+  it('fighters rest in their own corners and start on their marks', () => {
+    const s = createMatch(cfg());
+    run(s, 30 * 60 + BREAK.walkOut - 10);
+    expect(s.fighters[0].z).toBeLessThan(-3.4); expect(s.fighters[1].z).toBeGreaterThan(3.4);
+    run(s, BREAK.end - BREAK.walkOut + 12);
+    expect(s.round).toBe(2); expect(s.fighters[1].z - s.fighters[0].z).toBeGreaterThan(2.9);
+  });
+  it('a break ends early only when both are ready, and mashing at the horn does not count', () => {
+    const s = createMatch(cfg());
+    run(s, 30 * 60 + 60, (t) => [t > 1700 && t % 2 ? TAP : N, t > 1700 && t % 2 ? TAP : N]);
+    expect(s.phase).toBe(MatchPhase.RoundBreak); expect(s.phaseT).toBeLessThan(BREAK.walkOut);
+    run(s, 80, (t) => (t % 2 ? [TAP, TAP] : [N, N]));
+    expect(s.phaseT).toBeGreaterThanOrEqual(BREAK.walkOut);
+  });
+  it('a corner can throw the towel', () => {
+    const s = createMatch(cfg());
+    run(s, 30 * 60 + 100); run(s, 130, () => [N, { b: Btn.Disengage, mx: 0, mz: 0 }]);
+    expect(s.finish).toBe(Finish.CornerStoppage); expect(s.winner).toBe(0);
+  });
+});
+
+describe('stoppages', () => {
+  it('stops for an unconscious fighter and nobody can act afterwards', () => {
+    const s = createMatch(cfg());
+    s.fighters[1].mode = Mode.Unconscious;
+    const e = run(s, 1);
+    expect(s.phase).toBe(MatchPhase.Stopped); expect(s.finish).toBe(Finish.KO); expect(s.winner).toBe(0);
+    expect(e.some((x) => x.type === 'finish')).toBe(true);
+    const later = run(s, 200, (t) => [mash(t), mash(t + 999)]);
+    expect(later.some((x) => x.type === 'strike' || x.type === 'grapple')).toBe(false);
+    expect(s.finish).toBe(Finish.KO);
+    run(s, STOPPED_TICKS);
+    expect(s.phase).toBe(MatchPhase.Over);
+  });
+  it('tap is a submission, asleep in a choke is technical', () => {
+    for (const [mode, kind] of [[Mode.Tapped, Finish.Submission], [Mode.Unconscious, Finish.TechnicalSubmission]] as const) {
+      const s = createMatch(cfg()); s.fighters[0].mode = mode; s.grapple.sub.id = 1; s.grapple.sub.attacker = 1;
+      run(s, 1); expect(s.finish).toBe(kind); expect(s.finishSub).toBe(1); expect(s.winner).toBe(1);
+    }
+  });
+  it('steps in when a downed fighter only absorbs, but not when he is fighting back', () => {
+    const beat = (fightsBack: boolean): number => {
+      const s = createMatch(cfg({ roundSeconds: 300 }));
+      for (let t = 0; t < 900 && !s.finish; t++) {
+        const v = s.fighters[1]; v.mode = fightsBack && t % 3 ? Mode.GettingUp : Mode.KnockedDown; v.modeT = 1; v.body.stun = 0.4; v.react.region = Region.Head;
+        if (t % 24 === 0) { s.fighters[0].stats.sigLanded++; v.react.mag = 0.6; }
+        stepMatch(s, [N, N]);
+      }
+      return s.finish;
+    };
+    expect(beat(false)).toBe(Finish.TKO);
+    expect(beat(true)).toBe(Finish.None);
+  });
+  it('the doctor stops a fighter whose eye is split open, between rounds', () => {
+    let stopped = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = createMatch(cfg({ seed })), hurt = (): void => { s.fighters[0].cuts[Spot.LeftEye] = 1; s.fighters[0].swelling[Spot.LeftEye] = 1; };
+      hurt(); run(s, 30 * 60 + BREAK.doctor + 5, undefined, hurt);
+      if (s.finish === Finish.DoctorStoppage) { stopped++; expect(s.winner).toBe(1); }
+    }
+    expect(stopped).toBeGreaterThan(3); expect(stopped).toBeLessThan(12);
+  });
+  it('forfeit and disconnect give the fight to the one who stayed', () => {
+    const s = createMatch(cfg()); endByForfeit(s, 0, Finish.Forfeit); expect(s.winner).toBe(1);
+    run(s, STOPPED_TICKS + 5); expect(s.phase).toBe(MatchPhase.Over); expect(s.finish).toBe(Finish.Forfeit);
+    endByForfeit(s, 1, Finish.Disconnect); expect(s.winner).toBe(1);
+  });
+});
+
+describe('judges', () => {
+  type St = Partial<MatchState['fighters'][0]['stats']>;
+  const work = (a: St, b: St): MatchState => { const s = createMatch(cfg()); Object.assign(s.fighters[0].stats, a); Object.assign(s.fighters[1].stats, b); return s; };
+  it('clear, dominant and level rounds', () => {
+    expect(scoreRound(work({ damage: 8, sigLanded: 20 }, { damage: 4, sigLanded: 14 }), JUDGE_EYES[0], 1)).toEqual([10, 9]);
+    expect(scoreRound(work({ damage: 4 }, { damage: 20, sigLanded: 40, knockdowns: 2 }), JUDGE_EYES[0], 0)).toEqual([8, 10]);
+    expect(scoreRound(work({ damage: 3, aggression: 10 }, { damage: 3, aggression: 30 }), JUDGE_EYES[0], 0.4)).toEqual([9, 10]);
+    expect(scoreRound(work({ damage: 3, controlTicks: 900 }, { damage: 3 }), JUDGE_EYES[0], 0)).toEqual([10, 9]);
+    expect(scoreRound(work({ damage: 1 }, { damage: 45, sigLanded: 60, knockdowns: 3 }), JUDGE_EYES[0], 0)).toEqual([7, 10]);
+  });
+  it('unanimous, split, majority and draw', () => {
+    expect(decide([[30, 27], [29, 28], [30, 27]])).toEqual({ finish: Finish.UnanimousDecision, winner: 0 });
+    expect(decide([[29, 28], [28, 29], [27, 30]])).toEqual({ finish: Finish.SplitDecision, winner: 1 });
+    expect(decide([[28, 28], [29, 28], [29, 28]])).toEqual({ finish: Finish.MajorityDecision, winner: 0 });
+    expect(decide([[28, 28], [28, 28], [29, 28]])).toEqual({ finish: Finish.Draw, winner: -1 });
+    expect(decide([[29, 28], [28, 29], [28, 28]])).toEqual({ finish: Finish.Draw, winner: -1 });
+  });
+});
+
+describe('referee', () => {
+  it('never stands inside a fighter or outside the cage, and keeps a view, under fuzzed play', () => {
+    let overlap = 0, blind = 0, n = 0, worst = 9;
+    for (let seed = 1; seed <= 4; seed++) {
+      const s = createMatch(cfg({ seed, roundSeconds: 120 }));
+      run(s, 60 * 115, (t) => [mash((t >> 4) + seed * 77777), mash((t >> 4) + 5000 + seed * 99999)], () => {
+        if (s.phase !== MatchPhase.Fighting || s.rules.stopIn) return;
+        n++; expect(refereeOk(s)).toBe(true);
+        const near = Math.min(...s.fighters.map((f) => Math.hypot(f.x - s.ref.x, f.z - s.ref.z)));
+        worst = Math.min(worst, near); if (near < 0.7) overlap++;
+        const g = Math.hypot((s.fighters[0].x + s.fighters[1].x) / 2 - s.ref.x, (s.fighters[0].z + s.fighters[1].z) / 2 - s.ref.z);
+        if (g > 3.6) blind++;
+      });
+    }
+    expect(n).toBeGreaterThan(3000);
+    expect(overlap / n, `closest ${worst.toFixed(2)} m`).toBeLessThan(0.002); expect(blind / n).toBeLessThan(0.03);
+  });
+  it('tells stalled grapplers to work, then separates them', () => {
+    const s = createMatch(cfg({ roundSeconds: 120 })), seen: number[] = [];
+    for (let t = 0; t < 60 * 40; t++) {
+      if (t >= 10 && !seen.includes(RefSignal.Separate)) { s.grapple.pos = 1; s.grapple.stall = t - 10; s.fighters.forEach((f) => { f.mode = Mode.Grappling; }); }
+      stepMatch(s, [N, N], (e) => { if (e.type === 'ref') seen.push(e.signal); });
+      if (seen.includes(RefSignal.Separate)) break;
+    }
+    expect(seen).toContain(RefSignal.Work); expect(seen).toContain(RefSignal.Separate);
+    expect(s.fighters[0].mode).toBe(Mode.Standing);
+    expect(Math.hypot(s.fighters[0].x - s.fighters[1].x, s.fighters[0].z - s.fighters[1].z)).toBeGreaterThan(1.2);
+  });
+});
+
+it('state keeps its shape and replays through every phase', () => {
+  const play = (): [number, number] => {
+    const s = createMatch(cfg({ intro: true, roundSeconds: 12 })), n = flatten(s).length;
+    run(s, 60 * 220, (t) => [mash(t >> 3), mash((t >> 3) + 777)]);
+    expect(flatten(s).length).toBe(n);
+    return [hashState(s), s.tick];
+  };
+  expect(play()).toEqual(play());
+});
