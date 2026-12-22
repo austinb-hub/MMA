@@ -10,13 +10,13 @@ import { ActionKind, Guard, MatchPhase, Mode, Move as M, Pos as P, Sub, SubStage
 import { PI, approach, clamp, clamp01, dcos, dsin, wrapAngle, yawTo } from '../../shared/math';
 import { rand } from '../../shared/rng';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
-import { StrikeOutcome, clearAction, fatigueOf, knockDown, spendStamina, stepCondition } from '../combat/condition';
+import { StrikeOutcome, clearAction, fatigueOf, knockDown, stepCondition } from '../combat/condition';
 import { fenceDistance } from '../cage';
 import type { Edge } from './graph';
 import { Dir, Fam, MOVE_DEFS, POSITIONS, activeEdge, autoEdge, edgesFrom, findEdge, isGuard } from './graph';
 import { cmdAlt, cmdBurst, cmdDir, cmdFam, cmdRight, readCommand, stickDir } from './scheme';
-import { GT, advantage, attrOf, exposed, roleOf } from './contest';
-import { advanceFrame, cageFrame, driveFrame, moveRoots } from './bodies';
+import { GT, advantage, attrOf, exposed, roleOf, tire } from './contest';
+import { advanceFrame, cageFrame, driveFrame, moveRoots, rootTarget } from './bodies';
 import { ready, stepStrikes } from './strikes';
 import { SubResult, clearSub, lockSub, startSub, stepSub } from './subs';
 import { findSub, subEntry } from './subTable';
@@ -143,8 +143,8 @@ export function stepGrapple(s: MatchState, inputs: readonly [InputFrame, InputFr
   for (let i = 0; i < 2; i++) {
     const top = g.top === i, moving = g.move !== M.None || g.sub.id !== Sub.None || s.fighters[i].action.kind !== 0;
     // Being underneath is tiring, and heavier people are heavier.
-    const under = !top && !p.standing && !p.neutral ? 0.35 + 0.35 * g.pressure * (s.weightClass === 1 ? 1.25 : 1) * p.dominance : 0.3;
-    stepCondition(s, i, moving ? 0.8 : held(inputs[i], Btn.Guard) ? under + 0.2 : under);
+    const under = !top && !p.standing && !p.neutral ? 0.25 + 0.3 * g.pressure * (s.weightClass === 1 ? 1.25 : 1) * p.dominance : 0.2;
+    stepCondition(s, i, moving ? 0.6 : held(inputs[i], Btn.Guard) ? under + 0.2 : under);
   }
 }
 /** The fight is over or someone is out: hold the picture, let the bodies finish arriving. */
@@ -181,23 +181,23 @@ function settled(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
     const push = clamp(pow(T, tx) * (0.7 + 0.6 * g.control) - (rear ? -0.25 : 1) * pow(B, bx) * (1.3 - 0.6 * g.control), -1, 1);
     const turn = clamp((it.mz + (rear ? 0 : ib.mz)) / 127, -1, 1) * 0.8;
     driveFrame(s, g.pos === P.FenceClinch ? 0 : held1 ? Math.max(push, 0) * 0.7 : push, g.pos === P.FenceClinch ? 0 : -turn);
-    if (Math.abs(tx) > 0.4) spendStamina(s, T, 0.00022); if (Math.abs(bx) > 0.4) spendStamina(s, B, 0.00022);
+    if (Math.abs(tx) > 0.4) tire(s, T, 0.00022); if (Math.abs(bx) > 0.4) tire(s, B, 0.00022);
   } else {
     g.driveV = 0;
     const guardPos = isGuard(g.pos);
     // Top: toward = weight down, away = posture up. Bottom: Guard = frames, away = hips out, toward = hug them close.
     const press = (tx > 0.35 ? 1 : tx < -0.35 ? 0.05 : 0.55) - 0.12 * bGuard + (guardPos && bx > 0.35 ? 0.3 : 0) - (bx < -0.35 ? 0.12 : 0);
     g.pressure = approach(g.pressure, clamp01(press), tx < -0.35 ? 0.03 : 0.018);
-    const heavy = (at.topControl - (ab.guardWork * (guardPos ? 0.6 : 0.2) + ab.getUps * (guardPos ? 0.4 : 0.8))) / 95;
-    const want = 0.5 + p.dominance * 0.16 + heavy + (g.pressure - 0.5) * 0.36 + 0.06 * tGuard - 0.16 * bGuard - (bx < -0.35 ? 0.1 : 0) + 0.25 * (fb - ft) + (s.weightClass === 1 ? 0.05 : 0);
+    const heavy = (at.topControl - (ab.guardWork * (guardPos ? 0.6 : 0.2) + ab.getUps * (guardPos ? 0.4 : 0.8))) / 125;
+    const want = 0.5 + p.dominance * 0.16 + heavy + (g.pressure - 0.5) * 0.24 + 0.06 * tGuard - 0.16 * bGuard - (bx < -0.35 ? 0.1 : 0) + 0.25 * (fb - ft) + (s.weightClass === 1 ? 0.05 : 0);
     if (!p.neutral) g.control += (clamp(want, 0.05, 0.98) - g.control) * 0.014;
     const frames = -0.25 - 0.55 * g.pressure + 0.6 * bGuard + (bx < -0.35 ? 0.4 : 0) - heavy * 0.5 - 0.35 * fb - s.fighters[B].body.stun * 0.5;
     g.posture += (clamp(frames, -1, 1) - g.posture) * 0.02;
-    if (bx < -0.35) spendStamina(s, B, 0.00035);
-    if (tx > 0.35) spendStamina(s, T, 0.0002);
+    if (bx < -0.35) tire(s, B, 0.00035);
+    if (tx > 0.35) tire(s, T, 0.0002);
   }
-  if (tGuard) spendStamina(s, T, 0.00016);
-  if (bGuard) spendStamina(s, B, 0.00016);
+  if (tGuard) tire(s, T, 0.00016);
+  if (bGuard) tire(s, B, 0.00016);
 
   if (automatic(s, inputs, emit)) return;
   // Both may ask in the same tick. The quicker thinker (seeded, leaning on skill and freshness) goes; the other stays buffered.
@@ -270,7 +270,7 @@ function beginMove(s: MatchState, e: Edge, who: number, burst: boolean, side: nu
   g.mdur = Math.max(8, Math.round(d.dur * wc.grappleTime * (1 + 0.3 * fatigueOf(f)) * (burst ? GT.burstTime : 1)));
   g.contest = clamp(0.12 + edge * 0.35, -0.2, 0.6);
   g.driveV = 0; g.unanswered[who] = 0;
-  spendStamina(s, who, d.cost * (burst ? GT.burstCost : 1));
+  tire(s, who, d.cost * (burst ? GT.burstCost : 1));
   emit({ type: 'grapple', tick: s.tick, who, move: e.move, from: g.pos, to: e.to, outcome: 'start' });
 }
 /**
@@ -291,8 +291,9 @@ function contest(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
     const shape = (1 - 0.45 * fatigueOf(s.fighters[op])) * (s.fighters[op].body.stunTicks > 0 ? 0.5 : 1) * skill;
     if (guard) {
       target -= sd === e.stop ? GT.match * shape : sd === -1 ? GT.guard * shape : GT.wrong;
-      spendStamina(s, op, sd === e.stop ? 0.0006 : 0.0003);
+      tire(s, op, sd === e.stop ? 0.0006 : 0.0003);
     } else if (sd === e.stop) target -= GT.lean * shape;
+    else if (sd === -1) target += GT.asleep; // nobody home
   }
   g.contest += (clamp(target, -1, 1) - g.contest) * GT.follow;
   const p0 = clamp01(g.mt / g.mdur);
@@ -327,7 +328,7 @@ function counter(s: MatchState, who: number, against: Edge, emit: Emit): boolean
   if (!e || !e.counter) { g.cmd[who] = c; return false; } // keep it buffered for when the move is over
   const timing = 0.42 * (1 - p / 0.7), adv = advantage(s, who, e) + (cmdBurst(c) ? GT.burst : 0);
   const edge = adv + timing - 0.55 * g.contest + (rand(s) - 0.5) * 2 * GT.roll;
-  if (edge < -0.05) { g.cd[who] = 34; g.edge += 0.12; spendStamina(s, who, 0.01); return false; }
+  if (edge < -0.05) { g.cd[who] = 34; g.edge += 0.12; tire(s, who, 0.01); return false; }
   emit({ type: 'grapple', tick: s.tick, who: g.mover, move: against.move, from: g.pos, to: against.to, outcome: 'fail' });
   g.cd[g.mover] = 30;
   beginMove(s, e, who, cmdBurst(c), g.side, edge + 0.18, emit);
@@ -365,9 +366,11 @@ function commit(s: MatchState, e: Edge, emit: Emit): void {
   if (e.takedown) {
     const mover = s.fighters[who], v = 1 - who;
     mover.stats.tdLanded++;
+    // Some land without having been a try of their own (a caught kick, a choke defended by driving through).
+    if (mover.stats.tdAttempts < mover.stats.tdLanded) mover.stats.tdAttempts = mover.stats.tdLanded;
     const heavy = e.move === M.SuplexThrow ? 1 : e.move === M.HipThrow || e.move === M.LateralDrop ? 0.8 : e.move === M.FinishDouble || e.move === M.BodyLockTakedown || e.move === M.MatReturn ? 0.6 : 0.4;
     const power = clamp01(heavy * (0.7 + ROSTER[mover.def].attr.strength * 0.004) + (burst ? 0.15 : 0));
-    spendStamina(s, v, 0.035 * power);
+    tire(s, v, 0.035 * power);
     s.fighters[v].body.body = clamp01(s.fighters[v].body.body + 0.012 * power);
     if (power > 0.75) s.fighters[v].body.stun = clamp01(s.fighters[v].body.stun + 0.12 * power);
     emit({ type: 'slam', tick: s.tick, who: v, power, x: g.x, z: g.z });
@@ -461,6 +464,23 @@ export function forceStandUp(s: MatchState, emit: Emit): void {
   leave(s);
   a.x = x - sx; a.z = z - sz; b.x = x + sx; b.z = z + sz;
   a.yaw = yaw; b.yaw = wrapAngle(yaw + PI); a.vx = a.vz = b.vx = b.vz = 0;
+}
+/** Open gym, lessons and tests: a clean, settled position where the two of them already are. */
+export function placeInPosition(s: MatchState, pos: P, top: number, o: { side?: number; control?: number } = {}): void {
+  const g = s.grapple, t = s.fighters[top], b = s.fighters[1 - top], p = POSITIONS[pos];
+  clearSub(s); resetPair(g);
+  g.pos = pos; g.top = top; g.t = 0; g.side = o.side ?? 0;
+  g.x = (t.x + b.x) / 2; g.z = (t.z + b.z) / 2; g.yaw = t.x === b.x && t.z === b.z ? t.yaw : yawTo(t.x, t.z, b.x, b.z);
+  g.control = o.control ?? 0.5 + p.dominance * 0.1; g.pressure = 0.5;
+  for (const f of s.fighters) { clearAction(f); f.mode = Mode.Grappling; f.modeT = 0; f.guard = 0; f.guardT = 0; f.headMove = 0; f.hx = 0; f.hy = 0; f.hz = 0; f.vx = 0; f.vz = 0; }
+  for (let i = 0; i < 2; i++) { const r = rootTarget(g, i, null), f = s.fighters[i]; f.x = r.x; f.z = r.z; f.yaw = r.yaw; }
+}
+/** Same uses: put a submission on, already locked. False if that fighter cannot do it from this position. */
+export function placeSubmission(s: MatchState, sub: Sub, attacker: number, emit: Emit): boolean {
+  const row = subEntry(s.grapple.pos, roleOf(s, attacker), sub);
+  if (!row) return false;
+  startSub(s, attacker, row, 0, emit); lockSub(s, 0.4, emit);
+  return true;
 }
 export interface RefView {
   /** Ticks without meaningful work. */

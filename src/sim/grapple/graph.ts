@@ -67,7 +67,7 @@ const list: PosDef[] = [
   pos(P.BackControl, 'Back control', 'Hooks in', 'Back taken', false, false, 0, [0, -0.24, 0], [0, 0.05, 0], [1, 0], 1, 0.95, 0.8),
   pos(P.BackMount, 'Back mount', 'Flattened them', 'Flattened out', false, false, 0, [0, 0.04, 0], [0, 0, 0], [1, 0], 1, 0.95, 0.95),
   pos(P.Turtle, 'Turtle', 'Riding', 'On hands and knees', false, false, 0, [0.14, -0.26, 0], [0, 0, 0], [1, 0], 0.6, 0.8, 0.75),
-  pos(P.SeatedFence, 'Seated on the fence', 'Pinning to the fence', 'Sat against the fence', false, false, 0, [0, -0.42, 0], [0, 0.1, F], [1, 1], 0.5, 0.4, 1),
+  pos(P.SeatedFence, 'Seated on the fence', 'Pinning to the fence', 'Sat against the fence', false, false, 0, [0, -0.42, 0], [0, 0.1, F], [1, 1], 0.32, 0.4, 1),
   pos(P.OpenGuardStanding, 'Standing over the guard', 'Standing over', 'On their back', false, false, 0, [0, -0.72, 0], [0, 0, F], [1, 1], 0.2, 0.95, 1),
   pos(P.ButterflyGuard, 'Butterfly guard', 'In butterfly guard', 'Hooks in', false, false, 0, [0, -0.44, 0], [0, 0, F], [1, 1], 0.2, 0.7, 0.85),
 ];
@@ -109,26 +109,26 @@ const ESC: Mix = [['getUps', 0.5], ['submissionDefense', 0.3], ['strength', 0.2]
 const HOLD: Mix = [['topControl', 0.7], ['balance', 0.3]];
 const MV: readonly [M, number, number, Mix, Mix, number][] = [
   // move, ticks, stamina, attack, defence, ease
-  [M.EnterCollarTie, 24, 0.008, CL, CL, 0.45], [M.EnterOverUnder, 28, 0.012, CL, CL, 0.3], [M.EnterThai, 28, 0.013, CL, CL, 0.1],
-  [M.PummelDoubleUnder, 30, 0.014, CL, CL, 0.1], [M.LockBody, 24, 0.012, CL, CL, 0.25], [M.SnapDown, 28, 0.016, CL, TD, 0],
+  [M.EnterCollarTie, 24, 0.008, CL, CL, 0.35], [M.EnterOverUnder, 28, 0.012, CL, CL, 0.36], [M.EnterThai, 28, 0.013, CL, CL, 0.02],
+  [M.PummelDoubleUnder, 30, 0.014, CL, CL, 0], [M.LockBody, 24, 0.012, CL, CL, 0.12], [M.SnapDown, 28, 0.016, CL, TD, -0.08],
   [M.ArmDragToBack, 36, 0.018, [['clinch', 0.5], ['takedowns', 0.5]], TD, -0.15], [M.PushToFence, 26, 0.01, CL, CL, 0.6], [M.TurnOffFence, 38, 0.018, CL, CL, 0.1],
-  [M.ShootDouble, 30, 0.03, TDA, TD, 0.18], [M.ShootSingle, 28, 0.024, TDA, TD, 0.24], [M.SprawlDefend, 26, 0.022, TD, TDA, 0.2],
+  [M.ShootDouble, 30, 0.03, TDA, TD, 0.24], [M.ShootSingle, 28, 0.024, TDA, TD, 0.26], [M.SprawlDefend, 26, 0.022, TD, TDA, 0.1],
   [M.BreakClinch, 26, 0.012, CL, CL, 0.3], [M.CatchKickSweep, 32, 0.016, THROW, TD, 0.35],
-  [M.FinishDouble, 42, 0.028, TDA, TD, 0.12], [M.FinishSingle, 44, 0.024, TDA, TD, 0.02], [M.RunThePipe, 44, 0.024, TDA, TD, 0],
-  [M.BodyLockTakedown, 46, 0.028, THROW, TD, 0.1], [M.OutsideTrip, 42, 0.022, THROW, TD, -0.02], [M.InsideTrip, 42, 0.022, THROW, TD, 0],
-  [M.HipThrow, 52, 0.034, THROW, TD, -0.18], [M.LateralDrop, 50, 0.034, THROW, TD, -0.25], [M.MatReturn, 46, 0.03, THROW, TD, 0.12],
+  [M.FinishDouble, 42, 0.028, TDA, TD, 0.1], [M.FinishSingle, 44, 0.024, TDA, TD, 0.04], [M.RunThePipe, 44, 0.024, TDA, TD, 0.02],
+  [M.BodyLockTakedown, 46, 0.028, THROW, TD, 0.1], [M.OutsideTrip, 42, 0.022, THROW, TD, -0.08], [M.InsideTrip, 42, 0.022, THROW, TD, -0.06],
+  [M.HipThrow, 52, 0.034, THROW, TD, -0.08], [M.LateralDrop, 50, 0.034, THROW, TD, -0.25], [M.MatReturn, 46, 0.03, THROW, TD, 0.12],
   [M.SuplexThrow, 60, 0.05, THROW, TD, -0.25], [M.Foot_Sweep, 34, 0.014, [['clinch', 0.6], ['balance', 0.4]], TD, -0.15],
-  [M.PassToHalf, 58, 0.02, TOP, GRD, 0.1], [M.PassToSide, 66, 0.024, TOP, GRD, -0.05], [M.PassToMount, 64, 0.024, TOP, GRD, -0.1],
-  [M.ToNorthSouth, 46, 0.012, TOP, ESC, 0.4], [M.ToKneeOnBelly, 34, 0.012, TOP, ESC, 0.3], [M.ToMount, 56, 0.02, TOP, ESC, 0.05],
-  [M.TakeBack, 54, 0.02, [['topControl', 0.5], ['submissions', 0.5]], ESC, 0], [M.FlattenOut, 44, 0.018, TOP, ESC, 0.15],
-  [M.OpenGuard, 46, 0.016, TOP, GRD, 0.2], [M.BackToSide, 40, 0.012, TOP, ESC, 0.35], [M.PostureUp, 26, 0.008, TOP, GRD, 0.4],
-  [M.StandInGuard, 46, 0.018, UPS, GRD, 0.25], [M.DropIntoGuard, 34, 0.012, TOP, GRD, 0.4],
-  [M.RecoverGuard, 58, 0.022, GRD, HOLD, -0.12], [M.RecoverHalf, 52, 0.018, GRD, HOLD, 0.02], [M.HipEscape, 36, 0.014, GRD, HOLD, 0.3],
-  [M.BridgeAndRoll, 50, 0.032, ESC, HOLD, -0.35], [M.ScissorSweep, 54, 0.024, SWP, HOLD, -0.25], [M.HipBumpSweep, 50, 0.028, SWP, HOLD, -0.28],
-  [M.ButterflySweep, 50, 0.026, SWP, HOLD, -0.12], [M.CloseGuard, 28, 0.008, GRD, TOP, 0.4], [M.HookButterfly, 36, 0.01, GRD, TOP, 0.3],
-  [M.ToTurtle, 44, 0.018, ESC, HOLD, 0.12], [M.SitOut, 40, 0.022, UPS, HOLD, 0], [M.GranbyRoll, 48, 0.024, UPS, HOLD, -0.1],
-  [M.WallWalk, 66, 0.026, UPS, HOLD, 0.1], [M.TechnicalStandup, 52, 0.022, UPS, HOLD, -0.05], [M.StandFromTurtle, 54, 0.026, UPS, HOLD, 0.05],
-  [M.ShakeOffBack, 62, 0.026, ESC, HOLD, -0.18], [M.TurnInFromBack, 58, 0.026, ESC, HOLD, -0.22], [M.UnderhookGetUp, 58, 0.026, UPS, HOLD, -0.1],
+  [M.PassToHalf, 58, 0.02, TOP, GRD, -0.1], [M.PassToSide, 66, 0.024, TOP, GRD, -0.22], [M.PassToMount, 64, 0.024, TOP, GRD, -0.34],
+  [M.ToNorthSouth, 46, 0.012, TOP, ESC, 0.22], [M.ToKneeOnBelly, 34, 0.012, TOP, ESC, 0.12], [M.ToMount, 56, 0.02, TOP, ESC, -0.2],
+  [M.TakeBack, 54, 0.02, [['topControl', 0.5], ['submissions', 0.5]], ESC, -0.12], [M.FlattenOut, 44, 0.018, TOP, ESC, -0.08],
+  [M.OpenGuard, 46, 0.016, TOP, GRD, 0.14], [M.BackToSide, 40, 0.012, TOP, ESC, 0.35], [M.PostureUp, 26, 0.008, TOP, GRD, 0.4],
+  [M.StandInGuard, 46, 0.018, UPS, GRD, 0.12], [M.DropIntoGuard, 34, 0.012, TOP, GRD, 0.4],
+  [M.RecoverGuard, 58, 0.022, GRD, HOLD, 0.3], [M.RecoverHalf, 52, 0.018, GRD, HOLD, 0.44], [M.HipEscape, 36, 0.014, GRD, HOLD, 0.55],
+  [M.BridgeAndRoll, 50, 0.032, ESC, HOLD, -0.05], [M.ScissorSweep, 54, 0.024, SWP, HOLD, 0.06], [M.HipBumpSweep, 50, 0.028, SWP, HOLD, 0.06],
+  [M.ButterflySweep, 50, 0.026, SWP, HOLD, 0.14], [M.CloseGuard, 28, 0.008, GRD, TOP, 0.4], [M.HookButterfly, 36, 0.01, GRD, TOP, 0.3],
+  [M.ToTurtle, 44, 0.018, ESC, HOLD, 0.4], [M.SitOut, 40, 0.022, UPS, HOLD, 0.14], [M.GranbyRoll, 48, 0.024, UPS, HOLD, 0.22],
+  [M.WallWalk, 66, 0.026, UPS, HOLD, 0.1], [M.TechnicalStandup, 52, 0.022, UPS, HOLD, 0.16], [M.StandFromTurtle, 54, 0.026, UPS, HOLD, 0.24],
+  [M.ShakeOffBack, 62, 0.026, ESC, HOLD, 0.2], [M.TurnInFromBack, 58, 0.026, ESC, HOLD, 0.12], [M.UnderhookGetUp, 58, 0.026, UPS, HOLD, 0.24],
   [M.LetUp, 44, 0.008, HOLD, UPS, 0.9], [M.Stalemate, 30, 0, CL, CL, 1],
   [M.KnockdownFollow, 44, 0.012, TOP, GRD, 0.7], [M.GuillotinePull, 44, 0.02, [['submissions', 1]], [['submissionDefense', 1]], 0.15],
 ];
@@ -289,7 +289,7 @@ const R: readonly [P, By, Fam, Dir, M, P, boolean, string, Opt?][] = [
   [P.SingleLegHold, T, D, aw, M.BreakClinch, P.None, me, 'Drop the leg', { ease: 0.5 }],
   [P.SingleLegHold, B, G, tw, M.EnterOverUnder, P.OverUnder, me, 'Whizzer back to the clinch', { rot: PI, counter: true }],
   [P.SingleLegHold, B, G, aw, M.SprawlDefend, P.SprawlPos, me, 'Kick the leg back', { rot: PI, counter: true, ease: -0.12 }],
-  [P.SingleLegHold, B, G, sd, M.HipThrow, P.SideControl, me, 'Whizzer kick-over', { ...TK, rot: -PI / 2, ease: -0.2 }],
+  [P.SingleLegHold, B, G, sd, M.HipThrow, P.SideControl, me, 'Whizzer kick-over', { ...TK, rot: -PI / 2, ease: -0.1 }],
   [P.SingleLegHold, B, S, aw, M.GuillotinePull, P.ClosedGuard, op, 'Guillotine to guard', { counter: true, ease: -0.05 }],
   [P.SingleLegHold, B, D, aw, M.BreakClinch, P.None, me, 'Limp leg out', { ease: -0.12 }],
 
@@ -327,7 +327,7 @@ const R: readonly [P, By, Fam, Dir, M, P, boolean, string, Opt?][] = [
   [P.ClosedGuard, T, G, aw, M.PostureUp, P.ClosedGuard, me, 'Posture up'],
   [P.ClosedGuard, T, G, sd, M.OpenGuard, P.HalfGuard, me, 'Open and slide the knee', { pick: true, ease: -0.25 }],
   [P.ClosedGuard, T, D, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand to open it', { ease: -0.1 }],
-  [P.ClosedGuard, B, G, tw, M.TakeBack, P.BackControl, me, 'Arm drag to the back', { ease: -0.3 }],
+  [P.ClosedGuard, B, G, tw, M.TakeBack, P.BackControl, me, 'Arm drag to the back', { ease: 0 }],
   [P.ClosedGuard, B, G, aw, M.HookButterfly, P.ButterflyGuard, op, 'Open to butterfly'],
   [P.ClosedGuard, B, G, sd, M.ScissorSweep, P.Mount, me, 'Scissor sweep', PICK],
   [P.ClosedGuard, B, Alt, aw, M.HipEscape, P.FullGuard, op, 'Open and frame', { ease: 0.2 }],
@@ -352,7 +352,7 @@ const R: readonly [P, By, Fam, Dir, M, P, boolean, string, Opt?][] = [
   [P.HalfGuard, B, G, tw, M.UnderhookGetUp, P.SingleLegHold, me, 'Underhook, up to the leg', { rot: PI }],
   [P.HalfGuard, B, G, aw, M.RecoverGuard, P.FullGuard, op, 'Recover full guard', { ease: 0.12 }],
   [P.HalfGuard, B, G, sd, M.BridgeAndRoll, P.HalfGuard, me, 'Half guard sweep', { ease: 0.08 }],
-  [P.HalfGuard, B, Alt, tw, M.TakeBack, P.BackControl, me, 'Deep half to the back', { ease: -0.3 }],
+  [P.HalfGuard, B, Alt, tw, M.TakeBack, P.BackControl, me, 'Deep half to the back', { ease: -0.02 }],
   [P.HalfGuard, B, Alt, aw, M.HipEscape, P.HalfGuard, op, 'Hip escape, make space'],
   [P.HalfGuard, B, D, aw, M.WallWalk, P.SeatedFence, op, 'Scoot to the fence', { fence: true, ease: 0.1 }],
   [P.HalfGuard, B, D, aw, M.ToTurtle, P.Turtle, op, 'Turn to the knees', { ease: 0.15 }],
@@ -363,7 +363,7 @@ const R: readonly [P, By, Fam, Dir, M, P, boolean, string, Opt?][] = [
   [P.OpenGuardStanding, T, D, aw, M.LetUp, P.None, me, 'Back off, let them up'],
   [P.OpenGuardStanding, B, G, tw, M.HookButterfly, P.ButterflyGuard, op, 'Sit up to butterfly', { ease: 0.05 }],
   [P.OpenGuardStanding, B, G, aw, M.TechnicalStandup, P.None, me, 'Technical stand-up', { ease: 0.3 }],
-  [P.OpenGuardStanding, B, G, sd, M.ButterflySweep, P.FullGuard, me, 'Tripod sweep', { rot: PI, ease: -0.2 }],
+  [P.OpenGuardStanding, B, G, sd, M.ButterflySweep, P.FullGuard, me, 'Tripod sweep', { rot: PI, ease: -0.08 }],
   [P.OpenGuardStanding, B, D, aw, M.TechnicalStandup, P.None, me, 'Technical stand-up', { ease: 0.3 }],
 
   [P.SeatedFence, T, G, tw, M.PassToMount, P.Mount, me, 'Drag down and mount', { dz: -0.6, ease: -0.2 }],
@@ -437,9 +437,9 @@ const R: readonly [P, By, Fam, Dir, M, P, boolean, string, Opt?][] = [
   [P.BackControl, T, G, sd, M.ToMount, P.Mount, me, 'Roll to mount', { rot: PI }],
   [P.BackControl, T, D, aw, M.LetUp, P.None, me, 'Unhook and stand'],
   [P.BackControl, B, G, tw, M.TurnInFromBack, P.FullGuard, me, 'Turn in to their guard', { rot: PI }],
-  [P.BackControl, B, G, aw, M.StandFromTurtle, P.RearStanding, op, 'Stand up with them on you', { ease: -0.25 }],
+  [P.BackControl, B, G, aw, M.StandFromTurtle, P.RearStanding, op, 'Stand up with them on you', { ease: -0.12 }],
   [P.BackControl, B, G, sd, M.ShakeOffBack, P.HalfGuard, op, 'Slide the hips to the mat', { rot: PI, ease: 0.08 }],
-  [P.BackControl, B, D, aw, M.StandFromTurtle, P.RearStanding, op, 'Stand up with them on you', { ease: -0.25 }],
+  [P.BackControl, B, D, aw, M.StandFromTurtle, P.RearStanding, op, 'Stand up with them on you', { ease: -0.12 }],
 
   [P.BackMount, T, G, tw, M.FlattenOut, P.BackMount, me, 'Hips in, flatten'],
   [P.BackMount, T, G, aw, M.PostureUp, P.BackMount, me, 'Posture up to strike'],
@@ -543,9 +543,8 @@ const deltas: FrameDelta[] = [];
  */
 for (const e of EDGES) for (let mr = 0; mr < 2; mr++) for (let fs = 0; fs < 2; fs++) for (let ts = 0; ts < 2; ts++) {
   const flip = e.by === By.Either && mr === 1 ? PI : 0;
-  // quarter turns depend on the side; half turns do not
-  const quarter = Math.abs(Math.abs(e.rot) - PI / 2) < 0.01;
-  const yaw = wrapAngle(flip + (quarter && fs === 1 ? -e.rot : e.rot));
+  // The mirrored variant turns the other way round, half turns included.
+  const yaw = wrapAngle(flip + e.rot) * (fs === 1 ? -1 : 1);
   const a = POSITIONS[e.from], b = POSITIONS[e.to];
   const fromRoot = mr === 0 ? a.bottom : a.top;                  // the non-mover before
   const toRoot = e.moverTop ? b.bottom : b.top;                  // the non-mover after

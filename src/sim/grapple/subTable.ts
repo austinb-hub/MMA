@@ -36,7 +36,7 @@ export interface SubDef {
 const N = S.None;
 const D: readonly [S, string, 'choke' | 'joint', number, number, number, number, [S, S, S]][] = [
   // id, name, kind, ease, bite, slip, burn, chains by [toward, away, side]
-  [S.RearNakedChoke, 'Rear naked choke', 'choke', 0.15, 0.0085, 0.8, 0.0007, [N, S.Armbar, N]],
+  [S.RearNakedChoke, 'Rear naked choke', 'choke', 0.05, 0.007, 0.95, 0.0007, [N, S.Armbar, N]],
   [S.Guillotine, 'Guillotine', 'choke', 0, 0.007, 1.1, 0.0011, [S.Triangle, S.Kimura, N]],
   [S.Armbar, 'Armbar', 'joint', -0.02, 0.0095, 1.1, 0.0008, [S.Triangle, S.Omoplata, N]],
   [S.Triangle, 'Triangle choke', 'choke', 0, 0.0065, 0.95, 0.0008, [S.Armbar, S.Omoplata, N]],
@@ -68,7 +68,7 @@ const E: readonly [P, number, S, Dir, number, Out, boolean?][] = [
   [P.DoubleLegShot, B, S.Guillotine, tw, 0.05, go(M.FinishDouble, P.FullGuard, true)],
   [P.SingleLegHold, B, S.Guillotine, tw, 0, null], [P.SingleLegHold, B, S.Kimura, sd, -0.05, go(M.RunThePipe, P.SideControl, true)],
   [P.FenceClinch, B, S.Guillotine, tw, -0.2, null], [P.DoubleUnderhooks, B, S.Guillotine, tw, -0.25, null],
-  [P.RearStanding, T, S.RearNakedChoke, tw, -0.2, null], [P.RearStanding, B, S.Kimura, tw, -0.05, null], [P.RearStanding, B, S.Kneebar, sd, -0.15, go(M.BackToSide, P.SideControl, true)],
+  [P.RearStanding, T, S.RearNakedChoke, tw, -0.2, null], [P.RearStanding, B, S.Kimura, tw, -0.05, null], [P.RearStanding, B, S.Kneebar, sd, 0, go(M.BackToSide, P.SideControl, true)],
   // --- guard, off the back
   [P.FullGuard, B, S.Triangle, tw, 0, go(M.PassToSide, P.SideControl, true)], [P.FullGuard, B, S.Armbar, sd, 0, go(M.PassToHalf, P.HalfGuard, true)],
   [P.FullGuard, B, S.Guillotine, aw, -0.08, go(M.PassToHalf, P.HalfGuard, true)], [P.FullGuard, B, S.Kimura, sd, 0, null, true], [P.FullGuard, B, S.Omoplata, tw, 0, go(M.PassToSide, P.SideControl, true), true],
@@ -91,8 +91,8 @@ const E: readonly [P, number, S, Dir, number, Out, boolean?][] = [
   [P.Mount, T, S.Americana, tw, 0.1, null], [P.Mount, T, S.Armbar, sd, 0.12, go(M.RecoverGuard, P.FullGuard, true, PI)], [P.Mount, T, S.Triangle, aw, -0.05, go(M.BridgeAndRoll, P.ClosedGuard, true)],
   [P.Mount, T, S.ArmTriangle, tw, 0.08, null, true], [P.Mount, T, S.Kimura, sd, 0, null, true],
   // --- back
-  [P.BackControl, T, S.RearNakedChoke, tw, 0.2, null], [P.BackControl, T, S.Armbar, sd, 0, go(M.TurnInFromBack, P.FullGuard, true, PI)],
-  [P.BackMount, T, S.RearNakedChoke, tw, 0.3, null], [P.BackMount, T, S.Armbar, sd, 0, go(M.TurnInFromBack, P.FullGuard, true, PI)],
+  [P.BackControl, T, S.RearNakedChoke, tw, 0.12, null], [P.BackControl, T, S.Armbar, sd, 0, go(M.TurnInFromBack, P.FullGuard, true, PI)],
+  [P.BackMount, T, S.RearNakedChoke, tw, 0.18, null], [P.BackMount, T, S.Armbar, sd, 0, go(M.TurnInFromBack, P.FullGuard, true, PI)],
   [P.Turtle, T, S.RearNakedChoke, tw, -0.12, null], [P.Turtle, T, S.Darce, sd, 0, null], [P.Turtle, T, S.Anaconda, tw, 0, null, true], [P.Turtle, T, S.Kimura, aw, -0.02, null],
   [P.Turtle, B, S.Kneebar, tw, -0.12, go(M.BackToSide, P.SideControl, true)], [P.Turtle, B, S.Kimura, sd, -0.1, null],
 ];

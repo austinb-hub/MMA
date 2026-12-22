@@ -58,7 +58,9 @@ export function rootTarget(g: GrappleState, i: number, e: Edge | null): Frame {
   else place(END, topAfter ? to.top : to.bottom, g.toSide, B);
   let dx = B.x - A.x, dz = B.z - A.z;
   root.x = A.x + dx * w; root.z = A.z + dz * w;
-  root.yaw = wrapAngle(A.yaw + angleDelta(A.yaw, B.yaw) * w);
+  let turn = angleDelta(A.yaw, B.yaw);
+  if (turn > 3.1 || turn < -3.1) turn = g.side === 1 ? -Math.abs(turn) : Math.abs(turn); // an about-turn: which way round is the side's choice
+  root.yaw = wrapAngle(A.yaw + turn * w);
   if (e.arc > 0) {
     // Walk round, not through.
     const l = Math.sqrt(dx * dx + dz * dz);

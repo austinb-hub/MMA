@@ -4,7 +4,7 @@ import type { FighterState, MatchState } from '../../shared/state';
 import { ActionKind, Move as M, Pos as P, StrikeId } from '../../shared/ids';
 import { clamp, clamp01 } from '../../shared/math';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
-import { fatigueOf } from '../combat/condition';
+import { fatigueOf, spendStamina } from '../combat/condition';
 import { isLegStrike, STRIKES } from '../combat/strikes';
 import type { Edge } from './graph';
 import { MOVE_DEFS, POSITIONS, isGuard } from './graph';
@@ -12,14 +12,18 @@ import { MOVE_DEFS, POSITIONS, isGuard } from './graph';
 /** Global dials for grappling. tools/grapple-balance.ts measures them. */
 export const GT = {
   /** Attribute points that are worth one contest unit. */
-  attrSpan: 62,
-  control: 0.7, posture: 0.28, pressure: 0.2,
+  attrSpan: 74,
+  /** Skill alone never decides more than this: a perfect moment beats a better wrestler. */
+  attrCap: 0.52,
+  control: 0.5, posture: 0.34, pressure: 0.2,
   fatigueGap: 0.5, ownFatigue: 0.18,
   burst: 0.2, burstCost: 1.9, burstTime: 0.78,
   roll: 0.3,
   /** Defender's Guard + the right direction / wrong direction / no direction; right direction without Guard. */
-  match: 0.62, wrong: -0.1, guard: 0.14, lean: 0.24,
+  match: 0.55, wrong: -0.1, guard: 0.14, lean: 0.24, asleep: 0.12,
   effort: 0.1,
+  /** Scale on every stamina cost in grappling (strikes are priced by combat). */
+  tire: 0.5,
   /** Contest follows its target this fast per tick: about a quarter of a second to swing. */
   follow: 0.065,
 };
@@ -43,7 +47,7 @@ export function exposed(f: FighterState): number {
 export function advantage(s: MatchState, who: number, e: Edge): number {
   const g = s.grapple, me = s.fighters[who], op = s.fighters[1 - who], d = MOVE_DEFS[e.move], wc = WEIGHT_CLASSES[s.weightClass];
   const isTop = g.top === who, p = POSITIONS[e.from], ground = !p.standing;
-  let v = d.ease + e.ease + (mix(attrOf(s, who), d.atk) - mix(attrOf(s, 1 - who), d.def)) / GT.attrSpan;
+  let v = d.ease + e.ease + clamp((mix(attrOf(s, who), d.atk) - mix(attrOf(s, 1 - who), d.def)) / GT.attrSpan, -GT.attrCap, GT.attrCap);
   v += (g.control - 0.5) * GT.control * (isTop ? 1 : -1);
   if (ground && !p.neutral) {
     v += g.posture * GT.posture * (isTop ? -1 : 1);
@@ -75,3 +79,5 @@ export function advantage(s: MatchState, who: number, e: Edge): number {
 }
 /** Rough odds shown to players and used by the CPU: a competent but not perfect defender. */
 export const oddsFrom = (adv: number, burst = false): number => clamp01(0.42 + 0.75 * (adv + (burst ? GT.burst : 0)));
+/** Exertion in the grappling exchange. */
+export const tire = (s: MatchState, who: number, amount: number): void => spendStamina(s, who, amount * GT.tire);

@@ -45,7 +45,7 @@ So escapes are earned in two steps: frame (Guard, stick away) until there is spa
 
 ## The submission pad
 
-**Setup.** The attacker is catching it (`sub.progress`). Defender: hold **Guard** to fight the hands (roughly halves its speed and builds the escape). A **Sub** or **Burst** tap in the first 45% is worth a third of an escape; later it is worth little. One tap every 0.7 s counts.
+**Setup.** The attacker is catching it (`sub.progress`). Defender: hold **Guard** to fight the hands (slows it by a third and builds the escape). A **Sub** or **Burst** tap in the first 45% is worth over a quarter of an escape; later it is worth little. Only one tap every 0.7 s counts, and a tap in the first 10 ticks is a guess: it does nothing and doubles the wait.
 
 **Locked, then Finishing.** Both players have a marker on the same pad. `(ax, ay)` is the attacker's grip, `(dx, dy)` the defender's answer, both driven straight by the stick (`mx` = first axis, `mz` = second). Each marker moves at a limited speed.
 
