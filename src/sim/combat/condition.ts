@@ -252,9 +252,9 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
 }
 
 function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDef, impact: number, unseen: boolean, flush: boolean, grappling: boolean, emit: Emit): StrikeOutcome {
-  const v = s.fighters[victim], b = v.body, at = ROSTER[v.def].attr;
+  const v = s.fighters[victim], b = v.body, at = ROSTER[v.def].attr, wc = WEIGHT_CLASSES[s.weightClass];
   const conc = impact * Math.max(0.45, def.concussive) * (flush ? TUNE.flush : 1);
-  const mass = s.weightClass === 1 ? 1.38 : 1;
+  const mass = wc.chin;
   const resist = (TUNE.chinBase + TUNE.chinSlope * at.chin) * mass;
   const vuln = (1 + 1.15 * b.trauma) * (1 + 0.45 * b.stun) * (1 + 0.22 * fatigueOf(v)) * (unseen ? 1.22 : 1) * (1 + 0.15 * (1 - v.balance));
   const x = (conc * vuln / resist) * randRange(s, 1 - TUNE.noise, 1 + TUNE.noise);
@@ -281,7 +281,7 @@ function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDe
   return x > 0.35 ? StrikeOutcome.Hurt : StrikeOutcome.None;
 }
 function bodyShot(s: MatchState, victim: number, spot: Spot, impact: number, grappling: boolean): StrikeOutcome {
-  const v = s.fighters[victim], b = v.body, tough = lerpAttr(ROSTER[v.def].attr.bodyToughness, 0.6, 1.25) * (s.weightClass === 1 ? 1.38 : 1);
+  const v = s.fighters[victim], b = v.body, tough = lerpAttr(ROSTER[v.def].attr.bodyToughness, 0.6, 1.25) * WEIGHT_CLASSES[s.weightClass].trunk;
   const h = impact / tough, prime = spot === Spot.Liver ? 1.4 : spot === Spot.Solar ? 1.2 : 1;
   b.body = clamp01(b.body + h * prime * TUNE.body);
   v.stamina = Math.max(0, v.stamina - h * prime * 0.045); v.staminaMax = Math.max(0.3, v.staminaMax - h * prime * 0.009);
@@ -292,7 +292,7 @@ function bodyShot(s: MatchState, victim: number, spot: Spot, impact: number, gra
   return h > 0.5 ? StrikeOutcome.Hurt : StrikeOutcome.None;
 }
 function legShot(s: MatchState, victim: number, region: Region, impact: number, grappling: boolean, emit: Emit): StrikeOutcome {
-  const v = s.fighters[victim], b = v.body, tough = lerpAttr(ROSTER[v.def].attr.legToughness, 0.6, 1.25) * (s.weightClass === 1 ? 1.42 : 1);
+  const v = s.fighters[victim], b = v.body, tough = lerpAttr(ROSTER[v.def].attr.legToughness, 0.6, 1.25) * WEIGHT_CLASSES[s.weightClass].legs;
   // A kick into the legs of a man lying down has nothing to fold them against.
   const h = (impact / tough) * (v.mode === Mode.KnockedDown ? 0.4 : 1), left = region === Region.LeftLeg;
   const dmg = clamp01((left ? b.leftLeg : b.rightLeg) + h * TUNE.leg);

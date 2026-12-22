@@ -35,7 +35,7 @@ export function stepMovement(s: MatchState, who: number, inp: InputFrame): void 
   const mob = mobility(f), foot = skill(at.footwork);
 
   // --- facing: hips have to be turned, and a man mid-swing cannot turn them
-  let maxTurn = (3.1 + 1.3 * foot) * (s.weightClass === 1 ? 0.8 : 1) * (0.45 + 0.55 * mob), turnAcc = 42;
+  let maxTurn = (3.1 + 1.3 * foot) * WEIGHT_CLASSES[s.weightClass].turn * (0.45 + 0.55 * mob), turnAcc = 42;
   if (f.mode !== Mode.Standing) maxTurn = f.mode === Mode.GettingUp ? 1.2 : 0.7;
   else if (a.kind === ActionKind.Strike) {
     if (a.phase === Phase.Recovery) { maxTurn *= 1 - 0.75 * STRIKES[a.strike].commit; turnAcc = 26 * (1 - 0.6 * STRIKES[a.strike].commit); }

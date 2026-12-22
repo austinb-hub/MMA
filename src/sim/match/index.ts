@@ -81,6 +81,8 @@ export function endByForfeit(s: MatchState, loser: number, kind: Finish, emit: E
   finish(s, kind, loser < 0 ? -1 : 1 - loser, emit);
 }
 
+/** What one significant strike adds to the referee's worry at full risk: a flat part, and a part for how hard it visibly landed. Swept by tools/balance.ts. */
+export const WORRY = { base: 0.1, force: 0.26 };
 /** Judged by the referee: is this fighter still defending himself? Returns true when he has seen enough. */
 function watchFighter(s: MatchState, i: number): boolean {
   const f = s.fighters[i], o = s.fighters[1 - i], r = s.rules, g = s.grapple;
@@ -91,12 +93,13 @@ function watchFighter(s: MatchState, i: number): boolean {
   if (down || badly) r.hurtTicks[i]++;
   if (landed > 0) {
     // The same punch worries him far more when the man taking it is already hurt or pinned.
-    const risk = (down ? 0.75 : 0) + (under ? 0.22 : 0) + (badly ? 0.4 : 0) + clamp01(f.body.stun) * 0.2;
-    r.worry[i] += Math.min(1, risk) * landed * (0.09 + 0.26 * Math.min(1.5, f.react.mag));
+    const risk = (down ? 0.75 : 0) + (under ? 0.22 : 0) + (badly ? 0.55 : 0) + clamp01(f.body.stun) * 0.25;
+    r.worry[i] += Math.min(1, risk) * landed * (WORRY.base + WORRY.force * Math.min(1.5, f.react.mag));
   }
   const fighting = (f.action.kind === ActionKind.Strike && f.action.phase !== Phase.None) || f.mode === Mode.GettingUp || (g.pos !== 0 && g.move !== 0 && g.mover === i);
   const covering = f.guard !== Guard.None || f.headMove !== 0;
-  const decay = fighting ? 0.012 : !down && !under && !badly ? 0.01 : covering ? 0.0045 : 0.0012;
+  // A rocked man swinging from his back is not defending himself, and no referee is fooled by it for long.
+  const decay = fighting ? (badly && (down || under) ? 0.003 : 0.012) : !down && !under && !badly ? 0.01 : covering ? (badly ? 0.002 : 0.0045) : 0.0012;
   r.worry[i] = Math.max(0, r.worry[i] - decay);
   return r.worry[i] >= 1;
 }
