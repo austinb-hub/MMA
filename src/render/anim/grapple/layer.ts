@@ -6,7 +6,7 @@
 import { Move, Pos, SubStage } from '../../../shared/ids';
 import type { MatchState } from '../../../shared/state';
 import { LANDING, POSITIONS, moveFrames } from '../../../sim/grapple';
-import { type Quat, qaxis, qmul, qrot, sat, smooth, q4, v3, vset } from '../../core/q';
+import { type Quat, qaxis, qmul, qrot, sat, smooth, q4, v3, vcopy, vset } from '../../core/q';
 import type { FView, FighterAnim } from '../fighter';
 import { FL, Goals, HUNCH } from '../goals';
 import { type Frame, PairPlayer, type PairKeyGoals, toWorld } from '../pair';
@@ -93,7 +93,8 @@ export class GrappleLayer {
   private readonly ahead: ([number, number, number][] | null)[] = [null, null]; private steps0(i: number): [number, number, number][] | null { return this.ahead[i]; }
   /** On the feet the pair pose says where the feet belong; the footwork system walks them there. */
   private steps(s: MatchState, dt: number, v: [FView, FView], moving: boolean, entry: boolean): void {
-    const g = s.grapple, exit = moving && g.to === Pos.None, there = moving && !exit ? g.to : g.pos, here = POSITIONS[g.pos].standing && (!moving || exit || POSITIONS[g.to].standing); for (const f of this.f) { f.solver.plant.fill(false); f.walks = false; } this.ahead[0] = this.ahead[1] = null; if (!here) { this.pp.feet = null; return; }
+    const g = s.grapple, exit = moving && g.to === Pos.None, there = moving && !exit ? g.to : g.pos, here = POSITIONS[g.pos].standing && (!moving || exit || POSITIONS[g.to].standing); for (const f of this.f) { f.solver.plant.fill(false); f.walks = false; } this.ahead[0] = this.ahead[1] = null; if (!here) { this.pp.feet = null; this.low = true; return; }
+    if (this.low) { this.low = false; for (const f of this.f) this.afoot(f); }
     if (entry) { const to = this.base(there as Pos, g.toTop, g.toSide)!; for (let i = 0; i < 2; i++) { toWorld(to.by[i].g, this.fe, this.tmp); this.ahead[i] = this.spots(this.tmp, this.f[i].rig); } }
     this.pp.feet = [0, 1].map((i) => {
       const f = this.f[i], G = f.g, R = f.rig, over = this.spots(G, R), sh = this.effort.shift[i], up = [0, 1].map((j) => G.pos[FL + j][1] > 0.2 * R.k && !(entry || exit) || (entry || exit) && f.feet.f[j].held), a = v[i].s.action; f.walks = true; for (const q of over) { q[0] += sh[0]; q[1] += sh[2]; }
@@ -101,9 +102,12 @@ export class GrappleLayer {
       return [0, 1].map((j) => (up[j] ? null : (o: Goals): void => { const q = f.feet.f[j]; o.pos[FL + j].set(q.ankle); o.q[FL + j].set(q.q); o.d[15 + (FL + j) * 11 + 10] = 1; f.solver.plant[j] = q.down; }));
     });
   }
+  /** They have been on the canvas: the footwork system knows nothing of where their feet are now. */ private low = false;
+  /** Getting up, his feet begin to walk from where they are on the screen, not from where they last stood. */
+  private afoot(f: FighterAnim): void { const P = f.solver.pose, R = f.rig; for (let j = 0; j < 2; j++) { const toe = R.id[j ? 'toeR' : 'toeL'], q = P.W[R.leg[j].end]; vcopy(X, P.P[toe]); X[1] -= R.rest[toe * 3 + 1]; qrot(B, q, vset(B, 0, 0, 1)); f.feet.hold(j, true, X, Math.atan2(B[0], B[2]), q); f.feet.hold(j, false, undefined, undefined, q); } }
   private readonly tmp = new Goals();
   /** Called when nobody is holding anybody. */
-  rest(): void { if (this.was) { this.pp.forget(); this.at = -1; this.hold = null; this.away = null; this.up = 0; for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.effort.forget(); this.hit = 9; this.pp.feet = null; } }
+  rest(): void { if (this.was) { this.pp.forget(); this.at = -1; this.hold = null; this.away = null; this.up = 0; for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.effort.forget(); this.low = false; this.hit = 9; this.pp.feet = null; } }
 }
 /** How hard a man comes down, by technique. */
 const HARD: Partial<Record<number, number>> = { [Move.SuplexThrow]: 1.25, [Move.HipThrow]: 1.1, [Move.LateralDrop]: 1, [Move.FinishDouble]: 0.85, [Move.BodyLockTakedown]: 0.85, [Move.MatReturn]: 0.9, [Move.FinishSingle]: 0.65, [Move.RunThePipe]: 0.7, [Move.OutsideTrip]: 0.7, [Move.InsideTrip]: 0.7, [Move.Foot_Sweep]: 0.7, [Move.CatchKickSweep]: 0.75 };
