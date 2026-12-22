@@ -56,7 +56,7 @@ export function stepMovement(s: MatchState, who: number, inp: InputFrame): void 
   else if (f.mode === Mode.GettingUp) planted = 0.12;
   else if (f.mode !== Mode.Standing) planted = 0;
   else {
-    if (f.guard !== Guard.None) planted *= 0.74;
+    if (f.guard !== Guard.None) planted *= 0.84;
     if (f.headMove !== HeadMove.None) planted *= 0.55;
     planted *= 0.65 + 0.35 * f.balance;
     switch (a.kind) {

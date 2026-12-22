@@ -58,7 +58,9 @@ export class Standing {
         if (me.action.kind !== ActionKind.Strike || me.action.phase === Phase.Recovery) { this.drop(); out.b = r.b; out.mx = r.mx; out.mz = r.mz; return out; }
       } else {
         this.react = null;
-        if (r.counter && dist < 1.55 && dice.chance(this.k.punish * (0.35 + 0.65 * st.counter))) this.begin(this.choose(COUNTERS, dist), now);
+        // Made to miss or parried, he is open. Merely blocked, he may have another one on the way.
+        const open = me.action.kind === ActionKind.Parry || (r.b === Btn.Head && me.react.t > 20);
+        if (r.counter && dist < 1.55 && dice.chance(this.k.punish * (open ? 0.9 : 0.25 + 0.4 * st.counter))) this.begin(this.choose(COUNTERS, dist), now);
       }
     }
     // --- hurt: survive first
@@ -82,8 +84,9 @@ export class Standing {
     }
     // --- pick the next moment
     if (this.exit > 0) this.exit--;
-    const clinching = seen.kind === ActionKind.Strike && seen.phase === Phase.Recovery && STRIKES[seen.strike].commit > 0.42 && seen.resolved !== 1;
-    if (clinching && dist < 1.75 && dice.chance(this.k.punish * (st.counter > 0.8 ? 0.2 : 0.09) * (0.6 + st.counter))) { this.begin(this.choose(COUNTERS, dist), now); return this.press(s, seen, dist, out); }
+    // A big miss: go only if he will still be stuck when the punch arrives.
+    const sd = STRIKES[seen.strike], stuck = seen.kind === ActionKind.Strike && seen.phase === Phase.Recovery && (seen.resolved <= 0 || seen.resolved >= 4) ? seen.startup + sd.active + sd.recovery + sd.whiff - seen.t - (now - seen.tick) : 0;
+    if (stuck > 9 + Math.max(0, dist - 1.2) * 32 && dist < 1.9 && dice.chance(this.k.punish * 0.22 * (0.6 + st.counter))) { this.begin(this.choose(COUNTERS, dist), now); return this.press(s, seen, dist, out); }
     // Counter fighters let him come first, but nobody waits for ever.
     const waiting = st.counter > 0.8 && !seen.hurt ? 1.15 : 1;
     if (--this.nextAttack <= 0) {
@@ -97,7 +100,7 @@ export class Standing {
     }
     // Hands up while standing in the pocket is a habit, not a reaction. Which half of him he covers is what he has learned.
     if (this.home > 0) this.home--;
-    if ((this.cover || this.home > 0) && dist < 1.6 && me.action.kind === ActionKind.None) { out.b |= Btn.Guard | (this.low ? Btn.Body : 0); out.mx = Math.trunc(out.mx * 0.8); }
+    if ((this.cover || this.home > 0) && dist < 1.6 && (me.action.kind === ActionKind.None || (me.action.kind === ActionKind.Strike && me.action.phase === Phase.Recovery))) { out.b |= Btn.Guard | (this.low ? Btn.Body : 0); out.mx = Math.trunc(out.mx * 0.8); }
     return out;
   }
 
@@ -152,7 +155,12 @@ export class Standing {
     // The last press turned into an action: on to the next beat.
     if (this.sent) {
       if (a.kind === ActionKind.Strike && a.t <= 2) {
-        if (this.feint === 1) { this.feint = 0; this.sent = false; this.planAt = now; out.b = Btn.Disengage; return out; }
+        if (this.feint === 1) {
+          this.feint = 0; this.sent = false; this.planAt = now; out.b = Btn.Disengage;
+          // He covers what he was shown. Go to the other half of him.
+          if (!isEntry(this.plan[0]) && this.dice.chance(this.k.reads)) this.plan = (STRIKES[this.plan[0]].zone === Zone.Head ? this.dice.chance(0.5) ? [S.RearBodyHook, S.LeadHook] : [S.BodyCross, S.LeadHook] : [S.Cross, S.LeadHook]).slice(0, this.k.combo);
+          return out;
+        }
         this.plan.shift(); this.sent = false; this.planAt = now; this.planT = -1;
         if (!this.plan.length) { this.exit = Math.round(this.dice.range(14, 40)); this.home = this.dice.chance(this.k.defend) ? 46 : 0; }
         return out;
@@ -208,7 +216,7 @@ export class Standing {
     }
     if (seen.strike === S.Jab && dice.chance(this.k.reads * 0.8)) {
       const t = now + Math.max(5, left + 16);
-      this.react = dice.chance(at.headMovement / (at.headMovement + at.blocking * 0.9)) ? { at: t - 6, until: t + 5, b: Btn.Head, mx: 0, mz: dice.chance(0.5) ? 127 : -127, counter: true } : { at: t - 4, until: t + 9, b: Btn.Guard, mx: 0, mz: 0, counter: true };
+      this.react = dice.chance(at.headMovement / (at.headMovement + at.blocking * 0.9)) ? { at: t - 8, until: t + 5, b: Btn.Head, mx: 0, mz: dice.chance(0.5) ? 127 : -127, counter: true } : { at: t - 4, until: t + 9, b: Btn.Guard, mx: 0, mz: 0, counter: true };
       return;
     }
     // The cheapest defence is not being there. At the end of his reach, half a step back makes him pay for the whole strike.
@@ -265,7 +273,7 @@ export class Standing {
       // Against the other stance, step to the outside of his lead foot.
       if (this.k.reads > 0.4 && seen.stance !== me.stance && dice.chance(0.6)) this.circle = me.stance === 0 ? -1 : 1;
       this.cover = dice.chance(clamp01(this.k.defend * (0.45 + 0.6 * st.handHeight) * this.def.attr.blocking * 0.0135)) ? 1 : 0;
-      this.low = this.k.reads > 0.4 && dice.chance(this.habitOf(Zone.Body) * 0.9);
+      this.low = this.k.reads > 0.4 && dice.chance((this.habitOf(Zone.Body) - 0.35) * 2);
     }
     // In and out, never standing on one distance.
     this.bob += (0.05 + 0.09 * st.bounce) * st.rhythm;
@@ -283,7 +291,7 @@ export class Standing {
     }
     // Out of range is where you breathe: small steps, no dancing.
     if (dist > want - 0.1 && me.stamina < 0.25 + 0.3 * this.k.reads) { out.mz = Math.trunc(out.mz * 0.45); if (Math.abs(gap) < 0.25) out.mx = Math.trunc(out.mx * 0.5); }
-    if (--this.probeIn <= 0 && !this.plan.length && this.exit <= 0) { this.probeIn = dice.range(70, 260) / (0.5 + this.k.feint * 4 + 0.5 * st.rhythm); this.probe = Math.round(dice.range(8, 15)); if (dice.chance(this.k.feint) && me.stamina > 0.62 && dist < 2) out.b = Btn.Burst; }
+    if (--this.probeIn <= 0 && !this.plan.length && this.exit <= 0) { this.probeIn = dice.range(70, 260) / (0.5 + this.k.feint * 4 + 0.5 * st.rhythm); this.probe = Math.round(dice.range(8, 15)); if (dice.chance(this.k.feint) && me.stamina > 0.62 && dist < 2) { out.b = Btn.Burst; out.mx = out.mz = 0; return; } }
     if (this.probe > 0) { this.probe--; if (dist > 1.25) out.mx = 115; }
     if (tired > 0.55 && dist > 1.5) { out.mx = Math.trunc(out.mx * 0.6); out.mz = Math.trunc(out.mz * 0.6); }
     // Nobody backs up in a straight line to the wall if he can help it.

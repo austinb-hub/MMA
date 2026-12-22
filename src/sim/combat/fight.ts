@@ -118,7 +118,10 @@ export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emi
   if (f.mode !== Mode.Standing) return;
 
   // Pull it: showing a shot is a weapon of its own.
-  if (down & Btn.Disengage && a.kind === ActionKind.Strike && a.phase === Phase.Startup && a.t <= lockTick(a.startup)) { clearAction(f); f.balance = Math.max(0, f.balance - 0.03); return; }
+  if (down & Btn.Disengage && a.kind === ActionKind.Strike && a.phase === Phase.Startup && a.t <= lockTick(a.startup)) {
+    // Most of the effort of a strike is in the part that was not thrown.
+    f.stamina = Math.min(f.staminaMax, f.stamina + STRIKES[a.strike].stamina * 0.9); if (f.repeatId === a.strike && f.repeatN > 0) f.repeatN--;
+    clearAction(f); f.balance = Math.max(0, f.balance - 0.03); return; }
   // Hips back and chest down before he gets there: the answer to a shot you read rather than one you feel.
   if (down & Btn.Disengage && (a.kind === ActionKind.None || a.kind === ActionKind.Burst || a.kind === ActionKind.Parry)) { f.bufferT = 0; begin(f, ActionKind.Sprawl, 5, 12, 13); spendStamina(s, who, 0.012); return; }
   if (f.bufferT <= 0) return;
@@ -178,9 +181,11 @@ export function startSwitch(s: MatchState, who: number): void {
 }
 /** guardT below this is a fresh, well-timed guard: it parries or catches instead of just covering. */
 const PARRY_WINDOW = 7, STALE = 20;
+/** Hands can come home to cover as soon as they could have thrown the next punch. A big swing has to come back first. */
+const handsHome = (f: FighterState): boolean => { const a = f.action; return a.phase === Phase.Recovery && a.t - a.startup - a.active >= a.recovery * (0.35 + 0.4 * STRIKES[a.strike].commit); };
 function stepGuard(s: MatchState, who: number, inp: InputFrame): void {
   const f = s.fighters[who], a = f.action.kind;
-  const can = f.mode === Mode.KnockedDown || (f.mode === Mode.Standing && (a === ActionKind.None || a === ActionKind.HitReact || a === ActionKind.Stunned || a === ActionKind.Burst || a === ActionKind.CheckKick || a === ActionKind.Parry || (a === ActionKind.Stumble && f.action.t > 12)));
+  const can = f.mode === Mode.KnockedDown || (f.mode === Mode.Standing && (a === ActionKind.None || a === ActionKind.HitReact || a === ActionKind.Stunned || a === ActionKind.Burst || a === ActionKind.CheckKick || a === ActionKind.Parry || (a === ActionKind.Stumble && f.action.t > 12) || (a === ActionKind.Strike && handsHome(f))));
   if (!(inp.b & Btn.Guard) || !can) { f.guard = Guard.None; f.guardT = 0; return; }
   const kind = inp.b & Btn.Body ? Guard.Low : Guard.High;
   if (f.guard === Guard.None) {
@@ -278,12 +283,14 @@ function coverage(s: MatchState, victim: number, d: StrikeDef, zone: number, sid
   if (isDown(v)) return v.guard !== Guard.None && v.mode === Mode.KnockedDown ? 0.45 : 0.08;
   const rising = d.arcUp >= 0.3, kick = isKick(d), front = 1 - clamp01((Math.abs(bearing) - 0.75) / 0.8);
   let c: number;
-  if (v.guard === Guard.High) c = zone === Zone.Head ? (rising ? (kick ? 0.55 : 0.36) : d.weapon === Weapon.Elbow ? 0.56 : kick ? 0.7 : d.arcSide > 0.2 ? 0.74 : 0.68) : kick ? 0.3 : 0.24;
+  if (v.guard === Guard.High) c = zone === Zone.Head ? (rising ? (kick ? 0.55 : 0.36) : d.weapon === Weapon.Elbow ? 0.58 : kick ? 0.74 : d.arcSide > 0.2 ? 0.79 : 0.75) : kick ? 0.3 : 0.24;
   else if (v.guard === Guard.Low) c = zone === Zone.Body ? (d.weapon === Weapon.Knee ? 0.6 : rising ? 0.5 : 0.74) : 0.1;
   else {
     // Hands that are home still get in the way a little; hands that are punching do not.
-    const busy = a.kind === ActionKind.Strike || a.kind === ActionKind.Stunned || a.kind === ActionKind.Stumble || a.kind === ActionKind.Shoot || a.kind === ActionKind.SwitchStance;
+    // One hand is out, the other should be on the chin; the one that is out comes back during the recovery.
+    const busy = a.kind === ActionKind.Stunned || a.kind === ActionKind.Stumble || a.kind === ActionKind.Shoot || a.kind === ActionKind.SwitchStance;
     c = busy ? 0.03 : zone === Zone.Head ? 0.08 + 0.2 * dv.style.handHeight : 0.12;
+    if (a.kind === ActionKind.Strike) c *= a.phase === Phase.Recovery ? 0.45 + 0.55 * clamp01((a.t - a.startup - a.active) / Math.max(1, a.recovery)) : 0.45;
   }
   if (v.guard !== Guard.None) {
     c *= 0.84 + 0.3 * dv.attr.blocking * 0.01;
@@ -413,7 +420,7 @@ export function stepHurt(s: MatchState, who: number, inp: InputFrame, emit: Emit
 /** 0..1 how hard he is working this tick, for recovery. */
 export function effortOf(s: MatchState, who: number): number {
   const f = s.fighters[who], a = f.action, sp = Math.sqrt(f.vx * f.vx + f.vz * f.vz) / WEIGHT_CLASSES[s.weightClass].moveSpeed;
-  let e = 0.1 + 0.38 * Math.min(1.5, sp) + (f.guard !== Guard.None ? 0.16 : 0);
+  let e = 0.1 + 0.38 * Math.min(1.5, sp) + (f.guard !== Guard.None ? 0.09 : 0);
   if (a.kind === ActionKind.Strike || a.kind === ActionKind.Shoot) e = Math.max(e, 0.65); else if (a.kind === ActionKind.Burst) e = 0.95;
   return e;
 }
