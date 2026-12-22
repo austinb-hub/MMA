@@ -137,6 +137,8 @@ export interface GrappleState {
   cd: number[];        // ticks until this fighter may start another move
   cmd: number[];       // buffered command, 0 = none
   cmdT: number[];      // ticks left on it
+  tried: number[];     // last Move this fighter failed with...
+  triedN: number[];    // ...and how many times running: the other man has seen it
   unanswered: number[];// consecutive strikes taken without defending; the referee reads this
   sub: SubState;
 }

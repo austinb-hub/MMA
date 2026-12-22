@@ -31,7 +31,7 @@ There is no dice roll at the end. A move has progress, and the two fighters push
 1. When it starts, an advantage (`grapple.edge`) is fixed: attributes, `control`, `posture` and `pressure`, fatigue, damage, whether the opponent was mid-strike or just got hit, plus a seeded spread of +-0.3.
 2. Every tick `grapple.contest` (-1..1) swings toward the side doing the right thing. Holding the move's direction helps the mover a little. Guard + the right direction helps the defender a lot. Guard + the wrong direction helps the mover.
 3. `mt` runs forward when contest is above about -0.28, stalls near it, and runs backwards below it. Past 74% with the contest not lost, it is going through (`success = 1`). Back at zero, or stuck for 2.4 times its normal length, it has failed.
-4. Failing costs position and a short cooldown. A failed throw gives up your back. A failed shot ends in a sprawl.
+4. Failing costs position and a short cooldown. A failed throw gives up your back. A failed shot ends in a sprawl. Repeating a move that has just failed is 0.1 worse each time (up to 0.4) until you try something else or change position.
 
 **Shots** read the defender at the instant they start (`tryEnterGrapple`): mid-kick is best, then mid-punch, just hit, off-angle, hands high, walking forward. Shooting from beyond 1.25 m with no set-up is much worse. While the shot is coming the defender can sprawl (Grapple + away, or Disengage), whizzer (Grapple + toward), take the neck (Sub), throw a knee (kick) or uppercut (punch), or just hold Guard + away.
 
@@ -42,6 +42,10 @@ There is no dice roll at the end. A move has progress, and the two fighters push
 - `posture` -1..1: +1 the bottom fighter has frames and space, -1 they are flattened.
 
 So escapes are earned in two steps: frame (Guard, stick away) until there is space, then move. And ground-and-pound is a trade: damage for position.
+
+## The Thai clinch
+
+`posture` works on the feet too, here only. The man with the plum breaks it with **Guard** (grip) and stick **away** (pulling); the other holds it up with **Guard** (frames) and stick **away** (hips back, chest up). Below -0.35 the head is down and **Power** + kick becomes a knee to the head. Above that the same button is a knee to the body. Broken posture also makes snap-downs and dumps easier; good posture makes every way out easier.
 
 ## The submission pad
 
@@ -60,7 +64,7 @@ So escapes are earned in two steps: frame (Guard, stick away) until there is spa
 `src/sim/grapple/index.ts` exports: `stepGrapple`, `tryEnterGrapple`, `createGrappleState`, `availableMoves`, `controlYaw`, `forceStandUp`, `refView`, `moveFrames`, and the tables `POSITIONS`, `EDGES`, `MOVE_DEFS`, `SUB_DEFS`, `SUB_ENTRIES`.
 
 - **Finish:** the loser's `mode` becomes `Tapped` or `Unconscious`; `grapple.sub` is left as it was.
-- **Referee:** `refView(s)` gives `stall`, `standUp`, `separate`, `unanswered[2]` and `busy`.
+- **Referee:** `refView(s)` gives `stall` (landed blows and progress take it down; pummelling barely does), `standUp` (after 15 to 25 s, longer in dominant positions), `separate` (11 s in the clinch), `unanswered[2]` and `busy`.
 - **Leaving:** `pos` becomes None only once the fighters are 0.68 m apart. Being dropped in the clinch plays a 14-tick sag, then combat's `knockDown`.
 - **Frame:** `moveFrames(s)` returns the frames at the two ends of a move. Conventions are at the top of `graph.ts`.
 - `success = 2` marks the exit where the other fighter has been dropped.

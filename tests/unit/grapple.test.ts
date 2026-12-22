@@ -3,7 +3,7 @@ import { stepMatch } from '../../src/sim';
 import type { MatchState, SimEvent } from '../../src/shared/state';
 import type { InputFrame } from '../../src/shared/input';
 import { Btn } from '../../src/shared/input';
-import { MatchPhase, Mode, Move, Pos, Sub } from '../../src/shared/ids';
+import { MatchPhase, Mode, Move, Pos, StrikeId, Sub } from '../../src/shared/ids';
 import { cloneState, hashState } from '../../src/shared/stateCodec';
 import { angleDelta } from '../../src/shared/math';
 import { fenceDistance } from '../../src/sim/cage';
@@ -129,6 +129,17 @@ describe('grappling through real input', () => {
     }
     console.log(JSON.stringify(seen)); for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(5);
   });
+  it('a knee to the head needs a broken posture, and framing prevents it', () => {
+    const run = (def: InputFrame): number => {
+      let heads = 0;
+      for (let k = 1; k <= 8; k++) {
+        const r = reach(Pos.ThaiClinch, true, k * 41); if (!r) continue; const s = r.s;
+        for (let t = 0; t < 360 && s.grapple.pos === Pos.ThaiClinch && !over(s); t++) stepMatch(s, [t % 60 === 59 ? { b: Btn.RearKick | Btn.Power, mx: -127, mz: 0 } : { b: Btn.Guard, mx: -127, mz: 0 }, def], (e) => { if (e.type === 'strike' && e.who === 0 && e.strike === StrikeId.ClinchKneeHead) heads++; });
+      }
+      return heads;
+    };
+    expect(run(IDLE)).toBeGreaterThan(5); expect(run({ b: Btn.Guard, mx: -127, mz: 0 })).toBe(0);
+  });
   it('every strike the positions offer can be thrown', () => {
     const got = new Set<number>();
     for (const p of positions) for (const top of [true, false]) {
@@ -192,6 +203,17 @@ describe('submissions', () => {
     }
     expect(bad).toEqual([]); expect(subs.size).toBe(Sub.COUNT - 1);
   }, 60000);
+  it('a punch already on its way finishes when a submission starts; nothing hangs', () => {
+    let seen = 0;
+    for (let k = 1; k < 12; k++) {
+      const r = reach(Pos.FullGuard, true, k * 31); if (!r) continue;
+      const s = r.s; for (let t = 0; t < 14; t++) stepMatch(s, [t === 0 ? { b: Btn.RearPunch, mx: 0, mz: 0 } : IDLE, IDLE]);
+      stepMatch(s, [IDLE, { b: Btn.Sub, mx: 127, mz: 0 }]); if (!s.grapple.sub.id) continue;
+      seen++; for (let t = 0; t < 45; t++) stepMatch(s, [IDLE, IDLE]);
+      expect(s.fighters[0].action.kind).toBe(0);
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
   it('reading beats mashing, and mashing does not beat a competent attacker', () => {
     let read = 0, mashed = 0, n = 0;
     for (const e of SUB_ENTRIES) { const s = from(e)!; for (let k = 1; k <= 6; k++) { n++; if (runSub(s, e, k * 101, 'read', true) === 'finish') read++; if (runSub(s, e, k * 101, 'mash', true) === 'finish') mashed++; } }

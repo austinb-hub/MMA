@@ -22,6 +22,8 @@ export const GT = {
   /** Defender's Guard + the right direction / wrong direction / no direction; right direction without Guard. */
   match: 0.55, wrong: -0.1, guard: 0.14, lean: 0.24, asleep: 0.12,
   effort: 0.1,
+  /** Lost for each time running the same move has just failed. */
+  stale: 0.1,
   /** Scale on every stamina cost in grappling (strikes are priced by combat). */
   tire: 0.5,
   /** Contest follows its target this fast per tick: about a quarter of a second to swing. */
@@ -53,6 +55,7 @@ export function advantage(s: MatchState, who: number, e: Edge): number {
     v += g.posture * GT.posture * (isTop ? -1 : 1);
     v += (g.pressure - 0.5) * GT.pressure * (isTop ? 1 : -1);
   }
+  if (e.from === P.ThaiClinch) v += g.posture * 0.25 * (isTop ? -1 : 1);
   // Every technique has its moment.
   switch (e.move) {
     case M.HipBumpSweep: case M.TechnicalStandup: case M.HookButterfly: v += (0.5 - g.pressure) * 0.6; break; // they sat up: space
@@ -61,7 +64,7 @@ export function advantage(s: MatchState, who: number, e: Edge): number {
     case M.StandInGuard: case M.LetUp: v += (0.5 - g.pressure) * 0.3; break;
     default: break;
   }
-  if (!isTop && ground && (e.to === P.None || POSITIONS[e.to].standing)) v -= (1 - wc.getUp) * 0.8;
+  if (!isTop && ground && (e.to === P.None || POSITIONS[e.to].standing)) v -= (1 - wc.getUp) * 0.5;
   if (e.to === P.Scramble || e.move === M.GranbyRoll) v -= (1 - wc.scramble) * 0.4;
   if (isGuard(e.from) && isTop && !e.takedown && e.move !== M.PostureUp) v -= Math.max(0, attrOf(s, 1 - who).guardWork - 80) * 0.004;
   v += (fatigueOf(op) - fatigueOf(me)) * GT.fatigueGap - fatigueOf(me) * GT.ownFatigue;
@@ -73,6 +76,7 @@ export function advantage(s: MatchState, who: number, e: Edge): number {
     // the fence holds a defender up
     if (e.takedown && g.fence > 0.5) v -= 0.08;
   } else v -= (me.body.leftArm + me.body.rightArm) * 0.06;
+  if (g.tried[who] === e.move) v -= GT.stale * g.triedN[who]; // the same thing again: they have seen it
   if (op.react.t < 20 && op.react.mag > 0.25) v += 0.16;
   const dm = ROSTER[me.def].physique.massKg - ROSTER[op.def].physique.massKg;
   return v + clamp(dm / 60, -0.2, 0.2) * (isTop && ground ? 1 : 0.5);

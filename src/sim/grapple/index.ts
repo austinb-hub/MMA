@@ -38,7 +38,7 @@ export function createGrappleState(): GrappleState {
     pos: 0, top: 0, side: 0, t: 0, x: 0, z: 0, yaw: 0,
     move: 0, mover: 0, to: 0, toTop: 0, toSide: 0, mt: 0, mdur: 0, contest: 0, success: -1,
     control: 0, posture: 0, pressure: 0, fence: 0, stall: 0,
-    edge: 0, burst: 0, entry: 0, driveV: 0, hold: 0, cd: [0, 0], cmd: [0, 0], cmdT: [0, 0], unanswered: [0, 0],
+    edge: 0, burst: 0, entry: 0, driveV: 0, hold: 0, cd: [0, 0], cmd: [0, 0], cmdT: [0, 0], tried: [0, 0], triedN: [0, 0], unanswered: [0, 0],
     sub: { id: 0, attacker: -1, stage: 0, t: 0, progress: 0, tightness: 0, defense: 0, ax: 0, ay: 0, dx: 0, dy: 0, danger: 0, still: 0, cdA: 0, cdD: 0 },
   };
 }
@@ -105,7 +105,7 @@ export function tryEnterGrapple(s: MatchState, who: number, entry: GrappleEntry,
 function resetPair(g: GrappleState): void {
   g.move = 0; g.mover = 0; g.to = 0; g.toTop = 0; g.toSide = 0; g.mt = 0; g.mdur = 0; g.contest = 0; g.success = -1;
   g.control = 0; g.posture = 0; g.pressure = 0; g.fence = 0; g.stall = 0; g.edge = 0; g.burst = 0; g.entry = 0; g.driveV = 0; g.hold = 0;
-  for (let i = 0; i < 2; i++) { g.cd[i] = 0; g.cmd[i] = 0; g.cmdT[i] = 0; g.unanswered[i] = 0; }
+  for (let i = 0; i < 2; i++) { g.cd[i] = 0; g.cmd[i] = 0; g.cmdT[i] = 0; g.tried[i] = 0; g.triedN[i] = 0; g.unanswered[i] = 0; }
 }
 
 // ================================================================================================ one tick
@@ -130,8 +130,8 @@ export function stepGrapple(s: MatchState, inputs: readonly [InputFrame, InputFr
   else settled(s, inputs, emit);
   if (g.pos === P.None) return;
 
-  if (g.sub.id === Sub.None) {
-    const felled = stepStrikes(s, inputs, mayStrike, emit);
+  {
+    const felled = stepStrikes(s, inputs, mayStrike, emit); // also lets a punch already thrown finish when a submission comes on
     if (felled >= 0) { dropped(s, felled, emit); if (s.fighters[felled].mode !== Mode.Grappling) { settle(s); return; } }
   }
   if (g.move !== M.None) e = activeEdge(g.pos, g.move, g.to, roleOf(s, g.mover));
@@ -157,6 +157,7 @@ function settle(s: MatchState): void {
 }
 function mayStrike(s: MatchState, i: number): boolean {
   const g = s.grapple;
+  if (g.sub.id !== Sub.None) return false;
   if (g.move === M.None) return true;
   if (g.move === M.BreakClinch) return i === g.mover && g.mt < g.mdur * 0.55 && g.pos !== P.RearStanding && g.pos !== P.SingleLegHold;
   // meeting a shot with a knee or an uppercut
@@ -174,7 +175,10 @@ function settled(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
     const skill = (at.clinch * 0.7 + at.strength * 0.3 - ab.clinch * 0.7 - ab.strength * 0.3) / 110;
     const want = 0.5 + p.dominance * 0.2 + skill + 0.2 * (tGuard - bGuard) + 0.08 * (tx - bx) + 0.25 * (fb - ft);
     g.control += (clamp(want, 0.05, 0.98) - g.control) * 0.02;
-    g.pressure = approach(g.pressure, 0.5 + 0.4 * tx, 0.03); g.posture = approach(g.posture, 0, 0.02);
+    g.pressure = approach(g.pressure, 0.5 + 0.4 * tx, 0.03); 
+    // In the plum it is all about his posture: pulled down by grip (Guard) and weight (stick away), held up by framing and standing tall.
+    const stoop = g.pos === P.ThaiClinch ? clamp(-0.1 - 0.9 * (g.control - 0.5) - 0.4 * tGuard - (tx < -0.35 ? 0.3 : 0) + 0.6 * bGuard + (bx < -0.35 ? 0.35 : 0) - 0.4 * fb, -1, 1) : 0;
+    g.posture += (stoop - g.posture) * 0.025;
     const pow = (i: number, x: number): number => x * (0.55 + 0.006 * attrOf(s, i).strength) * (1 - 0.4 * fatigueOf(s.fighters[i]));
     const rear = g.pos === P.RearStanding, held1 = g.pos === P.SingleLegHold || g.pos === P.DoubleLegShot || g.pos === P.SingleLegShot;
     // both sticks are "toward the opponent", so opposite pushes cancel; behind someone, both walk the same way
@@ -239,7 +243,7 @@ function command(s: MatchState, who: number, emit: Emit): boolean {
   const role = roleOf(s, who), fam = cmdFam(c), dir = cmdDir(c);
   if (fam === Fam.S) {
     const u = findSub(g.pos, role, dir, cmdAlt(c));
-    if (u) { smother(s, 1 - who); startSub(s, who, u, 0, emit); g.stall = Math.max(0, g.stall - 400); g.unanswered[who] = 0; return true; }
+    if (u) { smother(s, 1 - who); startSub(s, who, u, 0, emit); g.stall = Math.max(0, g.stall - 240); g.unanswered[who] = 0; return true; }
   }
   const e = findEdge(g.pos, role, fam, dir, g.fence > NEAR_FENCE);
   if (!e) return false;
@@ -336,7 +340,7 @@ function counter(s: MatchState, who: number, against: Edge, emit: Emit): boolean
   return true;
 }
 function commit(s: MatchState, e: Edge, emit: Emit): void {
-  const g = s.grapple, who = g.mover, from = g.pos, contestAtEnd = g.contest, burst = g.burst === 1;
+  const g = s.grapple, who = g.mover, from = g.pos, before = POSITIONS[from].standing, contestAtEnd = g.contest, burst = g.burst === 1;
   if (e.to === P.None) {
     // Not over until there is daylight between them.
     const a = s.fighters[0], b = s.fighters[1], dx = b.x - a.x, dz = b.z - a.z;
@@ -362,7 +366,9 @@ function commit(s: MatchState, e: Edge, emit: Emit): void {
     g.posture = now.standing ? 0 : g.top === who ? -0.25 : 0.25;
     g.pressure = now.standing ? 0.5 : g.top === who ? 0.6 : 0.4;
   }
-  g.stall = same ? Math.max(0, g.stall - 120) : 0;
+  // Swapping one tie-up for another is not progress, and neither is settling where you already are.
+  g.stall = same ? Math.max(0, g.stall - 60) : before && now.standing ? Math.max(0, g.stall - 180) : 0;
+  g.tried[who] = 0; g.triedN[who] = 0;
   g.cd[1 - who] = Math.max(g.cd[1 - who], 6);
   if (e.takedown) {
     const mover = s.fighters[who], v = 1 - who;
@@ -387,6 +393,7 @@ function fail(s: MatchState, e: Edge, emit: Emit): void {
   emit({ type: 'grapple', tick: s.tick, who, move: e.move, from: g.pos, to: e.to, outcome: 'fail' });
   g.move = M.None; g.mt = 0; g.success = -1; g.entry = 0; g.burst = 0;
   g.cd[who] = burst ? 46 : 28; g.cd[op] = 0;
+  g.triedN[who] = g.tried[who] === e.move ? Math.min(4, g.triedN[who] + 1) : 1; g.tried[who] = e.move;
   if (entry) {
     if (e.move === M.ShootDouble || (e.move === M.ShootSingle && g.pos === P.SingleLegShot)) {
       // stuffed on the way in: hips on the head
@@ -499,8 +506,8 @@ export function refView(s: MatchState): RefView {
   const g = s.grapple, p = POSITIONS[g.pos];
   rv.stall = g.stall; rv.unanswered = g.unanswered; rv.busy = g.sub.id !== Sub.None || g.move !== M.None;
   // Dominant positions earn more patience.
-  rv.standUp = g.pos !== P.None && !p.standing && !rv.busy && g.stall > 1100 + 900 * p.dominance;
-  rv.separate = g.pos !== P.None && p.standing && !rv.busy && g.stall > 840;
+  rv.standUp = g.pos !== P.None && !p.standing && !rv.busy && g.stall > 900 + 600 * p.dominance;
+  rv.separate = g.pos !== P.None && p.standing && !rv.busy && g.stall > 660;
   return rv;
 }
 export { edgesFrom };

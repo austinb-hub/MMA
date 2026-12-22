@@ -15,8 +15,10 @@ import { attrOf } from './contest';
 const PUNCHES = Btn.LeadPunch | Btn.RearPunch, KICKS = Btn.LeadKick | Btn.RearKick;
 export const STRIKE_BTNS = PUNCHES | KICKS;
 
+/** Thai clinch posture below this = head pulled down far enough to knee. */
+export const BROKEN = -0.35;
 /** What a strike button means here, or None. `role` 0 top, 1 bottom. */
-export function strikeFor(pos: number, role: number, btn: number, mods: number): S {
+export function strikeFor(pos: number, role: number, btn: number, mods: number, posture = 0): S {
   const p = POSITIONS[pos], mod = (mods & Btn.Mod) !== 0, body = (mods & Btn.Body) !== 0, power = (mods & Btn.Power) !== 0;
   const punch = (btn & PUNCHES) !== 0, lead = (btn & (Btn.LeadPunch | Btn.LeadKick)) !== 0;
   if (!(role === 0 ? p.strikes.top : p.strikes.bottom)) return S.None;
@@ -26,8 +28,8 @@ export function strikeFor(pos: number, role: number, btn: number, mods: number):
     if (pos === P.DoubleLegShot || pos === P.SingleLegShot || pos === P.FrontHeadlock) return S.ClinchKneeHead;
     if (body && lead) return S.ClinchFootStomp;
     if (lead) return S.ClinchKneeThigh;
-    // a knee only reaches the head when the head has been brought to it
-    return power && (pos === P.ThaiClinch || pos === P.CollarTie) && role === 0 ? S.ClinchKneeHead : S.ClinchKneeBody;
+    // A knee only reaches the head once the head has been dragged down to it.
+    return power && pos === P.ThaiClinch && role === 0 && posture < BROKEN ? S.ClinchKneeHead : S.ClinchKneeBody;
   }
   if (role === 1) {
     if (!punch) return pos === P.OpenGuardStanding ? S.Upkick : S.None;
@@ -94,7 +96,7 @@ export function stepStrikes(s: MatchState, inputs: readonly [InputFrame, InputFr
     }
     if (fresh !== 0 && felled < 0 && ready(s, i) && canStart(s, i)) {
       const role = g.top === i ? 0 : 1;
-      let id = strikeFor(g.pos, role, fresh & -fresh, inputs[i].b);
+      let id = strikeFor(g.pos, role, fresh & -fresh, inputs[i].b, g.posture);
       if (g.move === M.BreakClinch && id !== S.None) id = S.ClinchElbow; // elbow on the break
       if (id !== S.None) startStrike(s, i, id, inputs[i].b & Btn.Power ? 1 : 0.5, emit);
     }
@@ -117,6 +119,8 @@ function land(s: MatchState, who: number, emit: Emit): StrikeOutcome {
     boost = LEVERAGE[g.pos] * lerp(1.22, 0.62, g.pressure) * (0.62 + at.gnp * 0.0055);
     def += Math.max(0, g.posture) * 0.12;
   } else boost = 0.75 + at.guardWork * 0.003 + (0.5 - g.pressure) * 0.3;
+  // forearms across the hips smother a knee as well as a guard does, and a man standing tall is hard to reach with one
+  if (a.strike === S.ClinchKneeHead) def = clamp01(def + 0.18 + 0.3 * Math.max(0, g.posture + 0.6));
   const acc = 0.6 + 0.4 * rand(s) + (at.accuracy - 70) * 0.002;
   // moving target: a head on the canvas has nowhere to go, one in the clinch does
   const miss = (st ? 0.16 : 0.1) + av.headMovement * 0.0008 + (def > 0 ? -0.05 : 0) - v.body.stun * 0.15;
@@ -138,7 +142,8 @@ function land(s: MatchState, who: number, emit: Emit): StrikeOutcome {
     g.control = clamp01(g.control - 0.02 * (0.6 + 0.8 * a.power) + (out >= StrikeOutcome.Rocked ? 0.15 : out === StrikeOutcome.Hurt ? 0.025 : 0));
     g.posture = clamp(g.posture + (def > 0.5 || missed ? 0.05 : -0.05), -1, 1);
   } else if (!missed && def < 0.5) g.control = clamp01(g.control + (top ? 0.02 : -0.03));
-  if (!missed) { g.stall = Math.max(0, g.stall - (def > 0.5 ? 60 : 150)); if (v.guard === Guard.None) g.unanswered[1 - who]++; }
+  // Being busy is not the same as working: taps barely buy time from the referee.
+  if (!missed) { g.stall = Math.max(0, g.stall - (def > 0.5 ? 15 : out >= StrikeOutcome.Hurt ? 150 : 50)); if (v.guard === Guard.None) g.unanswered[1 - who]++; }
   // a knee or uppercut that meets a shot takes the legs out of it
   if (!missed && g.move !== M.None && g.mover !== who) g.edge -= 0.25 + 0.3 * (out >= StrikeOutcome.Hurt ? 1 : 0);
   return v.mode === Mode.Unconscious ? StrikeOutcome.Out : out;

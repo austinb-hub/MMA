@@ -86,7 +86,7 @@ export function availableMoves(s: MatchState, who: number): AvailableMove[] {
   if (role === 0 ? st.top : st.bottom) {
     let seen = 0;
     for (const [b, mods] of STRIKE_KEYS) {
-      const id = strikeFor(g.pos, role, b, mods);
+      const id = strikeFor(g.pos, role, b, mods, g.posture);
       if (id === StrikeId.None || out.some((m) => m.kind === 'strike' && m.id === id)) continue;
       out.push({ kind: 'strike', id, label: STRIKES[id].name, b: b | mods, mx: 0, mz: 0, hold: false, chance: 0.7, cost: STRIKES[id].stamina * wc.staminaCost, danger: 0.15 });
       if (++seen > 6) break;
