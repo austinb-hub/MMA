@@ -56,8 +56,9 @@ Codes have 5 characters from 25 that cannot be confused (no 0 O 1 I L 2 Z 5 S 8 
 | Socket closes, or 1.2 s without a packet | fight pauses at that exact tick |
 | Player returns (reconnect or page refresh) | 3 s countdown, same fight continues |
 | Not back within 20 s | loses by Disconnect |
-| Pauses add up to 45 s, or more than 5 | no further grace |
+| Pauses add up to 45 s, or more than 8 | no further grace |
 | Leaves the room | loses by Forfeit |
+| Page itself frozen for over 1.2 s (very slow machine) | the same as a silent connection |
 | Tab hidden | no pause: a worker timer keeps it connected and the fighter stands still |
 | Never finishes loading | after 30 s the grace period starts |
 
@@ -66,7 +67,7 @@ The seat is a random token in `sessionStorage`, with a copy in `localStorage` th
 ### Limits
 Per address: 16 connections, 6 rooms, 20 join attempts then one every 2 s. Server: 400 rooms. Per connection: 160 binary packets/s, 15 text messages/s, 1200 bytes binary, 16 kB text; repeated violations disconnect. Empty lobby seats are held 60 s; rooms without activity close after 15 min.
 
-**Not prevented:** bots and input macros; reading the opponent's exact stamina and damage from memory (both clients simulate the whole fight, so it cannot be hidden); pausing up to five times by pulling the plug.
+**Not prevented:** bots and input macros; reading the opponent's exact stamina and damage from memory (both clients simulate the whole fight, so it cannot be hidden); pausing up to eight times by pulling the plug.
 
 ## Running
 | Command | What |
@@ -75,7 +76,7 @@ Per address: 16 connections, 6 rooms, 20 join attempts then one every 2 s. Serve
 | `npm run build`, `npm start` | production, one port: `PORT`, default 8080 |
 | `npm run host` | build, serve, print addresses, public link through `cloudflared` if installed. `-- --port 9000 --no-build --no-tunnel` |
 
-Environment: `PORT`, `HOST`, `CAGEWORK_PUBLIC_URL` (address used in invites), `TRUST_PROXY=1` (take player addresses from proxy headers; set it only behind a proxy), `CAGEWORK_STUN` (comma-separated, empty for none; default is Google's public STUN server), `CAGEWORK_UDP_PORTS=50000-50100`, `CAGEWORK_RTC=0`, `CAGEWORK_DEV=1` (rounds down to 10 s).
+Environment: `PORT`, `HOST`, `CAGEWORK_PUBLIC_URL` (address used in invites), `TRUST_PROXY=1` (take player addresses from proxy headers; set it only behind a proxy), `CAGEWORK_STUN` (comma-separated, empty for none; default is Google's public STUN server), `CAGEWORK_UDP_PORTS=50000-50100`, `CAGEWORK_RTC=0`, `CAGEWORK_DEV=1` (rounds down to 10 s, 4 s of silence tolerated, no pause limits).
 
 ### Hosting
 Rooms live in memory: run exactly **one** instance. A restart ends all fights.
@@ -126,6 +127,6 @@ Server load (`npx tsx tests/integration/net/load.ts`, production bundle, real We
 More than 40 has not been measured. Extrapolating gives on the order of 200 fights per core over WebSocket; WebRTC costs more per connection and has not been load tested.
 
 ## Tests
-- `tests/integration/net.test.ts`: 65 tests in virtual time. Codecs and garbage input; identical end state for RTT 0/30/80/150/250 ms x loss 0/2/5/10%, bursts, reordering, duplicates, narrow and asymmetric links, TCP head-of-line blocking; simultaneous strikes and takedowns; events exactly once; refresh, reset and pulled cable at nine moments of a fight including mid-transition and mid-submission; rematches; limits and malicious packets; stalled server; slow renderer.
+- `tests/integration/net.test.ts`: 69 tests in virtual time. Codecs and garbage input; identical end state for RTT 0/30/80/150/250 ms x loss 0/2/5/10%, bursts, reordering, duplicates, narrow and asymmetric links, TCP head-of-line blocking; simultaneous strikes and takedowns; events exactly once; refresh, reset and pulled cable at nine moments of a fight including mid-transition and mid-submission; rematches; limits and malicious packets; stalled server; one crashing fight beside another; slow renderer.
 - `npm run test:browser`: two pages in headless Chromium against the real server, over WebRTC, over WebSocket, with UDP failing mid-fight and with UDP blocked from the start. Bare page, no renderer.
 - `tools/browser-lock.sh xvfb-run -a npx tsx tests/integration/net/hiddenTab.ts`: two tabs of one window, one truly hidden.

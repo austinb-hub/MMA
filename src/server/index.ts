@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_TIMING } from './match';
 import { startServer } from './start';
 
 const env = process.env, dev = env.CAGEWORK_DEV === '1';
@@ -15,7 +16,8 @@ const server = await startServer({
   trustProxy: env.TRUST_PROXY === '1',
   stun: env.CAGEWORK_STUN === undefined ? undefined : env.CAGEWORK_STUN.split(',').filter(Boolean),
   udpPorts: range ? [Number(range[1]), Number(range[2])] : undefined,
-  game: dev ? { minRoundSeconds: 10 } : {},
+  // Development pages stop at breakpoints and render without a GPU: be patient with them.
+  game: dev ? { minRoundSeconds: 10, timing: { ...DEFAULT_TIMING, silenceMs: 4000, maxPauses: 1000, graceBudgetMs: 600000 } } : {},
 });
 console.log(`CAGEWORK server on http://localhost:${server.port} (webrtc ${server.rtc ? 'on' : 'off, WebSocket only'}${dev ? ', dev' : ''})`);
 let stopping = false;

@@ -21,7 +21,7 @@ export interface MatchTiming {
   /** All pauses by one player together. Stops pausing from becoming a tactic. */
   graceBudgetMs: number; maxPauses: number;
 }
-export const DEFAULT_TIMING: MatchTiming = { loadTimeoutMs: 30000, startDelayMs: 1200, resumeDelayMs: 3000, silenceMs: 1200, graceMs: 20000, graceBudgetMs: 45000, maxPauses: 5 };
+export const DEFAULT_TIMING: MatchTiming = { loadTimeoutMs: 30000, startDelayMs: 1200, resumeDelayMs: 3000, silenceMs: 1200, graceMs: 20000, graceBudgetMs: 45000, maxPauses: 8 };
 
 export interface MatchIo {
   send(player: 0 | 1, packet: Uint8Array): void;
