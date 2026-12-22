@@ -75,6 +75,12 @@ const lab = {
     }
     gl.setRenderTarget(null); gl.setClearAlpha(clear); for (const o of hidden) o.visible = true; home.add(m.group); [skin.material, cloth.material] = was; t.dispose(); return { share: +(red / Math.max(1, green)).toFixed(4), cm2: +(most * cell).toFixed(1) };
   },
+  /** Fingerprint of the damage painted on a man: [face, body], and the most there is of redness, depth, blood and wetness. */
+  painted(i: number): { hash: [number, number]; most: number[] } { const m = (mr as any).meshes[i], gl = mr!.debug.gl as THREE.WebGLRenderer, most = [0, 0, 0, 0], hash = ['face', 'body'].map((k) => { const t = m.paint[k] as THREE.WebGLRenderTarget, b = new Uint8Array(t.width * t.height * 4); gl.readRenderTargetPixels(t, 0, 0, t.width, t.height, b); let h = 0x811c9dc5; for (let j = 0; j < b.length; j++) { h = Math.imul(h ^ b[j], 0x01000193) >>> 0; if (b[j] > most[j & 3]) most[j & 3] = b[j]; } return h; }) as [number, number]; return { hash, most }; },
+  /** Hands this moment to a page that was not there: what a player who comes back gets. */
+  leave(): { state: any; night: number[] } { return { state: cloneState(s!), night: [...night!.encode()] }; },
+  join(x: { state: any; night: number[] }): void { s = x.state as MatchState; prev = cloneState(s); night!.load(Uint8Array.from(x.night)); },
+  blood(v: number): void { (mr as any).setBlood(v); },
   /** Both men settled in a grappling position. */
   hold(pos: number, top: 0 | 1, side: 0 | 1): void { const g = s!.grapple; Object.assign(g, { pos, top, side, t: 90, x: 0, z: 0, yaw: 0, move: 0, to: 0, mt: 0, mdur: 0, control: 0.6, pressure: 0.5, posture: 0 }); s!.fighters.forEach((f, i) => { f.mode = 1; f.x = 0; f.z = i === top ? 0.1 : -0.1; f.yaw = i === top ? 0 : Math.PI; }); prev = cloneState(s!); lab.settle(24); },
   /** World position of a joint; hide a part of fighter 0 ('body', 'kit' or '' for none); shadows off. For finding out what a picture is made of. */

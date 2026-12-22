@@ -132,6 +132,7 @@ function tools(): NonNullable<typeof kit> {
 export class SkinPaint {
   readonly face: THREE.WebGLRenderTarget; readonly body: THREE.WebGLRenderTarget; private readonly map: SkinMap;
   private readonly scene = new THREE.Scene(); private readonly spots: (THREE.Mesh | null)[] = []; private readonly wash: THREE.Mesh; private readonly lines: THREE.Mesh; private readonly L = { p: new Float32Array(0), a: new Float32Array(0), h: new Float32Array(0) };
+  private readonly level = { bruise: new Float64Array(Spot.COUNT), cut: new Float64Array(Spot.COUNT), soak: [0, 0, 0, 0, 0], bleed: 0 }; private readonly stains = { soil: new Int32Array(Soil.COUNT), soilTick: new Int32Array(Soil.COUNT), rub: new Int32Array(Rub.COUNT), runMm: new Int32Array(RUNS), runFed: new Int32Array(RUNS) };
   private readonly trails = new Map<number, Float32Array>(); private key = ''; private dirty = true; /** 0..1, the player's own choice. */ blood = 1;
   constructor(geo: THREE.BufferGeometry, private readonly rig: Rig, private readonly id: number, scale: number) {
     this.map = new SkinMap(geo, rig); const t = (w: number, h: number): THREE.WebGLRenderTarget => { const r = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 }); r.texture.colorSpace = THREE.NoColorSpace; return r; };
@@ -149,8 +150,11 @@ export class SkinPaint {
 
   /** Notes what has to be shown. Cheap when nothing changed. `soak`: blood picked up from the canvas (Night). */
   update(f: FighterState, tick: number, w: Body | null, soak: readonly number[] | null): void {
-    const T = Math.floor(tick / STEP); let k = `${T}.${this.blood}.${w ? w.rev : -1}`; for (let i = 0; i < Spot.COUNT; i++) k += `,${Math.round(f.bruises[i] * 24)}.${Math.round(f.cuts[i] * 24)}`; if (soak) for (const v of soak) k += `;${Math.round(v * 12)}`;
-    if (k === this.key) return; this.key = k; this.dirty = true; this.compose(f, (T + 1) * STEP, w, soak);
+    const T = Math.floor(tick / STEP), L = this.level, S = this.stains; let k = `${T}.${this.blood}.${Math.round(f.body.bleed * 8)}`;
+    // Everything is rounded first, and painted from the rounded values: what is on the skin then depends on the moment alone, not on when it was last painted.
+    for (let i = 0; i < Spot.COUNT; i++) { L.bruise[i] = Math.round(f.bruises[i] * 24) / 24; L.cut[i] = Math.round(f.cuts[i] * 24) / 24; k += `,${L.bruise[i] * 24}.${L.cut[i] * 24}`; } L.bleed = Math.round(f.body.bleed * 8) / 8; for (let i = 0; i < L.soak.length; i++) { L.soak[i] = Math.round((soak?.[i] ?? 0) * 12) / 12; k += `;${L.soak[i]}`; }
+    if (w) { for (let i = 0; i < Soil.COUNT; i++) { S.soil[i] = (w.soil[i] >> 4) << 4; S.soilTick[i] = Math.floor(w.soilTick[i] / STEP) * STEP; k += `/${S.soil[i]}.${S.soilTick[i]}`; } for (let i = 0; i < Rub.COUNT; i++) { S.rub[i] = (w.rub[i] >> 5) << 5; k += `/${S.rub[i]}`; } for (let i = 0; i < RUNS; i++) { S.runMm[i] = w.runMm[i] ? Math.max(2, (w.runMm[i] >> 2) << 2) : 0; S.runFed[i] = Math.floor(w.runFed[i] / STEP) * STEP; k += `/${S.runMm[i] && w.run[i]}.${S.runMm[i]}.${S.runFed[i]}`; } for (let i = 0; i < BLOWS; i++) k += `/${w.blow[i]}.${w.blowForce[i]}`; }
+    if (k === this.key) return; this.key = k; this.dirty = true; this.compose(L, (T + 1) * STEP, w, L.soak);
   }
   private fresh = true;
   /** Called while the main picture is being drawn (Mesh.onBeforeRender); three.js allows that and puts its own state back. */
@@ -162,11 +166,11 @@ export class SkinPaint {
     if (this.fresh) { this.fresh = false; [spot.visible, this.lines.visible] = shown; } gl.setRenderTarget(was); gl.setClearAlpha(clear); gl.autoClear = auto; gl.shadowMap.autoUpdate = shadows; gl.xr.enabled = xr;
   }
 
-  private compose(f: FighterState, now: number, w: Body | null, soak: readonly number[] | null): void {
+  private compose(f: SkinPaint['level'], now: number, w: Body | null, soak: readonly number[]): void {
     const rig = this.rig, S = rig.body.spots, P = (n: string): number[] => { const i = rig.id[n] * 3; return [rig.rest[i], rig.rest[i + 1], rig.rest[i + 2]]; };
     // ---- bruises: how bad a spot is comes from the state, which blows made it and when from the record
     for (let s = 0; s < Spot.COUNT; s++) {
-      const o = this.spots[s]!, B = f.bruises[s]; o.visible = B > 0.02; if (!o.visible) continue; const at = v4s(8), ax = v4s(8), how = v4s(8), n = S[s].n, dn = new THREE.Vector3(0, -1, 0), nn = new THREE.Vector3(n[0], n[1], n[2]); dn.addScaledVector(nn, -dn.dot(nn)).normalize(); const sd = new THREE.Vector3().crossVectors(dn, nn);
+      const o = this.spots[s]!, B = f.bruise[s]; o.visible = B > 0.02; if (!o.visible) continue; const at = v4s(8), ax = v4s(8), how = v4s(8), n = S[s].n, dn = new THREE.Vector3(0, -1, 0), nn = new THREE.Vector3(n[0], n[1], n[2]); dn.addScaledVector(nn, -dn.dot(nn)).normalize(); const sd = new THREE.Vector3().crossVectors(dn, nn);
       const mine: number[] = []; if (w) for (let k = 0; k < BLOWS; k++) if (w.blow[k] && blowSpot(w.blow[k]) === s) mine.push(k); mine.sort((a, b) => w!.blowForce[b] - w!.blowForce[a] || a - b); let sum = 0; for (const k of mine.slice(0, 8)) sum += w!.blowForce[k];
       const put = (j: number, share: number, strike: number, shape: number, age: number, force: number): void => {
         const wp = STRIKES[strike]?.weapon ?? Weapon.Fist, [r0, l0] = PRINT[wp], limb = s >= Spot.LeftThigh, head = s < HEAD, r = r0 * (0.85 + 0.4 * Math.min(1.3, force)) * (head ? 1.0 : 1.35), a = ((shape & 31) / 31 - 0.5) * (head ? 0.02 : 0.055), b = (((shape >> 5) & 31) / 31 - 0.5) * (head ? 0.016 : limb ? 0.09 : 0.06), an = (((shape * 7) & 63) / 63 - 0.5) * 0.7;
@@ -178,14 +182,14 @@ export class SkinPaint {
       o.onBeforeRender = (): void => { const u = tools().blow.uniforms; u.uAt.value = at; u.uAxis.value = ax; u.uHow.value = how; (u.uOut.value as THREE.Vector3).copy(nn); tools().blow.uniformsNeedUpdate = true; };
     }
     // ---- washes
-    const soil = new Array(8).fill(0), wet = new Array(8).fill(0), rub = new Array(5).fill(0); if (w) { for (let k = 0; k < Soil.COUNT; k++) { soil[k] = w.soil[k] / FULL; wet[k] = 1 - ease(15, 110, (now - w.soilTick[k]) / TICKS); } for (let k = 0; k < Rub.COUNT; k++) rub[k] = w.rub[k] / FULL; }
-    const neck = P('neck'), hips = P('hips'), arm = P('uarmL'), chest = P('chest'), nose = S[Spot.Nose].p, kn = P('shinL'), el = P('farmL'), so = [soak?.[0] ?? 0, soak?.[1] ?? 0, soak?.[3] ?? 0, soak?.[4] ?? 0], blood = this.blood;
+    const soil = new Array(8).fill(0), wet = new Array(8).fill(0), rub = new Array(5).fill(0); if (w) { for (let k = 0; k < Soil.COUNT; k++) { soil[k] = this.stains.soil[k] / FULL; wet[k] = 1 - ease(15, 110, (now - this.stains.soilTick[k]) / TICKS); } for (let k = 0; k < Rub.COUNT; k++) rub[k] = this.stains.rub[k] / FULL; }
+    const neck = P('neck'), hips = P('hips'), arm = P('uarmL'), chest = P('chest'), nose = S[Spot.Nose].p, kn = P('shinL'), el = P('farmL'), so = [soak[0], soak[1], soak[3], soak[4]], blood = this.blood;
     this.wash.onBeforeRender = (): void => { const m = tools().wash, u = m.uniforms; u.uSoil.value = soil; u.uWet.value = wet; u.uRub.value = rub; u.uSoak.value = so; u.uBlood.value = blood; (u.uMarks.value as THREE.Vector4).set(neck[1] + 0.055, hips[1] + 0.06, arm[0], chest[2]); (u.uFace.value as THREE.Vector4).set(nose[0], nose[1] - 0.012, nose[2] - 0.02, 0); (u.uKnee.value as THREE.Vector4).set(Math.abs(kn[0]), kn[1] - 0.01, kn[2] + 0.05, 0); (u.uElbow.value as THREE.Vector4).set(Math.abs(el[0]), el[1], el[2] - 0.03, 0); m.uniformsNeedUpdate = true; };
     this.threads(f, now, w);
   }
 
   /** Cuts and trails of blood as ribbons laid on the unwrapped skin. */
-  private threads(f: FighterState, now: number, w: Body | null): void {
+  private threads(f: SkinPaint['level'], now: number, w: Body | null): void {
     const p: number[] = [], a: number[] = [], h: number[] = [], S = this.rig.body.spots, per = 1 / 950; // atlas units per millimetre on a head
     const ribbon = (path: Float32Array, mm: number, half: number, cut: number, thick: number, wet: number, shape: number): void => {
       const n = path.length / 3, W = half * per; for (let i = 0; i + 1 < n; i++) {
@@ -194,11 +198,11 @@ export class SkinPaint {
         const v = (x: number, y: number, side: number, s: number): void => { p.push(x, y, 0); a.push(side, s, mm, cut); h.push(thick, wet, shape); }, A = (): void => v(x0 + nx0 * W, y0 + ny0 * W, 1, s0), B = (): void => v(x0 - nx0 * W, y0 - ny0 * W, -1, s0), C = (): void => v(x1 + nx1 * W, y1 + ny1 * W, 1, s1), D = (): void => v(x1 - nx1 * W, y1 - ny1 * W, -1, s1); A(); B(); C(); C(); B(); D();
       }
     };
-    if (w) { const live = new Set<number>(); for (let k = 0; k < RUNS; k++) { const mm = w.runMm[k]; if (!mm) continue; const r = w.run[k], id = r * 1; live.add(id); let path = this.trails.get(id); if (!path) { const q = S[runSpot(r)].p, sh = runShape(r); path = this.map.walk(runSpot(r) === Spot.Nose ? this.nostril(sh) : q, WAY[runFall(r)], RUN_MM / 1000, TRAIL_STEP, sh); this.trails.set(id, path); } ribbon(path, mm, 1.5 + 1.3 * ((runShape(r) >> 4) & 7) / 7, 0, 0.95, 1 - ease(12, 80, (now - w.runFed[k]) / TICKS), runShape(r) / 1023); } for (const id of this.trails.keys()) if (!live.has(id)) this.trails.delete(id); }
+    if (w) { const live = new Set<number>(); for (let k = 0; k < RUNS; k++) { const mm = this.stains.runMm[k]; if (!mm) continue; const r = w.run[k], id = r * 1; live.add(id); let path = this.trails.get(id); if (!path) { const q = S[runSpot(r)].p, sh = runShape(r); path = this.map.walk(runSpot(r) === Spot.Nose ? this.nostril(sh) : q, WAY[runFall(r)], RUN_MM / 1000, TRAIL_STEP, sh); this.trails.set(id, path); } ribbon(path, mm, 1.5 + 1.3 * ((runShape(r) >> 4) & 7) / 7, 0, 0.95, 1 - ease(12, 80, (now - this.stains.runFed[k]) / TICKS), runShape(r) / 1023); } for (const id of this.trails.keys()) if (!live.has(id)) this.trails.delete(id); }
     for (let s = 0; s < HEAD; s++) {
-      const c = f.cuts[s]; if (c < 0.03 || s === Spot.Nose) continue; let shape = (s * 367 + this.id * 59) & 1023; if (w) for (let k = 0; k < BLOWS; k++) if (w.blow[k] && blowCut(w.blow[k]) && blowSpot(w.blow[k]) === s) { shape = blowShape(w.blow[k]); break; }
+      const c = f.cut[s]; if (c < 0.03 || s === Spot.Nose) continue; let shape = (s * 367 + this.id * 59) & 1023; if (w) for (let k = 0; k < BLOWS; k++) if (w.blow[k] && blowCut(w.blow[k]) && blowSpot(w.blow[k]) === s) { shape = blowShape(w.blow[k]); break; }
       // skin splits over the bone beneath it: along the brow, along the cheekbone, down through a lip
-      const L = (5 + 19 * c) / 1000, sg = Math.sign(S[s].p[0]) || 1, tilt = ((shape & 63) / 63 - 0.5) * 0.7, g = s === Spot.Mouth ? [0.15, -1, 0] : [1, (s === Spot.LeftCheek || s === Spot.RightCheek ? 0.45 : -0.2) * sg + tilt, 0], o = S[s].p, up = s === Spot.LeftEye || s === Spot.RightEye ? 0.006 : 0; ribbon(this.map.walk([o[0] - g[0] * L * 0.5, o[1] - g[1] * L * 0.5 + up, o[2]], g, L, 0.0012, 512), L * 1000, 1.5 + 2.2 * c, 1, 0.82 + 0.18 * Math.min(1, c * 1.4), 0.35 + 0.65 * Math.min(1, f.body.bleed * 2), shape / 1023);
+      const L = (5 + 19 * c) / 1000, sg = Math.sign(S[s].p[0]) || 1, tilt = ((shape & 63) / 63 - 0.5) * 0.7, g = s === Spot.Mouth ? [0.15, -1, 0] : [1, (s === Spot.LeftCheek || s === Spot.RightCheek ? 0.45 : -0.2) * sg + tilt, 0], o = S[s].p, up = s === Spot.LeftEye || s === Spot.RightEye ? 0.006 : 0; ribbon(this.map.walk([o[0] - g[0] * L * 0.5, o[1] - g[1] * L * 0.5 + up, o[2]], g, L, 0.0012, 512), L * 1000, 1.5 + 2.2 * c, 1, 0.82 + 0.18 * Math.min(1, c * 1.4), 0.35 + 0.65 * Math.min(1, f.bleed * 2), shape / 1023);
     }
     const g = this.lines.geometry, n = p.length / 3; this.lines.visible = n > 0; if (!n) return;
     if (this.L.p.length < p.length) { const cap = Math.ceil(n * 1.5); this.L.p = new Float32Array(cap * 3); this.L.a = new Float32Array(cap * 4); this.L.h = new Float32Array(cap * 3); g.dispose(); const G = (this.lines.geometry = new THREE.BufferGeometry()); G.setAttribute('position', new THREE.BufferAttribute(this.L.p, 3)); G.setAttribute('aLine', new THREE.BufferAttribute(this.L.a, 4)); G.setAttribute('aHow', new THREE.BufferAttribute(this.L.h, 3)); }
