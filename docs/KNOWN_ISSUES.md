@@ -44,11 +44,14 @@ Brought up to date by animation QA (phase 3). Numbers: `tools/assets/check.ts`, 
 Numbers are from `tools/probe` and `tools/assets/fight.ts audit` on 22 December.
 
 ### Combat
-- Knockdowns: 1.6 to 1.7 a fight in CPU fights, several times the real rate. Flash knockdowns are common and most are survived.
-- A duck drops the head 44 cm in five ticks (about 5 m/s). It has to beat a nine-tick jab, but it reads as a snap.
-- The whoosh of a strike is scheduled from the technique's nominal startup, not the resolved one, and still sounds when the strike is feinted.
-- `ActionKind.CatchKick` and `Taunt` are never set by any code. (`Stumble` and `Sprawl` are, since phase 3.)
-- Checks, parries and catches are 3% of contacts; `Miss` never appears as a contact event (a clean miss emits nothing), so nothing but the swing is heard for it.
+Phase 3 fixed the knockdown rate, the duck, the feint whoosh, `Stumble`, `Sprawl` and clean-miss events (see `docs/QA_LOG.md`). Still open:
+- Checks, parries and catches are still about 3% of contacts between CPUs. They pay now, and scripted players land them, but the CPU rarely gets the timing.
+- Walking a man down with hooks (`fenceTrap` in `tools/probe/exploits.ts`) wins 47% against a contender, more than any other single idea. It is a real style, but it needs no skill. Repeated body kicks win 40%.
+- Kicks at the very end of their range still reach up to about 26 cm further than the leg (was 38), jabs thrown while backing up up to 22 cm. The renderer steps the man in.
+- A head kick takes 4 ticks to show. The other commands measured show within 2.
+- Champion beats contender only 64%.
+- `CatchKick` and `Taunt` are reserved numbers that nothing sets.
+- All of this is CPU against CPU or scripts. Nobody has played it, and nobody has listened to the new swing timing.
 
 ### Grappling
 - Ground strikes look improvised: the top man in mount sits bolt upright with the idle arm raised, and hooks and elbows on the floor still turn the upper arm 130 to 177 degrees in one tick (`GnpHook` in the sprawl, `GnpElbow` in turtle, half guard and mount). Straight and body punches were fixed.

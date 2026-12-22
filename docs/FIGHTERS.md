@@ -14,23 +14,23 @@ Quick feet, quick hands, long fights. Scrambles are common and getting up is rea
 | Reach | 185 cm | 174 cm | 178 cm | 193 cm |
 | Fight weight | 70 kg | 70 kg | 70 kg | 70 kg |
 | Stance | Orthodox | Orthodox | Southpaw | Orthodox |
-| Hands | Strong | Strong | Solid | Solid |
-| Kicks | Elite | Weak | Limited | Solid |
-| Defence | Strong | Strong | Solid | Limited |
+| Hands | Solid | Strong | Solid | Solid |
+| Kicks | Strong | Weak | Limited | Solid |
+| Defence | Strong | Strong | Solid | Solid |
 | Clinch | Limited | Solid | Strong | Solid |
-| Takedowns | Weak | Limited | Elite | Solid |
+| Takedowns | Limited | Limited | Elite | Strong |
 | Staying up | Solid | Strong | Elite | Limited |
 | Ground | Weak | Limited | Strong | Strong |
 | Submissions | Weak | Weak | Limited | Elite |
 | Engine | Strong | Elite | Elite | Strong |
-| Durability | Strong | Strong | Strong | Limited |
+| Durability | Solid | Strong | Strong | Solid |
 
 ### Ruben Achterberg, “The Metronome”
 
 Technical kickboxer. Groningen, Netherlands. 17–3–0. Kickboxing champion who scores in combinations and always ends on a kick. Reads rhythm, then breaks it.
 
 - **Good at:** Combinations into low kicks, range control, clean defence
-- **Weak spots:** Flat on his back, slow starter in the clinch
+- **Weak spots:** Flat on his back, hurt when caught clean
 - **Playing him:** Stay at the end of the jab. Hands first, then finish on the leg: jab, cross, low kick. Teep him off when he crowds you.
 - **Beating him:** Get him to the fence or to the floor. His clinch and his guard are the two places he does not want to be.
 
@@ -57,9 +57,9 @@ Dominant wrestler. Decorah, Iowa, USA. 15–2–0. Two-time collegiate wrestling
 Jiu-jitsu specialist. Belém, Brazil. 19–4–1. All limbs and patience. Happy to be taken down, happier once you are inside his guard. Cipó means vine.
 
 - **Good at:** Triangles and armbars off his back, back takes, long frame
-- **Weak spots:** Thin chin, weak takedown defence
+- **Weak spots:** Soft to the body, weak takedown defence
 - **Playing him:** Range kicks first. If they come in, tie up; if they take you down, go to work from guard. Chain the armbar and the triangle.
-- **Beating him:** Do not follow him to the floor. Hurt him standing: the chin is the weak point.
+- **Beating him:** Do not follow him to the floor. Keep it standing and go to the body: nobody in the division takes it worse.
 
 ## Heavyweight, 265 lb
 
@@ -72,15 +72,15 @@ Compared with a lightweight: moves at 1.5 m/s instead of 1.95, strikes take 14% 
 | Fight weight | 107 kg | 114 kg | 110 kg | 120 kg |
 | Stance | Southpaw | Orthodox | Orthodox | Southpaw |
 | Hands | Elite | Solid | Strong | Solid |
-| Kicks | Strong | Elite | Solid | Weak |
+| Kicks | Strong | Strong | Solid | Weak |
 | Defence | Strong | Limited | Solid | Limited |
 | Clinch | Solid | Elite | Strong | Elite |
 | Takedowns | Limited | Limited | Strong | Strong |
-| Staying up | Solid | Limited | Strong | Elite |
-| Ground | Limited | Limited | Strong | Strong |
+| Staying up | Elite | Solid | Strong | Elite |
+| Ground | Limited | Limited | Solid | Solid |
 | Submissions | Weak | Weak | Solid | Solid |
-| Engine | Solid | Solid | Strong | Solid |
-| Durability | Solid | Elite | Strong | Elite |
+| Engine | Solid | Solid | Solid | Solid |
+| Durability | Strong | Elite | Strong | Elite |
 
 ### Emeka Obiora-Lund, “Cold Front”
 

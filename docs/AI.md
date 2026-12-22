@@ -9,25 +9,23 @@ Owner: Agent 5. Code: `src/sim/ai`. `createCpu(who, level, seed).think(state)` r
 
 | Level | Delay | Character |
 |---|---|---|
-| Sparring | 22 ticks | Two-strike combinations, rarely punishes, guesses in grappling |
-| Regional | 17 | Three-strike combinations, basic plan |
-| Contender | 13 | Reads damage, the clock and stance; sets up shots |
-| Champion | 12 | Four-strike combinations, parries, punishes almost every big miss |
+| Sparring | 24 ticks | Covers up when hit, mostly light strikes, never swarms |
+| Regional | 20 | Two-strike combinations, basic plan |
+| Contender | 14 | Three-strike combinations; reads damage, the clock and stance; learns favourites |
+| Champion | 12 | Four-strike combinations, parries, punishes every big miss it can reach |
+
+All levels above sparring learn what the other man leans on (`learn`): they expect it, stand where it does not work, and lift a shin on a guess against a leg kicker. Crowded, they use elbows, uppercuts and knees, and when tired they tie up or get out.
 
 Tests: `tests/unit/ai.test.ts`.
 
-## Measured (22 Dec, after integration, level 2 against level 2)
-`npx tsx tools/balance.ts --ai --n=12` (144 fights a division) for the table; win rates are the mean of four other seed sets of 192 fights each (`npx tsx tools/probe/tune.ts --wc=0 --iters=0 --n=16 --seed=5`, 9, 13, 17; heavyweight 5, 9, 13), because one set of this size moves a fighter by 8 points either way.
+## Measured (22 Dec, phase 3, level 2 against level 2)
+`tools/probe/rates.ts`, fresh seeds, on the tree with grappling commit eccd60d and the final roster: 504 fights a division (lightweight seeds 51 to 53; heavyweight seeds 41, 42, 51). One set of 168 fights moves a fighter by up to 14 points, so never judge a change by one set.
 | | Lightweight | Heavyweight |
 |---|---|---|
-| Time grappling | 32% | 41% |
-| Landed per fighter-minute, accuracy | 6.8, 49% | 6.2, 55% |
-| Finishes: KO, TKO, submission | 16%, 15%, 20% | 24%, 26%, 13% |
-| Knockdowns a fight | 1.7 | 1.6 |
-| Win rates | Varnhagen 57, Achterberg 52, Valadão 47, Quintanal 45 | Kobakhia 56, Vaskelis 50, Rawhiti-Cole 47, Obiora-Lund 47 |
+| Finishes: KO or TKO, submission | 32%, 20% | 49%, 10% |
+| Knockdowns a fight | 0.5 | 0.8 |
+| Win rates | Achterberg 57, Varnhagen 52, Valadão 46, Quintanal 45 | Vaskelis 55, Kobakhia 54, Obiora-Lund 47, Rawhiti-Cole 44 |
 
-Before integration the win rates ran from 21 to 74, lightweights were knocked out cold in 58% of fights and the referee stopped 2%.
+Ladder (`duel.ts --ladder`, 64 fights a pair, before the last small roster and leg-damage changes): regional beats sparring 86%, contender beats regional 88%, champion beats contender 64%. A scripted newcomer (slow, one or two strikes at a time, 48 fights a level) wins 63% against sparring and 13 to 19% above it. No real person has tried any level.
 
-The ladder of levels (champion over contender and so on) was not measured again after the attribute changes; `tests/unit/ai.test.ts` still shows a champion beating a sparring partner with the same body.
-
-Known gaps: knockdowns are about three times as frequent as in the sport; output is above 3 to 6 landed a minute; checks, parries and catches together are about 3% of contacts. The CPU never throws a spinning or flying strike, a lead head kick or a roll. On the floor and in the clinch it used 198 of the 242 player options in 336 fights (150 before phase 3; about a dozen of the rest are the same move on a second button). Double underhooks are still almost never reached. A player can do all of them.
+Known gaps: champion over contender is the narrowest step. Checks, parries and catches are still about 3% of contacts between CPUs. The CPU never uses the standing sprawl or switches stance by choice.
