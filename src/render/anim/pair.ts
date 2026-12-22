@@ -2,16 +2,16 @@
  * Paired poses: PairPose data (anim/grapple/poses) -> goals for both bodies, with grips that stay on the
  * other body. Frame: see grapple/poseSpec.ts. Pure TypeScript, runs in Node.
  */
-import { type Quat, type Vec, cross, len, norm, perp, q4, qbasis, qconj, qcopy, qlook, qmul, qrot, qset, qslerp, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
+import { type Quat, type Vec, cross, len, norm, perp, q4, qbasis, qconj, qcopy, qlook, qmul, qrot, qset, qslerp, smooth, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
 import type { BodyPose, LimbGoal, PairPose, V3 } from './grapple/poseSpec';
 import { CURL, FL, Goals, L_QW, THUMB, lo } from './goals';
-import { type BodySolver, type CapsuleSet } from './solver';
+import { BodySolver, type CapsuleSet } from './solver';
 import { closest, segSeg } from './collide';
 import type { Rig } from '../body/rig';
 
 export interface Frame { x: number; z: number; yaw: number }
 /** A limb held to a point on a body: 0 none, 1 own body, 2 the opponent. */
-export interface Hold { who: 0 | 1 | 2; anchor: string; off: Vec; hasOff: boolean; dir: Vec | null; planted: boolean }
+export interface Hold { who: 0 | 1 | 2; anchor: string; off: Vec; hasOff: boolean; dir: Vec | null; planted: boolean; /** goals already carry a finished orientation (they come from the standing layer) */ raw?: boolean }
 export interface BodyGoals { g: Goals; hold: Hold[] }
 export const GRIPS: Record<string, [curl: number, thumb: number]> = { open: [0.16, 0.12], fist: [1, 1], cup: [0.34, 0.1], hook: [0.6, 0.05], clasp: [0.62, 0.55], post: [0.06, 0.1] };
 const swapLR = (n: string): string => (n.endsWith('L') ? n.slice(0, -1) + 'R' : n.endsWith('R') ? n.slice(0, -1) + 'L' : n);
@@ -54,7 +54,7 @@ export function handFromPalm(o: Quat, rig: Rig, s: number, n: Vec, forearm: Vec)
 const HP = v3(), HQ4 = q4();
 /** Where one hold wants a limb right now: position into HP, orientation into HQ4, returns the orientation weight. */
 function holdTarget(h: Hold, i: number, g: Goals, me: BodySolver, opp: BodySolver, dirYaw: number): number {
-  const s = i & 1, limb = i < 2 ? me.rig.arm[s] : me.rig.leg[s], P = me.pose; vcopy(HP, g.pos[i]);
+  const s = i & 1, limb = i < 2 ? me.rig.arm[s] : me.rig.leg[s], P = me.pose; vcopy(HP, g.pos[i]); if (h.raw) { qcopy(HQ4, g.q[i]); return g.d[lo(i) + L_QW]; }
   if (h.who) {
     const t = h.who === 1 ? me : opp, an = t.rig.anchors[h.anchor]; vadd(A, an.off, h.off); t.pose.point(HP, an.bone, A);
     if (i >= FL && h.who === 2 && !h.hasOff) { surfaceNormal(B, t, h.anchor); vmad(HP, HP, B, 0.045); } // an ankle hooked on somebody sits its own radius off the skin
@@ -65,7 +65,7 @@ function holdTarget(h: Hold, i: number, g: Goals, me: BodySolver, opp: BodySolve
     if (h.who) { surfaceNormal(A, h.who === 1 ? me : opp, h.anchor); vmul(A, A, -1); vcopy(B, D); handFromPalm(HQ4, me.rig, s, A, B); return h.who === 2 ? 0.85 : 0.6; }
   } else if (h.dir) {
     dirToWorld(A, h.dir, dirYaw); norm(A); vmul(B, D, -1);
-    if (h.planted && Math.abs(A[1]) < 0.35 && P.P[limb.mid][1] > 0.25) { A[1] = 0; norm(A); vset(B, 0, 1, 0); }
+    if (h.planted && Math.abs(A[1]) < 0.35) { const w = smooth(0.14, 0.34, P.P[limb.mid][1]); A[1] *= 1 - w; norm(A); vset(C, 0, 1, 0); for (let q = 0; q < 3; q++) B[q] += (C[q] - B[q]) * w; } // a knee up means a flat sole, a knee down means laces on the mat
     qlook(HQ4, A, B); return 1;
   }
   return 0;
@@ -123,39 +123,56 @@ const ORIGIN: Frame = { x: 0, z: 0, yaw: 0 };
  */
 export class PairPlayer {
   private readonly cache = new Map<string, PairKeyGoals>();
-  readonly out: [BodyGoals, BodyGoals] = [newBodyGoals(), newBodyGoals()];
   private readonly wa: [BodyGoals, BodyGoals] = [newBodyGoals(), newBodyGoals()]; private readonly wb: [BodyGoals, BodyGoals] = [newBodyGoals(), newBodyGoals()];
-  constructor(readonly s: [BodySolver, BodySolver]) {}
+  readonly out: [Goals, Goals]; /** keys are solved on spare bodies: the live ones hold the picture on screen */ private readonly ks: [BodySolver, BodySolver];
+  /** `out`: the fighters' own goal buffers, so whatever acts on a standing man (blows, breath) also acts on a held one. */
+  constructor(readonly s: [BodySolver, BodySolver], out: [Goals, Goals] = [new Goals(), new Goals()]) { this.out = out; this.ks = [new BodySolver(s[0].rig), new BodySolver(s[1].rig)]; }
   key(id: string, pose: PairPose, top: number, mirror: boolean): PairKeyGoals {
     const k = `${id}|${top}|${mirror ? 1 : 0}`; let r = this.cache.get(k);
-    if (!r) { const t = newBodyGoals(), b = newBodyGoals(); solvePair(pose, mirror, ORIGIN, this.s[top], this.s[1 - top], t, b); r = { by: top === 0 ? [t, b] : [b, t] }; this.cache.set(k, r); }
+    if (!r) { const t = newBodyGoals(), b = newBodyGoals(); solvePair(pose, mirror, ORIGIN, this.ks[top], this.ks[1 - top], t, b); r = { by: top === 0 ? [t, b] : [b, t] }; this.cache.set(k, r); }
     return r;
   }
   /** Goals only: u = 0 at a, 1 at b. Call finish() afterwards (possibly after adding motion on top). */
   mix(a: PairKeyGoals, fa: Frame, b: PairKeyGoals, fb: Frame, u: number): void {
-    for (let i = 0; i < 2; i++) { toWorld(a.by[i].g, fa, this.wa[i].g); this.wa[i].hold = a.by[i].hold; toWorld(b.by[i].g, fb, this.wb[i].g); this.wb[i].hold = b.by[i].hold; this.out[i].g.blend(this.wa[i].g, this.wb[i].g, u); }
-    this.fa = fa; this.fb = fb; this.u = u;
+    for (let i = 0; i < 2; i++) { toWorld(a.by[i].g, fa, this.wa[i].g); this.wa[i].hold = a.by[i].hold; toWorld(b.by[i].g, fb, this.wb[i].g); this.wb[i].hold = b.by[i].hold; }
+    this.start(fa, fb, u);
+  }
+  private start(fa: Frame, fb: Frame, u: number): void { this.fa = fa; this.fb = fb; this.u = u; for (let i = 0; i < 2; i++) this.out[i].blend(this.wa[i].g, this.wb[i].g, u); }
+  /** Coming together or letting go: one end of the blend is the standing layer (world goals), the other a pair key. */
+  mixStanding(stand: [Goals, Goals], b: PairKeyGoals, fb: Frame, u: number): void {
+    for (let i = 0; i < 2; i++) { this.wa[i].g.copy(stand[i]); this.wa[i].hold = RAW; toWorld(b.by[i].g, fb, this.wb[i].g); this.wb[i].hold = b.by[i].hold; } this.start(fb, fb, u);
   }
   private fa: Frame = ORIGIN; private fb: Frame = ORIGIN; private u = 0;
   /** Re-aim grips and solve both bodies. */
   finish(top: number, passes = 3): void {
     const S = this.s, G = this.out;
-    for (let i = 0; i < 2; i++) { S[i].trunk(G[i].g); S[i].caps.update(); }
-    separate(S[top], S[1 - top], G[top].g, G[1 - top].g); for (let i = 0; i < 2; i++) { S[i].trunk(G[i].g); S[i].caps.update(); }
-    for (let p = 0; p < passes; p++) for (let i = 0; i < 2; i++) { this.aim(i); S[i].limbs(G[i].g, S[1 - i].caps); }
+    for (let i = 0; i < 2; i++) { S[i].trunk(G[i]); S[i].caps.update(); }
+    separate(S[top], S[1 - top], G[top], G[1 - top]); for (let i = 0; i < 2; i++) { S[i].trunk(G[i]); S[i].caps.update(); }
+    for (let p = 0; p < passes; p++) for (let i = 0; i < 2; i++) { this.aim(i); for (let s = 0; s < 2; s++) if (this.feet?.[i][s]) this.feet[i][s]!(G[i]); S[i].limbs(G[i], S[1 - i].caps); }
+  }
+  /** Overrides for planted feet: [fighter][foot] writes the foot goal after grips are aimed. */
+  feet: (((g: Goals) => void) | null)[][] | null = null;
+  /**
+   * From grip a to grip b. Straight, unless the straight line would drag the hand or foot close past its own shoulder or
+   * hip, where a limb would have to whip round: then it goes round at arm's length.
+   */
+  private arc(o: Vec, a: Vec, b: Vec, root: Vec, u: number): void {
+    vsub(A, a, root); vsub(B, b, root); const la = len(A), lb = len(B); vsub(C, B, A); const cc = C[0] * C[0] + C[1] * C[1] + C[2] * C[2], t = cc > 1e-8 ? Math.max(0, Math.min(1, -(A[0] * C[0] + A[1] * C[1] + A[2] * C[2]) / cc)) : 0; vmad(D, A, C, t); const w = 1 - smooth(0.45, 0.8, len(D) / Math.max(1e-4, Math.min(la, lb))); for (let k = 0; k < 3; k++) o[k] = a[k] + (b[k] - a[k]) * u; if (w <= 0 || la < 1e-3 || lb < 1e-3) return;
+    vmul(A, A, 1 / la); vmul(B, B, 1 / lb); const c = Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2])), th = Math.acos(c); if (th < 0.02) return; vcopy(C, B); if (perp(C, A) < 0.02) { vset(C, 0, 1, 0); perp(C, A); } const L = la + (lb - la) * u, cs = Math.cos(th * u) * L, sn = Math.sin(th * u) * L; for (let k = 0; k < 3; k++) o[k] += (root[k] + A[k] * cs + C[k] * sn - o[k]) * w; if (o[1] < 0.06) o[1] = 0.06;
   }
   private aim(i: number): void {
-    const me = this.s[i], opp = this.s[1 - i], g = this.out[i].g, u = this.u;
+    const me = this.s[i], opp = this.s[1 - i], g = this.out[i], u = this.u;
     for (let l = 0; l < 4; l++) {
       const ha = this.wa[i].hold[l], hb = this.wb[i].hold[l]; let w: number;
       if (u <= 0 || ha === hb) { w = holdTarget(ha, l, this.wa[i].g, me, opp, this.fa.yaw); vcopy(g.pos[l], HP); qcopy(g.q[l], HQ4); }
       else if (u >= 1) { w = holdTarget(hb, l, this.wb[i].g, me, opp, this.fb.yaw); vcopy(g.pos[l], HP); qcopy(g.q[l], HQ4); }
       else {
         const wa = holdTarget(ha, l, this.wa[i].g, me, opp, this.fa.yaw); vcopy(KP, HP); qcopy(KQ, HQ4); const wb = holdTarget(hb, l, this.wb[i].g, me, opp, this.fb.yaw);
-        for (let k = 0; k < 3; k++) g.pos[l][k] = KP[k] + (HP[k] - KP[k]) * u; if (!wa) qcopy(KQ, HQ4); else if (!wb) qcopy(HQ4, KQ); qslerp(g.q[l], KQ, HQ4, u); w = wa + (wb - wa) * u;
+        this.arc(g.pos[l], KP, HP, me.pose.P[l < 2 ? me.rig.arm[l & 1].root : me.rig.leg[l & 1].root], u); if (!wa) qcopy(KQ, HQ4); else if (!wb) qcopy(HQ4, KQ); qslerp(g.q[l], KQ, HQ4, u); w = wa + (wb - wa) * u;
       }
       g.d[lo(l) + L_QW] = w;
     }
   }
 }
 const KP = v3(), KQ = q4();
+const RAW: Hold[] = [0, 1, 2, 3].map(() => ({ who: 0, anchor: '', off: v3(), hasOff: false, dir: null, planted: false, raw: true }));

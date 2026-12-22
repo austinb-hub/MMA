@@ -92,15 +92,15 @@ export class FighterMesh {
   }
   private hair(g: THREE.InstancedBufferGeometry): THREE.Mesh {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, side: THREE.DoubleSide });
-    patch(m, this.u, { pars: 'attribute vec2 hairLen; attribute float layer; varying vec3 vH; varying float vLayer; varying float vLen;', bind: /* glsl */`vLayer = layer; vLen = hairLen.x; vH = vec3(uv, hairLen.y); float hk = hairLen.y;
+    patch(m, this.u, { pars: 'attribute vec4 hairLen; attribute float layer; varying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin;', bind: /* glsl */`vSkin = hairLen.zw; vLayer = layer; vLen = hairLen.x; vH = vec3(uv, hairLen.y); float hk = hairLen.y;
         vec3 comb = hk < .5 ? vec3(0., -.2, .1) : hk < 1.5 ? vec3(.12, .05, .55) : hk < 2.5 ? vec3(0., -.12, 0.) : hk < 3.5 ? vec3(0.) : hk < 4.5 ? vec3(0., .25, -.9) : vec3(0., -.75, .05); vec3 dir = normalize(bindN + comb * layer * (hk > 4.5 ? .8 : 1.)); transformed += dir * hairLen.x * layer + bindN * .0006;` }, (s) => s
-      .replace('#include <common>', '#include <common>\nvarying vec3 vH; varying float vLayer; varying float vLen; uniform vec3 uHair; uniform sampler2D uStrand;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin; uniform vec3 uHair; uniform sampler2D uStrand, uMask;')
       .replace('#include <map_fragment>', /* glsl */`float hk = vH.z; vec2 p = vH.xy; float need = vLayer, shade = 1.;
         if (hk < .5) p *= 38.; else if (hk < 1.5) { p = p * vec2(22., 17.) + vec2(.02, -.25) * vLayer; } else if (hk < 2.5) { float w = vLayer * 7. + p.x * 130.; p = p * 13. + vec2(sin(w), cos(w + p.y * 90.)) * .045 * vLayer; }
         else if (hk < 3.5) { float row = abs(fract(p.x / .0165) - .5) * 2.; float br = .75 + .25 * sin(p.y * 900. + step(.5, fract(p.x / .033)) * 3.14); need = vLayer / max(.02, (1. - smoothstep(.55, .95, row)) * br); shade = .55 + .6 * br * (1. - row); p *= 30.; }
         else if (hk < 4.5) { p *= vec2(34., 7.); } else { float w = vLayer * 4. + p.y * 160.; p = p * 24. + vec2(sin(w), cos(w)) * .05 * vLayer; }
-        vec4 st = texture2D(uStrand, p); if (vLen * 1000. < 1.1 + st.g * .8 || st.r < need * .93 + .02) discard;
-        diffuseColor.rgb = uHair * (.42 + .75 * vLayer) * (.75 + .5 * st.g) * shade;`)
+        vec4 st = texture2D(uStrand, p); float dens = texture2D(uMask, vSkin).b; if (dens < .30 + .45 * st.g * (1. - .5 * vLayer) || vLen < .0008 || st.r < need * .93 + .02 + .5 * (1. - smoothstep(.35, .95, dens))) discard;
+        diffuseColor.rgb = (uHair + .012) * (.5 + .9 * vLayer) * (.75 + .5 * st.g) * shade;`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .35 + .65 * vLayer; reflectedLight.directDiffuse *= .4 + .6 * vLayer; reflectedLight.directSpecular *= .25 + .5 * vLayer; reflectedLight.indirectSpecular *= .3;'), 'dq-hair');
     const o = this.add(g, m, false); return o;
   }

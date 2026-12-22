@@ -2,16 +2,16 @@
 import type { MatchAnim } from '../../src/render/anim/match';
 import type { FighterAnim } from '../../src/render/anim/fighter';
 import { closest, segSeg } from '../../src/render/anim/collide';
-import { len, q4, qlog, qrel, twistAngle, v3, vsub } from '../../src/render/core/q';
+import { len, q4, qlog, qrel, qrotInv, twistAngle, v3, vsub } from '../../src/render/core/q';
 import type { CapsuleSet } from '../../src/render/anim/solver';
 
 export interface Report {
   frames: number; /** worst slide of the ball of a planted foot in one tick, and mean speed while planted */ skateMax: number; skateSpeed: number;
-  floor: number; own: number; opp: number; popTrunk: number; popArm: number; popLeg: number; popWhere: string; popArmAt: string; wrist: number; neck: number; spine: number; knee: number; weapon: number;
+  floor: number; own: number; opp: number; popTrunk: number; popArm: number; popLeg: number; popWhere: string; popArmAt: string; wrist: number; neck: number; spine: number; knee: number; weapon: number; floorAt: string; /** upper-arm roll, and how far behind the chest an elbow gets while above the shoulder */ roll: number; behind: number;
 }
 const DEG = 180 / Math.PI, hit = closest(), Q = q4(), V = v3(), U = v3();
 export class Meter {
-  r: Report = { frames: 0, skateMax: 0, skateSpeed: 0, floor: 0, own: 0, opp: 0, popTrunk: 0, popArm: 0, popLeg: 0, popWhere: '', popArmAt: '', wrist: 0, neck: 0, spine: 0, knee: 0, weapon: 0 };
+  r: Report = { frames: 0, skateMax: 0, skateSpeed: 0, floor: 0, own: 0, opp: 0, popTrunk: 0, popArm: 0, popLeg: 0, popWhere: '', popArmAt: '', wrist: 0, neck: 0, spine: 0, knee: 0, weapon: 0, floorAt: '', roll: 0, behind: 0 };
   private prev: { q: Float64Array; toe: number[][]; planted: boolean[] }[] = []; private skateSum = 0; private skateN = 0; ignoreLimb = -1;
   constructor(private readonly an: MatchAnim) {}
   /** Call after every tick. tag names the moment for the worst-offender report. striker: fighter whose striking limb may touch the opponent. */
@@ -25,9 +25,10 @@ export class Meter {
         for (let b = 0; b < rig.n; b++) { const n = rig.names[b]; if (/^f\d|^eye|jaw|T[LR]$|delt|glute|toe/.test(n)) continue; const o = b * 4, d = Math.abs(L[o] * old.q[o] + L[o + 1] * old.q[o + 1] + L[o + 2] * old.q[o + 2] + L[o + 3] * old.q[o + 3]), a = 2 * Math.acos(Math.min(1, d)) * DEG, k = /arm|hand|clav/.test(n) ? 'popArm' : /thigh|shin|foot/.test(n) ? 'popLeg' : 'popTrunk'; if (a > R[k]) { R[k] = a; if (k === 'popArm') R.popArmAt = `${n} ${tag}`; else R.popWhere = `${n} ${tag}`; } }
       }
       this.prev[i] = { q: L, toe, planted };
-      for (const c of f.solver.caps.all) { if (/hand|foot/.test(c.name)) continue; const y = Math.min(c.a[1], c.b[1]) - c.r; if (-y > R.floor) R.floor = -y; }
+      for (const c of f.solver.caps.all) { if (/hand|foot/.test(c.name)) continue; const y = Math.min(c.a[1], c.b[1]) - c.r; if (-y > R.floor) { R.floor = -y; R.floorAt = c.name; } }
       for (const n of ['footL', 'footR']) { const c = f.solver.caps.by[n], y = Math.min(c.a[1], c.b[1]) - c.r; if (-y > R.floor) R.floor = -y; }
       const o = this.an.f[1 - i]; R.own = Math.max(R.own, pen(f.solver.caps, f.solver.caps, true, '')); R.opp = Math.max(R.opp, pen(f.solver.caps, o.solver.caps, false, i === striker ? limb : ''));
+      for (let s = 0; s < 2; s++) { R.roll = Math.max(R.roll, Math.abs(f.solver.roll(s)) * DEG); const u = p.W[id.upper]; vsub(V, p.P[rig.arm[s].end], p.P[rig.arm[s].root]); qrotInv(V, u, V); if (V[1] > 0.02) R.behind = Math.max(R.behind, -V[2]); }
       for (let s = 0; s < 2; s++) { const l = rig.arm[s]; qrel(Q, p.W[id[s ? 'farmTR' : 'farmTL']], p.W[l.end]); qlog(V, Q); R.wrist = Math.max(R.wrist, len(V) * DEG); vsub(V, p.P[rig.leg[s].end], p.P[rig.leg[s].mid]); vsub(U, p.P[rig.leg[s].mid], p.P[rig.leg[s].root]); }
       qrel(Q, p.W[id.upper], p.W[id.head]); qlog(V, Q); R.neck = Math.max(R.neck, len(V) * DEG); qrel(Q, p.W[id.hips], p.W[id.upper]); R.spine = Math.max(R.spine, Math.abs(twistAngle(Q, [0, 1, 0])) * DEG);
     }

@@ -1,11 +1,13 @@
 /** Both fighters for one frame: interpolates the two sim states and runs whichever layer owns each body. No DOM, no WebGL. */
 import type { MatchState } from '../../shared/state';
-import { ActionKind } from '../../shared/ids';
-import { type Vec, v3, vset } from '../core/q';
+import { MatchPhase, Mode } from '../../shared/ids';
+import { BREAK, DECISION, INTRO, STOPPED_TICKS } from '../../sim/match/timing';
+import { type Vec, smooth, v3, vset } from '../core/q';
 import type { Rig } from '../body/rig';
 import type { ClipLibrary } from './clips';
 import { FighterAnim, type FView, newView } from './fighter';
 import type { Pose } from './solver';
+import { GrappleLayer } from './grapple/layer';
 
 const lerpA = (a: number, b: number, t: number): number => a + (b - a - 2 * Math.PI * Math.round((b - a) / (2 * Math.PI))) * t;
 export function fillView(o: FView, p: MatchState, c: MatchState, i: number, al: number): FView {
@@ -18,14 +20,31 @@ export function fillView(o: FView, p: MatchState, c: MatchState, i: number, al: 
 }
 export class MatchAnim {
   readonly f: [FighterAnim, FighterAnim]; readonly v: [FView, FView] = [newView(), newView()];
-  readonly head: [Vec, Vec] = [v3(), v3()]; private readonly lx = [0, 0]; private readonly lz = [0, 0]; private started = false;
-  constructor(rigs: [Rig, Rig], readonly roster: [number, number], lib: ClipLibrary) { this.f = [new FighterAnim(rigs[0], roster[0], lib), new FighterAnim(rigs[1], roster[1], lib)]; }
+  readonly head: [Vec, Vec] = [v3(), v3()]; private readonly lx = [0, 0]; private readonly lz = [0, 0]; private started = false; private readonly pair: GrappleLayer; private n = 0;
+  constructor(rigs: [Rig, Rig], readonly roster: [number, number], lib: ClipLibrary) { this.f = [new FighterAnim(rigs[0], roster[0], lib), new FighterAnim(rigs[1], roster[1], lib)]; this.pair = new GrappleLayer(this.f); }
+  /** Hand the referee lifts at the decision, or null. */ readonly lifted = v3(); liftBy: 0 | 1 | -1 = -1;
+  /** Behaviour around the fighting: glove touch, stools, the winner's arms. */
+  private stage(s: MatchState): void {
+    const t = s.phaseT, A = s.fighters[0], B = s.fighters[1]; this.liftBy = -1;
+    for (let i = 0; i < 2; i++) {
+      const m = this.f[i].mood, f = s.fighters[i], up = f.mode === Mode.Standing || f.mode === Mode.Walkout; m.ease = 0; m.arms = 0; m.sit = 0; m.touch = 0; m.lifted = -1;
+      if (s.phase === MatchPhase.Intro) { m.touch = smooth(INTRO.touch - 6, INTRO.touch + 14, t) * (1 - smooth(INTRO.touch + 26, INTRO.touch + 46, t)); m.arms = t < INTRO.centre && (i === 0 ? t > 90 && t < 200 : t > INTRO.red + 90 && t < INTRO.red + 200) && this.f[i].def.style.swagger > 0.3 ? 1 : 0; }
+      else if (s.phase === MatchPhase.RoundBreak) { m.ease = 1; const still = Math.hypot(f.vx, f.vz) < 0.03; m.sit = still && t > 200 && t < BREAK.walkOut - 60 ? 1 : 0; }
+      else if (s.phase === MatchPhase.Stopped && up) { m.ease = 1; m.arms = s.winner === i ? smooth(50, 80, t) * (1 - smooth(STOPPED_TICKS - 120, STOPPED_TICKS - 60, t)) : 0; }
+      else if (s.phase >= MatchPhase.Decision && up) { m.ease = 1; if (s.winner === i && t > DECISION.reveal - 4 && s.phase === MatchPhase.Decision) { const rx = s.ref.x - f.x, rz = s.ref.z - f.z, left = rx * Math.cos(f.yaw) - rz * Math.sin(f.yaw) > 0; m.lifted = left ? 0 : 1; this.liftBy = i as 0 | 1; } }
+    }
+    const mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2, h = 1.28 * (this.f[0].rig.k + this.f[1].rig.k) / 2; for (let i = 0; i < 2; i++) { const f = s.fighters[i], d = Math.hypot(f.x - mx, f.z - mz) || 1; vset(this.f[i].touchAt, mx + ((f.x - mx) / d) * 0.055, h, mz + ((f.z - mz) / d) * 0.055); }
+  }
   pose(i: number): Pose { return this.f[i].pose; }
   update(p: MatchState, c: MatchState, alpha: number, dt: number): void {
     for (let i = 0; i < 2; i++) fillView(this.v[i], p, c, i, alpha);
     const cut = [0, 1].map((i) => !this.started || Math.hypot(this.v[i].x - this.lx[i], this.v[i].z - this.lz[i]) > 0.5);
     for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.v[i]; if (!this.started) vset(this.head[i], w.x, 1.6 * f.rig.k, w.z); else f.headCentre(this.head[i], f.pose); }
-    for (let i = 0; i < 2; i++) { this.f[i].frame(this.v[i], dt, this.started ? this.f[1 - i].solver.caps : undefined, this.head[1 - i], cut[i]); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
-    this.started = true; void ActionKind;
+    this.stage(c); for (let i = 0; i < 2; i++) if (cut[i]) this.f[i].solver.forget(); else this.f[i].solver.begin(dt);
+    const held = GrappleLayer.active(c) && this.pair.update(p, c, alpha, dt, this.v, (i) => this.f[i].update(this.v[i], dt, undefined, this.head[1 - i], cut[i]));
+    if (held) for (let i = 0; i < 2; i++) { this.f[i].grounded = true; this.f[i].finish(this.v[i], dt, 8 * 4096, 0); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
+    else { this.pair.rest(); if (++this.n % 4 === 0) this.pair.prepare(); }
+    if (!held) for (let i = 0; i < 2; i++) { this.f[i].frame(this.v[i], dt, this.started ? this.f[1 - i].solver.caps : undefined, this.head[1 - i], cut[i]); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
+    this.started = true; if (this.liftBy !== -1) { const f = this.f[this.liftBy], p2 = f.pose, q = p2.P[p2.rig.id[f.mood.lifted ? 'handR' : 'handL']]; vset(this.lifted, q[0], q[1] - 0.05, q[2]); }
   }
 }

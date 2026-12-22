@@ -12,7 +12,7 @@ import { closest, segSeg } from './collide';
 
 const DEG = Math.PI / 180;
 export const LIMITS = {
-  spineSwing: 75 * DEG, spineTwist: 50 * DEG, neck: 72 * DEG,
+  shoulderRoll: 105 * DEG, spineSwing: 75 * DEG, spineTwist: 50 * DEG, neck: 72 * DEG,
   wristSwing: 62 * DEG, forearmTwistIn: 95 * DEG, forearmTwistOut: 85 * DEG,
   ankleDorsi: 32 * DEG, anklePlantar: 55 * DEG, ankleTwist: 38 * DEG, elbowMin: 0.3 /* folded reach as a fraction of arm length */, kneeMin: 0.36,
 };
@@ -95,10 +95,11 @@ export class BodySolver {
     qaxis(QA, 0, 1, 0, -e * clampN(prot, -0.35, 0.6)); qaxis(QB, 0, 0, 1, e * clampN(elev, -0.2, 0.7)); qmul(QA, QA, QB); qmul(P.W[c], w, QA); P.fk(u);
   }
 
-  limbs(g: Goals, opp?: CapsuleSet): void {
+  /** `except`: a limb already placed by joint(). */
+  limbs(g: Goals, opp?: CapsuleSet, except = -1): void {
     this.caps.update();
-    for (let s = 0; s < 2; s++) this.leg(g, s, opp);
-    for (let s = 0; s < 2; s++) this.arm(g, s, opp);
+    for (let s = 0; s < 2; s++) if (except !== 2 + s) this.leg(g, s, opp);
+    for (let s = 0; s < 2; s++) if (except !== s) this.arm(g, s, opp);
     this.caps.update();
   }
 
@@ -108,17 +109,41 @@ export class BodySolver {
       if (c.name === 'neck' || c.name === 'shoulders') continue; vsub(V1, c.b, c.a); vsub(V2, t, c.a); const l = dot(V1, V1), u = l > 1e-9 ? clampN(dot(V2, V1) / l, 0, 1) : 0; vmad(V3, c.a, V1, u); vsub(V3, t, V3); const d = len(V3), m = c.r + r; if (d < m && d > 1e-4) vmad(t, t, V3, ((m - d) / d) * this.avoid);
     }
   }
+  /**
+   * Per-frame memory of where each elbow and knee pointed (HL, HR, FL, FR), so that when two poses disagree by half a turn
+   * the joint swings round at a human speed instead of flipping. begin() once per frame; without it there is no limit.
+   */
+  private readonly ref = [v3(), v3(), v3(), v3()]; private readonly now = [v3(), v3(), v3(), v3()]; private known = false; private turn = 0;
+  /** Limbs exempt this frame: the one doing the hitting goes where the technique says. */ readonly loose = [false, false, false, false];
+  begin(dt: number): void { this.loose.fill(false); if (this.turn > 0) { for (let i = 0; i < 4; i++) vcopy(this.ref[i], this.now[i]); this.known = true; } else this.known = false; this.turn = dt; }
+  forget(): void { this.known = false; this.turn = 0; }
   /** Shared two-bone solve. Writes mid joint, end joint and both segment rotations; returns the reach error. */
-  private two(l: LimbDef, target: Vec, pole: Vec, min: number): number {
+  private two(l: LimbDef, target: Vec, pole: Vec, min: number, limb: number): number {
     const P = this.pose, S = P.P[l.root], D = T1; vsub(D, target, S); const want = norm(D), max = (l.a + l.b) * 0.9985;
     const c = clampN(want, (l.a + l.b) * min, max), p = T2; vcopy(p, pole);
     if (perp(p, D) < 1e-5) { vset(p, 0, 0, 1); if (perp(p, D) < 1e-3) { vset(p, 1, 0, 0); perp(p, D); } }
     const x = (c * c + l.a * l.a - l.b * l.b) / (2 * c), h = Math.sqrt(Math.max(0, l.a * l.a - x * x));
-    const M = P.P[l.mid], E = P.P[l.end]; vmad(M, S, D, x); vmad(M, M, p, h); vmad(E, S, D, c);
-    cross(X, p, D); // hinge
+    const leg = limb > 1;
+    if (this.known && this.turn > 0 && !this.loose[limb]) { // speed limit
+      vcopy(T3, this.ref[limb]); if (perp(T3, D) > 0.2) { const c0 = clampN(dot(T3, p), -1, 1), a = Math.acos(c0), mx = (leg ? 20 : 30) * this.turn; if (a > mx) { cross(T4, T3, p); const sg = dot(T4, D) >= 0 ? 1 : -1; cross(T4, D, T3); for (let i = 0; i < 3; i++) p[i] = T3[i] * Math.cos(mx) + T4[i] * sg * Math.sin(mx); } }
+    }
+    { // the joint stays above the canvas: turn the pole up just far enough
+      const low = (leg ? 0.058 : 0.045) - S[1] - D[1] * x; if (h > 0.01 && p[1] * h < low) { vset(T3, 0, 1, 0); const uy = perp(T3, D); if (uy > 0.05) { const q = Math.min(1, low / (h * uy)), sn = Math.sqrt(1 - q * q); cross(T4, D, T3); const sg = dot(T4, p) >= 0 ? 1 : -1; for (let i = 0; i < 3; i++) p[i] = T3[i] * q + T4[i] * sg * sn; } }
+    }
+    vcopy(this.now[limb], p);
+    const M = P.P[l.mid], E = P.P[l.end]; vmad(M, S, D, x); vmad(M, M, p, h); vmad(E, S, D, c); cross(X, p, D); this.orient(l, X); return Math.max(0, want - max);
+  }
+  /** Segment rotations from joint positions and a hinge axis. */
+  private orient(l: LimbDef, X: Vec): void {
+    const P = this.pose, S = P.P[l.root], M = P.P[l.mid], E = P.P[l.end];
     vsub(T3, M, S); norm(T3); vcopy(T4, X); perp(T4, T3); cross(Y, T3, T4); qbasis(QA, T4, Y, T3); qconj(QB, l.fUp); qmul(P.W[l.root], QA, QB);
     vsub(T3, E, M); norm(T3); vcopy(T4, X); perp(T4, T3); cross(Y, T3, T4); qbasis(QA, T4, Y, T3); qconj(QB, l.fLo); qmul(P.W[l.mid], QA, QB);
-    return Math.max(0, want - max);
+  }
+  /** Put elbow or knee exactly along `up` and hang the outer segment along `lo`, blended by w over whatever the limb was doing. For blows landed with the joint itself. */
+  joint(g: Goals, limb: number, up: Vec, low: Vec, w: number): void {
+    const s = limb & 1, l = limb < 2 ? this.rig.arm[s] : this.rig.leg[s], P = this.pose, S = P.P[l.root], M = P.P[l.mid], E = P.P[l.end]; if (limb < 2) this.arm(g, s); else this.leg(g, s);
+    vsub(V4, M, S); norm(V4); vsub(V5, E, M); norm(V5); for (let i = 0; i < 3; i++) { V4[i] += (up[i] - V4[i]) * w; V5[i] += (low[i] - V5[i]) * w; } norm(V4); norm(V5); vmad(M, S, V4, l.a); vmad(E, M, V5, l.b); cross(V1, V4, V5); if (norm(V1) < 0.05) { vset(V1, 1, 0, 0); qrot(V1, P.W[l.root], V1); } this.orient(l, V1); vcopy(this.now[limb], V4);
+    if (limb < 2) { qcopy(this.handQ[s], P.W[l.mid]); this.dressArm(g, s); } else { qaxis(QD, 1, 0, 0, 0.5); qmul(P.W[l.end], P.W[l.mid], QD); this.dressLeg(g, s); }
   }
 
   /** Swing the elbow/knee about the root-end line so the limb leaves any body it cuts through. Continuous in its inputs. */
@@ -139,17 +164,33 @@ export class BodySolver {
   }
 
   arm(g: Goals, s: number, opp?: CapsuleSet): void {
-    const P = this.pose, W = P.W, rig = this.rig, id = this.ids, n = s ? 'R' : 'L', l = rig.arm[s], hand = l.end, qw = g.d[lo(s) + L_QW], Wh = this.handQ[s], T = this.wrist[s], pole = VP;
+    const P = this.pose, rig = this.rig, n = s ? 'R' : 'L', l = rig.arm[s], qw = g.d[lo(s) + L_QW], Wh = this.handQ[s], T = this.wrist[s], pole = VP;
     vcopy(pole, g.pole[s]); const R = this.caps.by;
     for (let it = 0; it < 4; it++) {
-      if (it === 0) { if (qw > 0) qcopy(Wh, g.q[s]); else { vcopy(T, g.pos[s]); this.two(l, T, pole, LIMITS.elbowMin); qcopy(Wh, W[l.mid]); } }
+      if (it === 0) { if (qw > 0) qcopy(Wh, g.q[s]); else { vcopy(T, g.pos[s]); this.two(l, T, pole, LIMITS.elbowMin, s); qcopy(Wh, P.W[l.mid]); } }
       // the goal is the palm, the chain ends at the wrist
       qrot(V4, Wh, rig.palmPoint[s]); vsub(T, g.pos[s], V4);
       if (T[1] < 0.045) T[1] = 0.045;
       this.clear(T, 0.03);
-      this.miss[s] = this.two(l, T, pole, LIMITS.elbowMin); this.wristLimit(g, s, qw, Wh);
+      this.miss[s] = this.two(l, T, pole, LIMITS.elbowMin, s); this.wristLimit(g, s, qw, Wh);
       if (it < 3) this.swivel(l, pole, R['uarm' + n].r, R['farm' + n].r, [this.caps.torso, opp?.torso, opp?.arms, opp?.legs], 'neck', 0.05);
     }
+    this.shoulder(l, T, s); if (qw > 0) this.wristLimit(g, s, qw, Wh); else qcopy(Wh, P.W[l.mid]);
+    this.dressArm(g, s);
+  }
+  /** How far the upper arm is rolled about its own axis from rest, relative to the shoulder blade. */
+  roll(s: number): number { const l = this.rig.arm[s]; qrel(QA, this.pose.W[this.ids[s ? 'clavR' : 'clavL']], this.pose.W[l.root]); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1; return twistAngle(QA, l.dUp); }
+  /** A shoulder rolls about a right angle each way and no further; past that the elbow has to come round. */
+  private shoulder(l: LimbDef, T: Vec, s: number): void {
+    const P = this.pose;
+    for (let k = 0; k < 2; k++) {
+      const r = this.roll(s), over = Math.abs(r) - LIMITS.shoulderRoll; if (over < 0.01) return; vsub(V1, P.P[l.end], P.P[l.root]); norm(V1); vsub(V2, P.P[l.mid], P.P[l.root]); if (perp(V2, V1) < 0.02) return; cross(V3, V1, V2); const a = Math.min(over, 1.2);
+      for (const sg of [1, -1]) { for (let i = 0; i < 3; i++) VQ[i] = V2[i] * Math.cos(a) + V3[i] * sg * Math.sin(a); this.two(l, T, VQ, LIMITS.elbowMin, s); if (Math.abs(this.roll(s)) < Math.abs(r)) break; }
+    }
+  }
+  /** Everything downstream of the two arm segments: twist, deltoid, hand, fingers. */
+  private dressArm(g: Goals, s: number): void {
+    const P = this.pose, W = P.W, id = this.ids, n = s ? 'R' : 'L', l = this.rig.arm[s], hand = l.end, Wh = this.handQ[s];
     qcopy(W[hand], Wh);
     // share the forearm's twist
     qrel(QA, W[l.mid], Wh); const tw = twistAngle(QA, l.dLo); vcopy(T1, l.dLo);
@@ -172,7 +213,7 @@ export class BodySolver {
     const l = this.rig.arm[s], F = this.pose.W[l.mid], a = l.dLo;
     if (qw <= 0) { qcopy(out, F); return; }
     qrel(QA, F, g.q[s]); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1;
-    const raw = twistAngle(QA, a), e = s ? -1 : 1; qaxis(QB, a[0], a[1], a[2], -raw); qmul(QC, QA, QB); qlog(T1, QC); const sw = len(T1); if (sw > LIMITS.wristSwing) vmul(T1, T1, LIMITS.wristSwing / sw);
+    const raw = twistAngle(QA, a), e = s ? -1 : 1; qw *= 1 - smooth(2.1, 2.9, Math.abs(raw)); // half a turn away there is no right answer: let the wrist go neutral qaxis(QB, a[0], a[1], a[2], -raw); qmul(QC, QA, QB); qlog(T1, QC); const sw = len(T1); if (sw > LIMITS.wristSwing) vmul(T1, T1, LIMITS.wristSwing / sw);
     const tw = (raw * e > 0 ? Math.min(raw * e, LIMITS.forearmTwistIn) : Math.max(raw * e, -LIMITS.forearmTwistOut)) * e;
     vmul(T1, T1, qw); qexp(QC, T1); qaxis(QB, a[0], a[1], a[2], tw * qw); qmul(QC, QC, QB); qmul(out, F, QC);
   }
@@ -190,10 +231,13 @@ export class BodySolver {
     P.fk(l.root); vcopy(pole, g.pole[limb]); vcopy(T, g.pos[limb]); const Wf = W[foot], R = this.caps.by;
     if (qw > 0) { qcopy(Wf, g.q[limb]); this.sole(s, Wf, T); }
     for (let it = 0; it < 4; it++) {
-      this.miss[limb] = this.two(l, T, pole, LIMITS.kneeMin); this.ankleLimit(g, s, qw, Wf); if (qw <= 0) this.sole(s, Wf, T); else if (this.plant[s]) { const r = rig.rest, a = foot * 3, b = toe * 3; vset(T4, r[b] - r[a], r[b + 1] - r[a + 1], r[b + 2] - r[a + 2]); qrot(T3, g.q[limb], T4); vadd(T, g.pos[limb], T3); qrot(T3, Wf, T4); vsub(T, T, T3); }
+      this.miss[limb] = this.two(l, T, pole, LIMITS.kneeMin, limb); this.ankleLimit(g, s, qw, Wf); if (!this.plant[s] || qw <= 0) this.sole(s, Wf, T); else { const r = rig.rest, a = foot * 3, b = toe * 3; vset(T4, r[b] - r[a], r[b + 1] - r[a + 1], r[b + 2] - r[a + 2]); qrot(T3, g.q[limb], T4); vadd(T, g.pos[limb], T3); qrot(T3, Wf, T4); vsub(T, T, T3); }
       if (it < 2) this.swivel(l, pole, R['thigh' + n].r, R['shin' + n].r, [opp?.torso, opp?.legs, opp?.arms, this.otherLeg(s)], '', 0.06);
     }
-    P.fk(l.mid);
+    this.dressLeg(g, s);
+  }
+  private dressLeg(g: Goals, s: number): void {
+    const P = this.pose, W = P.W, id = this.ids, n = s ? 'R' : 'L', l = this.rig.leg[s], toe = id['toe' + n], Wf = W[l.end]; P.fk(l.mid); P.fk(l.end);
     // glutes and hip crease follow half way
     qslerp(W[id['glute' + n]], W[id.hips], W[l.root], 0.5); vcopy(P.P[id['glute' + n]], P.P[l.root]);
     P.fk(toe); const toeW = W[toe]; qcopy(toeW, Wf);
@@ -217,8 +261,8 @@ export class BodySolver {
     // relaxed foot: slightly pointed
     qaxis(QD, 1, 0, 0, 0.35); qmul(QD, F, QD);
     if (qw <= 0) { qcopy(out, QD); return; }
-    qrel(QA, F, g.q[2 + s]); qlog(T1, QA); T1[0] = clampN(T1[0], -LIMITS.ankleDorsi, LIMITS.anklePlantar); T1[1] = clampN(T1[1], -LIMITS.ankleTwist, LIMITS.ankleTwist); T1[2] = clampN(T1[2], -LIMITS.ankleTwist, LIMITS.ankleTwist);
+    qrel(QA, F, g.q[2 + s]); qlog(T1, QA); qw *= 1 - smooth(1.7, 2.6, len(T1)); T1[0] = clampN(T1[0], -LIMITS.ankleDorsi, LIMITS.anklePlantar); T1[1] = clampN(T1[1], -LIMITS.ankleTwist, LIMITS.ankleTwist); T1[2] = clampN(T1[2], -LIMITS.ankleTwist, LIMITS.ankleTwist);
     qexp(QA, T1); qmul(QA, F, QA); if (qw < 1) qslerp(out, QD, QA, qw); else qcopy(out, QA);
   }
 }
-const V1 = v3(), V2 = v3(), V3 = v3(), V4 = v3(), V5 = v3(), VP = v3();
+const V1 = v3(), V2 = v3(), V3 = v3(), V4 = v3(), V5 = v3(), VP = v3(), VQ = v3();

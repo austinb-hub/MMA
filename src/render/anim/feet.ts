@@ -24,7 +24,10 @@ export class Feet {
     const mk = (): Foot => ({ x: 0, z: 0, yaw: 0, y: 0, down: true, t: 0, dur: 0.2, fx: 0, fz: 0, fyaw: 0, gx: 0, gz: 0, gyaw: 0, lift: 0.05, heel: 0, held: false, ankle: v3(), q: q4(), rest: 0, since: 9 }); this.f = [mk(), mk()];
   }
   /** Where foot i belongs for a root at (x,z,yaw). */
+  /** When a pair pose owns the stance, its foot positions replace the stance: [x, z, yaw] per foot. */
+  over: [number, number, number][] | null = null;
   private home(i: number, x: number, z: number, yaw: number, s: StanceSpot, o: Vec): number {
+    if (this.over) { const q = this.over[i]; o[0] = q[0]; o[2] = q[1]; return q[2]; }
     const lead = i === s.lead, e = i ? -1 : 1, fw = lead ? s.fwdLead : s.fwdRear, side = s.side * e, sn = Math.sin(yaw), cs = Math.cos(yaw);
     o[0] = x + sn * fw + cs * side; o[2] = z + cs * fw - sn * side; return yaw + (lead ? s.toeLead : s.toeRear) * (s.lead ? -1 : 1);
   }

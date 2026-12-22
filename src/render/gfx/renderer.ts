@@ -51,7 +51,7 @@ class Renderer implements MatchRenderer {
       const effort = f.action.kind === ActionKind.Strike ? 1 : f.mode === Mode.Grappling ? 0.55 : 0, pain = f.react.t < 26 ? Math.min(1, f.react.mag) : f.body.stun * 0.5;
       this.meshes[i].update(p, dt, f, { sweat: this.sweat[i], flush: Math.min(1, 0.15 + (1 - f.stamina) * 0.6 + f.body.wind * 0.4) }, { jaw: g[JAW], lids: f.mode === Mode.Unconscious ? 1 : g[LID], effort, pain });
     }
-    this.ref!.update(prev, curr, alpha, dt, an.head, null); this.refMesh!.update(this.ref!.solver.pose, dt, null, { sweat: 0.1, flush: 0.1 }, { jaw: 0, lids: 0, effort: 0, pain: 0 });
+    this.ref!.update(prev, curr, alpha, dt, an.head, an.liftBy >= 0 ? an.lifted : null); A.stools(curr); this.refMesh!.update(this.ref!.solver.pose, dt, null, { sweat: 0.1, flush: 0.1 }, { jaw: 0, lids: 0, effort: 0, pain: 0 });
     this.excite = Math.max(0, this.excite - dt * 0.35); this.op.update(dt, this.sub, local, curr, ground);
     A.update(dt, this.op.cam.position, (this.sub[0].x + this.sub[1].x) / 2, (this.sub[0].z + this.sub[1].z) / 2, this.excite + (curr.phase === MatchPhase.Stopped ? 0.8 : 0));
     if (!this.skipDraw) this.gl.render(this.scene, this.op.cam); this.governor(dt);

@@ -5,6 +5,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAGE_APOTHEM, CAGE_SIDES } from '../../shared/constants';
+import { MatchPhase } from '../../shared/ids';
+import type { MatchState } from '../../shared/state';
+import { BREAK } from '../../sim/match/timing';
 import { CAGE_NORMALS_X, CAGE_NORMALS_Z } from '../../sim/cage';
 
 export const FENCE_H = 1.78, FLOOR_DROP = 1.25;
@@ -40,7 +43,7 @@ export class Arena {
   private readonly hits = { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -9, 0, 0)) }; private next = 0; private readonly vel = [0, 0, 0, 0];
   private readonly time = { value: 0 }; private readonly excite = { value: 0 };
   private readonly stain: CanvasRenderingContext2D; private readonly stainTex: THREE.CanvasTexture; private stainDirty = false; private stainWait = 0;
-  private readonly crowd: THREE.InstancedMesh; private readonly beams: THREE.Mesh; private readonly junk: { dispose(): void }[] = [];
+  private readonly crowd: THREE.InstancedMesh; private readonly beams: THREE.Mesh; private readonly stool: THREE.Mesh[]; private readonly junk: { dispose(): void }[] = [];
 
   constructor(r: THREE.WebGLRenderer, scene: THREE.Scene) {
     const G = this.group, keep = <T extends { dispose(): void }>(x: T): T => { this.junk.push(x); return x; };
@@ -85,6 +88,8 @@ export class Arena {
       }
     }
     this.crowd.count = n; this.crowd.frustumCulled = false; G.add(this.crowd);
+    // ---- corner stools
+    { const seat = new THREE.CylinderGeometry(0.19, 0.17, 0.07, 20), leg = new THREE.CylinderGeometry(0.05, 0.16, 0.36, 12); seat.translate(0, 0.385, 0); leg.translate(0, 0.18, 0); const g = keep(mergeGeometries([seat, leg])); this.stool = [0x16305e, 0x6b1218].map((c) => { const q = new THREE.Mesh(g, keep(new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }))); q.castShadow = q.receiveShadow = true; q.visible = false; G.add(q); return q; }); }
     // ---- rig overhead
     const truss: THREE.BufferGeometry[] = []; for (let k = 0; k < 8; k++) { const a = ((k + 0.5) * Math.PI) / 4, b = new THREE.BoxGeometry(3.9, 0.12, 0.12); b.translate(0, 0, 4.55); b.rotateY((k * Math.PI) / 4); b.translate(0, 6.6, 0); const h = new THREE.BoxGeometry(0.1, 6, 0.1); h.translate(Math.sin(a) * 4.9, 9.5, Math.cos(a) * 4.9); truss.push(b, h); } G.add(new THREE.Mesh(keep(mergeGeometries(truss)), dark));
     const lg: THREE.BufferGeometry[] = []; for (let k = 0; k < 16; k++) { const a = (k / 16) * 6.283, b = new THREE.CylinderGeometry(0.15, 0.19, 0.16, 10); b.translate(Math.sin(a) * 4.5, 6.45, Math.cos(a) * 4.5); lg.push(b); } G.add(new THREE.Mesh(keep(mergeGeometries(lg)), keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.9, 4.6) }))));
@@ -95,6 +100,8 @@ export class Arena {
     const rim = new THREE.DirectionalLight(0xcfe0ff, 1.05); rim.position.set(5, 5.5, 2.5); const rim2 = new THREE.DirectionalLight(0xffe6cc, 0.7); rim2.position.set(-4, 4, -5); G.add(rim, rim2, new THREE.HemisphereLight(0xdfe4ee, 0x8a8378, 0.55));
     this.env = keep(environment(r)); scene.environment = this.env; scene.environmentIntensity = 0.62; scene.add(G);
   }
+  /** Corner stools come out while a man is resting. */
+  stools(s: MatchState): void { const on = s.phase === MatchPhase.RoundBreak && s.phaseT > 150 && s.phaseT < BREAK.walkOut - 40; for (let i = 0; i < 2; i++) { const q = this.stool[i], f = s.fighters[i]; q.visible = on && Math.hypot(f.vx, f.vz) < 0.05; if (q.visible) q.position.set(f.x, 0, f.z); } }
   /** Somebody hit the fence at a world point. */
   hitFence(x: number, y: number, z: number, power: number): void { const i = this.next++ % 4, h = this.hits.value[i], k = Math.round(Math.atan2(x, z) / (Math.PI / 4)) * (Math.PI / 4), push = CAGE_APOTHEM - (x * Math.sin(k) + z * Math.cos(k)); h.set(x + Math.sin(k) * push, y, z + Math.cos(k) * push, h.w); this.vel[i] = 1.4 + 3.4 * power; }
   /** Drops land on the canvas and stay all night. */

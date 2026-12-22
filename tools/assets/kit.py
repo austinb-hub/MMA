@@ -29,14 +29,26 @@ def unwrap(kit):
     nu = uv[ids].copy(); nu[:, 0] += .625; kit.v[-1] = np.concatenate([v, v[ids]]); kit.uv[-1] = np.concatenate([uv, nu]); kit.m[-1] = np.concatenate([m, m[ids]]); kit.w[-1] = np.concatenate([w, w[ids]]); kit.t[-1] = t + o; kit.n += len(ids)
 
 def shell(kit, b, n, mask, offset, uvf, rough, sheen, it=2, rim=.0025, cuts=()):
-    """Cut the faces whose corners are all in `mask`, push them out by `offset`, close the edge with a turned-in rim."""
-    q = QUADS[mask[QUADS].all(1)]; used, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); off = smooth_vals(offset[used], q, len(used), it); p = smooth_vals(b[used], q, len(used), 1) * .35 + b[used] * .65 + n[used] * off[:, None]
+    """Cut the faces whose corners are all in `mask`, push them out by `offset`, close the edge with a turned-in rim.
+    With `cuts` (heights), faces that straddle a cut are trimmed to it, so hems are straight whatever the mesh does."""
+    q = QUADS[mask[QUADS].any(1) if cuts else mask[QUADS].all(1)]; b, n, WW = b.copy(), n.copy(), W
+    if cuts:
+        WW = W.copy(); inside = {}
+        for f in q:
+            for i in range(4):
+                for k in ((i + 1) % 4, (i + 3) % 4):
+                    if not mask[f[i]] and mask[f[k]]: inside.setdefault(f[i], []).append(f[k])
+        q = q[[all(mask[x] or x in inside for x in f) for f in q]]; b0 = b.copy()
+        for o, ins in inside.items():
+            P, Wt = [], []
+            for i in ins:
+                c = min(cuts, key=lambda h: abs(h - (b0[o, 1] + b0[i, 1]) / 2)); d = b0[o, 1] - b0[i, 1]; t = np.clip((c - b0[i, 1]) / d, 0, 1) if abs(d) > 1e-6 else 0; P.append(b0[i] + (b0[o] - b0[i]) * t); Wt.append(W[i] * (1 - t) + W[o] * t)
+            b[o] = np.mean(P, 0); WW[o] = np.mean(Wt, 0)
+    used, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); off = smooth_vals(offset[used], q, len(used), it); sm_ = 0 if cuts else .35; p = smooth_vals(b[used], q, len(used), 1) * sm_ + b[used] * (1 - sm_) + n[used] * off[:, None]
     e = np.concatenate([q[:, [i, (i + 1) % 4]] for i in range(4)]); key = {}
     for a, c in e: key[(a, c)] = key.get((a, c), 0) + 1
     edge = [(a, c) for a, c in key if (c, a) not in key]; rimv = sorted({x for x, _ in edge} | {y for _, y in edge}); ri = {x: len(used) + i for i, x in enumerate(rimv)}
-    if len(rimv) and cuts:  # straight hems: slide edge vertices onto the cutting height instead of following the mesh
-        h = np.array(cuts); y = p[rimv, 1]; k = np.abs(y[:, None] - h).argmin(1); near = np.abs(y - h[k]) < .022; p[np.array(rimv)[near], 1] = h[k][near]
-    pr = p[rimv] - n[used][rimv] * (off[rimv][:, None] + rim) if cuts else b[used][rimv] + n[used][rimv] * (0 if cuts else -rim) if rimv else np.zeros((0, 3)); v = np.concatenate([p, pr]); w = np.concatenate([W[used], W[used][rimv]]) if rimv else W[used]
+    pr = b[used][rimv] + n[used][rimv] * -rim if rimv else np.zeros((0, 3)); v = np.concatenate([p, pr]); w = np.concatenate([WW[used], WW[used][rimv]]) if rimv else WW[used]
     t = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]).tolist()
     for a, c in edge: t += [[c, a, ri[a]], [c, ri[a], ri[c]]]
     uv = uvf(b[used], n[used]); uv = np.concatenate([uv, uv[rimv]]) if rimv else uv; kit.add(v, t, w, uv, rough, sheen); return used
@@ -103,7 +115,7 @@ def shorts(kit, B, J, b, n, cut):
         dropm |= leg & own & ((b - hp) @ ax < L * LEN - .055 * k) & (b[:, 1] <= crotch + .02) & ((b - hp) @ ax > .0)
     V = np.array(V); th = np.array(th); T3 = np.array(T3); bi = np.nonzero(tor | (wsum(['shinL', 'shinR']) > .3))[0]; d, i = cKDTree(b[bi]).query(V, 8); ok = (np.sign(b[bi][i][:, :, 0]) == np.sign(V[:, None, 0])) | (np.abs(V[:, None, 0]) < .02) | (V[:, None, 1] > crotch); wt = 1 / (d + .008) ** 2 * (ok + 1e-3); w = (W[bi][i] * wt[..., None]).sum(1) / wt.sum(1)[:, None]
     e = np.concatenate([T3[:, [0, 1]], T3[:, [1, 2]], T3[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); cnt = np.bincount(e[:, 0], minlength=len(V))
-    for _ in range(5): acc = np.zeros_like(w); np.add.at(acc, e[:, 0], w[e[:, 1]]); w = .5 * w + .5 * acc / cnt[:, None]
+    for _ in range(18): acc = np.zeros_like(w); np.add.at(acc, e[:, 0], w[e[:, 1]]); w = .5 * w + .5 * acc / cnt[:, None]
     for x in ('shinL', 'shinR'): w[:, ID['thigh' + x[-1]]] += w[:, ID[x]]; w[:, ID[x]] = 0
     n0 = len(V); uv = uvt(th, V[:, 1]); kit.add(V, T3, w, uv, .78, .8); unwrap(kit); return dropm
 
@@ -126,6 +138,7 @@ def eyes(B):
 HAIR = {  # shells: top length, side length (m), clump size, wave; the fragment shader turns these into strands
  'bald': None, 'buzz': dict(top=.006, side=.004, kind=0), 'short': dict(top=.030, side=.008, kind=1), 'curly': dict(top=.045, side=.030, kind=2), 'cornrows': dict(top=.009, side=.009, kind=3), 'topknot': dict(top=.011, side=.009, kind=4), 'mohawk': dict(top=.052, side=.0035, kind=1), 'long-tied': dict(top=.011, side=.009, kind=4)}
 BEARD = {'none': 0, 'stubble': 0, 'goatee': .011, 'full': .013, 'moustache': .008}
+_SH = np.load('/tmp/cagework_shared.npz'); RV_POS, RV_UV, RV_INV = _SH['pos_of'], _SH['uv'], _SH['inv']
 def hair(L, B, J, b, n, A):
     """Scalp and beard patches with length per vertex. Drawn as shells."""
     hi = np.array(B['hi']); h = HAIR[L['hair']]; ln = np.zeros(NB); kind = np.zeros(NB); head = wsum(['head', 'neck', 'jaw']); noear = 1 - np.clip(EAR * 1.6, 0, 1)
@@ -136,11 +149,11 @@ def hair(L, B, J, b, n, A):
     bl = BEARD[L['beard']]
     if bl:
         r = beard_region(b, J, hi, A)[L['beard']] * noear; q = r * bl * (1 + .55 * sm(A['jawY'] + .02, A['jawY'] - .004, b[:, 1])); sel = q > ln; kind[sel] = 5; ln = np.maximum(ln, q)
-    keep = (ln[QUADS].max(1) > .0012); q = QUADS[keep]
+    keep = (ln[QUADS].max(1) > .0012); q = RV_INV[keep]; b, n, ln, kind, WR = b[RV_POS], n[RV_POS], ln[RV_POS], kind[RV_POS], W[RV_POS]
     if not len(q): return None
     used, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); c = np.array([0, hi[1] - .098, J['head'][2] + .012]); d = b[used] - c; el = np.arccos(np.clip(d[:, 1] / np.linalg.norm(d, axis=1), -1, 1)); a = np.arctan2(d[:, 0], d[:, 2])
     beard = kind[used] == 5; uv = np.where(beard[:, None], np.stack([d[:, 0] * 1.0, d[:, 1]], 1), np.stack([el * np.sin(a), el * np.cos(a)], 1) * .1)  # metres-ish over the scalp, equidistant from the crown
-    return dict(v=b[used], n=n[used], w=W[used], uv=uv, len=ln[used], kind=kind[used], t=np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]))
+    return dict(v=b[used], n=n[used], w=WR[used], uv=uv, uv2=RV_UV[used], len=ln[used], kind=kind[used], t=np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]))
 
 def bun(kit, B, J):
     """Knot of tied hair at the crown: a squashed ball with twisted ridges, plus the tie."""
@@ -185,7 +198,7 @@ def pack(sid, kit, extra, skip):
     v = np.concatenate(kit.v); uv = np.concatenate(kit.uv); m = np.concatenate(kit.m); w = np.concatenate(kit.w); t = np.concatenate(kit.t); i = np.argsort(-w, 1)[:, :4]; q = np.take_along_axis(w, i, 1); q /= q.sum(1, keepdims=True); qi = np.floor(q * 255 + .5).astype(int); qi[:, 0] += 255 - qi.sum(1)
     out = [v.astype(np.float32), uv.astype(np.float32), i.astype(np.uint8), np.clip(qi, 0, 255).astype(np.uint8), np.concatenate([m * 255, m * 0], 1).astype(np.uint8), t.astype(np.uint32)]; meta = dict(kv=len(v), kt=len(t))
     e = extra['eyes']; out += [e[0].astype(np.float32), e[1].astype(np.float32), e[2].astype(np.uint32), e[3].astype(np.uint32)]; meta.update(ev=len(e[0]), et=len(e[2])); h = extra['hair']; meta.update(hv=0, ht=0)
-    if h: i = np.argsort(-h['w'], 1)[:, :4]; q = np.take_along_axis(h['w'], i, 1); q /= q.sum(1, keepdims=True); qi = np.floor(q * 255 + .5).astype(int); qi[:, 0] += 255 - qi.sum(1); out += [h['v'].astype(np.float32), h['n'].astype(np.float32), h['uv'].astype(np.float32), np.stack([h['len'], h['kind']], 1).astype(np.float32), i.astype(np.uint8), np.clip(qi, 0, 255).astype(np.uint8), h['t'].astype(np.uint32)]; meta.update(hv=len(h['v']), ht=len(h['t']))
+    if h: i = np.argsort(-h['w'], 1)[:, :4]; q = np.take_along_axis(h['w'], i, 1); q /= q.sum(1, keepdims=True); qi = np.floor(q * 255 + .5).astype(int); qi[:, 0] += 255 - qi.sum(1); out += [h['v'].astype(np.float32), h['n'].astype(np.float32), h['uv'].astype(np.float32), np.concatenate([np.stack([h['len'], h['kind']], 1), h['uv2']], 1).astype(np.float32), i.astype(np.uint8), np.clip(qi, 0, 255).astype(np.uint8), h['t'].astype(np.uint32)]; meta.update(hv=len(h['v']), ht=len(h['t']))
     drop = skip[QUADS].all(1); out.append(np.packbits(drop)); meta['drop'] = int(drop.sum())
     with open(f'{OUT}/{sid}.bin', 'wb') as fh:
         for a in out: fh.write(a.tobytes())

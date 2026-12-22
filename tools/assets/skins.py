@@ -145,7 +145,7 @@ def paint(sid, f, ao, v):
     # nipples and navel sit at fixed places in the shared UV layout
     U = np.stack([XS + .5, YS + .5], 1) / SIZE
     for cx in (.3255, .4365):
-        d = np.linalg.norm(U - [cx, .3005], axis=1); k = sm(.0205, .013, d + .003 * (noise(P, 500, 2) - .5)); col = col * (1 - .8 * k[:, None]) + base * ([.70, .47, .43] if pale > .3 else [.52, .45, .45]) * .8 * k[:, None]
+        d = np.linalg.norm(U - [cx, .3005], axis=1); k = sm(.0165, .008, d + .003 * (noise(P, 500, 2) - .5)); col = col * (1 - .7 * k[:, None]) + base * ([.80, .58, .52] if pale > .3 else [.56, .48, .47]) * .7 * k[:, None]
     # lips
     lip = sm(.22, .62, interp(LIP)) * sm(-.35, .1, N[:, 2]); lipc = base * ([.86, .60, .58] if pale > .3 else [.80, .62, .62]); col = col * (1 - .78 * lip[:, None]) + lipc * (.9 + .2 * noise(P * [3, 1, 1], 260, 5))[:, None] * .78 * lip[:, None]
     # tired skin under the eyes, reddish lid margins
@@ -174,7 +174,7 @@ def paint(sid, f, ao, v):
     # ------------- ink sits under the top layer of skin, so it is never pure black
     ink = tattoo(L['tattoo'], P, J, N, SIZE) * (.86 + .14 * fbm(P, 200, 2, 4)); inkc = np.array([.10, .125, .15]) * (.6 + .5 * lum); col = col * (1 - ink[:, None]) + (inkc * .82 + col * .18) * ink[:, None]
     col = np.clip(col, .012, .98)
-    oil = np.clip(.42 + .35 * interp(NOSE) + .22 * head * sm(ey + .02, ey + .05, Y) + .12 * w('upper', 'chest', 'deltL', 'deltR') - .25 * pale_m + .35 * lip + .16 * (fbm(P, 40, 3, 70) - .5) - .2 * ink, 0, 1); hairm = np.clip(np.maximum(den * amt, br * {'none': 0, 'stubble': .4}.get(L['beard'], .85)) + brow * .8, 0, 1)
+    oil = np.clip(.42 + .35 * interp(NOSE) + .22 * head * sm(ey + .02, ey + .05, Y) + .12 * w('upper', 'chest', 'deltL', 'deltR') - .25 * pale_m + .35 * lip + .16 * (fbm(P, 40, 3, 70) - .5) - .2 * ink, 0, 1); hairm = np.clip(np.maximum(den, br * {'none': 0, 'stubble': .4}.get(L['beard'], .85)) + brow * .8, 0, 1)
     os.makedirs(OUT, exist_ok=True); im = image(col); Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/{sid}_a.webp', quality=82 if f else 70, method=6)
     m = image(np.stack([np.clip(cav * 1.15, 0, 1), oil, hairm], 1)); m = np.stack([gaussian_filter(m[..., i], .8) for i in range(3)], -1); Image.fromarray((np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f'{OUT}/{sid}_m.webp', quality=78, method=6)
     print(sid, [os.path.getsize(f'{OUT}/{sid}_{x}.webp') // 1024 for x in 'am'], 'KB')

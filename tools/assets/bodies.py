@@ -285,7 +285,7 @@ def main():
         fh.write((uv * 65535).round().astype(np.uint16).tobytes()); fh.write(wi[pos_of].tobytes()); fh.write(ww[pos_of].tobytes())
     np.savez('/tmp/cagework_shared.npz', quads=quads, inv=inv, pos_of=pos_of, uv=uv, W=W)
     for sid, S in SHAPES.items():
-        f = R.get(sid); v = fit(sid, S, f); v = traps(round_crown(v), S.get('traps', .010 + .010 * max(0, S['neck']))); v = define(v, S.get('define', .55) * (1.25 - (f['p']['fat'] if f else .5) * 1.6))
+        f = R.get(sid); v = fit(sid, S, f); v = traps(round_crown(v), S.get('traps', .010 + .010 * max(0, S['neck']))); v = define(v, S.get('define', .95) * (1.25 - (f['p']['fat'] if f else .5) * 1.6))
         if f: v = cauliflower(v, f['l']['cauliflowerEars'], sum(map(ord, sid)))
         print(f'            mass {mass(v):.0f} kg, roster {f["p"]["massKg"] if f else 0}')
         J = joints(v); b = v[:NB]; lo, hi = b.min(0), b.max(0)
