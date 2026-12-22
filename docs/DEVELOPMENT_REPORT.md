@@ -3,7 +3,7 @@
 Built in four phases: five Claude Opus 5.6 agents (systems), one Claude Fable 5.2 agent (integration), five Opus 5.6 agents (QA), five Opus 5.6 agents (realism and detail), with a lead reviewing and running regression between phases.
 
 ## What was implemented
-- **Striking**: 30 standing strikes plus clinch and ground strikes, each with its own startup, recovery, range, weight transfer, stamina cost and price for missing. High and low guard, slips, rolls, ducks, pulls, parries, shin checks, kick catches.
+- **Striking**: 45 strikes (31 standing, the rest in the clinch and on the ground), each with its own startup, recovery, range, weight transfer, stamina cost and price for missing. High and low guard, slips, rolls, ducks, pulls, parries, shin checks, kick catches.
 - **Grappling**: 26 positions and about 230 moves in one shared table: clinch, takedowns, throws, sprawls, scrambles, guard work, passes, back control, get-ups. 13 submissions played as a reading and timing contest, not mashing.
 - **Damage**: head, body, each arm and each leg; stuns, stumbles, knockdowns, KO and TKO, cuts, swelling, bruises, blood on bodies, kit, referee and canvas, stamina with a falling ceiling.
 - **Fighters**: eight original fighters, four Lightweights and four Heavyweights, with their own bodies, kit, stance, rhythm, introductions and CPU style.
