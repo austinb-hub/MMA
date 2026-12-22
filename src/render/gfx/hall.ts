@@ -17,7 +17,7 @@ import { ATLAS, type Cards, type People, type Placed, crowdOf, drawCards } from 
 
 /** The hall's floor below the canvas. */
 export const FLOOR_DROP = 1.25;
-const TAU = Math.PI * 2, F = -FLOOR_DROP, SEATS = { from: 10.3, rows: 6, pitch: 0.95 }, LOWER = { from: 17, rows: 10, pitch: 0.86, y: -0.15, rise: 0.43 }, UPPER = { from: 26.9, rows: 12, pitch: 0.86, y: 5.2, rise: 0.56 }, RIBBON = { r: 26, y0: 4.15, y1: 5.0 };
+const TAU = Math.PI * 2, F = -FLOOR_DROP, SEATS = { from: 10.3, rows: 6, pitch: 0.95 }, LOWER = { from: 17, rows: 10, pitch: 0.86, y: -0.25, rise: 0.355 }, UPPER = { from: 26.9, rows: 12, pitch: 0.86, y: 5.35, rise: 0.56 }, RIBBON = { r: 26, y0: 4.35, y1: 5.15 };
 /** Direction of the walk-out ramp (yaw convention) and its half width. */
 export const RAMP = { yaw: 2.2, half: 1.6, from: 7.2, to: 19.5 };
 const LIGHT = /* glsl */`
@@ -63,7 +63,7 @@ export class Hall {
     const P = new Pile(); for (let k = 0; k < 14; k++) { const a = (k / 14) * TAU, g = new THREE.CylinderGeometry(0.12, 1.5, 17, 10, 1, true); g.translate(0, -8.5, 0); g.rotateX(-0.75 - 0.12 * (k % 3)); g.rotateY(a); P.add(g, new THREE.Matrix4().setPosition(Math.sin(a) * 10, 14, Math.cos(a) * 10), k % 2 ? linear(0x3a66ff) : linear(0xff4a3a), 0); }
     this.beams = new THREE.Mesh(keep(P.build()), keep(new THREE.ShaderMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, uniforms: this.u, vertexShader: 'varying vec3 vC, vN, vV; varying float vY; uniform float uT; void main(){ float a = .16 * sin(uT * .5 + floor(atan(position.x, position.z) * 2.2)); vec3 p = position; p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz; vec4 m = modelViewMatrix * vec4(p, 1.); vC = color; vN = normalMatrix * normal; vV = -m.xyz; vY = position.y; gl_Position = projectionMatrix * m; }', fragmentShader: 'varying vec3 vC, vN, vV; varying float vY; uniform float uShow; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vC * pow(f, 2.5) * smoothstep(-1., 14., vY) * .09 * uShow, 1.); }' }))); this.scene.add(this.beams); this.beams.renderOrder = 3; for (const o of this.scene.children) o.frustumCulled = false;
     // ---- the lens
-    this.blur = keep(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, defines: { TAPS: 26 }, uniforms: { uS: { value: this.sharp.texture }, uR: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy * 2., 0., 1.); }', fragmentShader: 'uniform sampler2D uS; uniform vec2 uR; varying vec2 vU; void main(){ vec3 c = vec3(0.); for (int i = 0; i < TAPS; i++) { float f = float(i) + .5, r = sqrt(f / float(TAPS)), a = f * 2.39996323; c += texture2D(uS, vU + uR * r * vec2(cos(a), sin(a))).rgb; } gl_FragColor = vec4(c / float(TAPS), 1.); }' }));
+    this.blur = keep(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { uTaps: { value: 26 }, uS: { value: this.sharp.texture }, uR: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy * 2., 0., 1.); }', fragmentShader: 'uniform sampler2D uS; uniform vec2 uR; uniform int uTaps; varying vec2 vU; void main(){ vec3 c = vec3(0.); for (int i = 0; i < 40; i++) { if (i >= uTaps) break; float f = float(i) + .5, r = sqrt(f / float(uTaps)), a = f * 2.39996323; c += texture2D(uS, vU + uR * r * vec2(cos(a), sin(a))).rgb; } gl_FragColor = vec4(c / float(uTaps), 1.); }' }));
     const sq = keep(new THREE.PlaneGeometry(1, 1)), bm = new THREE.Mesh(sq, this.blur); bm.frustumCulled = false; this.post.add(bm);
     this.backdrop = new THREE.Mesh(sq, keep(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uS: { value: this.soft.texture } }, vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy * 2., 1., 1.); }', fragmentShader: 'uniform sampler2D uS; varying vec2 vU; void main(){ gl_FragColor = vec4(texture2D(uS, vU).rgb, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }))); this.backdrop.frustumCulled = false; this.backdrop.renderOrder = -1000;
   }
@@ -117,7 +117,7 @@ export class Hall {
     const d = this.dir, th = Math.tan((v.fov * Math.PI) / 360), R = CAGE_APOTHEM + 0.9; let near = 1e9; for (const x of [-1, 0, 1]) { d.set(x * th * v.aspect, 0, -1).applyQuaternion(v.quaternion); const a = d.x * d.x + d.z * d.z, b = v.position.x * d.x + v.position.z * d.z, c = v.position.x ** 2 + v.position.z ** 2 - R * R, q = b * b - a * c; near = Math.min(near, q > 0 ? (-b + Math.sqrt(q)) / a : a > 0 ? -b / a : 6); } return Math.max(0.4, Math.min(40, near));
   }
   /** Crowd as a share of the full house, size of the picture, samples of the aperture. */
-  setQuality(crowd: number, height: number, taps: number): void { this.crowd.count = Math.floor(this.all * crowd); const w = Math.round((height * 16) / 9); if (this.sharp.height !== height) { this.sharp.setSize(w, height); this.soft.setSize(w, height); } if (this.blur.defines.TAPS !== taps) { this.blur.defines.TAPS = taps; this.blur.needsUpdate = true; } }
+  setQuality(crowd: number, height: number, taps: number): void { this.crowd.count = Math.floor(this.all * crowd); const w = Math.round((height * 16) / 9); if (this.sharp.height !== height) { this.sharp.setSize(w, height); this.soft.setSize(w, height); } this.blur.uniforms.uTaps.value = taps; /* a number, not a define: nothing is compiled when the quality steps down in a fight */ }
   get size(): number { return this.all; }
   dispose(): void { for (const d of this.junk) d.dispose(); this.crowd.dispose(); this.sheet?.dispose(); }
 }
@@ -132,7 +132,7 @@ function workers(): Placed[] {
   // officials and the clock on one side, commentary on the other, a judge alone at each of two corners
   add('timer', EIGHTH * 2, 7.75, -0.55); add('judge', EIGHTH * 2, 7.75, 0.75); add('crowd3_0', EIGHTH * 2, 7.8, -1.45); add('caller1', EIGHTH * 6, 7.75, -0.5); add('caller2', EIGHTH * 6, 7.75, 0.45); add('crowd10_0', EIGHTH * 6, 7.8, 1.4); add('judge2', EIGHTH * 4.5, 7.9); add('judge', EIGHTH * 0.5, 7.9);
   for (const p of PLATFORMS) add('camera', p.yaw, p.r + 0.1, 0, p.h); // shot over the top rail
-  for (const [w, k] of [['photo1', 0.85], ['photo2', 1.12], ['photo1', 2.65], ['photo2', 3.2], ['photo1', 4.9], ['photo2', 5.8], ['photo1', 6.75], ['photo2', 7.8]] as const) add(w, EIGHTH * k, 6.35, (r() - 0.5) * 0.4);
+  for (const [w, k] of [['photo1', 0.85], ['photo2', 1.12], ['photo2', 3.2], ['photo1', 4.9], ['photo1', 6.75], ['photo2', 7.8]] as const) add(w, EIGHTH * k, 6.35, (r() - 0.5) * 0.4);
   for (const k of [0.98, 2.98, 3.9, 6.1, 7.1]) add('guard', EIGHTH * k, 9.05, 0, 0, k > 5 ? Math.PI : 0); for (const e of [-1, 1]) add('guard', RAMP.yaw, 9.3, e * 2.1, 0, Math.PI);
   return out;
 }
@@ -142,6 +142,7 @@ function signs(): THREE.BufferGeometry {
   const sx = Math.sin(RAMP.yaw), cz = Math.cos(RAMP.yaw); B.board(sx * (RAMP.to + 0.95), F + 3.7, cz * (RAMP.to + 0.95), 9.4, 5.3, RAMP.yaw + Math.PI, 2);
   B.board(Math.sin(EIGHTH * 2) * 7.0 + Math.cos(EIGHTH * 2) * -1.0, F + 0.98, Math.cos(EIGHTH * 2) * 7.0 - Math.sin(EIGHTH * 2) * -1.0, 0.62, 0.2, EIGHTH * 2 + Math.PI, 3); // the timekeeper's clock
   for (const [yaw, off] of [[EIGHTH * 6, -0.55], [EIGHTH * 6, 0.4], [EIGHTH * 2, 0.0]] as const) B.board(Math.sin(yaw) * 7.2 + Math.cos(yaw) * off, F + 0.95, Math.cos(yaw) * 7.2 - Math.sin(yaw) * off, 0.42, 0.26, yaw, 2); // monitors
+  for (const q of workers()) if (q.who.startsWith('photo')) B.board(q.x + Math.sin(q.yaw) * 0.32, F + 1.74, q.z + Math.cos(q.yaw) * 0.32, 0.13, 0.09, q.yaw, 5, [q.beat ?? 0, 1, 1]); // their flashes
   for (const [r, y] of [[10, 14.2], [16, 15.5]]) for (let k = 0; k < 16; k++) { const a = ((k + 0.5) / 16) * TAU, w = k % 3 ? [7, 8, 10] : [10, 8.6, 6]; B.quad([Math.sin(a) * r - 0.13, y - 0.48, Math.cos(a) * r - 0.13], [Math.sin(a) * r + 0.13, y - 0.48, Math.cos(a) * r - 0.13], [Math.sin(a) * r + 0.13, y - 0.48, Math.cos(a) * r + 0.13], [Math.sin(a) * r - 0.13, y - 0.48, Math.cos(a) * r + 0.13], [0, 0, 1, 1], 4, w); }
   return B.build();
 }

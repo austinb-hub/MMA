@@ -21,7 +21,7 @@ export function boardSheet(b: Bill): THREE.CanvasTexture {
   return canvasTexture(c, true, true);
 }
 
-/** Boards: where they hang, which part of the sheet they show. `kind` 1 ribbon, 2 card with clock, 3 clock alone, 4 plain lamp. */
+/** Boards: where they hang, which part of the sheet they show. `kind` 1 ribbon, 2 card with clock, 3 clock alone, 4 plain lamp, 5 a photographer's flash. */
 export class BoardGeometry {
   private readonly p: number[] = []; private readonly u: number[] = []; private readonly k: number[] = []; private readonly t: number[] = []; private readonly i: number[] = [];
   quad(a: number[], b: number[], c: number[], d: number[], uv: [number, number, number, number], kind: number, tint = [1, 1, 1]): void { const o = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); this.u.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]); for (let q = 0; q < 4; q++) { this.k.push(kind); this.t.push(...tint); } this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); }
@@ -32,7 +32,7 @@ export class BoardGeometry {
 export const BOARD_VERT = 'attribute float kind; attribute vec3 tint; varying vec2 vU; varying float vK; varying vec3 vT, vP; void main(){ vU = uv; vK = kind; vT = tint; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
 /** uClock: minutes, tens, ones, round. uCall: 0 the usual ribbons, up to 1 both flash for the corner in uFor. */
 export const BOARD_FRAG = /* glsl */`
-uniform sampler2D uSheet; uniform vec4 uClock; uniform float uT, uCall, uFor, uGain; varying vec2 vU; varying float vK; varying vec3 vT, vP;
+uniform sampler2D uSheet; uniform vec4 uClock; uniform float uT, uCall, uFor, uGain, uFlash; varying vec2 vU; varying float vK; varying vec3 vT, vP;
 vec3 digit(float n, vec2 u){ if (u.x < 0. || u.x > 1. || u.y < 0. || u.y > 1.) return vec3(0.); return texture2D(uSheet, vec2((n + mix(.08, .92, u.x)) / 12., mix(.0, .1875, u.y))).rgb; }
 vec3 clock(vec2 u){ float x = u.x * 6.; vec3 c = digit(11., vec2(x, u.y)) + digit(uClock.w, vec2(x - .85, u.y)); x -= 2.3; c += digit(uClock.x, vec2(x, u.y)) + digit(10., vec2(x - .72, u.y)) + digit(uClock.y, vec2(x - 1.44, u.y)) + digit(uClock.z, vec2(x - 2.36, u.y)); return c; }
 void main(){
@@ -40,6 +40,7 @@ void main(){
   if (vK < 1.5) { float row = step(.5, fract(uT / 24.)), x = vU.x - uT * .035; c = texture2D(uSheet, vec2(fract(x), 1. - .125 * (row + 1.) + .125 * vU.y)).rgb; vec3 hot = mix(vec3(.12, .34, 1.), vec3(1., .08, .10), uFor); c = mix(c, hot * (.35 + 1.1 * step(.5, fract(vU.x * 6. - uT * 1.6))), uCall); }
   else if (vK < 2.5) { c = texture2D(uSheet, vec2(vU.x, mix(.1875, .75, vU.y))).rgb; vec2 q = (vU - vec2(.27, .07)) / vec2(.46, .21); if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) c = clock(q) + .012; }
   else if (vK < 3.5) c = clock(vU) * vec3(1., .75, .25) + .01;
-  else c = vT;
+  else if (vK < 4.5) c = vT;
+  else { float n = floor(uT * 9.); c = vec3(60., 63., 70.) * step(1. - .006 - uFlash * 14., fract(sin(vT.x * 91.7 + n * 12.9898) * 43758.5453)); if (c.r < 1.) discard; }
   gl_FragColor = vec4(c * (vK < 3.5 ? uGain : 1.), 1.);
 }`;

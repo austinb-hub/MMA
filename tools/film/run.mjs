@@ -1,0 +1,21 @@
+/**
+ * Short films from the real renderer and the real sound, frame by frame, so a slow machine only takes longer.
+ *   tools/browser-lock.sh node tools/film/run.mjs --out /tmp/x.mp4 --fighters 1,2 --seed 7 --from 600 --ticks 600 [--until s.finish] [--intro] [--patient] [--cut]
+ *       [--rounds 3 --secs 300 --levels 2,2 --step 2 --w 960 --h 540 --quality medium --local 0] [--sound only|no] [--solo crowd|effects]
+ * --sound only writes a .wav and prints its loudness (EBU R 128, through ffmpeg).
+ */
+import { spawnSync } from 'node:child_process'; import { mkdirSync, rmSync, writeFileSync } from 'node:fs'; import { createServer } from 'vite'; import { chromium } from 'playwright-core';
+const a = process.argv.slice(2), o = (n, d) => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1] === undefined || a[i + 1].startsWith('--') ? true : a[i + 1]; }, two = (s) => s.split(',').map(Number);
+const plan = { fighters: two(o('fighters', '1,2')), seed: +o('seed', 7), rounds: +o('rounds', 3), secs: +o('secs', 300), intro: !!o('intro', false), levels: two(o('levels', '2,2')), patient: !!o('patient', false), cut: !!o('cut', false), from: +o('from', 1), ticks: +o('ticks', 300), step: +o('step', 2), w: +o('w', 960), h: +o('h', 540), quality: o('quality', 'medium'), local: +o('local', 0), until: o('until', '') }, out = o('out', '/tmp/film.mp4'), sound = o('sound', 'yes'), dir = `/tmp/film-${process.pid}`;
+mkdirSync(dir, { recursive: true }); const srv = await createServer({ root: process.cwd(), logLevel: 'silent', server: { port: 5134, strictPort: false, hmr: false, watch: null }, optimizeDeps: { include: ['three', 'three/addons/utils/BufferGeometryUtils.js'] } }); await srv.listen();
+const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); let code = 0;
+try {
+  const p = await b.newPage({ viewport: { width: plan.w, height: plan.h } }); p.on('pageerror', (e) => console.log('[pageerror]', e.message.slice(0, 600))); p.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) console.log('[page]', m.text().slice(0, 600)); }); p.setDefaultTimeout(0); await p.goto(`http://localhost:${srv.httpServer.address().port}/tools/film/index.html`); await p.waitForFunction('window.ready'); await p.evaluate(() => document.fonts.ready);
+  if (o('list', '')) writeFileSync(o('list'), JSON.stringify(await p.evaluate((q) => window.film.list(q), plan)));
+  const wav = sound === 'only' ? out : `${dir}/s.wav`;
+  if (sound !== 'no') { const d = Buffer.from(await p.evaluate(([q, s]) => window.film.sound(q, s), [plan, o('solo', '')]), 'base64'), h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(2, 22); h.writeUInt32LE(44100, 24); h.writeUInt32LE(176400, 28); h.writeUInt16LE(4, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40); writeFileSync(wav, Buffer.concat([h, d])); const r = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', wav, '-af', 'ebur128=peak=true', '-f', 'null', '-'], { encoding: 'utf8' }).stderr; console.log((r.match(/Summary:[\s\S]*/)?.[0] ?? r).replace(/\n\s*\n/g, '\n').trim()); }
+  if (sound !== 'only') {
+    console.log(await p.evaluate((q) => window.film.open(q), plan)); let n = 0; for (; n < plan.ticks / plan.step; n++) { const j = await p.evaluate((q) => window.film.next(q), plan); if (!j) break; writeFileSync(`${dir}/${String(n).padStart(5, '0')}.jpg`, Buffer.from(j.slice(j.indexOf(',') + 1), 'base64')); }
+    const r = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-framerate', String(60 / plan.step), '-i', `${dir}/%05d.jpg`, ...(sound === 'no' ? [] : ['-i', wav, '-c:a', 'aac', '-b:a', '192k', '-shortest']), '-c:v', 'libx264', '-crf', '19', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { encoding: 'utf8' }); console.log(n, 'pictures', r.stderr || out); code = r.status ?? 1;
+  }
+} catch (e) { console.error(e); code = 1; } finally { await b.close(); await srv.close(); rmSync(dir, { recursive: true, force: true }); } process.exit(code);

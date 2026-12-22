@@ -75,7 +75,7 @@ export class Cage {
     for (const k of GATES) for (let i = 0; i < 4; i++) { const a = (k * Math.PI) / 4, R = CAGE_APOTHEM + APRON + 0.22 + i * 0.27, h = FLOOR_DROP - (i + 1) * 0.25; P.box(Math.sin(a) * R, -FLOOR_DROP + h / 2, Math.cos(a) * R, 1.15, h, 0.28, linear(0x33363d), a); }
     const dm = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })), plat = new THREE.Mesh(keep(P.build()), dm); plat.frustumCulled = false; G.add(plat);
     // ---- padding and posts, one draw for all eight sides; `extra` says which side, so the near ones can fade
-    const Q = new Pile(), pad = linear(0x1b1c21), tube = (r: number, l: number): THREE.CylinderGeometry => new THREE.CylinderGeometry(r, r, l, 12, 1), M = new THREE.Matrix4(), T = new THREE.Matrix4(); const cornerPad = (k: number): THREE.Color => linear(k === 7 || k === 0 ? 0x4a1115 : k === 3 || k === 4 ? 0x11244f : 0x1b1c21);
+    const Q = new Pile(), pad = linear(0x1b1c21), tube = (r: number, l: number): THREE.CylinderGeometry => new THREE.CylinderGeometry(r, r, l, 12, 1), M = new THREE.Matrix4(), T = new THREE.Matrix4(); const cornerPad = (k: number): THREE.Color => linear(k === 7 || k === 0 ? 0x4a1115 : k === 3 || k === 4 ? 0x0e1d40 : 0x1b1c21);
     for (let k = 0; k < 8; k++) {
       M.makeRotationY((k * Math.PI) / 4).setPosition(CAGE_NORMALS_X[k] * CAGE_APOTHEM, 0, CAGE_NORMALS_Z[k] * CAGE_APOTHEM); const put = (g: THREE.BufferGeometry, x: number, y: number, z: number, c = pad): void => { Q.add(g, T.makeTranslation(x, y, z).premultiply(M), c, k); };
       const top = tube(0.078, HALF * 2 - 0.02); top.rotateZ(Math.PI / 2); put(top, 0, FENCE_H, 0); put(new THREE.BoxGeometry(HALF * 2 - 0.05, 0.13, 0.11), 0, 0.065, 0.035); put(tube(0.118, FENCE_H + 0.09), HALF, (FENCE_H + 0.09) / 2, 0.02, cornerPad(k)); { const cap = new THREE.SphereGeometry(0.118, 12, 4, 0, 6.3, 0, 1.6); cap.scale(1, 0.35, 1); put(cap, HALF, FENCE_H + 0.09, 0.02, cornerPad(k)); }
@@ -113,7 +113,7 @@ export class Cage {
   /** Fades sides that stand between the lens and the fight and lets the mesh swing. */
   update(dt: number, cam: THREE.Vector3, whole: boolean): void {
     let left = Math.min(dt, 0.1); while (left > 0) { const h = Math.min(left, 0.016); left -= h; for (let i = 0; i < 4; i++) { const q = this.hits.value[i]; this.vel[i] += (-190 * q.w - 11 * this.vel[i]) * h; q.w += this.vel[i] * h; } }
-    for (let k = 0; k < 8; k++) { const d = cam.x * CAGE_NORMALS_X[k] + cam.z * CAGE_NORMALS_Z[k], f = this.fades.value; f[k] += ((!whole && d > CAGE_APOTHEM - 0.1 ? 0 : 1) - f[k]) * Math.min(1, dt * 6); if (f[k] > 0.985) f[k] = 1; else if (f[k] < 0.015) f[k] = 0; }
+    for (let k = 0; k < 8; k++) { const d = cam.x * CAGE_NORMALS_X[k] + cam.z * CAGE_NORMALS_Z[k], f = this.fades.value; f[k] += ((!whole && d > CAGE_APOTHEM - 0.75 ? 0 : 1) - f[k]) * Math.min(1, dt * 6); if (f[k] > 0.985) f[k] = 1; else if (f[k] < 0.015) f[k] = 0; }
   }
   dispose(): void { for (const d of this.junk) d.dispose(); }
 }

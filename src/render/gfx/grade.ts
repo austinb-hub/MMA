@@ -12,7 +12,7 @@ const CURVE = /* glsl */`vec3 CustomToneMapping( vec3 color ) {
   // bright colours bleed into each other, as on film and on a sensor, so a hot highlight goes white and not yellow
   color = mat3( .930, .035, .035, .040, .925, .035, .030, .045, .925 ) * color;
   // toe, straight line, shoulder (after Uchimura)
-  const float P = 1., a = 1.03, m = .20, l = .36, c = 1.28; const float l0 = ( P - m ) * l / a, S0 = m + l0, S1 = m + a * l0, C2 = a * P / ( P - S1 ), CP = -C2 / P;
+  const float P = 1., a = 1.05, m = .18, l = .24, c = 1.26; const float l0 = ( P - m ) * l / a, S0 = m + l0, S1 = m + a * l0, C2 = a * P / ( P - S1 ), CP = -C2 / P;
   vec3 w0 = 1. - smoothstep( 0., m, color ), w2 = step( m + l0, color ), w1 = 1. - w0 - w2;
   color = m * pow( color / m, vec3( c ) ) * w0 + ( m + a * ( color - m ) ) * w1 + ( P - ( P - S1 ) * exp( CP * ( color - S0 ) ) ) * w2;
   // cool in the shade, a little warm in the light
