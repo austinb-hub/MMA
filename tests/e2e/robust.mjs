@@ -38,6 +38,12 @@ await section('culprit', async (p) => {
   await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Fight now' }).click(); await p.waitForSelector('.hud', { state: 'attached', timeout: 60000 }); await p.waitForTimeout(9000);
   const rep = await p.evaluate(() => JSON.parse(localStorage.getItem('cagework.report.v1')).join('\n')); if (args.v) console.log(rep); ok(/DRIVER STOPPED AT thing=crowd vital=false/.test(rep) && /DRIVER STOPPED AT thing=hair-strands vital=false/.test(rep), 'the things a driver cannot draw are found by name'); ok(!/PICTURE LOST/.test(rep) && /first pictures checked/.test(rep), 'and left out, and the fight goes on without it'); await shot(p, 'culprit');
 });
+await section('portraits', async (p) => {
+  // A driver that stops when a picture is copied out of the 3D canvas.
+  await p.addInitScript(() => { const d = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (s, ...r) { d.call(this, s, ...r); if (s instanceof HTMLCanvasElement && s.getAttribute('aria-label') === 'The fight') s.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); }; });
+  await p.goto(`${base}/?res=0.2`); await p.waitForTimeout(500); await p.getByRole('button', { name: 'Fight now' }).click(); await p.waitForSelector('.hud', { state: 'attached', timeout: 60000 }); await p.waitForFunction(() => /held up/.test(localStorage.getItem('cagework.report.v1')), null, { timeout: 40000 });
+  ok(/DRIVER STOPPED AT thing=portraits/.test(await p.evaluate(() => localStorage.getItem('cagework.report.v1'))), 'a copy that stops the driver is found and left out as well, and the fight goes on');
+});
 await section('files', async (p) => {
   let fails = 2, dead = false, asked = 0; await p.route(/assets\/(bodies|kit|skin|motion)\//, (r) => { asked++; return dead || fails-- > 0 ? r.abort() : r.continue(); });
   await inFight(p); ok(asked > 14, 'two dropped requests are asked for again without a word');

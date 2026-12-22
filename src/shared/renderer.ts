@@ -34,6 +34,8 @@ export interface MatchRenderer {
   setQuality(q: Quality): void;
   /** What it is drawing now. With `climb` it may have settled above or below what it was given. */
   readonly quality: Quality;
+  /** The last step the graphics card is known to have finished. For the report. */
+  readonly trail?: string;
   /** How much blood to draw, 0..1. Each player's own choice. Cuts, bruises and swelling stay: they are information. */
   setBlood?(amount: number): void;
   resize(w: number, h: number, dpr: number): void;

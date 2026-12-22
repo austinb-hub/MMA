@@ -117,7 +117,7 @@ export class App {
     this.root.append(this.layer, this.toast);
     this.applyMotion();
     void learnKeyboardLayout();
-    { const c = this.graphics.read(); this.report.add('page opened', { at: new Date().toISOString(), card: c.name, ok: c.ok, chosen: this.settings.picture, memory: this.graphics.memory }); }
+    { const c = this.graphics.read(); this.report.add('page opened', { at: new Date().toISOString(), build: /[^/]+$/.exec(new URL(import.meta.url).pathname)?.[0] ?? '-', card: c.name, ok: c.ok, chosen: this.settings.picture, memory: this.graphics.memory }); }
     this.input.onNav = (n, r) => this.nav(n, r);
     addEventListener('resize', () => this.resize());
     // Dragging the window to a screen with another pixel density does not count as a resize everywhere.
@@ -130,7 +130,7 @@ export class App {
     const wake = (): void => { void this.audio?.resume(); };
     addEventListener('pointerdown', wake); addEventListener('keydown', wake);
     makeAudio().then((a) => { this.audio = a; this.applyVolume(); }).catch((e: unknown) => console.warn('sound unavailable', e));
-    warmLobby();
+    warmLobby(); void this.newest();
     // Leaving is not a crash. Only a page that never got to say goodbye leaves a level marked as being tried.
     addEventListener('pagehide', () => this.graphics.safe());
     const tick = (now: number): void => {
@@ -312,7 +312,8 @@ export class App {
     // tabs. The fight is not in the picture, so it goes on (or waits, against the CPU) while a new one is built.
     const lost = h('section', { class: 'linkdown', role: 'alert', hidden: true }); el.append(lost); let gone = false, off = (): void => {};
     const note = (head: string, text: string, ...more: HTMLElement[]): void => { lost.hidden = false; lost.replaceChildren(h('h2', {}, head), h('p', {}, text), ...more); };
-    const watch = (): void => { const c = this.stage!.canvas, f = (e: Event): void => { e.preventDefault(); const s = session.view().curr; this.report.add('PICTURE LOST', { level: this.stage?.renderer.quality, after: (performance.now() - shownAt) / 1000, pictures, slowest: slowest * 1000, last: lastDt * 1000, other: canary.state(), said: (e as WebGLContextEvent).statusMessage || '-', phase: s.phase, hidden: document.hidden }); void rebuild(); }; c.addEventListener('webglcontextlost', f); off = () => c.removeEventListener('webglcontextlost', f); };
+    const watch = (): void => { const c = this.stage!.canvas, f = (e: Event): void => { e.preventDefault(); const s = session.view().curr; this.report.add('PICTURE LOST', { level: this.stage?.renderer.quality, after: (performance.now() - shownAt) / 1000, pictures, slowest: slowest * 1000, last: lastDt * 1000, other: canary.state(), passed: this.stage?.renderer.trail || '-', said: (e as WebGLContextEvent).statusMessage || '-', phase: s.phase, hidden: document.hidden });
+      void rebuild(); }; c.addEventListener('webglcontextlost', f); off = () => c.removeEventListener('webglcontextlost', f); };
     let shownAt = performance.now(), pictures = 0, slowest = 0, lastDt = 0, canary = new Canary();
     const copyReport = (): HTMLElement => { const b = button('Copy report', () => { void this.report.copy().then((ok) => { b.textContent = ok ? 'Copied' : 'Could not copy'; }); }); return b; };
     const rebuild = async (): Promise<void> => {
@@ -440,6 +441,17 @@ export class App {
   }
   /** Is the page itself still being served? Then a missing part of the game means that it has been updated since. */
   private served(): Promise<boolean> { return fetch(import.meta.env.BASE_URL, { cache: 'no-store' }).then((r) => r.ok, () => false); }
+  /**
+   * The host tells browsers to keep the page for ten minutes, so somebody who comes back right after an update gets the old
+   * game. Every build has a name of its own; if the page out there no longer names ours, fetch it and start again.
+   */
+  private async newest(): Promise<void> {
+    if (!SITE) return; const mine = /[^/]+$/.exec(new URL(import.meta.url).pathname)?.[0] ?? '', here = this.trip;
+    try {
+      const page = await fetch(`${import.meta.env.BASE_URL}?${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')); if (!page.includes('/assets/') || page.includes(mine)) return;
+      await fetch(location.href, { cache: 'reload' }); this.report.add('newer version found', { old: mine }); if (this.trip <= here + 1 && !this.stage && !this.lobby) this.renew();
+    } catch { /* no line: what we have is good enough */ }
+  }
   /** Load the new version, once: if that did not help, the player should read why instead of watching a page reload for ever. */
   private renew(): boolean {
     try { const at = Number(sessionStorage.getItem('cagework.renewed')); if (Date.now() - at < 60000) return false; sessionStorage.setItem('cagework.renewed', String(Date.now())); } catch { return false; }
