@@ -163,12 +163,26 @@ def define(v, amount):
     d = v[:NB] - s; l = np.linalg.norm(d, axis=1); d *= np.minimum(1, .006 / np.maximum(l, 1e-9))[:, None]  # creases only, never spikes
     v[:NB] += d * (amount * k)[:, None]; return v
 
-def round_crown(v, k=.6):
-    """Skull vault: lift the flat corners the square-head morphs leave, toward a dome that springs from the forehead line."""
-    b = v[:NB]; y1 = mh.joint(v, 'eye.L')[1] + .052; m = (b[:, 1] > y1 - .012) & (WEIGHTS[:NB, ID['head']] > .9); q = b[m]; band = q[np.abs(q[:, 1] - y1) < .012]
-    zc = (band[:, 2].max() + band[:, 2].min()) / 2; a, c = np.abs(band[:, 0]).max() * 1.02, np.ptp(band[:, 2]) / 2 * 1.02; H = b[:, 1].max() - y1
-    r = np.sqrt(np.clip(1 - (q[:, 0] / a) ** 2 - ((q[:, 2] - zc) / c) ** 2, 0, 1)); dome = y1 + (H + .004) * r ** .92; w = k * np.clip((q[:, 1] - y1 + .012) / .03, 0, 1)
-    b[m, 1] = q[:, 1] * (1 - w) + np.minimum(dome, q[:, 1] + .02) * w; return v
+def head_size(v, H, k=1.):
+    """Head height as a share of the man's. The macro morphs grow heads with muscle and weight until a heavyweight looks like a statue; real heads differ by a few per cent.
+    Everything on the head shrinks about its own joint, so no joint below the jaw moves."""
+    b = v[:NB]; top = b[:, 1].max(); e = mh.joint(v, 'eye.L'); m = (np.abs(b[:, 0]) < .02) & (b[:, 2] > e[2] - .02) & (b[:, 1] > top - .29); h = top - b[m, 1].min(); want = (.130 * H + .003) * k; f = np.clip(want / h, .88, 1.04)
+    w = (WEIGHTS[:, [ID[x] for x in ('head', 'jaw', 'eyeL', 'eyeR')]].sum(1))[:, None]; w = w * w * (3 - 2 * w); c = mh.joint(v, 'neck03'); n = np.nonzero(WEIGHTS.sum(1) == 0)[0]; w[n] = (v[n, 1] > c[1] + .02)[:, None]  # eyeballs, teeth and tongue carry no weights of their own
+    out = v + (c + (v - c) * f - v) * w; print(f'            head {h * 1000:.0f} -> {(out[:NB, 1].max() - (out[:NB][m, 1]).min()) * 1000:.0f} mm'); return out
+
+def vault(v, S):
+    """The skull above brow and ears as an egg: widest behind the ears, highest behind the middle, the back of the head curving out over the neck. The square-head morphs leave it flat
+    on top and MakeHuman's own is flat behind. sk = (crown height, back of the head, width behind, how far to go) per man, so that no two outlines are the same."""
+    crown, back, wide, k = S.get('skull', (0, 0, 0, .85)); b = v[:NB]; n0 = mh.joint(v, 'eye.L'); ey = n0[1]; hd = WEIGHTS[:NB, ID['head']]; m = hd > .55; q = b[m]
+    ring = q[np.abs(q[:, 1] - (ey + .045)) < .014]; zf, zb = ring[:, 2].max(), ring[:, 2].min(); zc = zf - .56 * (zf - zb); c = np.array([0, ey + .030, zc]); H = q[:, 1].max() - c[1] + .003 + crown; a = np.quantile(np.abs(ring[:, 0]), .97) + .001 + wide; lf, lb = zf - zc, zc - zb + .006 + back
+    d = q - c; az = np.arctan2(np.abs(d[:, 0]), d[:, 2]); r = np.linalg.norm(d, axis=1); u = d / r[:, None]
+    # the egg: narrower in front, longer behind; the lower half of the back tucks in toward the neck
+    sx = a * (1 - .07 * np.clip(u[:, 2], 0, 1)); sz = np.where(u[:, 2] > 0, lf, lb); sy = np.where(u[:, 1] > 0, H, .105); p = 2.15; R = (np.abs(u[:, 0] / sx) ** p + np.abs(u[:, 1] / sy) ** p + np.abs(u[:, 2] / sz) ** p) ** (-1 / p)
+    # leave the face, the ears and the neck as they are
+    el = np.arcsin(np.clip(u[:, 1], -1, 1)); low = np.interp(az, [0, .7, 1.1, 1.45, 1.75, 2.1, 2.6, 3.15], [.30, .30, .22, .22, .16, -.22, -.62, -.70]); w = np.clip((el - low) / .34, 0, 1); w = w * w * (3 - 2 * w) * k * np.clip((hd[m] - .55) / .3, 0, 1)
+    b[m] = q + u * ((np.clip(R, r - .03, r + .03) - r) * w)[:, None]; M, inv = neighbours(); f = np.zeros(NB); f[m] = np.minimum(1, w * 1.2)
+    for _ in range(3): b[:] = b * (1 - .5 * f[:, None]) + (M @ b) * inv[:, None] * (.5 * f[:, None])
+    v[:NB] = b; return v
 
 def traps(v, k):
     """Trained upper trapezius: fills the angle between neck and shoulder, which MakeHuman leaves hollow even at full muscle."""
@@ -299,7 +313,7 @@ def main():
         fh.write((uv * 65535).round().astype(np.uint16).tobytes()); fh.write(wi[pos_of].tobytes()); fh.write(ww[pos_of].tobytes())
     np.savez('/tmp/cagework_shared.npz', quads=quads, inv=inv, pos_of=pos_of, uv=uv, W=W)
     for sid, S in SHAPES.items():
-        f = R.get(sid); v = fit(sid, S, f); v = traps(round_crown(v), S.get('traps', .010 + .010 * max(0, S['neck']))); v = define(v, S.get('define', .95) * (1.25 - (f['p']['fat'] if f else .5) * 1.6))
+        f = R.get(sid); v = fit(sid, S, f); v = head_size(v, v[:NB, 1].max(), S.get('head', 1.)); v = traps(vault(v, S), S.get('traps', .010 + .010 * max(0, S['neck']))); v = define(v, S.get('define', .95) * (1.25 - (f['p']['fat'] if f else .5) * 1.6))
         if f: v = cauliflower(v, f['l']['cauliflowerEars'], sum(map(ord, sid)))
         print(f'            mass {mass(v):.0f} kg, roster {f["p"]["massKg"] if f else 0}')
         J = joints(v); b = v[:NB]; lo, hi = b.min(0), b.max(0)
