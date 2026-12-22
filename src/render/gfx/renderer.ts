@@ -72,7 +72,7 @@ class Renderer implements MatchRenderer {
     for (let i = 0; i < 2; i++) { const p = an.f[i].pose, id = p.rig.id; for (const [k, b, r] of [[0, 'upper', 0.15], [1, 'hips', 0.16]] as const) A.cage.lean(i * 2 + k, p.P[id[b]][0], p.P[id[b]][1], p.P[id[b]][2], r * p.rig.k, op.cutNow ? 1 : dt); }
     A.drops.update(dt, night, tick, (x, z) => this.wound(an, curr, x, z));
     A.hall.focus = op.soft; A.hall.bright = op.bright; if (curr.rounds !== this.billed) this.bill(curr.rounds); A.update(op.cutNow ? 1 : dt, curr, tick, op.cam, mx, mz, night, op.open, op.dim);
-    this.refMesh!.remember(null, 0, this.night, 2); this.refMesh!.fade = this.refFade = this.clearOfLens(dt, local);
+    this.refMesh!.remember(null, 0, this.night, 2); this.refMesh!.fade = this.refFade = this.clearOfLens(dt, local, curr.phase);
     this.governor(dt); /* before drawing: a change of resolution wipes the canvas, and wiping it afterwards showed an empty picture */ if (this.skipDraw) return; A.before(op.cam, [an.f[0].solver.caps, an.f[1].solver.caps, this.ref!.solver.caps], mx, mz, op.open); this.gl.render(this.scene, op.cam);
   }
   private billed = 0;
@@ -92,10 +92,10 @@ class Renderer implements MatchRenderer {
    * How solid the referee is drawn. He has to stand somewhere, and each player's camera is on a different side, so
    * sooner or later he walks between a lens and the fight: there he is faded rather than allowed to cover it.
    */
-  private clearOfLens(dt: number, local: 0 | 1): number {
+  private clearOfLens(dt: number, local: 0 | 1, curr: number): number {
     const c = this.op.cam.position, r = this.ref!.solver.pose.P[this.refMesh!.a.rig.id.hips], a = this.sub[0], b = this.sub[1]; let want = 1;
     if (this.op.mode === 'overhead' || this.op.open) want = 1;
-    else if (this.op.mode !== 'broadcast') { const q = this.sub[local]; want = Math.hypot(r[0] - c.x, r[2] - c.z) > Math.hypot(q.x - c.x, q.z - c.z) * 0.8 ? 1 : 0; } // close shots are framed for one man
+    else if (this.op.mode !== 'broadcast') { const q = this.sub[this.op.who >= 0 ? this.op.who : local], far = Math.hypot(q.x - c.x, q.z - c.z), ux = (q.x - c.x) / far, uz = (q.z - c.z) / far, deep = (r[0] - c.x) * ux + (r[2] - c.z) * uz, off = Math.abs((r[0] - c.x) * uz - (r[2] - c.z) * ux); want = deep < far * 0.92 && (deep < 1 || off < 0.75) ? 0 : 1; if (curr === MatchPhase.Decision) want = 1; } // close shots are framed for one man
     else {
       const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, dx = mx - c.x, dz = mz - c.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, t = ((r[0] - c.x) * ux + (r[2] - c.z) * uz) / d;
       if (t < 0.93) {

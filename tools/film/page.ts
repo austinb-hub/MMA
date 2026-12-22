@@ -23,16 +23,17 @@ function* play(p: Plan): Generator<Tick> {
 /** Tick number at which the film starts. */
 function start(p: Plan): number { if (!p.until) return p.from; const f = new Function('s', `return ${p.until}`) as (s: MatchState) => unknown; for (const t of play(p)) if (f(t.curr)) return t.curr.tick + p.from; return p.from; }
 /* eslint-disable @typescript-eslint/no-explicit-any */
-let shown: Generator<Tick> | null = null, mr: any = null, first = 0, mode = '';
+let shown: Generator<Tick> | null = null, mr: any = null, first = 0, mode = ''; /** The last ten seconds, for replays, as a session keeps them. */ const reel = { ring: new Map<number, MatchState>(), last: -1, at(t: number): MatchState | null { return this.ring.get(t) ?? null; } };
+const keep = (t: Tick): void => { reel.ring.set(t.curr.tick, cloneState(t.curr)); reel.ring.delete(t.curr.tick - 660); reel.last = t.curr.tick; };
 const film = {
   async open(p: Plan): Promise<{ first: number }> {
     first = Math.max(1, start(p)); const c = document.getElementById('c') as HTMLCanvasElement; mr = createRenderer(c, { quality: p.quality }); mr.auto = false; mr.resize(p.w, p.h, 1); await mr.load(p.fighters); shown = play(p); mode = '';
     // three seconds of run-up, so that cameras, falls and cloth have settled into the scene
-    let t = shown.next().value as Tick; while (t.curr.tick < first - 1) { if (t.curr.tick > first - 240) film.see(t, p, false); t = shown.next().value as Tick; } return { first };
+    let t = shown.next().value as Tick; while (t.curr.tick < first - 1) { keep(t); if (t.curr.tick > first - 240) film.see(t, p, false); t = shown.next().value as Tick; } return { first };
   },
-  see(t: Tick, p: Plan, draw: boolean): void { mr.night = t.night; const m = cameraFor(t.curr); if (m !== mode) mr.setCamera((mode = m)); mr.skipDraw = !draw; mr.frame({ prev: t.prev, curr: t.curr, alpha: 1 }, t.ev, 1 / 60, p.local); mr.skipDraw = false; },
+  see(t: Tick, p: Plan, draw: boolean): void { mr.night = t.night; const m = cameraFor(t.curr); if (m !== mode) mr.setCamera((mode = m)); mr.skipDraw = !draw; mr.frame({ prev: t.prev, curr: t.curr, alpha: 1, reel }, t.ev, 1 / 60, p.local); mr.skipDraw = false; },
   /** The next picture as a JPEG, or null at the end. */
-  next(p: Plan): string | null { let t: Tick | undefined; for (let i = 0; i < p.step; i++) { const n = shown!.next(); if (n.done) return null; t = n.value; film.see(t, p, i === p.step - 1); } return (document.getElementById('c') as HTMLCanvasElement).toDataURL('image/jpeg', 0.93); },
+  next(p: Plan): string | null { let t: Tick | undefined; for (let i = 0; i < p.step; i++) { const n = shown!.next(); if (n.done) return null; t = n.value; keep(t); film.see(t, p, i === p.step - 1); } return (document.getElementById('c') as HTMLCanvasElement).toDataURL('image/jpeg', 0.93); },
   /** What happens in it, for measuring: [seconds, what, power, region, result]. */
   list(p: Plan): (string | number)[][] { const T0 = Math.max(1, start(p)), out: (string | number)[][] = []; for (const t of play(p)) { if (t.curr.tick < T0) continue; if (t.curr.tick > T0 + p.ticks) break; for (const e of t.ev) out.push([(e.tick - T0) / 60, e.type, 'power' in e ? e.power : 0, 'region' in e ? e.region : -1, 'result' in e ? e.result : -1, 'strike' in e ? e.strike : 0]); } return out; },
   /** The same stretch as sound: interleaved stereo, 16 bit, as base64. `solo` leaves only one bus. */
