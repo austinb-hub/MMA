@@ -45,7 +45,8 @@ export class FightRunner {
     // A frame's own time can lie before the end of the last, slow one. Without a gap to keep, every frame is drawn.
     else if (!this.drawGap || nowMs - this.drawn >= this.drawGap) { renderer.frame(v, this.undrawn.length ? this.undrawn.concat(events) : events, this.owed, me); this.drawn = performance.now(); this.owed = 0; this.undrawn = []; }
     else this.undrawn.push(...events);
-    this.audio()?.update(v.prev, v.curr, events, dt, me);
+    const audio = this.audio(); if (audio) audio.night = session.night;
+    audio?.update(v.prev, v.curr, events, dt, me);
     this.hooks.onFrame(v.curr, events, dt);
     if (!this.over && v.curr.phase === MatchPhase.Over) { this.over = true; this.hooks.onOver(cloneState(v.curr)); }
   }

@@ -11,6 +11,7 @@ import { createRenderer } from '../../../src/render';
 import type { MatchAnim } from '../../../src/render/anim/match';
 import { MatchPhase, Mode } from '../../../src/shared/ids';
 import type { Quality } from '../../../src/shared/renderer';
+import { Btn, type InputFrame } from '../../../src/shared/input';
 import type { MatchState } from '../../../src/shared/state';
 import { cloneState } from '../../../src/shared/stateCodec';
 import { createCpu } from '../../../src/sim/ai';
@@ -24,7 +25,7 @@ import { Machine, World, net, startFight } from '../../integration/net/world';
 type CpuLevel = 0 | 1 | 2 | 3;
 export interface DuoOptions { rtt: number; loss: number; fps: [number, number]; seed: number; fighters: [number, number]; seconds: number; rounds: 1 | 3 | 5; level: [CpuLevel, CpuLevel]; quality: Quality;
   /** Fight ticks at which player 1 reloads the page. */ refresh: number[]; /** Same, but only the connection breaks. */ cut: number[];
-  /** Fight ticks at which both screens are really drawn and handed over as pictures; -1 = 3 s after the stoppage, in the replay. */ shoot: number[]; w: number; h: number; intro: boolean }
+  /** Fight ticks at which both screens are really drawn and handed over as pictures; -1 = 3 s after the stoppage, in the replay. */ shoot: number[]; w: number; h: number; intro: boolean; /** Both walk in and swing instead of the CPU playing well: knockdowns, blood and stoppages within seconds. */ brawl: boolean }
 /** Bones whose joints are compared. */
 const BONES = ['hips', 'upper', 'head', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'] as const;
 type J = Float32Array;
@@ -34,6 +35,11 @@ interface Pic { at: number; j: J; ref: [number, number]; pos: number; move: numb
 type Words = Record<string, string>;
 interface Screen { m: Machine; el: HTMLElement; s: OnlineSession; run: FightRunner | null; r: any; pics: Pic[]; words: Map<number, Words>; night: Map<number, number>; last: number; final: string; over: boolean; paint: Record<string, Record<string, number>>; shots: Record<string, string>; loads: number; /** Tick of the next measurement of the bodies. */ look: number }
 
+/** Walks in and swings with everything he has. */
+const brawler = (i: 0 | 1, seed: number): ((s: MatchState) => InputFrame) => {
+  const swings = [Btn.RearPunch, Btn.LeadPunch | Btn.Mod, Btn.RearPunch | Btn.Mod, Btn.LeadPunch, Btn.RearKick, Btn.LeadPunch | Btn.Mod];
+  return (s) => { const f = s.fighters[i], o = s.fighters[1 - i], t = s.tick + seed * 7, press = (t & 15) < 5, d = Math.hypot(f.x - o.x, f.z - o.z); return { b: Btn.Power | (press ? (f.mode === Mode.Standing ? swings[((t >> 4) * 7 + seed) % 6] : Btn.Disengage) : 0), mx: d > 0.95 ? 127 : 0, mz: 0 }; };
+};
 const text = (e: Element | null): string => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
 function readHud(el: HTMLElement, s: MatchState): Words {
   const q = (c: string): Element | null => el.querySelector(c), on = (c: string): string => { const e = q(c) as HTMLElement | null; return e && getComputedVisible(e) ? text(e) : ''; }, w: Words = {};
@@ -67,7 +73,7 @@ async function duo(o: DuoOptions): Promise<any> {
   const wall = performance.now.bind(performance), t0 = wall(); performance.now = () => w.now;
   for (const m of M) m.rendering = false;
   const code = await startFight(w, M[0], M[1], { roundSeconds: o.seconds, rounds: o.rounds, weightClass: o.fighters[0] > 3 ? 1 : 0, fighters: o.fighters });
-  const host = w.server.rooms.get(code)!.match!, cpus = [createCpu(0, o.level[0], o.seed * 2 + 11), createCpu(1, o.level[1], o.seed * 2 + 12)], nightTruth = new Map<number, number>();
+  const host = w.server.rooms.get(code)!.match!, think = o.brawl ? [brawler(0, o.seed), brawler(1, o.seed + 3)] : [createCpu(0, o.level[0], o.seed * 2 + 11), createCpu(1, o.level[1], o.seed * 2 + 12)].map((c) => (s: MatchState): InputFrame => c.think(s)), nightTruth = new Map<number, number>();
   const step = (host as any).step.bind(host); (host as any).step = (n: number) => { step(n); if (host.tick % 30 === 0) nightTruth.set(host.tick, fnv(host.night.encode())); };
   const S: Screen[] = M.map((m, i) => ({ m, el: document.getElementById(`s${i}`)!, s: m.session!, run: null, r: null, pics: [], words: new Map(), night: new Map(), last: w.now, final: '', over: false, paint: {}, shots: {}, loads: 0, look: 20 }));
   const inputs = [new InputManager(), new InputManager()];
@@ -78,7 +84,7 @@ async function duo(o: DuoOptions): Promise<any> {
     const r = createRenderer(canvas, { quality: o.quality }) as any; r.auto = false; r.resize(o.w, o.h, 1); await r.load(o.fighters); r.skipDraw = true; x.r = r;
     const hud = new Hud(x.s, { input: inputs[i], units: 'metric', hints: () => 'all', moves: availableMoves, tags: ['Marit', 'Jonas'], online: true }); hud.el.dataset.me = String(me); main.append(hud.el);
     const s = x.s, settle = s.rb.night.step.bind(s.rb.night); s.rb.night.step = (st, ev) => { settle(st, ev); if (st.tick % 30 === 0) x.night.set(st.tick, fnv(s.rb.night.encode())); };
-    (inputs[i] as any).sample = () => cpus[i].think(s.rb.pred);
+    (inputs[i] as any).sample = () => think[i](s.rb.pred);
     x.run = new FightRunner(s, r, inputs[i], () => null, { onFrame: (st, ev, dt) => { hud.update(st, ev, dt); hud.replay(r.replaying); }, onOver: (f) => { x.over = true; const scr = resultsScreen(f, { rematch() {}, select() {}, leave() {} }, { rematch: 'Rematch', status: '' }, 'Leave'); x.final = [text(scr.el.querySelector('.verdict')), text(scr.el.querySelector('.stats'))].join(' / '); } });
   };
   await Promise.all([open(0), open(1)]);
