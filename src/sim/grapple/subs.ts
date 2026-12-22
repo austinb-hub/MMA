@@ -13,8 +13,11 @@ import { SUB_DEFS, chainTarget, subEntry } from './subTable';
 
 export const ST = {
   attrSpan: 62,
+  /** How soon more skill, and more reasons of any kind, stop adding: x / (1 + bend * |x|). */
+  attrBend: 2.5, bend: 2.5,
+  /** The luck of the moment, either way. */ roll: 0.25,
   /** Setup: ticks to catch it at even odds, defence per tick with and without hands fighting. */
-  setupTicks: 62, setupGuard: 0.011, setupIdle: 0.0025,
+  setupTicks: 62, setupGuard: 0.0075, setupIdle: 0.0025, /** Hands fighting slow it to this. */ setupSlow: 0.76,
   /** A commit sooner than this cannot be a reaction. */
   tooEarly: 10,
   /** Grip and answer travel per tick, for average skill. */
@@ -24,28 +27,30 @@ export const ST = {
   /** Grip must be still this long before a squeeze bites. */
   set: 5,
   tighten: 0.0068, loosen: 0.0008, strain: 0.003,
-  escape: 0.0125, leak: 0.0014,
-  commitGood: 0.185, commitBad: 0.09, commitCd: 42,
+  escape: 0.0145, leak: 0.0014,
+  commitGood: 0.2, commitBad: 0.09, commitCd: 42,
   finishing: 0.72,
 };
 /** Attacker's edge in a submission, -1..1 or so. */
 export function subAdvantage(s: MatchState, who: number, sub: number, ease: number): number {
   const g = s.grapple, a = attrOf(s, who), d = attrOf(s, 1 - who), top = g.top === who, me = s.fighters[who], op = s.fighters[1 - who];
   const atk = a.submissions * 0.75 + (top ? a.topControl : a.guardWork) * 0.25, def = d.submissionDefense * 0.8 + d.strength * 0.2;
-  let v = SUB_DEFS[sub].ease + ease + (atk - def) / ST.attrSpan;
+  // skill opens the door; past a point more of it cannot make a man who answers correctly tap, nor a clumsy one hopeless
+  const gap = (atk - def) / ST.attrSpan; let v = SUB_DEFS[sub].ease + ease + gap / (1 + ST.attrBend * Math.abs(gap));
   v += (g.control - 0.5) * 0.45 * (top ? 1 : -1);
   v += (fatigueOf(op) - fatigueOf(me)) * 0.4;
   v += op.body.stun * 0.5 - me.body.stun * 0.3;
   // striking, posting or passing leaves an arm or the neck behind
   if (op.action.kind !== 0 && op.action.strike !== 0) v += 0.28;
   // sweat: late in a fight everything is harder to hold
-  return v - clamp01(s.tick / 54000) * 0.12;
+  v -= clamp01(s.tick / 54000) * 0.12;
+  return v / (1 + ST.bend * Math.abs(v)); // good reasons add up, but never to a certainty
 }
 export function startSub(s: MatchState, who: number, e: SubEntry, bonus: number, emit: Emit): void {
   const u = s.grapple.sub;
   u.id = e.sub; u.attacker = who; u.stage = SubStage.Setup; u.t = 0; u.progress = 0; u.tightness = 0.1; u.defense = 0;
   u.ax = 0; u.ay = 0; u.dx = 0; u.dy = 0; u.danger = 0; u.still = 0; u.cdA = 20; u.cdD = 0;
-  s.grapple.edge = subAdvantage(s, who, e.sub, e.ease) + bonus + (rand(s) - 0.5) * 0.3;
+  s.grapple.edge = subAdvantage(s, who, e.sub, e.ease) + bonus + (rand(s) - 0.5) * 2 * ST.roll;
   s.fighters[who].stats.subAttempts++;
   tire(s, who, 0.016);
   emit({ type: 'sub', tick: s.tick, who, sub: e.sub, stage: SubStage.Setup, outcome: 'attempt' });
@@ -74,7 +79,7 @@ export function stepSub(s: MatchState, inputs: readonly [InputFrame, InputFrame]
   const stunned = d.body.stunTicks > 0 ? 0.55 : 1;
 
   if (u.stage === SubStage.Setup) {
-    const pace = clamp(0.62 + g.edge * 0.85, 0.2, 1.5) * (guard ? 0.7 : 1) * (held(ia, Btn.Sub) || held(ia, Btn.Grapple) ? 1.1 : 0.95);
+    const pace = clamp(0.62 + g.edge * 0.85, 0.2, 1.5) * (guard ? ST.setupSlow : 1) * (held(ia, Btn.Sub) || held(ia, Btn.Grapple) ? 1.1 : 0.95);
     u.progress = clamp01(u.progress + pace / ST.setupTicks);
     u.defense += (guard ? ST.setupGuard : ST.setupIdle) * clamp(0.9 - g.edge * 0.6, 0.25, 1.5) * stunned;
     u.tightness = 0.1 + 0.25 * u.progress;

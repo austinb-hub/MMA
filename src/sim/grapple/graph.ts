@@ -147,7 +147,7 @@ const MV: readonly [M, number, number, Mix, Mix, number][] = [
   [M.OpenGuard, 46, 0.016, TOP, GRD, 0.14], [M.BackToSide, 40, 0.012, TOP, ESC, 0.35], [M.PostureUp, 26, 0.008, TOP, GRD, 0.4],
   [M.StandInGuard, 46, 0.018, UPS, GRD, 0.12], [M.DropIntoGuard, 34, 0.012, TOP, GRD, 0.4],
   [M.RecoverGuard, 58, 0.022, GRD, HOLD, 0.36], [M.RecoverHalf, 52, 0.018, GRD, HOLD, 0.48], [M.HipEscape, 36, 0.014, GRD, HOLD, 0.55],
-  [M.BridgeAndRoll, 50, 0.032, ESC, HOLD, -0.05], [M.ScissorSweep, 54, 0.024, SWP, HOLD, 0.06], [M.HipBumpSweep, 50, 0.028, SWP, HOLD, 0.06],
+  [M.BridgeAndRoll, 50, 0.032, ESC, HOLD, -0.05], [M.ScissorSweep, 54, 0.024, SWP, HOLD, -0.04], [M.HipBumpSweep, 50, 0.028, SWP, HOLD, -0.04],
   [M.ButterflySweep, 50, 0.026, SWP, HOLD, 0.14], [M.CloseGuard, 28, 0.008, GRD, TOP, 0.4], [M.HookButterfly, 36, 0.01, GRD, TOP, 0.3],
   [M.ToTurtle, 44, 0.018, ESC, HOLD, 0.44], [M.SitOut, 40, 0.022, UPS, HOLD, 0.14], [M.GranbyRoll, 48, 0.024, UPS, HOLD, 0.28],
   [M.WallWalk, 66, 0.026, UPS, HOLD, 0.3], [M.TechnicalStandup, 52, 0.022, UPS, HOLD, 0.28], [M.StandFromTurtle, 54, 0.026, UPS, HOLD, 0.36],

@@ -4,8 +4,8 @@ Owner: Agent 5. Code: `src/sim/ai`. `createCpu(who, level, seed).think(state)` r
 
 - **Late eyes** (`senses.ts`): everything about the opponent comes from a snapshot 12 to 22 ticks old (200 to 370 ms, by level). It feels its own body immediately. So a jab (9 ticks) is mostly beyond reacting to, and is met by habit: guard up in range, or covering for the cross after seeing the jab start.
 - **Standing** (`standing.ts`, `combos.ts`): a home distance and rhythm from `StyleDef`, combinations weighted by style, attributes and range, a signature list per fighter, counters, feints (a pulled strike or a hard step), swarming a hurt opponent, retreating when hurt, cutting off the cage, leaving the fence sideways, pacing by fatigue and the clock.
-- **Grappling** (`ground.ts`): options come only from `availableMoves()`. Each is valued by where it leads (`EDGES`), how much this fighter likes that position, the odds, the cost and the risk.
-- **Submissions**: steers the grip away from where the defence was seen, squeezes when it is set. Defending, it follows the grip as it was a moment ago and explodes when covering.
+- **Grappling** (`ground.ts`): options come only from `availableMoves()`. Each is valued by where it leads and what that leads to in turn (three steps, worked out once per fighter), the odds, the cost and the risk. He moves on from a pin that is being framed off, grows restless the longer nothing changes, takes a good chance even when tired, and avoids repeating his last seven choices.
+- **Submissions**: about one attempt a fight, spaced by `subBias`. Steers the grip away from where the defence was seen, squeezes when it is set. Defending, it needs time to notice that the grip has moved (by level), points at it roughly, and explodes only when sure of the cover. A scripted person who answers late finishes 68, 39, 5 and 2% of attempts at levels 0 to 3 with an average fighter, 95, 77, 22 and 6% with the best attacker on the worst defender (before phase 3: 3, 0, 0, 0% and 68, 25, 6, 0%).
 
 | Level | Delay | Character |
 |---|---|---|
@@ -30,4 +30,4 @@ Before integration the win rates ran from 21 to 74, lightweights were knocked ou
 
 The ladder of levels (champion over contender and so on) was not measured again after the attribute changes; `tests/unit/ai.test.ts` still shows a champion beating a sparring partner with the same body.
 
-Known gaps: knockdowns are about three times as frequent as in the sport; output is above 3 to 6 landed a minute; checks, parries and catches together are about 3% of contacts. The CPU never throws a spinning or flying strike, a lead head kick or a roll, never goes to north-south or knee on belly, and never uses the sweeps and guard changes listed by `npx tsx tools/probe/coverage.ts`. A player can do all of them.
+Known gaps: knockdowns are about three times as frequent as in the sport; output is above 3 to 6 landed a minute; checks, parries and catches together are about 3% of contacts. The CPU never throws a spinning or flying strike, a lead head kick or a roll. On the floor and in the clinch it used 198 of the 242 player options in 336 fights (150 before phase 3; about a dozen of the rest are the same move on a second button). Double underhooks are still almost never reached. A player can do all of them.

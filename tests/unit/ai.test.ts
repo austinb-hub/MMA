@@ -59,14 +59,15 @@ describe('CPU opponent', () => {
     expect(wins / n).toBeGreaterThanOrEqual(0.6);
   }, 60000);
   it('fights like the man it is', () => {
-    const tally = (me: number, them: number): { kicks: number; punches: number; td: number; subs: number; thrown: number } => {
+    const tally = (me: number, them: number, fights = 4): { kicks: number; punches: number; td: number; subs: number; thrown: number } => {
       const out = { kicks: 0, punches: 0, td: 0, subs: 0, thrown: 0 };
-      for (let k = 0; k < 4; k++) { let last = 0; const r = fight(me, them, 2, 2, 7 + k * 31, { secs: 120, rounds: 2, each: (s) => { const a = s.fighters[0].action; const id = a.kind === ActionKind.Strike ? a.strike : 0; if (id && id !== last) { if (id >= StrikeId.LeadTeep && id <= StrikeId.SpinningHeelKick) out.kicks++; else if (id < StrikeId.LeadTeep) out.punches++; } last = id; } }); out.td += r.s.fighters[0].stats.tdAttempts; out.subs += r.s.fighters[0].stats.subAttempts; out.thrown += r.s.fighters[0].stats.thrown; }
+      for (let k = 0; k < fights; k++) { let last = 0; const r = fight(me, them, 2, 2, 7 + k * 31, { secs: 120, rounds: 2, each: (s) => { const a = s.fighters[0].action; const id = a.kind === ActionKind.Strike ? a.strike : 0; if (id && id !== last) { if (id >= StrikeId.LeadTeep && id <= StrikeId.SpinningHeelKick) out.kicks++; else if (id < StrikeId.LeadTeep) out.punches++; } last = id; } }); out.td += r.s.fighters[0].stats.tdAttempts; out.subs += r.s.fighters[0].stats.subAttempts; out.thrown += r.s.fighters[0].stats.thrown; }
       return out;
     };
-    const kicker = tally(0, 1), boxer = tally(1, 0), wrestler = tally(2, 0), grappler = tally(3, 0);
+    const kicker = tally(0, 1), boxer = tally(1, 0), wrestler = tally(2, 0), grappler = tally(3, 0, 12);
     expect(kicker.kicks / (kicker.punches + 1)).toBeGreaterThan(2 * (boxer.kicks / (boxer.punches + 1)));
     expect(wrestler.td).toBeGreaterThan(kicker.td + boxer.td);
-    expect(grappler.subs).toBeGreaterThan(kicker.subs + boxer.subs);
+    // about one attempt every other short fight, so four fights can pass without any: twelve cannot. The strikers have a third as many fights each.
+    expect(grappler.subs).toBeGreaterThan(3 * (kicker.subs + boxer.subs) + 2);
   }, 60000);
 });
