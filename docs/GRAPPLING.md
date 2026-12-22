@@ -82,18 +82,25 @@ Latency from 20 to 30 ticks changed these by 3 points. No real person has tried 
 - **Frame:** `moveFrames(s)` returns the frames at the two ends of a move. Conventions are at the top of `graph.ts`.
 - `success = 2` marks the exit where the other fighter has been dropped.
 
+- `slam` (event), damage and the `tdLanded` count come at 80% of a takedown (`LANDING`), when he meets the canvas, not at the end of the move. From that tick the takedown is certain.
+- `HEADS` (`graph.ts`) is where each face is in each position, measured from the pose library with `tests/unit/grapplePoses.test.ts` as the guard. Strikes are aimed at it. Measure it again after changing a position's pose.
+
 ## Weight classes
 
 Heavyweights: moves take 1.22x as long, cost 1.35x, scrambles and get-ups are harder (`WEIGHT_CLASSES.scramble`, `getUp`), and being underneath recovers less.
 
-## Measured (22 December, after integration, CPU level 2, 60 fights a class; re-run the tools after any change)
+## Measured (22 December, phase 4, CPU level 2; re-run the tools after any change)
 
-| What | Lightweight | Heavyweight | Tool |
-|---|---|---|---|
-| Share of the fight spent grappling | 32% | 38 to 41% | `tools/grapple-cpu.ts 5 2`, `tools/balance.ts --ai` |
-| Submissions, share of finishes | about 39% (20% of fights) | 15 to 20% (13% of fights) | same; varies by about 10 points between runs of this size |
-| Entries a fight, seconds each (heavyweight) | | 5.9, 34 s | `tools/grapple-cpu.ts 5 2` |
-| Longest unbroken standing clinch in 72 fights | 48 s (131 s before the referee was given a limit) | | |
+Phase 3 and phase 4 on the same fresh seeds, 720 fights a class each (`tools/balance.ts --ai --n=60`, seeds moved by 5,000,003), clinch and ground spells from 144 fights a class (`tools/grapple-cpu.ts 12 2`).
+
+| What | Lightweight, before / now | Heavyweight, before / now |
+|---|---|---|
+| Win rates, lowest and highest | 39 to 58% / 44 to 56% | 43 to 55% / 44 to 54% |
+| Finishes | 48 / 49% | 64 / 61% |
+| Submissions, share of fights | 15 / 17% | 13 / 13% |
+| Share of the fight spent grappling | 28 / 28% | 32 / 32% |
+| Takedowns a fight | 4.8 / 5.0 | 1.5 / 1.6 |
+| Mean clinch and ground spell | 4.7, 22.5 s / 4.8, 20.4 s | 12.6, 45.9 s / 12.6, 46.3 s |
 
 The naked-shot figures from phase 1 (mean 21 to 27% ending on top) were not measured again.
 
@@ -101,7 +108,7 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 ## Known weak spots
 
-- Pose library: see `docs/KNOWN_ISSUES.md`. Numbers for any case: `npx tsx tools/grapple-audit.ts moves|fails|subs|strikes|entries|holds --pairs 2-0,5-7 [--only text]`; pictures of the same cases: `npx tsx tools/grapple-film.ts moves "HalfGuard>PassToSide" --views side,three,top`.
+- Pose library: see `docs/KNOWN_ISSUES.md`. Numbers for any case: `npx tsx tools/grapple-audit.ts moves|fails|subs|strikes|entries|holds --pairs 2-0,5-7 [--only text]`; kinds also include `bells`; pictures of the same cases: `npx tsx tools/grapple-film.ts moves "HalfGuard>PassToSide" --views side,three,top`; films from the broadcast camera, also of CPU fights: `npx tsx tools/grapple-cinema.ts`.
 - Lone shots by poor wrestlers against good ones land 0 to 10% of the time. That is intended, but nothing in the interface says so.
 - Submission success is sensitive: small changes to `ST.escape` or `ST.commitGood` move the finish share by 10 points or more. Skill and position add up on a curve (`ST.attrBend`, `ST.bend`), so nobody is certain to finish and nobody is hopeless.
 

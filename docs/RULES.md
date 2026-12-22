@@ -7,7 +7,7 @@ Owner: Agent 5. Code: `src/sim/match`. It runs first in every tick and is part o
 |---|---|---|
 | Intro | 17.2 s, only when `MatchConfig.intro` | Blue introduced, red introduced, both walk in, gloves touch, back to the marks |
 | Fighting | the round | `stepCombat` or `stepGrapple` runs |
-| RoundBreak | 60 s | Corners, doctor, recovery applied at the end, walk out from 54 s |
+| RoundBreak | 60 s | If the bell caught them tied up they first come apart (`letGo` in `sim/grapple`): a man in the air lands, a submission is released, then both let go or get up, about 1.5 s; nothing in it counts. Corners, doctor, recovery applied at the end, walk out from 54 s |
 | Stopped | 8 s | Wave-off. Both inputs are replaced by neutral ones in `sim/index.ts`, so nothing can start. Bodies settle |
 | Decision | 11 s | Winner announced at 6 s |
 | Over | | Final |
@@ -23,7 +23,7 @@ Lengths live in `timing.ts`; the HUD, camera and audio read them from there. A p
 - **Forfeit, disconnect**: the server calls `endByForfeit`.
 
 ## Referee
-Walks at human speed, re-reads the scene five times a second, picks the best of 16 spots around the fighters (on a diagonal about 50 degrees off their line, because the two players' cameras sit side-on, one on each side; inside the cage, not in the way, not far to walk) and goes round, never through. If they back into him he gives ground along the fence. He warns stalled grapplers (`Work`) after 9 s in the clinch or 12 s on the floor and acts on `refView().separate / standUp`. A standing clinch is broken after 32 s in open space or 48 s on the fence even when strikes are landing (`grapple.clinchT`).
+Walks at human speed, re-reads the scene five times a second, picks the best of 16 spots around the fighters (on a diagonal about 50 degrees off their line, because the two players' cameras sit side-on, one on each side; inside the cage, not in the way, not far to walk) and goes round, never through. If they back into him he gives ground along the fence. He warns stalled grapplers (`Work`) after 9 s in the clinch or 12 s on the floor and acts on `refView().separate / standUp` with a movement of its own (`refereeBreak`: 0.7 s standing, 1.4 s from the floor, ends 1.6 m apart); nobody can strike or grapple in it. A standing clinch is broken after 32 s in open space or 48 s on the fence even when strikes are landing (`grapple.clinchT`).
 
 ## Judging
 Three judges, 10-point must, `judges.ts`. Effective striking and grappling first: damage, knockdowns, time the opponent spent hurt, takedowns, submission danger, a little for volume and control. Only if that is level: aggression. Only then: control. Each judge weighs damage, volume and grappling a little differently and has a seeded error that shrinks as a round gets clearer. 10-8 needs dominance and impact; 10-7 needs two knockdowns and a beating. 10-10 only if nothing happened.

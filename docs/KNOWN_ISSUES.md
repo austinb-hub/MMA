@@ -50,6 +50,8 @@ Brought up to date by animation QA (phase 3). Numbers: `tools/assets/check.ts`, 
 - Bruises go from red to purple. They do not reach the green and yellow of the days after, because a fight is too short.
 - At most 40 blows a man are remembered; later weak ones only deepen what is on their spot.
 - The knee sleeve's upper edge is slightly uneven in a bent leg.
+- After a hard third round most men look out of half-closed eyes, because swelling, tiredness and daze all lower the lids; the very deepest cuts show a pale rim close up.
+- Triangles on high: 310,000 in a standing fight (288,000 on medium, where the limit of 300,000 applies).
 
 ## Arena, light, camera, sound (phase 4)
 - Frame rate on a real GPU is still unmeasured. Counts at medium, every pass included: 35 to 37 draw calls and 257,000 to 297,000 triangles in a standing fight; 43 to 54 calls and up to 460,000 triangles between rounds, when both corner teams are in the cage. The hall costs an extra picture of 960 by 540 with 22 samples a pixel, which a weak graphics chip will feel first; quality steps down from there.
@@ -77,14 +79,14 @@ Phase 3 fixed the knockdown rate, the duck, the feint whoosh, `Stumble`, `Sprawl
 - All of this is CPU against CPU or scripts. Nobody has played it, and nobody has listened to the new swing timing.
 
 ### Grappling
-Figures: `tools/grapple-audit.ts`, fighters 2 v 0 and 5 v 7 only (the most mismatched pair in each class); the other 22 pairings were not swept after phase 3.
-- A limb still turns more than 75 degrees in one tick in 26 of 1,300 transition cases (12 before phase 3, although cases over 40 degrees halved): mostly the leg in closed guard to the back, sprawl to the back, the north-south bridge, the suplex from behind, and the arm in north-south to turtle. The solved limb is smooth; the drawn one is held up by the canvas after smoothing and catches up at once. Two attempts to fix that made it worse and were taken out.
-- Trunks overlap by more than 15 cm for a moment in 38 of 1,300 transition cases (84 before), worst in spins to the back and the north-south bridge, and in 97 of 2,960 blows (60 before): men lean into elbows and knees further than they did.
-- Legs in the first half second of a shot or tie-up are no better than before (p95 54 degrees a tick, was 49).
-- The man on his back under an open guard floats about 9 cm; in both guards 7 to 8 cm.
-- Limbs press into the other man's trunk by 10 to 20 cm in most transitions (capsules, not skin). It reads as contact in the pictures.
-- The 40 most frequent CPU transitions were each looked at as a film strip (one pair, fighters 2 v 0; mostly from one three-quarter angle, six of them from two) and seven ground moves from the game's own camera. Nobody has watched them move.
-- Hip escapes that keep the position ("make space" in guard, half guard, side control and mount) are so small on screen that a player may not see that anything happened.
+Figures: `tools/grapple-audit.ts` on phase 4's code. All 24 pairings, both sides and roles, for moves (15,072 cases), entries (6,912) and holds (3,168); blows and submissions on the eight most mismatched pairings, one side. "Was" is phase 3 on the same cases.
+- Limbs still turn too fast for a single tick in about one transition in ten: arm over 40 degrees in 11%, leg over 32 in 10%. That is fewer than before (arm 1,895 to 1,169 and leg 1,305 to 1,076 of 9,920), but the extreme tail of the arm grew: over 75 degrees 185, was 67. Nearly always a limb folded against its own shoulder or hip. Worst: bridge and roll from side control, north-south to side control, outside trip from behind, letting go of the back, sit-out from the sprawl.
+- Trunks press more than 15 cm into each other for a moment in 122 of 9,920 transitions (was 238), but 8 to 15 cm is more common than it was. Worst: the suplex from behind, the hip throw, back control to side control, big man on small man. Hips move over 8 cm in a tick in 19% (was 14%).
+- Limbs overlap the other man's trunk volume by more than 9 cm at some moment of nearly half of all transitions; it lasts half as long as it did. Capsules, not skin; the skin gives way there (`grapple/contact.ts`).
+- Submissions sit tighter and pay for it: trunk overlap over 8 cm in 46 of 544, was 9 (armbar from back mount, north-south choke). When a leg lock is escaped early the free leg comes back in a jump of up to 1 m a tick.
+- 12% of blows on the floor stop more than 5 cm short of the skin: knees from the sprawl up to 38 cm, elbows from knee on belly and turtle up to 34, punches standing over a guard 12 to 20.
+- An escape that leaves both men in the same position (back choke, kimura from the side, front headlock) only looks like a grip coming loose.
+- Seen from the broadcast camera, on eight pairings, as strips and films: the 40 most frequent transitions, every takedown, all 68 submissions to the tap and escaped, blows from 14 top positions, 65 ways up, the bell, five CPU exchanges. In the plain film renderer; not all of it in the finished arena with skin and light.
 - Double underhooks and what follows from them are almost never reached by the CPU.
 - Submissions were tuned with scripted people (250 ms to react, 80 to 150 ms of network). No real person has tried them. Against the champion CPU an average fighter still finishes only 2% of attempts.
 
