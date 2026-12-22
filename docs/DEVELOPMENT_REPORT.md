@@ -23,7 +23,7 @@ See `PLAY.md`: install Node, download the ZIP, double-click the launcher, send t
 | Check | Result |
 |---|---|
 | Type check, production build | pass |
-| Unit and integration tests | 369 of 369 |
+| Unit and integration tests | 370 of 370 |
 | Two-player online match, rematch, back to select (two browser pages) | pass |
 | Reload mid-fight, forfeit | pass |
 | Two screens compared through a fight | pass: results and damage surfaces equal |
