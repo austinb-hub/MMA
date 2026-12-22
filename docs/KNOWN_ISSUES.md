@@ -1,13 +1,17 @@
 # Known issues
 
-## Networking (A4)
-- Never tried over the real internet: all latency and loss is simulated, and browser tests ran on one machine. The Docker image was not built (no Docker daemon here), `render.yaml` and `fly.toml` were not deployed, and `npm run host` was tested with a stand-in for `cloudflared`, not a real tunnel.
-- WebRTC through home routers (STUN) is untested. If it fails, play continues over the WebSocket, which stutters more under packet loss.
-- Tested in Chromium only. Safari and Firefox run the same standard APIs but have not been opened.
-- No TURN relay, no spectators, no matchmaking. A server restart ends every fight.
-- Above about 150 ms round trip, fast strikes appear on the opponent's screen with little time left to react, and corrections of 15 to 40 cm become common (smoothed over about 0.1 s).
-- A page that freezes for over 1.2 s pauses the fight as if the connection had dropped.
-- WebRTC server load was not measured; the load figures are for WebSocket, up to 40 fights.
+## Networking
+- Never tried over the real internet: all latency and loss is simulated, on one machine. The Docker image was not built (no Docker daemon here), `render.yaml` and `fly.toml` were not deployed, and `npm run host` never opened a real tunnel. That Render and Fly.io set `CF-Connecting-IP` and `Fly-Client-IP` as assumed is unchecked; if not, players share per-address limits or can dodge them, nothing else.
+- WebRTC through home routers (STUN) and phone networks is untested. If it fails, play continues over the WebSocket, which stutters more under packet loss.
+- Tested in Chromium only. Safari and Firefox have not been opened.
+- No TURN relay, no spectators, no matchmaking. A server restart ends every fight; both players are told.
+- Above about 150 ms round trip, fast strikes appear on the opponent's screen with little time left to react, the opponent is drawn up to 35 cm from where he is (p95), about a fifth of blows change their result after they were shown, and a defence is occasionally overturned (1 of 235 and 3 of 240 blows at 250 ms, none at 150 ms or below). Single corrections still reach 60 to 130 cm at 250 ms when the opponent dashes; they glide at 4 m/s.
+- 2 to 5% of predicted sounds at 250 ms are for something that did not happen.
+- Feet are placed by each screen for itself and can be in the middle of different steps.
+- On a tenth of a core, somebody loading the game costs a running fight a gap of about 0.1 s.
+- Up to 8 pauses and 45 s in total can be had by pulling the plug, also from inside a submission. State is frozen meanwhile, so it buys thinking time only.
+- A player whose page freezes stands still and can be hit. That is deliberate: the alternative stops the fight for the other one.
+- A sleeping free host answers the very first visit with its own waiting page, which the game cannot influence.
 
 ## Match flow, CPU, input, UI (A5)
 - CPU balance at level 2 is inside its target after integration (every fighter 45 to 57% over several hundred fights; figures in `docs/AI.md`), but only at level 2 and only CPU against CPU. The ladder of levels was not measured again; before the attribute changes champion beat contender only 29 of 48.
@@ -16,7 +20,7 @@
 - Browser tests ran in headless Chromium with software rendering at reduced picture size and rate (`res`, `drawms`). Frame rate on a real GPU, and how the HUD reads over smooth motion, are unmeasured.
 - Lessons: every step can be done with the keys it shows (unit test, scripted partner); in the browser only the first two steps of lesson one were played. Lessons two to six have never been played in a browser.
 - Sound is wired up and silent failures are logged, but nobody has listened to it in the game.
-- `tests/e2e/dropout.mjs` drives a reload mid-fight and a forfeit through the page. The "your connection dropped" overlay (own link lost) and losing by not coming back are still only tested on the network side.
+- `tests/e2e/dropout.mjs` drives a reload mid-fight and a forfeit through the page. `tests/e2e/net.mjs` drives the lost link, coming back, not coming back and a restarted server.
 - Text contrast was calculated for the palette (soft text 5.3:1 or better on every light ground). Colour-blind safety is by design (shape, position, light-to-dark damage) and was not simulated. No screen-reader pass.
 - Judging, doctor and referee thresholds were set by reasoning and CPU fights, not compared with real scorecards.
 - `?cpu=`, `speed`, `secs`, `rounds`, `res`, `drawms` in the address are test options that also work in production. They cannot affect an online fight (reasons in `docs/ARCHITECTURE.md`, Tooling); this is by reading the code, there is no test that tries to abuse them.
@@ -57,11 +61,6 @@ Numbers are from `tools/probe` and `tools/assets/fight.ts audit` on 22 December.
 - When the fight is over (`Over`) the broadcast camera can end up outside the fence. The results screen covers it in the game.
 - Switching stance does not move a foot for 8 to 10 ticks after the press.
 - Nothing here was seen moving: every judgement of animation is from film strips and stills at 1 to 15 tick intervals, software-rendered.
-
-### Multiplayer
-- All network runs repeated against the integrated simulation: 92 of 92 simulated fights identical, no desync; the two-browser test passes. Corrections on bad links are a little larger than in phase 1 (max 128 cm at 250 ms, was 70) and wrongly predicted sounds a little more common (up to 7.6% at 250 ms).
-- Rollback cost was measured in Node (0.3 ms for 16 ticks, 7.7 ms worst single case under a busy machine), not in a browser with the renderer drawing.
-- Two players watch from opposite sides, so "left" on one screen is "right" on the other; the referee fade is per screen. Nobody has checked the two pictures side by side for the same moment.
 
 ### Overall and performance
 - Animation costs 1.6 ms a frame in Node while grappling (0.25 standing). Frame rate on a GPU is still unmeasured.

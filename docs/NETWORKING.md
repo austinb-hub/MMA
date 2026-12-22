@@ -29,10 +29,24 @@ The server sends a hash of its state every 6 ticks. A client whose `conf` disagr
 The random state is part of `MatchState`, so a modified client could foresee every knockout roll. Every 15 ticks the server mixes a secret random number ("salt") into it, announced 32 ticks ahead: later than a cheat could use it to plan the fight, earlier than any honest client needs it. Foresight is limited to about 0.8 s and honest clients never roll back because of it.
 
 ## What the player sees
-- **Positions** glide: when a correction moves a fighter, the picture keeps the old spot and closes the gap with a 90 ms time constant (45 ms for the head). Clocks (`action.t`, `grapple.mt`, `react.t`) are never smoothed. Errors above 1.2 m are shown at once.
+- **Positions** glide: when a correction moves a fighter, the picture keeps the old spot and closes the gap with a 90 ms time constant (45 ms for the head), but never faster than 4 m/s. Clocks (`action.t`, `grapple.mt`, `react.t`) are never smoothed. Errors above 2.2 m are shown at once.
 - **Falls, taps and stoppages wait for the server** (`src/net/verdicts.ts`). On 150 to 250 ms links 7 of 46 predicted knockdowns were wrong when measured. Until confirmed, a predicted fall is drawn as a hard hit. The fall then starts from its beginning and catches up.
 - **Sounds happen once** (`src/net/ledger.ts`). Strikes, contacts, fence, slams and the start of grapples and submissions play immediately. Knockdown, rocked, referee, bell, finish and the outcomes of grapples and submissions wait for the server. A wrongly predicted thud is a "false sound" in the table.
+- **Seams in the pose** (another move than predicted, a blow that arrives half thrown) are hidden by `render/anim/inertia.ts`.
+- The prediction is repaired at most once per picture, however many packets were waiting.
 - `view()` returns buffers that are reused on every call.
+
+### The two screens compared
+`npx tsx tests/integration/net/views.ts 8 30,80,150,250`: 8 CPU fights per row, 2% loss, the real animation code drawing both screens (bones, not pixels), compared at the same simulation tick. `TRACE=70` prints every jump above 70 cm. Figures move by a few points whenever the simulation changes.
+
+| RTT | opponent off the truth, p95 | heads / hips apart, p95 | opponent shown doing something else | grapple differs | defence overturned | blow shown with another result | hips and head per frame, p99.9 (truth) |
+|---|---|---|---|---|---|---|---|
+| 30 ms | 2.3 cm | 3 / 3 cm | 1.2% of ticks | 0.3% | 0 of 167 | 2.7% | 13.8 (13.6) cm |
+| 80 ms | 6.6 cm | 7 / 8 cm | 3.1% | 0.3% | 0 of 233 | 2.8% | 13.2 (11.6) cm |
+| 150 ms | 14.6 cm | 15 / 16 cm | 5.2% | 0.3% | 0 of 222 | 9.2% | 14.3 (12.3) cm |
+| 250 ms | 33.5 cm | 34 / 35 cm | 9.9% | 0.2% | 1 of 235 | 21.1% | 13.7 (11.4) cm |
+
+What is accepted, and why: your own fighter is within 0.3 cm of the truth up to 150 ms (2.4 cm at 250). The opponent is where he was a round trip ago plus a guess, so the difference grows with the link; it can be hidden, not removed. "Defence overturned" means that the defender saw a miss, block, slip, parry, check or catch and the server scored a clean or partial hit. It did not occur up to 150 ms; an earlier run at 250 ms had 3 of 240. Feet differ more (p95 30 to 60 cm, 25 cm even at 0 ms), because each screen decides by itself when a foot steps; nothing in the fight depends on them.
 
 ## Transport and protocol
 | Channel | Carries |
@@ -40,6 +54,8 @@ The random state is part of `MatchState`, so a modified client could foresee eve
 | WebSocket `/ws`, text | JSON: lobby, WebRTC signalling, match start, snapshots |
 | WebRTC data channel (unordered, no retransmission) | binary fight packets |
 | WebSocket, binary | the same fight packets whenever WebRTC is not working |
+
+The WebSocket lives in a worker (`openSocket` in `src/net/browser.ts`). While the page is busy for more than 350 ms, compiling shaders or drawing on a slow machine, the worker sends `Alive` packets, so the server can tell a busy page from a dead line. Without workers the page owns the socket.
 
 The server offers WebRTC through `node-datachannel`. A channel is trusted while something arrived on it in the last 150 ms; up to 500 ms packets go both ways; after that over the WebSocket only, until probes are answered again. Without the native module, or where UDP is blocked, everything runs over the WebSocket. `?rtc=0` forces that.
 
@@ -58,14 +74,18 @@ Codes have 5 characters from 25 that cannot be confused (no 0 O 1 I L 2 Z 5 S 8 
 | Not back within 20 s | loses by Disconnect |
 | Pauses add up to 45 s, or more than 8 | no further grace |
 | Leaves the room | loses by Forfeit |
-| Page itself frozen for over 1.2 s (very slow machine) | the same as a silent connection |
+| Page frozen or very slow, connection alive | no pause: the fighter stands still. After 10 s without any input it counts as gone |
+| Back, but still loading the fight | 15 s on top of the 20 |
+| Server restarted | both are told so and can open a new room; the fight is lost |
 | Tab hidden | no pause: a worker timer keeps it connected and the fighter stands still |
 | Never finishes loading | after 30 s the grace period starts |
 
 The seat is a random token in `sessionStorage`, with a copy in `localStorage` that is only honoured when the seat is empty. So a refresh resumes, and two tabs of one browser can play each other.
 
 ### Limits
-Per address: 16 connections, 6 rooms, 20 join attempts then one every 2 s. Server: 400 rooms. Per connection: 160 binary packets/s, 15 text messages/s, 1200 bytes binary, 16 kB text; repeated violations disconnect. Empty lobby seats are held 60 s; rooms without activity close after 15 min.
+Per address (IPv6: per /64 network): 32 connections, 40 new connections then one a second, 6 rooms (a deserted one makes way for a new one), 20 join attempts then one every 2 s, 24 WebRTC offers then one every 2 s. Server: 400 rooms. Per connection: 160 binary packets/s, 15 text messages/s, 1200 bytes binary, 16 kB text; 50 violations in a short time disconnect. A client that lets 1 MB pile up unread is dropped. A connection without a room is closed after 60 s; the client closes its own when it leaves a room. Empty seats are held 60 s, or 10 min for a host still waiting for their friend; rooms without activity close after 15 min, or 60 min while waiting for a friend.
+
+Player addresses come from `src/server/address.ts`: a header that the host's own proxy is expected to overwrite (`CAGEWORK_IP_HEADER`; set by itself on Fly.io, Render and `npm run host`), else the last public address in `X-Forwarded-For`. The first address in that list is whatever the client claims. Names lose control and direction characters and stacks of accents, and are only ever put into the page as text.
 
 **Not prevented:** bots and input macros; reading the opponent's exact stamina and damage from memory (both clients simulate the whole fight, so it cannot be hidden); pausing up to eight times by pulling the plug.
 
@@ -76,14 +96,16 @@ Per address: 16 connections, 6 rooms, 20 join attempts then one every 2 s. Serve
 | `npm run build`, `npm start` | production, one port: `PORT`, default 8080 |
 | `npm run host` | build, serve, print addresses, public link through `cloudflared` if installed. `-- --port 9000 --no-build --no-tunnel` |
 
-Environment: `PORT`, `HOST`, `CAGEWORK_PUBLIC_URL` (address used in invites), `TRUST_PROXY=1` (take player addresses from proxy headers; set it only behind a proxy), `CAGEWORK_STUN` (comma-separated, empty for none; default is Google's public STUN server), `CAGEWORK_UDP_PORTS=50000-50100`, `CAGEWORK_RTC=0`, `CAGEWORK_DEV=1` (rounds down to 10 s, 4 s of silence tolerated, no pause limits).
+Environment: `PORT`, `HOST`, `CAGEWORK_PUBLIC_URL` (address used in invites), `TRUST_PROXY=1` (take player addresses from proxy headers; set it only behind a proxy; not needed when the proxy connects from a private address), `CAGEWORK_IP_HEADER`, `CAGEWORK_STUN` (comma-separated, empty for none; default is Google's public STUN server), `CAGEWORK_UDP_PORTS=50000-50100`, `CAGEWORK_RTC=0`, `CAGEWORK_DEV=1` (rounds down to 10 s, 4 s of silence tolerated, no pause limits).
 
 ### Hosting
 Rooms live in memory: run exactly **one** instance. A restart ends all fights.
-- **Render** (free): New > Blueprint > this repository. `render.yaml` does the rest. A free instance sleeps when idle, so the first visit is slow.
+- **Render** (free): New > Blueprint > this repository. `render.yaml` does the rest. A free instance [sleeps after 15 minutes without traffic, takes about a minute to wake, and may be restarted at any time](https://render.com/docs/free). An open room keeps it awake. A player whose tab outlived the server sees "Waking the server up" and gets in when it answers (up to 90 s).
 - **Fly.io**: `fly launch --copy-config --now`, then `fly scale count 1`.
 - **Any Docker host**: `docker build -t cagework . && docker run -p 8080:8080 cagework`.
 - **Own computer**: `npm run host`.
+
+`npm run build` also compresses the client (`tools/precompress.mjs`), so that the host does not have to. Building and serving were tried with Node 20.19 and 22.24; the tests need 22.12 or later. If `node-datachannel` is missing or broken, the server says so and uses the WebSocket only.
 
 Hosts that only pass HTTPS work over the WebSocket. Choose a region near both players: distance to the server is what they feel.
 
@@ -92,41 +114,61 @@ Hosts that only pass HTTPS work over the WebSocket. Choose a region near both pl
 
 | RTT, loss | identical | desyncs | late inputs | delay (ticks) | press to picture | ticks ahead p50/p95 | rollback p50/p95/max | corrections >1 cm /min | p95 / max cm | false sounds | kB/s up/down | heal ms |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 0 ms, 0% | 6/6 | 0 | 0.01% | 1 | 17 ms | 0/0 | 0/0/0 | 3 | 2.4 / 3.1 | 0.0% | 6.8/7.6 | 60 |
-| 0 ms, 2% | 6/6 | 0 | 1.97% | 1 | 17 ms | 0/1 | 0/0/0 | 15 | 2.7 / 3.0 | 0.0% | 6.8/7.6 | 60 |
-| 0 ms, 5% | 6/6 | 0 | 3.71% | 1 | 17 ms | 0/1 | 0/0/0 | 35 | 2.0 / 3.1 | 0.0% | 6.8/7.6 | 60 |
-| 0 ms, 10% | 6/6 | 0 | 1.32% | 1 | 17 ms | 1/2 | 0/1/2 | 182 | 2.1 / 6.6 | 0.3% | 6.8/7.6 | 220 |
-| 30 ms, 0% | 6/6 | 0 | 0.06% | 1 | 17 ms | 2/3 | 1/2/3 | 108 | 3.1 / 21.9 | 0.5% | 6.9/7.8 | 65 |
-| 30 ms, 2% | 6/6 | 0 | 0.25% | 1 | 17 ms | 3/4 | 2/3/9 | 151 | 4.3 / 25.4 | 0.2% | 6.9/7.8 | 65 |
-| 30 ms, 5% | 6/6 | 0 | 0.25% | 1 | 17 ms | 3/4 | 2/3/3 | 174 | 4.3 / 11.3 | 0.3% | 6.9/7.8 | 70 |
-| 30 ms, 10% | 6/6 | 0 | 0.52% | 1 | 17 ms | 4/5 | 2/3/4 | 121 | 4.8 / 20.3 | 0.2% | 6.9/7.8 | 70 |
-| 80 ms, 0% | 6/6 | 0 | 0.09% | 2 | 33 ms | 5/6 | 4/5/6 | 231 | 7.5 / 14.8 | 0.4% | 7.1/8.1 | 150 |
-| 80 ms, 2% | 6/6 | 0 | 0.24% | 2 | 33 ms | 5/6 | 4/5/6 | 219 | 7.4 / 30.3 | 0.7% | 7.1/8.1 | 160 |
-| 80 ms, 5% | 6/6 | 0 | 0.36% | 2 | 33 ms | 6/7 | 5/5/6 | 266 | 8.1 / 24.0 | 0.4% | 7.1/8.1 | 125 |
-| 80 ms, 10% | 6/6 | 0 | 0.43% | 2 | 33 ms | 6/7 | 5/6/7 | 231 | 10.0 / 22.4 | 0.4% | 7.1/8.1 | 155 |
-| 150 ms, 0% | 6/6 | 0 | 0.15% | 3 | 50 ms | 9/10 | 8/9/10 | 323 | 15.3 / 40.7 | 2.3% | 7.4/8.6 | 175 |
-| 150 ms, 2% | 6/6 | 0 | 0.17% | 3 | 50 ms | 9/10 | 8/9/11 | 243 | 16.8 / 33.9 | 1.5% | 7.3/8.4 | 180 |
-| 150 ms, 5% | 6/6 | 0 | 0.38% | 3 | 50 ms | 9/11 | 8/9/11 | 394 | 16.7 / 38.4 | 2.4% | 7.4/8.6 | 175 |
-| 150 ms, 10% | 6/6 | 0 | 0.36% | 3 | 50 ms | 10/11 | 9/10/11 | 326 | 17.5 / 53.4 | 1.2% | 7.4/8.6 | 185 |
-| 250 ms, 0% | 6/6 | 0 | 0.19% | 3 | 50 ms | 16/17 | 15/16/19 | 352 | 39.1 / 65.7 | 4.0% | 7.6/9.0 | 265 |
-| 250 ms, 2% | 6/6 | 0 | 0.25% | 3 | 50 ms | 16/17 | 15/16/19 | 538 | 34.9 / 69.9 | 3.7% | 8.0/9.4 | 270 |
-| 250 ms, 5% | 6/6 | 0 | 0.31% | 3 | 50 ms | 16/18 | 15/16/20 | 554 | 33.6 / 65.4 | 3.7% | 8.1/9.5 | 270 |
-| 250 ms, 10% | 6/6 | 0 | 0.37% | 3 | 50 ms | 17/18 | 15/17/18 | 393 | 37.8 / 61.8 | 4.6% | 7.7/9.1 | 335 |
-| 80 ms, 2%, over WebSocket | 6/6 | 0 | 2.52% | 3 | 40 ms | 12/17 | 10/16/20 | 383 | 22.4 / 58.6 | 1.7% | 7.1/8.3 | 165 |
-| 80 ms, jitter 30 | 6/6 | 0 | 0.26% | 3 | 50 ms | 8/10 | 6/8/11 | 237 | 14.2 / 36.0 | 1.2% | 7.2/8.2 | 170 |
-| 60 ms, 250 ms bursts | 6/6 | 0 | 4.37% | 2 | 33 ms | 4/6 | 3/4/7 | 213 | 6.0 / 43.1 | 1.2% | 7.0/8.1 | 80 |
+| 0 ms, 0% | 6/6 | 0 | 0.01% | 1 | 17 ms | 0/0 | 0/0/0 | 2 | 3.0 / 3.1 | 0.0% | 6.8/7.6 | 65 |
+| 0 ms, 2% | 6/6 | 0 | 1.98% | 1 | 17 ms | 0/1 | 0/0/0 | 19 | 2.6 / 3.7 | 0.0% | 6.8/7.6 | 65 |
+| 0 ms, 5% | 6/6 | 0 | 3.86% | 1 | 17 ms | 0/1 | 0/0/0 | 59 | 2.3 / 3.1 | 0.0% | 6.8/7.6 | 60 |
+| 0 ms, 10% | 6/6 | 0 | 1.30% | 1 | 17 ms | 1/2 | 0/1/2 | 292 | 2.1 / 21.0 | 0.0% | 6.8/7.6 | 65 |
+| 30 ms, 0% | 6/6 | 0 | 0.05% | 1 | 17 ms | 2/3 | 1/2/2 | 115 | 2.9 / 6.9 | 0.0% | 7.0/7.9 | 65 |
+| 30 ms, 2% | 6/6 | 0 | 0.26% | 1 | 17 ms | 3/3 | 2/2/3 | 128 | 3.8 / 23.6 | 0.4% | 6.9/7.8 | 65 |
+| 30 ms, 5% | 6/6 | 0 | 0.25% | 1 | 17 ms | 3/4 | 2/3/3 | 251 | 4.2 / 9.8 | 0.3% | 6.9/7.9 | 65 |
+| 30 ms, 10% | 6/6 | 0 | 0.52% | 1 | 17 ms | 4/5 | 2/3/4 | 214 | 4.9 / 20.1 | 1.5% | 6.9/7.8 | 80 |
+| 80 ms, 0% | 6/6 | 0 | 0.10% | 2 | 33 ms | 5/6 | 4/5/5 | 389 | 7.4 / 25.3 | 0.3% | 7.3/8.3 | 155 |
+| 80 ms, 2% | 6/6 | 0 | 0.25% | 2 | 33 ms | 5/6 | 4/5/6 | 342 | 8.6 / 21.4 | 1.2% | 7.2/8.2 | 135 |
+| 80 ms, 5% | 6/6 | 0 | 0.34% | 2 | 33 ms | 6/7 | 5/5/11 | 310 | 9.0 / 20.3 | 1.1% | 7.2/8.2 | 160 |
+| 80 ms, 10% | 6/6 | 0 | 0.43% | 2 | 33 ms | 6/7 | 5/6/11 | 314 | 11.3 / 23.6 | 0.9% | 7.2/8.2 | 360 |
+| 150 ms, 0% | 6/6 | 0 | 0.17% | 3 | 50 ms | 9/10 | 8/9/10 | 389 | 17.6 / 37.7 | 2.1% | 7.5/8.6 | 180 |
+| 150 ms, 2% | 6/6 | 0 | 0.17% | 3 | 50 ms | 9/10 | 8/9/10 | 430 | 16.6 / 36.6 | 2.8% | 7.6/8.7 | 185 |
+| 150 ms, 5% | 6/6 | 0 | 0.38% | 3 | 50 ms | 9/11 | 8/9/10 | 513 | 19.4 / 44.4 | 1.0% | 7.6/8.8 | 240 |
+| 150 ms, 10% | 6/6 | 0 | 0.36% | 3 | 50 ms | 10/11 | 9/9/11 | 372 | 19.9 / 35.6 | 1.8% | 7.5/8.6 | 250 |
+| 250 ms, 0% | 6/6 | 0 | 0.14% | 3 | 50 ms | 16/17 | 15/16/18 | 486 | 39.0 / 65.5 | 3.7% | 7.9/9.3 | 305 |
+| 250 ms, 2% | 6/6 | 0 | 0.25% | 3 | 50 ms | 16/17 | 15/16/19 | 535 | 38.3 / 69.6 | 5.1% | 8.0/9.5 | 370 |
+| 250 ms, 5% | 6/6 | 0 | 0.31% | 3 | 50 ms | 16/18 | 15/16/19 | 583 | 44.7 / 89.8 | 2.4% | 8.1/9.5 | 320 |
+| 250 ms, 10% | 6/6 | 0 | 0.37% | 3 | 50 ms | 17/18 | 15/16/22 | 379 | 40.3 / 68.3 | 3.5% | 7.7/9.1 | 565 |
+| 80 ms, 2%, over WebSocket | 6/6 | 0 | 2.28% | 3 | 40 ms | 12/17 | 10/12/19 | 540 | 27.0 / 64.8 | 0.9% | 7.3/8.5 | 160 |
+| 80 ms, jitter 30 | 6/6 | 0 | 0.26% | 3 | 50 ms | 8/10 | 6/8/11 | 475 | 14.8 / 49.3 | 0.9% | 7.5/8.5 | 160 |
+| 60 ms, 250 ms bursts | 6/6 | 0 | 4.46% | 2 | 33 ms | 4/6 | 3/4/16 | 287 | 6.0 / 48.3 | 1.0% | 7.2/8.2 | 155 |
 
 Server load (`npx tsx tests/integration/net/load.ts`, production bundle, real WebSockets, on a shared 2-core build machine):
 
-| Fights | CPU (one core = 100%) | Per fight | Memory |
-|---|---|---|---|
-| 1 | 2.8% | 2.8% | 78 MB |
-| 10 | 6.1% | 0.61% | 92 MB |
-| 40 | 14.7% | 0.37% | 119 MB |
+| Fights | CPU (one core = 100%) | Per fight | Memory | Packet spacing p50 / p99 / max |
+|---|---|---|---|---|
+| 1, WebSocket | 3.4% | 3.4% | 84 MB | 17 / 24 / 69 ms |
+| 40, WebSocket | 17.6% | 0.44% | 124 MB | 17 / 32 / 102 ms |
+| 1, WebRTC | 4.6% | 4.6% | 95 MB | 17 / 28 / 33 ms |
+| 10, WebRTC | 14.4% | 1.44% | 107 MB | 17 / 28 / 41 ms |
+| 20, WebRTC | 19.1% | 0.95% | 106 MB | 17 / 33 / 69 ms |
 
-More than 40 has not been measured. Extrapolating gives on the order of 200 fights per core over WebSocket; WebRTC costs more per connection and has not been load tested.
+At 40 fights over WebRTC packets arrived 45 ms apart; the 80 simulated players shared one process on the same machine, so this does not show whose limit it was.
+
+Held to a tenth of a core and 512 MB by the kernel (`CPU=0.1 MB=512 VISITORS=1 npx tsx tests/integration/net/load.ts 1`), our assumption for a free host:
+
+| | before | now |
+|---|---|---|
+| process start to first answer | 3.0 s | 2.2 to 2.6 s |
+| first visitor has the whole game (about 4.2 MB) | 10.6 s | 0.5 s |
+| memory after that, with one fight | 306 MB | 77 MB (88 over WebRTC) |
+| one fight, packet spacing p99 / max | 27 / 46 ms | 27 / 69 ms |
+| one fight while somebody loads the game | 60 / 121 ms | 78 / 102 ms (89 / 107 over WebRTC) |
+
+So the wait and the memory are gone, but a visitor who loads the game still costs a running fight a gap of about 0.1 s.
+
+Uneven machines (`npx tsx tests/integration/net/machines.ts`, 60 ms RTT, one fight per row): 20, 30, 60, 120 and 144 frames a second, stutters of 300 and 900 ms and clocks 0.05% fast or 1% slow. The other player's depth, correction size and late inputs stay the same in every row, nobody is paused, all end identical. A 900 ms stutter every 3 s costs its owner 29% late inputs.
+
+Cost of catching up in the real page (`node tests/e2e/net-cost.mjs --rtt=250`, CPU profile): repairing the prediction took 4 to 5% of the time, the renderer's frame code 16 to 20%. Milliseconds from that run are not quoted: the machine was shared by five agents and drew in software.
 
 ## Tests
+- `tests/integration/net-qa.test.ts`: connections given back, sleeping and restarted servers, frozen pages, waiting rooms, addresses, names, limits, static files.
+- `tests/e2e/net.mjs`: the same through the real page with production timing, behind a TLS proxy that delays, holds and drops (`tests/e2e/proxy.mjs`).
 - `tests/integration/net.test.ts`: 69 tests in virtual time. Codecs and garbage input; identical end state for RTT 0/30/80/150/250 ms x loss 0/2/5/10%, bursts, reordering, duplicates, narrow and asymmetric links, TCP head-of-line blocking; simultaneous strikes and takedowns; events exactly once; refresh, reset and pulled cable at nine moments of a fight including mid-transition and mid-submission; rematches; limits and malicious packets; stalled server; one crashing fight beside another; slow renderer.
 - `npm run test:browser`: two pages in headless Chromium against the real server, over WebRTC, over WebSocket, with UDP failing mid-fight and with UDP blocked from the start. Bare page, no renderer.
 - `tools/browser-lock.sh xvfb-run -a npx tsx tests/integration/net/hiddenTab.ts`: two tabs of one window, one truly hidden.
