@@ -66,14 +66,28 @@ export class MatchAnim {
       else if (gap > 40) this.started = false;
       this.step(p, c, 1); this.tick = c.tick; this.past = cloneState(c);
     }
-    const a = frozen ? 1 : alpha; for (let i = 0; i < 2; i++) { const f = this.f[i]; (f.drawn ??= new Pose(f.rig)).between(this.was[i], f.solver.pose, a); if (!frozen) fillView(this.v[i], p, c, i, alpha); f.headCentre(this.head[i], f.drawn); }
+    const a = frozen ? 1 : alpha; for (let i = 0; i < 2; i++) { const f = this.f[i]; (f.drawn ??= new Pose(f.rig)).between(this.was[i], f.solver.pose, a); if (!frozen) { fillView(this.v[i], p, c, i, alpha); this.besides(i); } f.headCentre(this.head[i], f.drawn); }
     if (this.liftBy !== -1) { const f = this.f[this.liftBy], p2 = f.pose, q = p2.P[p2.rig.id[f.mood.lifted ? 'handR' : 'handL']]; vset(this.lifted, q[0], q[1] - 0.05, q[2]); }
   }
   private tick = -1; private owed = 0; private past: MatchState | null = null; private readonly was: [Pose, Pose];
+  private readonly aside: [Vec, Vec] = [v3(), v3()]; private readonly face2 = [0, 0];
+  private besides(i: number): void { const v = this.v[i], a = this.aside[i], d = Math.hypot(a[0], a[2]); if (d < 1e-4) return; v.x += a[0]; v.z += a[2]; v.yaw = lerpA(v.yaw, this.face2[i], Math.min(1, d / 0.25)); }
+  /** The simulation lets a standing man walk onto one who is down. Drawn, he stands beside the body and looks at it. */
+  private standClear(c: MatchState, i: number, dt: number): void {
+    const f = c.fighters[i], o = c.fighters[1 - i], a = this.aside[i], v = this.v[i]; let x = v.x + a[0], z = v.z + a[2], tx = 0, tz = 0;
+    if (this.started && !c.grapple.pos && f.mode === Mode.Standing && (o.mode === Mode.KnockedDown || o.mode === Mode.Unconscious) && o.modeT > 30) {
+      const by = this.f[1 - i].solver.caps.by, body = [by.head, by.shoulders, by.chest, by.belly, by.pelvis]; 
+      // close enough to hit him: beside his shoulders, on a side both screens know from the record of the fall
+      const S = by.shoulders, P = by.pelvis, sx = (S.a[0] + S.b[0]) / 2, sz = (S.a[2] + S.b[2]) / 2, ax = sx - (P.a[0] + P.b[0]) / 2, az = sz - (P.a[2] + P.b[2]) / 2, al = Math.hypot(ax, az) || 1, side = o.fall.seed < 0.5 ? 1 : -1, w = al > 0.12 ? 1 - smooth(0.55, 0.85, Math.hypot(v.x - o.x, v.z - o.z)) : 0, gx = sx + (az / al) * side * 0.5 * this.f[i].rig.k, gz = sz - (ax / al) * side * 0.5 * this.f[i].rig.k; x = v.x + (gx - v.x) * w; z = v.z + (gz - v.z) * w;
+      for (let n = 0; n < 8; n++) for (const q of body) { if (!q) continue; const ex = q.b[0] - q.a[0], ez = q.b[2] - q.a[2], l = ex * ex + ez * ez, u = l > 1e-8 ? Math.max(0, Math.min(1, ((x - q.a[0]) * ex + (z - q.a[2]) * ez) / l)) : 0, dx = x - q.a[0] - ex * u, dz = z - q.a[2] - ez * u, d = Math.hypot(dx, dz) || 1e-3, r = q.r + 0.31 * this.f[i].rig.k; if (d < r) { x += (dx / d) * (r - d) * 0.7; z += (dz / d) * (r - d) * 0.7; } }
+      tx = x - v.x; tz = z - v.z; const m = by.shoulders; this.face2[i] = Math.atan2((m.a[0] + m.b[0]) / 2 - x, (m.a[2] + m.b[2]) / 2 - z);
+    }
+    const ex = tx - a[0], ez = tz - a[2], e = Math.hypot(ex, ez), step = Math.min(e, 1.6 * dt, e * 9 * dt + 0.0005); if (e > 1e-6) { a[0] += (ex / e) * step; a[2] += (ez / e) * step; } if (!this.started) a[0] = a[2] = 0; this.besides(i);
+  }
   /** One tick for both men. */
   private step(p: MatchState, c: MatchState, alpha: number): void {
     const dt = DT; for (let i = 0; i < 2; i++) this.was[i].copy(this.f[i].solver.pose);
-    for (let i = 0; i < 2; i++) fillView(this.v[i], p, c, i, alpha);
+    for (let i = 0; i < 2; i++) { fillView(this.v[i], p, c, i, alpha); this.standClear(c, i, dt); }
     const cut = [0, 1].map((i) => !this.started || Math.hypot(this.v[i].x - this.lx[i], this.v[i].z - this.lz[i]) > 0.5);
     for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.v[i]; if (!this.started) vset(this.head[i], w.x, 1.6 * f.rig.k, w.z); else f.headCentre(this.head[i], f.solver.pose); }
     for (let i = 0; i < 2; i++) { const o = c.fighters[1 - i]; this.f[i].threat = o.action.kind === ActionKind.Strike || o.action.kind === ActionKind.Shoot || o.action.kind === ActionKind.TieUp; this.f[i].foeHurt = o.body.stunTicks > 0 ? 1 : Math.max(0, 0.6 * (o.body.head - c.fighters[i].body.head)); }

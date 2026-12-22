@@ -103,3 +103,4 @@
 | Contact (phase 4) | After getting up a foot raced over a metre in a few ticks | footwork still had the feet where they last stood | it takes them over from where they are drawn | reference pair, film |
 | Contact (phase 4) | Strikes were aimed where heads had been | poses moved, the table did not | `HEADS` measured again at the face | `grapplePoses.test.ts`; 1,440 fights before and after |
 | Contact (phase 4) | The audit's escaped submissions never escaped | the forced defence fell below 1 in the same tick | 1.1 | 68 escapes filmed |
+| Motion (phase 4) | After a knockdown the attacker stood inside the fallen man, bobbing, and none of his punches could be seen | the simulation lets the two share one spot; the code that draws these blows was no longer called by anything | drawn, he goes to the man's shoulders and hits head or trunk where they are; he returns to his place when the other gets up | `finishing.test.ts`, film 3 |

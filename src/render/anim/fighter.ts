@@ -283,6 +283,7 @@ export class FighterAnim {
     for (let i = 0; i < 2; i++) S.plant[i] = held !== i && !flying && this.feet.f[i].down;
     if (spec && clip && (!spin || !kick)) this.blow(v, spec, clip, limbSide, kick, tc, at, lead === 1, opp);
     else if (spec && clip) this.strike(v, spec, clip, tau, limbSide, kick, env, over, lead === 1, opp, e);
+    else if (striking && !spec && this.pairStrike(v, opp)) this.weaponError = 0; // punching down at a man on the canvas
     else { S.trunk(g); S.limbs(g, opp); this.weaponError = 0; }
     if (held >= 0) this.wasHeld = held;
   }
@@ -305,7 +306,9 @@ export class FighterAnim {
     vset(E3, 0, 1, 0); qrot(E3, g.chestQ, E3); const tw = e * ((sp.chest ? sp.chest[0] : 0.2) * c - 0.28 * cock * (1 - c)) * (kick ? -0.4 : 1); qaxis(Q1, E3[0], E3[1], E3[2], -tw); qmul(g.chestQ, Q1, g.chestQ); S.trunk(g);
     const root = P.P[l.root]; if (kick) { vset(A, e * 0.1, -0.35, -0.1); qrot(A, QH, A); vadd(A, A, root); vset(B, e * 0.3, 0.2, 1); qrot(B, QH, B); } else { vset(A, e * 0.2 * k, sd.arcUp > 0.3 ? -0.3 * k : -0.04 * k, 0.1 * k); qrot(A, g.chestQ, A); vadd(A, A, root); vset(B, e * (sp.pole ? sp.pole[0] : 0.75), sp.pole ? sp.pole[1] : -0.45, sp.pole ? sp.pole[2] : -0.5); qrot(B, g.chestQ, B); norm(B); } // chambered in front of the shoulder, elbow down and back: taken up past the ear the shoulder goes through its blind spot and the arm flips on the way down
     vlerp(g.pos[limb], g.pos[limb], A, cock); vlerp(g.pole[limb], g.pole[limb], B, cock); norm(g.pole[limb]); if (!kick) { g.d[CURL + s] = mix(g.d[CURL + s], 1, cock); g.d[THUMB + s] = mix(g.d[THUMB + s], 1, cock); g.d[lo(s) + L_QW] *= 1 - 0.7 * cock; }
-    const rad = sd.zone === Zone.Head ? 0.085 : sd.zone === Zone.Body ? 0.12 : 0.075; vsub(N3, T, root); norm(N3); vmad(T, T, N3, -rad * k); void opp;
+    if (opp && v.s.mode === Mode.Standing) { // the man on the canvas is drawn on his back or curled up, the simulation knows only a point: hit what is there and can be reached, the head first
+      const q = opp.by, reach = (l.a + l.b) * 1.12; let best = 9; vcopy(C, T); for (const [c2, more] of [[sd.zone === Zone.Body ? q.belly : q.head, 0], [sd.zone === Zone.Body ? q.chest : q.shoulders, 0.12], [q.chest, 0.2]] as const) { vlerp(A, c2.a, c2.b, 0.5); vsub(B, A, root); const d = norm(B) - c2.r, cost = more + Math.max(0, d - reach) * 4; if (cost < best) { best = cost; vmad(C, root, B, d); } } vcopy(T, C);
+    } else { const rad = sd.zone === Zone.Head ? 0.085 : sd.zone === Zone.Body ? 0.12 : 0.075; vsub(N3, T, root); norm(N3); vmad(T, T, N3, -rad * k); }
     if (c > 0.001) this.aim(sp, s, kick, limb, T, c, undefined, false); else { S.trunk(g); S.limbs(g, opp); } return true;
   }
 
