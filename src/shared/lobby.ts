@@ -1,0 +1,31 @@
+import type { WeightClass } from './ids';
+import type { MatchSession } from './session';
+/** Implemented by src/net (Agent 4). Consumed by src/ui (Agent 5). Server is authoritative over every field. */
+export interface LobbyPlayer { name: string; connected: boolean; fighter: number; /** roster index, -1 none */ ready: boolean; rematch: boolean; ping: number }
+export interface LobbyView {
+  code: string;            // 5 characters, no lookalikes
+  inviteUrl: string;       // opens the game straight into this room
+  you: 0 | 1;
+  players: [LobbyPlayer | null, LobbyPlayer | null];
+  weightClass: WeightClass; rounds: 1 | 3 | 5; roundSeconds: number;
+  stage: 'waiting' | 'select' | 'confirm' | 'fighting' | 'results';
+  /** wins per player in this room */
+  score: [number, number];
+}
+export type LobbyError = 'room-not-found' | 'room-full' | 'server-unreachable' | 'version-mismatch' | 'kicked-idle' | 'opponent-left';
+export interface LobbyClient {
+  create(name: string): Promise<LobbyView>;
+  join(code: string, name: string): Promise<LobbyView>;
+  /** Host only. */
+  configure(o: { weightClass?: WeightClass; rounds?: 1 | 3 | 5; roundSeconds?: number }): void;
+  pickFighter(rosterIndex: number): void;
+  setReady(ready: boolean): void;
+  requestRematch(): void;
+  /** Back to fighter select together. */
+  backToSelect(): void;
+  forfeit(): void;
+  leave(): void;
+  on(ev: 'view', f: (v: LobbyView) => void): () => void;
+  on(ev: 'match', f: (s: MatchSession) => void): () => void;
+  on(ev: 'error', f: (e: LobbyError) => void): () => void;
+}

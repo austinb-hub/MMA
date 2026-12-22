@@ -1,0 +1,23 @@
+{
+  "name": "cagework",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CAGEWORK - a realistic online 1v1 MMA simulation",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "tsx tools/dev.ts",
+    "build": "vite build && node tools/build-server.mjs",
+    "start": "node dist/server/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": { "three": "^0.188.0", "ws": "^8.23.4" },
+  "optionalDependencies": { "node-datachannel": "^0.33.7" },
+  "devDependencies": {
+    "@types/node": "^26.6.12", "@types/three": "^0.188.0", "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2", "playwright-core": "^1.66.1", "tsx": "^4.23.16",
+    "typescript": "^7.1.2", "vite": "^8.4.5", "vitest": "^5.1.2"
+  }
+}
