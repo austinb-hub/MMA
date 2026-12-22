@@ -20,7 +20,7 @@ export class PreviewHost {
   private zoom = 1;
   private shown: (number | null)[] = [null, null];
   private gen = 0;
-  constructor(private readonly quality: () => Quality, private readonly fail: (e: unknown) => void) {}
+  constructor(private readonly quality: () => Quality, private readonly dpr: () => number, private readonly fail: (e: unknown) => void) {}
 
   /** Both fighters together, filling `box`. */
   attach(box: HTMLElement): void { this.cutouts = []; this.box = box; this.open(); box.append(this.canvas!); this.fit(); }
@@ -46,7 +46,7 @@ export class PreviewHost {
   }
   fit(): void {
     if (!this.view) return;
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const dpr = this.dpr();
     if (this.box) { const r = this.box.getBoundingClientRect(); if (r.width > 0) this.view.resize(r.width, r.height, dpr); return; }
     const r = this.cutouts[0]?.box.getBoundingClientRect(); if (!r || r.width === 0) return;
     for (const { c } of this.cutouts) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }

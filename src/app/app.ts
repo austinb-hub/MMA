@@ -59,7 +59,7 @@ export class App {
   private readonly layer = h('div');
   private readonly toast = h('p', { class: 'toast', role: 'alert', hidden: true });
   private toastTimer = 0;
-  private readonly preview = new PreviewHost(() => this.settings.quality, (e) => console.warn('fighter preview unavailable', e));
+  private readonly preview = new PreviewHost(() => this.settings.quality, () => this.dpr(), (e) => console.warn('fighter preview unavailable', e));
   private last = 0;
   /** Kept between a fight and its rematch, so running it back does not reload anything. */
   private stage: { canvas: HTMLCanvasElement; renderer: MatchRenderer; fighters: string } | null = null;
@@ -119,7 +119,9 @@ export class App {
     this.resize();
   }
   private dropStage(): void { this.stage?.renderer.dispose(); this.stage?.canvas.remove(); this.stage = null; }
-  private resize(): void { this.screen?.resize?.(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2)); }
+  /** Pixels per CSS pixel for 3D. `?res=0.4` draws a coarser picture, for tests on machines without a GPU. */
+  private dpr(): number { const r = Number(this.query.get('res')); return Math.min(devicePixelRatio || 1, 2) * (r > 0 && r < 1 ? r : 1); }
+  private resize(): void { this.screen?.resize?.(innerWidth, innerHeight, this.dpr()); }
   private applyMotion(): void { document.documentElement.classList.toggle('calm', reducedMotion(this.settings)); }
   private applyVolume(): void { this.audio?.setVolume('master', this.settings.master); this.audio?.setVolume('crowd', this.settings.crowd); }
   private change(p: Partial<Settings>): void {
@@ -205,14 +207,15 @@ export class App {
         load.el.append(canvas);
         const renderer = await makeRenderer(canvas, { quality: this.settings.quality, reducedMotion: reducedMotion(this.settings) });
         if (stale()) { renderer.dispose(); return; }
-        renderer.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
+        renderer.resize(innerWidth, innerHeight, this.dpr());
         await renderer.load(f, (p) => { if (!stale()) load.progress(p); });
         if (stale()) { renderer.dispose(); return; }
         canvas.style.cssText = '';
         this.stage = { canvas, renderer, fighters: key };
       } catch (e) {
         console.error(e);
-        if (!stale()) load.fail('The 3D view would not start. It needs WebGL 2: update your browser, or turn hardware acceleration on in its settings.', () => void this.fight(f, make, x), () => x.quit());
+        const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext();
+        if (!stale()) load.fail(gl ? 'Some of the game files did not arrive. Check your connection and try again.' : 'The 3D view needs WebGL 2. Update your browser, or turn hardware acceleration on in its settings.', () => void this.fight(f, make, x), () => x.quit());
         return;
       }
     }

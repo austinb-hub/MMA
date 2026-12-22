@@ -8,7 +8,9 @@ const base = args.base ?? 'http://localhost:8080', out = args.out ?? '/tmp/onlin
 mkdirSync(out, { recursive: true });
 const b = await launch(), size = { width: Number(args.w ?? 960), height: Number(args.h ?? 540) };
 const A = await openPage(b, 'host', errors, size), B = await openPage(b, 'guest', errors, size);
-const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png` });
+/** Pictures are for people to look at. A slow machine failing to take one is not a failed test. */
+const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: 60000 }).catch(() => console.log(`  (no picture: ${n})`));
+const res = args.res ?? '0.4';
 const button = (p, t) => p.getByRole('button', { name: t }).first();
 const step = async (name, f) => { const t = Date.now(); await f(); console.log(`${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); };
 /** Real key presses, the way a person mashes. */
@@ -29,10 +31,10 @@ const fight = async (tag) => {
   await A.waitForTimeout(800); await shot(A, `${tag}-results-host`);
 };
 try {
-  await step('create a room', async () => { await A.goto(`${base}/?secs=${args.secs ?? 10}&rounds=${args.rounds ?? 1}`); await button(A, 'Play a friend').click(); await A.getByLabel('Your name').fill('Marit'); await A.keyboard.press('Enter'); await A.waitForSelector('.roomcode', { timeout: 20000 }); await A.waitForTimeout(300); await shot(A, '1-room'); });
+  await step('create a room', async () => { await A.goto(`${base}/?res=${res}&secs=${args.secs ?? 10}&rounds=${args.rounds ?? 1}`); await button(A, 'Play a friend').click(); await A.getByLabel('Your name').fill('Marit'); await A.keyboard.press('Enter'); await A.waitForSelector('.roomcode', { timeout: 20000 }); await A.waitForTimeout(300); await shot(A, '1-room'); });
   const link = await A.getByLabel('Invite link').inputValue(), code = await A.locator('.roomcode').innerText();
   if (!link.includes(code)) errors.push(`invite link ${link} does not carry code ${code}`);
-  await step('join by link', async () => { await B.goto(`${base}/?room=${code}`); await B.getByLabel('Your name').fill('Jonas'); await shot(B, '2-invited'); await B.getByLabel('Your name').press('Enter'); await Promise.all([A, B].map((p) => p.waitForSelector('.select', { timeout: 20000 }))); });
+  await step('join by link', async () => { await B.goto(`${base}/?res=${res}&room=${code}`); await B.getByLabel('Your name').fill('Jonas'); await shot(B, '2-invited'); await B.getByLabel('Your name').press('Enter'); await Promise.all([A, B].map((p) => p.waitForSelector('.select', { timeout: 20000 }))); });
   await step('choose and lock in', async () => { await A.keyboard.press('ArrowRight'); await A.waitForTimeout(900); await shot(A, '3-select-host'); await shot(B, '3-select-guest'); await button(A, 'Lock in').click(); await button(B, 'Lock in').click(); await Promise.all([A, B].map((p) => p.waitForSelector('.tape', { timeout: 20000 }))); await A.waitForTimeout(1200); await shot(A, '4-tape'); });
   await step('accept', async () => { await button(A, 'Accept the fight').click(); await button(B, 'Accept the fight').click(); });
   await step('fight', () => fight('5'));
