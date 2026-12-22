@@ -19,3 +19,5 @@
 - `docs/QA_LOG.md`: one line per problem found (area, what, cause, fix commit, how verified). Append only.
 - The full unit suite takes about four minutes on this machine and browsers are slower. Run targeted tests while iterating; run everything once before reporting.
 - Balance is a shared resource: anyone changing sim numbers re-measures win rates with fresh seeds before committing.
+
+- Full test runs, win-rate batches and network reports go through `tools/heavy-lock.sh` (one at a time: five in parallel ran the machine out of memory).
