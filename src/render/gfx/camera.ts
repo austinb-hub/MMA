@@ -8,7 +8,7 @@ import type { Pose } from '../anim/solver';
 import { type CameraMode, SAFE_AREA } from '../../shared/renderer';
 import type { MatchState } from '../../shared/state';
 import { MatchPhase } from '../../shared/ids';
-import { INTRO, introBeat } from '../../sim/match/timing';
+import { DECISION, INTRO, introBeat } from '../../sim/match/timing';
 
 export interface Subject {
   x: number; z: number; /** highest point of the body */ top: number; yaw: number; /** hips to head on the canvas plane, metres */ sx: number; sz: number;
@@ -26,6 +26,11 @@ export function outline(s: Subject, p: Pose, x: number, z: number): void {
   const up = p.P[id.hips][1] > 0.62 * p.rig.k; add(p.P[id.head], 0.15, 0.08); if (up) { add([x, p.rig.height - 0.1, z], 0.12); add([x, 0.05, z], 0.14); }
   for (const [b, r] of CORE) add(p.P[id[b]], r); if (!up) for (const [b, r] of REACH) add(p.P[id[b]], r); s.core = n; if (up) for (const [b, r] of REACH) add(p.P[id[b]], r); s.n = n;
 }
+/** A shot that is placed rather than solved: what it looks at, from which way and how far. Follows from the fight's clock alone, so it is the same on both screens. */
+interface Shot { /** A change of name is a cut. */ id: string; x: number; y: number; z: number; /** Look direction. */ yaw: number; /** Height of the lens. */ high: number; d: number; fov: number; soft: number; open?: boolean; /** House lights as this camera is exposed for them. */ bright?: number; dim?: number; /** How far a hand-held camera wanders, metres. */ hand?: number }
+const smooth = (a: number, b: number, t: number): number => { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); }, mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+/** Seconds into the break at which each picture of the running order begins. `own`: the corner of whoever sits at this screen. */
+const BREAK_ORDER: [number, 'own' | 'own2' | 'other' | 'house' | 'board' | 'crowd'][] = [[1.5, 'own'], [12, 'board'], [15.5, 'own2'], [27, 'other'], [33, 'crowd'], [36.5, 'own'], [46, 'house'], [49.5, 'own2']];
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
 
@@ -33,13 +38,14 @@ export class Operator {
   readonly cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 90); mode: CameraMode = 'broadcast'; reduced = false;
   /** Look direction in the shared yaw convention, for the input layer. */ yaw = Math.PI / 2;
   /** True for the one frame after a cut: whatever eases with the picture should jump with it. */ cutNow = true;
-  /** The camera stands in the hall and shows all of it. */ open = false; /** Below 1 the picture fades to black. */ dim = 1; /** How far out of focus the hall is, share of the picture height. */ soft = 0.0085;
+  /** The camera stands in the hall and shows all of it. */ open = false; /** Below 1 the picture fades to black. */ dim = 1; /** Exposure of the hall in this shot. */ bright = 1; /** How far out of focus the hall is, share of the picture height. */ soft = 0.0085;
   private vYaw = 0; private readonly at = new THREE.Vector3(0, 1, 0); private readonly vAt = new THREE.Vector3(); private readonly want = new THREE.Vector3(); private readonly was = new THREE.Vector3(); private readonly flow = new THREE.Vector3();
   private d = 6; private vd = 0; private pitch = 0.13; private shot = Math.PI / 2; private t = 0; private kick = 0; private first = true; private replayYaw = 0; private modeT = 0; private lastBeat = '';
   private readonly R = new THREE.Vector3(); private readonly U = new THREE.Vector3(); private readonly F = new THREE.Vector3(); private readonly M = new THREE.Matrix4();
-  private fitD = 6; private readonly fitAt = new THREE.Vector3();
+  private settled = 0; private fitD = 6; private readonly fitAt = new THREE.Vector3();
 
-  set(mode: CameraMode): void { if (mode === this.mode) return; this.mode = mode; this.modeT = 0; this.first = true; this.replayYaw = this.yaw + 0.9; }
+  /** Which showing of the finish is on, -1 for none. */ take = -1; private shotId = '';
+  set(mode: CameraMode): void { if (mode === this.mode) return; this.mode = mode; this.modeT = 0; this.first = true; }
   shake(p: number): void { this.kick = Math.min(1, this.kick + p); }
   cut(): void { this.first = true; }
 
@@ -62,8 +68,40 @@ export class Operator {
     this.fitD = d; this.fitAt.copy(o).addScaledVector(R, cx).addScaledVector(U, cy);
   }
 
-  update(dt: number, S: [Subject, Subject], local: 0 | 1, st: MatchState, ground: number): void {
-    this.t += dt; this.modeT += dt; dt = Math.min(dt, 0.3);
+  /** The running order outside the rounds: introductions, corners, the winner. Null when the broadcast camera has the picture. */
+  private script(S: [Subject, Subject], local: 0 | 1, st: MatchState, t: number): Shot | null {
+    const hall = 0.0085, man = (i: number, id: string, turn: number, d: number, y: number, high: number, fov: number, soft = hall): Shot => { const s = S[i]; return { id, x: s.x, y, z: s.z, yaw: s.yaw + Math.PI + turn, high, d, fov, soft, hand: 0.012 }; };
+    if (st.phase === MatchPhase.Intro) {
+      const beat = introBeat(st.phaseT); if (beat !== 'blue' && beat !== 'red') return null; const i = beat === 'blue' ? 0 : 1, q = t - (i ? INTRO.red : INTRO.blue) / 60, side = i ? -1 : 1, k = S[i].top / 2;
+      // from the roof down to the cage, then the man; between the two men, the people who came to see them
+      if (!i && q < 1.7) { const u = smooth(-0.6, 2.4, q); return { id: 'crane', x: 0, y: 0.4, z: 0, yaw: 1.38 + 0.24 * u, high: mix(11.2, 8.2, u), d: mix(21.5, 16.5, u), fov: 40, soft: 0.0012, open: true, dim: smooth(0, 0.7, q) }; }
+      if (i && q < 1.1) return this.people(q, 0); const u = smooth(i ? 1.1 : 1.7, 5, q); return man(i, `hero${i}`, (0.62 - 0.8 * u) * side, mix(3.9, 3.1, u), mix(1.36, 1.46, u) * k, 1.12 * k, 27);
+    }
+    if (st.phase === MatchPhase.RoundBreak && this.mode === 'corner') {
+      let n = 0; while (n + 1 < BREAK_ORDER.length && t >= BREAK_ORDER[n + 1][0]) n++; const [from, what] = BREAK_ORDER[n], q = t - from, id = `break${n}`; if (what === 'crowd') return { ...this.people(q, 1), id };
+      if (what === 'house') { const u = q / 3.5; return { id, x: 0, y: 0.6, z: 0, yaw: -1.1 + 0.05 * u, high: 9.5, d: 19, fov: 38, soft: 0.0014, open: true }; }
+      if (what === 'board') { const a = (Math.PI / 4) * 0.98; return { id, x: Math.sin(a) * 19, y: mix(6.4, 9.1, smooth(0, 2.6, q)), z: Math.cos(a) * 19, yaw: a, high: 1.7, d: 18, fov: 32, soft: 0.0016, open: true, hand: 0.02 }; }
+      const i = what === 'other' ? 1 - local : local, s = S[i], out = Math.atan2(s.x, s.z), w = i ? 1 : -1, u = Math.min(1, q / 10); return what === 'own2' ? { id, x: s.x, y: 1.0, z: s.z, yaw: out - (0.30 - 0.12 * u) * w, high: 1.36, d: mix(2.2, 1.85, u), fov: 27, soft: 0.009, hand: 0.014 } : { id, x: s.x, y: 0.93, z: s.z, yaw: out - (0.02 + 0.12 * u) * w, high: 1.5, d: mix(3.3, 3.0, u), fov: 30, soft: 0.0075, hand: 0.014 };
+    }
+    if (this.mode === 'winner' && st.winner >= 0) {
+      const i = st.winner, s = S[i], decided = st.phase === MatchPhase.Decision, q = decided ? t - DECISION.reveal / 60 : t - 6.5, u = smooth(0, 5, q), lift = st.ref.x - s.x, liftZ = st.ref.z - s.z, near = Math.hypot(lift, liftZ) < 1.3 ? 0.34 : 0; const up = Math.max(0.55, s.top - 0.62);
+      return { id: 'winner', x: s.x + lift * near, y: up, z: s.z + liftZ * near, yaw: s.yaw + Math.PI + (0.5 - 0.3 * u) * (i ? -1 : 1), high: Math.max(0.7, up - 0.22), d: mix(3.9, 3.2, u), fov: 28, soft: 0.0075, hand: 0.02 };
+    }
+    return null;
+  }
+  /** Along the front rows, from just inside the barrier. */
+  private people(q: number, n: number): Shot { const a = [5.44, 3.08][n] + q * 0.018; return { id: 'people', x: Math.sin(a) * 21, y: 1.5, z: Math.cos(a) * 21, yaw: a, high: 1.9, d: 14, fov: 27, soft: 0.0036, open: true, bright: 2.1, hand: 0.03 }; }
+  private place(h: Shot, dt: number, t: number): void {
+    const cut = this.first || h.id !== this.shotId, e = 1 - Math.exp(-dt * 6), at = this.want.set(h.x, h.y, h.z); this.shotId = h.id; if (cut) this.at.copy(at); else this.at.lerp(at, e);
+    const j = this.reduced ? 0 : (h.hand ?? 0) / h.d, w = (f: number, p: number): number => Math.sin(t * f + p) * 0.6 + Math.sin(t * f * 2.17 + p * 1.7) * 0.3 + Math.sin(t * f * 4.9 + p * 2.9) * 0.1, cam = this.cam;
+    this.basis(h.yaw + j * w(1.1, 1), Math.atan2(h.high - this.at.y, h.d) + j * w(1.4, 4)); cam.fov = h.fov; cam.position.copy(this.at).addScaledVector(this.F, -Math.hypot(h.d, h.high - this.at.y)); this.M.makeBasis(this.R, this.U, this.want.copy(this.F).negate()); cam.quaternion.setFromRotationMatrix(this.M);
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.open = !!h.open; this.soft = h.soft; this.dim = h.dim ?? 1; this.bright = h.bright ?? 1; this.cutNow = cut; this.first = false;
+  }
+
+  /** `part`: how far the picture is into the present tick, 0..1. */
+  update(dt: number, S: [Subject, Subject], local: 0 | 1, st: MatchState, ground: number, part = 1): void {
+    this.t += dt; this.modeT += dt; dt = Math.min(dt, 0.3); const clock = (st.phaseT - 1 + part) / 60, placed = this.mode === 'overhead' ? null : this.script(S, local, st, clock);
+    if (placed) { this.place(placed, dt, clock); return; } if (this.shotId) { this.shotId = ''; this.first = true; } this.open = false; this.dim = this.bright = 1; this.soft = 0.0085;
     const a = S[local], b = S[1 - local], cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2, dx = b.x - a.x, dz = b.z - a.z, sep = Math.hypot(dx, dz), cam = this.cam, top = Math.max(a.top, b.top), n = Math.max(1, Math.ceil(dt * 60 - 0.01)), h = dt / n;
     // Side-on to the pair. In a clinch or on the floor side-on stops meaning much, so the angle is held more loosely,
     // and it never whips round to the far side because two men rolled over.
@@ -80,13 +118,17 @@ export class Operator {
     const top0 = SAFE_AREA.top, bot = SAFE_AREA.bottom, free: Frame = { l: 0.06, r: 0.06, t: top0 + 0.01, b: bot + 0.02 }, side = Math.min(SAFE_AREA.side / cam.aspect, Math.max(0.06, (1 - 1.05 / cam.aspect) / 2)); // a narrow window has no room to spare for the panels
     if (st.grapple.pos !== 0) free.l = free.r = side;
     const level = (H: number, y: number): void => { pitch = Math.atan2(H - y, d); d = Math.hypot(d, H - y); ty = y; solve = false; };
-    if (this.mode === 'intro' || st.phase === MatchPhase.Intro) {
-      const beat = introBeat(st.phaseT); if (beat !== this.lastBeat && (beat === 'blue' || beat === 'red' || beat === 'centre')) this.first = true; this.lastBeat = beat;
-      if (beat === 'blue' || beat === 'red') { const i = beat === 'blue' ? 0 : 1, s = S[i], u = Math.min(1, (st.phaseT - (i ? INTRO.red : INTRO.blue)) / 300); yaw = s.yaw + Math.PI + (0.5 - u * 0.8) * (i ? -1 : 1); x = s.x; z = s.z; fov = 26 - 5 * u; d = 3.6 - 1.5 * u; level(s.top - 0.25 + 0.1 * u, s.top - 0.35 + 0.12 * u); }
-      else if (beat === 'touch' && sep < 2.1) { fov = 28; d = 3.4; level(1.62, top * 0.72); } // tight on the gloves, wide again as they walk back to their marks
-    } else if (this.mode === 'corner') { const s = S[local]; yaw = Math.atan2(s.x, s.z) + 0.55; x = s.x * 0.97; z = s.z * 0.97; d = 3.1; level(s.top * 0.9 + 0.15 * Math.sin(this.t * 0.2), s.top * 0.7); }
-    else if (this.mode === 'overhead') { pitch = Math.PI / 2; min = 6; fov = 36; }
-    else if (this.mode === 'replay') { yaw = this.replayYaw + this.modeT * 0.12; pitch = 0.03 + 0.16 * ground; fov = 32; min = 3.4; }
+    if (st.phase === MatchPhase.Intro) {
+      const beat = introBeat(st.phaseT); if (beat !== this.lastBeat && beat === 'centre') this.first = true; this.lastBeat = beat;
+      if (beat === 'touch' && sep < 2.1) { fov = 28; d = 3.4; level(1.62, top * 0.72); } // tight on the gloves, wide again as they walk back to their marks
+    } else if (this.mode === 'overhead') { pitch = Math.PI / 2; min = 6; fov = 36; }
+    else if (this.mode === 'replay') {
+      // Two angles nobody had live: low from behind one shoulder, then close from the other side. Taken from the men, not from this player's camera, so both players see the same.
+      if (this.first) { const p = S[0], q = S[1], ex = q.x - p.x, ez = q.z - p.z; this.replayYaw = (Math.hypot(ex, ez) > 0.25 ? Math.atan2(ez, -ex) : st.grapple.yaw + 1.57) + (this.take === 1 ? -0.72 : 0.86); this.modeT = 0; }
+      yaw = this.replayYaw + this.modeT * (this.take === 1 ? -0.05 : 0.09); pitch = (this.take === 1 ? 0.10 : 0.02) + 0.16 * ground; fov = this.take === 1 ? 26 : 32; min = this.take === 1 ? 3 : 3.6; this.soft = 0.0105;
+    } else if (st.phase === MatchPhase.Stopped) min -= 0.8 * smooth(0.3, 1.8, clock);
+    // once they have settled on the floor the operator comes down to them
+    if (ground > 0.5 && st.phase === MatchPhase.Fighting) this.settled = Math.min(1, this.settled + dt / 7); else this.settled = Math.max(0, this.settled - dt / 1.5); pitch -= 0.13 * this.settled * ground * this.settled;
     if (this.first) { this.pitch = pitch; cam.fov = fov; this.shot = yaw; }
     const e = (r: number): number => 1 - Math.exp(-dt * r); this.pitch += (pitch - this.pitch) * e(2.4); cam.fov += (fov - cam.fov) * e(2); this.shot = yaw;
     this.basis(this.shot, this.pitch);

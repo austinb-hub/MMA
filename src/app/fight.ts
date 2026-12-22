@@ -4,7 +4,7 @@ import type { MatchState, SimEvent } from '../shared/state';
 import { MatchPhase, Mode } from '../shared/ids';
 import { secs } from '../shared/constants';
 import { cloneState } from '../shared/stateCodec';
-import { INTRO } from '../sim/match';
+import { DECISION, INTRO } from '../sim/match';
 import type { InputManager } from '../input';
 import type { GameAudio } from './deps';
 
@@ -17,7 +17,8 @@ export function cameraFor(s: MatchState): CameraMode {
   switch (s.phase) {
     case MatchPhase.Intro: return s.phaseT < INTRO.centre ? 'intro' : 'broadcast';
     case MatchPhase.RoundBreak: return s.phaseT > secs(1.5) && s.phaseT < secs(54) ? 'corner' : 'broadcast';
-    case MatchPhase.Stopped: return s.phaseT > secs(2) && s.phaseT < secs(6.5) ? 'replay' : 'broadcast';
+    case MatchPhase.Stopped: return s.phaseT <= secs(2) ? 'broadcast' : s.phaseT < secs(6.5) ? 'replay' : 'winner';
+    case MatchPhase.Decision: return s.phaseT > DECISION.reveal + secs(0.8) && s.winner >= 0 ? 'winner' : 'broadcast';
     default: return 'broadcast';
   }
 }

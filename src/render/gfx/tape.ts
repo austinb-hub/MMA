@@ -11,7 +11,7 @@ import { cloneState } from '../../shared/stateCodec';
 /** One showing: begins `start` ticks after the stoppage, runs for `ticks`, and shows the fight from `from` (counted from the finish) at `speed`. */
 export interface Take { start: number; ticks: number; from: number; speed: number }
 /** Seconds 2 to 6.5 after the stoppage belong to the replay camera (`cameraFor` in app/fight.ts). */
-export const TAKES: readonly Take[] = [{ start: 120, ticks: 270, from: -96, speed: 0.5 }];
+export const TAKES: readonly Take[] = [{ start: 120, ticks: 140, from: -72, speed: 0.6 }, { start: 260, ticks: 130, from: -14, speed: 0.28 }];
 /** Fewer ticks than this are not worth cutting to; a longer hole than this cannot be bridged. */
 const SHORTEST = 40, HOLE = 24;
 /** Ticks kept when nobody hands over a reel. */

@@ -44,7 +44,7 @@ class Renderer implements MatchRenderer {
     // What both men share comes first and is about a quarter of it; the last bit of the bar is building, not fetching.
     let from = 0, span = 0.25; const off = watchDownloads((v) => onProgress?.(from + v * span)); let S: Awaited<ReturnType<typeof loadShared>>, crowd: Awaited<ReturnType<typeof loadPeople>>, A: Awaited<ReturnType<typeof loadFighter>>[], refA: Awaited<ReturnType<typeof loadFighter>>;
     try { S = await loadShared(); from = 0.25; span = 0.65; [crowd, [refA, ...A]] = await Promise.all([loadPeople(), Promise.all([REFEREE, ...f.map(rosterId)].map(loadFighter))]); } finally { off(); } if (this.dead) return;
-    this.arena ??= new Arena(this.gl, this.scene, crowd); this.arena.setBlood(this.gore); { const [a, b] = f.map((i) => ROSTER[i]); this.arena.bill({ names: [a.last, b.last], records: [a.record, b.record], weight: WEIGHT_CLASSES[a.weightClass].name, rounds: 3 }); } this.own = null; this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
+    this.arena ??= new Arena(this.gl, this.scene, crowd); this.arena.setBlood(this.gore); this.pair = f; this.bill(3); this.own = null; this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
     this.pair = f; this.clips = S.clips; this.again = null; this.tape = new Tape(); this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); m.blood = this.gore; return m; });
     if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, S.detail, this.strands, LEVELS[this.q].layers); this.scene.add(this.refMesh.group); } this.anim.others = [this.ref!.solver.caps];
     this.sweat.fill(0); this.setQuality(this.q); await this.prewarm(); if (this.dead) return; this.op.cut(); onProgress?.(1);
@@ -67,13 +67,15 @@ class Renderer implements MatchRenderer {
       this.meshes[i].update(p, dt, f, { sweat: this.sweat[i], flush: Math.min(1, 0.15 + (1 - f.stamina) * 0.6 + f.body.wind * 0.4) }, an.face[i]); { const c = view.conf ?? view.curr; this.meshes[i].remember(c.fighters[i], c.tick, this.night, i); this.meshes[i].pressed(an.contacts, an.contactCount, i); }
     }
     this.ref!.update(prev, curr, alpha, dt, an.head, an.liftBy >= 0 ? an.lifted : null); this.refFace.update(this.ref!.solver.pose, null, 0, dt, this.eyesOn(an), 0); this.refMesh!.update(this.ref!.solver.pose, dt, null, { sweat: 0.1, flush: 0.1 }, this.refFace);
-    const op = this.op, mx = (this.sub[0].x + this.sub[1].x) / 2, mz = (this.sub[0].z + this.sub[1].z) / 2, tick = curr.tick - 1 + alpha; op.update(dt, this.sub, local, curr, ground);
+    const op = this.op, mx = (this.sub[0].x + this.sub[1].x) / 2, mz = (this.sub[0].z + this.sub[1].z) / 2, tick = curr.tick - 1 + alpha; op.take = again?.take ?? -1; op.update(dt, this.sub, local, again ? view.curr : curr, ground, view.alpha);
     for (let i = 0; i < 2; i++) { const p = an.f[i].pose, id = p.rig.id; for (const [k, b, r] of [[0, 'upper', 0.15], [1, 'hips', 0.16]] as const) A.cage.lean(i * 2 + k, p.P[id[b]][0], p.P[id[b]][1], p.P[id[b]][2], r * p.rig.k, op.cutNow ? 1 : dt); }
     A.drops.update(dt, night, tick, (x, z) => this.wound(an, curr, x, z));
-    A.hall.focus = op.soft; A.update(op.cutNow ? 1 : dt, curr, tick, op.cam, mx, mz, night, op.open, op.dim);
+    A.hall.focus = op.soft; A.hall.bright = op.bright; if (curr.rounds !== this.billed) this.bill(curr.rounds); A.update(op.cutNow ? 1 : dt, curr, tick, op.cam, mx, mz, night, op.open, op.dim);
     this.refMesh!.remember(null, 0, this.night, 2); this.refMesh!.fade = this.refFade = this.clearOfLens(dt, local);
     this.governor(dt); /* before drawing: a change of resolution wipes the canvas, and wiping it afterwards showed an empty picture */ if (this.skipDraw) return; A.before(op.cam, [an.f[0].solver.caps, an.f[1].solver.caps, this.ref!.solver.caps], mx, mz, op.open); this.gl.render(this.scene, op.cam);
   }
+  private billed = 0;
+  private bill(rounds: number): void { const [a, b] = this.pair!.map((i) => ROSTER[i]); this.billed = rounds; this.arena!.bill({ names: [a.last, b.last], records: [a.record, b.record], weight: WEIGHT_CLASSES[a.weightClass].name, rounds }); }
   /** Where the man whose blood lands at x, z is bleeding from: the worst wound of whoever has his head above it. */
   private wound(an: MatchAnim, s: MatchState, x: number, z: number): THREE.Vector3 | null {
     const far = (i: number): number => { const h = an.head[i]; return Math.hypot(h[0] - x, h[2] - z); }, i = far(0) < far(1) ? 0 : 1; if (far(i) > 0.9) return null;
@@ -91,7 +93,7 @@ class Renderer implements MatchRenderer {
    */
   private clearOfLens(dt: number, local: 0 | 1): number {
     const c = this.op.cam.position, r = this.ref!.solver.pose.P[this.refMesh!.a.rig.id.hips], a = this.sub[0], b = this.sub[1]; let want = 1;
-    if (this.op.mode === 'overhead') want = 1;
+    if (this.op.mode === 'overhead' || this.op.open) want = 1;
     else if (this.op.mode !== 'broadcast') { const q = this.sub[local]; want = Math.hypot(r[0] - c.x, r[2] - c.z) > Math.hypot(q.x - c.x, q.z - c.z) * 0.8 ? 1 : 0; } // close shots are framed for one man
     else {
       const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, dx = mx - c.x, dz = mz - c.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, t = ((r[0] - c.x) * ux + (r[2] - c.z) * uz) / d;

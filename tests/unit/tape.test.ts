@@ -24,7 +24,7 @@ const longest = Math.max(...TAKES.map((k) => k.ticks));
 
 describe('replay', () => {
   it('covers the finish from well before to after it, in every take, at its speed', () => {
-    const { frames, end } = film(1); for (const [i, k] of TAKES.entries()) { const f = [...frames.values()].filter((x) => x.take === i); expect(f.length).toBe(k.ticks); expect(f[0].at).toBeLessThan(end - 40); expect(f.at(-1)!.at).toBeGreaterThan(end); for (let n = 1; n < f.length; n++) expect(f[n].at - f[n - 1].at).toBeCloseTo(k.speed, 6); }
+    const { frames, end } = film(1); for (const [i, k] of TAKES.entries()) { const f = [...frames.values()].filter((x) => x.take === i); expect(f.length).toBe(k.ticks); expect(f[0].at).toBeLessThan(end - (i ? 10 : 40)) /* the first take tells the story, the second dwells on the blow */; expect(f.at(-1)!.at).toBeGreaterThan(end); for (let n = 1; n < f.length; n++) expect(f[n].at - f[n - 1].at).toBeCloseTo(k.speed, 6); }
   });
   it('is the same picture at the same tick on screens of 30, 60 and 120 pictures a second', () => {
     const a = film(1).frames; for (const per of [0.5, 2]) { let both = 0; for (const [t, x] of film(per).frames) { const y = a.get(t); if (y) { both++; expect(x).toEqual(y); } } expect(both).toBeGreaterThan(longest / 3); }

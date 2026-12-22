@@ -33,7 +33,7 @@ export class Hall {
   private readonly scene = new THREE.Scene(); private readonly cam = new THREE.PerspectiveCamera(); private readonly sharp: THREE.WebGLRenderTarget; private readonly soft: THREE.WebGLRenderTarget; private readonly post = new THREE.Scene(); private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private readonly blur: THREE.ShaderMaterial;
   private readonly u = { uT: { value: 0 }, uEx: { value: 0.1 }, uBeat: { value: 0 }, uHouse: { value: 1 }, uShow: { value: 0 }, uGlow: { value: new THREE.Color() }, uEye: { value: new THREE.Vector3() }, uFlash: { value: 0 }, uClock: { value: new THREE.Vector4() }, uCall: { value: 0 }, uFor: { value: 0 }, uGain: { value: 1.25 } };
   private readonly crowd: THREE.InstancedMesh; private readonly cards: Cards; private sheet: THREE.Texture | null = null; private readonly boards: THREE.ShaderMaterial; private readonly beams: THREE.Mesh; private readonly junk: { dispose(): void }[] = []; private readonly all: number; private readonly dir = new THREE.Vector3();
-  /** How far out of focus the hall is, share of the picture height. */ focus = 0.0085;
+  /** How far out of focus the hall is, share of the picture height. */ focus = 0.0085; /** Exposure for the house in this shot. */ bright = 1; private house = 1;
 
   constructor(gl: THREE.WebGLRenderer, people: People) {
     const keep = <T extends { dispose(): void }>(x: T): T => { this.junk.push(x); return x; }, half = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
@@ -51,7 +51,7 @@ export class Hall {
           float flip = step(.5, h(who.w + 7.)) * 2. - 1.; vQ = uv; vU = (vec2(mod(cell, ${ATLAS.cols}.), ${ATLAS.rows - 1}. - floor(cell / ${ATLAS.cols}.) - vB * 6.) + clamp(vec2((uv.x - .5) * flip + .5, uv.y), .01, .99)) / vec2(${ATLAS.cols}., ${ATLAS.rows}.); vW = who; vec3 w = b + vec3(r.x * p.x, p.y, r.y * p.x); vP = w; float n = floor(uT * 7. + who.w * 3.); vF = step(1. - uFlash, h(who.x * 13. + who.y * 7. + n * .137));
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
       fragmentShader: `${LIGHT} uniform sampler2D uC, uL; uniform float uT, uEx; varying vec2 vU, vQ; varying vec4 vW; varying vec3 vP; varying float vF, vB; void main(){ vec4 c = texture2D(uC, vU); vec2 fq = vQ - vec2(.5 + (vW.y - .5) * .2, .53); float flash = vF * smoothstep(.055, .02, length(fq * vec2(1., 1.37))); if (c.a < .35 && flash < .01) discard; vec4 l = texture2D(uL, vU); vec3 a = c.rgb / max(c.a, .4); a *= a;
-        vec3 dye = .5 + .5 * cos(6.283 * (vW.w + vec3(0., .33, .62))); a = mix(a, mix(vec3(.16, .17, .20), dye, .22 + .30 * step(.8, vW.y)) * (.08 + .62 * vW.z * vW.z), l.b * step(.3, fract(vW.x * 12.))) * mix(1., .55 + .9 * vW.w, .5);
+        vec3 dye = .5 + .5 * cos(6.283 * (vW.w + vec3(0., .33, .62))); a = mix(a, mix(vec3(.16, .17, .20), dye, .16 + .18 * step(.85, vW.y)) * (.07 + .42 * vW.z * vW.z), l.b * step(.3, fract(vW.x * 12.))) * mix(1., .55 + .9 * vW.w, .5);
         vec3 inw = -normalize(vec3(vP.x, 0., vP.z)); float r = length(vP.xz), spill = 26. / (dot(vP, vP) + 20.) * smoothstep(36., 7., r) * mix(1., .15, vB); vec3 o = a * (vec3(1., .93, .84) * spill * (l.r + .1) + uHouse * vec3(.05, .066, .11) * (.4 + l.r)) + (a * .7 + .06) * uHouse * vec3(.22, .30, .55) * l.g * .62 + a * uGlow * .10 * l.r * smoothstep(8., 1., abs(vP.y - 4.4));
         float on = step(.93, fract(vW.w * 17. + floor(uT * .11 + vW.x * 9.) * .37)) * (1. - vB); vec2 q = abs(vQ - vec2(.5 + (vW.y - .5) * .12, .50)); o += on * vec3(.22, .30, .42) * step(q.x, .022) * step(q.y, .026); // phones in dark rows
         o += flash * vec3(26., 28., 32.); gl_FragColor = vec4(haze(o, vP), 1.); }`,
@@ -81,7 +81,7 @@ export class Hall {
     for (let i = 0; i < UPPER.rows; i++) { const r = UPPER.from + i * UPPER.pitch, y = UPPER.y + i * UPPER.rise; ring(r, y, r + UPPER.pitch, y, step); ring(r + UPPER.pitch, y, r + UPPER.pitch, y + UPPER.rise, dark); }
     const R = UPPER.from + UPPER.rows * UPPER.pitch, Y = UPPER.y + UPPER.rows * UPPER.rise; ring(R, Y - 0.6, R, Y + 6, linear(0x121319)); ring(R, Y + 6, 0.1, 21, linear(0x08090b));
     // doors into the stands with light behind them, step lights down the aisles
-    for (let k = 0; k < 8; k++) { const a = ((k + 0.5) * TAU) / 8, c = Math.cos(a), s = Math.sin(a); for (let i = 0; i < LOWER.rows; i++) for (const e of [-0.55, 0.55]) { const r = LOWER.from + i * LOWER.pitch + 0.02, y = LOWER.y + i * LOWER.rise; P.box(s * r + c * e, y - 0.04, c * r - s * e, 0.10, 0.03, 0.05, linear(0xffc890), a, 2.2); } { const r = LOWER.from + 5 * LOWER.pitch, y = LOWER.y + 5 * LOWER.rise; P.box(s * r, y + 1.0, c * r, 1.36, 2.0, 0.9, linear(0x101116), a); P.box(s * (r - 0.47), y + 0.92, c * (r - 0.47), 1.06, 1.75, 0.04, linear(0x7a5a3c), a, 0.22); } }
+    for (let k = 0; k < 8; k++) { const a = ((k + 0.5) * TAU) / 8, c = Math.cos(a), s = Math.sin(a); for (let i = 0; i < LOWER.rows; i++) for (const e of [-0.55, 0.55]) { const r = LOWER.from + i * LOWER.pitch + 0.02, y = LOWER.y + i * LOWER.rise; P.box(s * r + c * e, y - 0.04, c * r - s * e, 0.10, 0.03, 0.05, linear(0xffc890), a, 2.2); }  }
     for (let i = 0; i < 40; i++) { const a = (i / 40) * TAU; P.box(Math.sin(a) * (R - 0.1), Y + 2.6, Math.cos(a) * (R - 0.1), 0.5, 0.06, 0.06, linear(0x9fb4e8), a, 0.7); }
     // hanging steel
     for (const [r, y] of [[10, 14.2], [16, 15.5]]) for (let k = 0; k < 16; k++) { const a = ((k + 0.5) / 16) * TAU, w = 2 * r * Math.tan(Math.PI / 16) + 0.1; P.box(Math.sin(a) * r, y, Math.cos(a) * r, w, 0.35, 0.35, linear(0x2b2d33), a); P.box(Math.sin(a) * r, y - 0.32, Math.cos(a) * r, 0.34, 0.3, 0.34, linear(0x101114), a); }
@@ -103,7 +103,7 @@ export class Hall {
   update(dt: number, s: MatchState, tick: number, night: Night): void {
     const u = this.u, t = tick / 60, age = (tick - night.cheerTick) / 60, p = night.cheerPower, roar = night.cheer === Cheer.Roar ? p * Math.max(0, 1 - age / 5) : night.cheer === Cheer.Ooh ? 0.45 * p * Math.max(0, 1 - age / 1.6) : 0, want = Math.min(1, night.heat * 0.75 + roar * 0.65), k = 1 - Math.exp(-dt / 0.22);
     u.uT.value = t; u.uEx.value += (want - u.uEx.value) * k; const chant = night.cheer === Cheer.Chant && age >= 0 && age < 12 ? Math.min(1, age, 12 - age) : 0; u.uBeat.value = chant * Math.max(0, Math.sin(age * TAU * 1.05)); const intro = s.phase === MatchPhase.Intro, after = s.phase === MatchPhase.Stopped || s.phase === MatchPhase.Decision || s.phase === MatchPhase.Over;
-    const show = intro ? 1 : after ? 0.8 : s.phase === MatchPhase.RoundBreak ? 0.35 : 0, ease = 1 - Math.exp(-dt / 0.5); u.uShow.value += (show - u.uShow.value) * ease; this.beams.visible = u.uShow.value > 0.02; u.uHouse.value += ((intro ? 0.75 : after ? 1.5 : s.phase === MatchPhase.RoundBreak ? 1.35 : 1) - u.uHouse.value) * ease;
+    const show = intro ? 1 : after ? 0.8 : s.phase === MatchPhase.RoundBreak ? 0.35 : 0, ease = 1 - Math.exp(-dt / 0.5); u.uShow.value += (show - u.uShow.value) * ease; this.beams.visible = u.uShow.value > 0.02; this.house += ((intro ? 0.75 : after ? 1.4 : s.phase === MatchPhase.RoundBreak ? 1.3 : 0.85) - this.house) * ease; u.uHouse.value = this.house * this.bright;
     u.uFlash.value = 0.00012 + 0.0022 * Math.max(0, u.uEx.value - 0.25) + (intro ? 0.0006 : 0); const call = night.cheer === Cheer.Roar && p > 0.7 ? Math.max(0, 1 - age / 4) : 0; u.uCall.value = call > 0.05 && age > 0.15 ? 1 : 0; u.uFor.value = s.winner >= 0 ? s.winner : s.fighters[0].stats.knockdowns >= s.fighters[1].stats.knockdowns ? 0 : 1;
     u.uGlow.value.setRGB(0.35, 0.45, 0.8).lerp(u.uFor.value ? RED : BLUE, u.uCall.value); const c = Math.ceil(s.clock / 60), m = Math.floor(c / 60); u.uClock.value.set(m, Math.floor((c % 60) / 10), c % 10, s.round);
   }
@@ -134,7 +134,6 @@ function workers(): Placed[] {
   for (const p of PLATFORMS) add('camera', p.yaw, p.r + 0.1, 0, p.h); // shot over the top rail
   for (const [w, k] of [['photo1', 0.85], ['photo2', 1.12], ['photo1', 2.65], ['photo2', 3.2], ['photo1', 4.9], ['photo2', 5.8], ['photo1', 6.75], ['photo2', 7.8]] as const) add(w, EIGHTH * k, 6.35, (r() - 0.5) * 0.4);
   for (const k of [0.98, 2.98, 3.9, 6.1, 7.1]) add('guard', EIGHTH * k, 9.05, 0, 0, k > 5 ? Math.PI : 0); for (const e of [-1, 1]) add('guard', RAMP.yaw, 9.3, e * 2.1, 0, Math.PI);
-  for (let k = 0; k < 8; k++) add('guard', EIGHTH * (k + 0.5), 16.4, 0.4, 0, Math.PI);
   return out;
 }
 function signs(): THREE.BufferGeometry {

@@ -1,7 +1,7 @@
 import type { MatchState, SimEvent } from './state';
 import type { Night } from '../sim/night';
 /** Implemented by src/render (Agent 3). Consumed by src/app and src/ui (Agent 5). Nothing else in render is public. */
-export type CameraMode = 'broadcast' | 'corner' | 'overhead' | 'replay' | 'intro';
+export type CameraMode = 'broadcast' | 'corner' | 'overhead' | 'replay' | 'intro' | /** Close on whoever won. */ 'winner';
 export type Quality = 'low' | 'medium' | 'high';
 /** What one picture is drawn from. The moment it shows is `curr.tick - 1 + alpha`: the same number on two screens must give the same picture. */
 export interface FightView {
