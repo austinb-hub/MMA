@@ -2,13 +2,35 @@ import type { MatchState, SimEvent } from './state';
 /** Implemented by src/render (Agent 3). Consumed by src/app and src/ui (Agent 5). Nothing else in render is public. */
 export type CameraMode = 'broadcast' | 'corner' | 'overhead' | 'replay' | 'intro';
 export type Quality = 'low' | 'medium' | 'high';
+/** What one picture is drawn from. The moment it shows is `curr.tick - 1 + alpha`: the same number on two screens must give the same picture. */
+export interface FightView {
+  /** The two ticks to draw between. Online these are a prediction and can be withdrawn. */
+  prev: MatchState; curr: MatchState; alpha: number;
+  /** The newest state nobody can take back, a round trip behind `curr` online. Missing in tools: use `curr`. Read only, reused. */
+  conf?: MatchState;
+  /** The last seconds of confirmed ticks, for replays. */
+  reel?: Reel;
+}
+/** Confirmed states by tick. Read only, reused: copy what must outlive the frame. */
+export interface Reel {
+  /** The state after `tick`, or null when it is too old, still to come, or from before this player (re)joined. */
+  at(tick: number): MatchState | null;
+  /** Newest confirmed tick, -1 when there is none. */
+  readonly last: number;
+}
 export interface MatchRenderer {
   /** Load/prepare both fighters and the arena. Reports 0..1. */
   load(fighters: [number, number], onProgress?: (p: number) => void): Promise<void>;
-  /** Draw one frame. `localIndex` keeps the player's fighter on screen-left. */
-  frame(view: { prev: MatchState; curr: MatchState; alpha: number }, events: SimEvent[], dtSeconds: number, localIndex: 0 | 1): void;
+  /**
+   * Draw one frame. `localIndex` keeps the player's fighter on screen-left.
+   * `events` come early and are sometimes withdrawn: use them for what is gone within half a second. Whatever stays on
+   * the screen comes from confirmed state (`view.conf`, `view.reel`) or the match's Night. See docs/NETWORKING.md, "Both screens agree".
+   */
+  frame(view: FightView, events: SimEvent[], dtSeconds: number, localIndex: 0 | 1): void;
   setCamera(mode: CameraMode): void;
   setQuality(q: Quality): void;
+  /** How much blood to draw, 0..1. Each player's own choice. Cuts, bruises and swelling stay: they are information. */
+  setBlood?(amount: number): void;
   resize(w: number, h: number, dpr: number): void;
   /** World point -> CSS pixels, for name tags. */
   project(x: number, y: number, z: number): { x: number; y: number; visible: boolean };

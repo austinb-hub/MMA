@@ -1,5 +1,6 @@
 import type { InputFrame } from './input';
-import type { MatchState, SimEvent } from './state';
+import type { FightView } from './renderer';
+import type { SimEvent } from './state';
 import type { MatchConfig } from '../sim';
 /**
  * What the app layer plays through. LocalSession (practice vs CPU, src/app) and OnlineSession
@@ -11,8 +12,8 @@ export interface MatchSession {
   readonly localIndex: 0 | 1;
   /** Advance to wall-clock `nowMs`. Called once per rendered frame. `sample` is polled once per sim tick. */
   update(nowMs: number, sample: () => InputFrame): void;
-  /** Render between prev and curr at alpha 0..1. Online: already smoothed after corrections. */
-  view(): { prev: MatchState; curr: MatchState; alpha: number };
+  /** Render between prev and curr at alpha 0..1. Online: already smoothed after corrections. Also carries what is confirmed. */
+  view(): FightView;
   /** Confirmed-enough one-shots since the last call. Each is delivered exactly once. */
   drainEvents(): SimEvent[];
   readonly status: SessionStatus;
