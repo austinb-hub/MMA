@@ -29,7 +29,8 @@ describe('animation: strikes through stepMatch', () => {
   for (const who of [0, 1, 2, 3, 4, 5, 6, 7]) it(`${ROSTER[who].last}: weapon on target, feet planted, nothing underground`, () => {
     for (const id of STANDING_STRIKES) {
       if (!STRIKE_MAP.some((x) => x.strike === id || x.close === id || x.far === id)) continue; const { m, thrown } = throwOne(who, id), n = `${StrikeId[id]}${thrown && thrown !== id ? ` (threw ${StrikeId[thrown]})` : ''}`;
-      expect(m.r.weapon, `${n} weapon`).toBeLessThan(0.12); expect(m.r.skateMax, `${n} slide`).toBeLessThan(0.025); expect(m.r.floor, `${n} floor`).toBeLessThan(0.06); expect(m.r.popTrunk, `${n} trunk pop ${m.r.popWhere}`).toBeLessThan(40);
+      // Worst measured at integration: 9.4 cm (Kobakhia's lead knee), 11.9 cm spinning, 1.3 cm slide, 3.6 cm into the canvas, 28 degrees of trunk in a tick.
+      expect(m.r.weapon, `${n} weapon`).toBeLessThan(STRIKES[id].spinning ? 0.125 : 0.1); expect(m.r.skateMax, `${n} slide`).toBeLessThan(0.016); expect(m.r.floor, `${n} floor`).toBeLessThan(0.045); expect(m.r.popTrunk, `${n} trunk pop ${m.r.popWhere}`).toBeLessThan(32);
     }
   }, 60000);
 });
