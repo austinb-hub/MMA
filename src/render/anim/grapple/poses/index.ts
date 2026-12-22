@@ -1,16 +1,17 @@
 /** OWNER: Agent 2. The pose registry the pair player reads. All authored for side = 0. */
-import type { Move, Pos, Sub } from '../../../../shared/ids';
-import type { PairClip, PairPose } from '../poseSpec';
+import type { Move, Pos } from '../../../../shared/ids';
+import type { PairClip } from '../poseSpec';
 import { flip, spin } from './dsl';
-import { TAKEDOWNS } from './moves';
+import { EXTRA_AT } from './extra';
 import { GROUND, GROUND_AT } from './ground';
+import { TAKEDOWNS } from './moves';
 export { POSES } from './positions';
+/** SUBS_AT key: `${Sub}:${Pos}:${'top'|'bottom'}` first (some can be done by either man), then `${Sub}:${Pos}`, then SUBS[Sub]. */
+export { SUBS, SUBS_AT } from './submissions';
+export type { SubPoses } from './submissions';
 export const MOVES: Partial<Record<Move, PairClip>> = { ...TAKEDOWNS, ...GROUND };
 /** Where the same move is a different movement: key `${Move}:${Pos}`, looked up first. */
-export const MOVES_AT: Record<string, PairClip> = GROUND_AT;
-export interface SubPoses { by: 'top' | 'bottom'; setup: PairPose; locked: PairPose; finishing: PairPose }
-export const SUBS: Partial<Record<Sub, SubPoses>> = {};
-export const SUBS_AT: Record<string, SubPoses> = {};
+export const MOVES_AT: Record<string, PairClip> = { ...GROUND_AT, ...EXTRA_AT };
 
 const turned = new Map<PairClip, PairClip>();
 /**
