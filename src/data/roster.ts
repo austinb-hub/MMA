@@ -53,8 +53,8 @@ export const ROSTER: readonly FighterDef[] = [
     bio: 'Waits. Waits longer. One step back, one left hand, and the arena goes quiet.',
     strengths: ['One-shot counter power', 'Reach', 'Burst speed'], weaknesses: ['Low output', 'Fades after round two'],
     physique: { heightM: 1.95, reachM: 2.08, massKg: 107, legM: 1.11, muscle: 0.86, fat: 0.1, shoulders: 0.78, limbLength: 0.78 },
-    attr: attr({ handSpeed: 90, kickSpeed: 78, handPower: 97, kickPower: 82, accuracy: 86, headMovement: 88, blocking: 76, footwork: 88, chin: 82, bodyToughness: 66, legToughness: 64, cardio: 64, recovery: 66, strength: 82, explosiveness: 96, balance: 78, clinch: 62, takedowns: 40, takedownDefense: 86, topControl: 56, guardWork: 36, getUps: 82, submissions: 26, submissionDefense: 50, gnp: 88 }),
-    style: { archetype: 'Explosive counter striker', stanceWidth: 0.6, crouch: 0.25, bounce: 0.25, handHeight: 0.3, leadHandExtend: 0.7, bladed: 0.85, rhythm: 0.8, swagger: 0.7, aggression: 0.25, counter: 0.95, clinchBias: 0.05, takedownBias: 0.02, kickBias: 0.25, subBias: 0.02 },
+    attr: attr({ handSpeed: 90, kickSpeed: 78, handPower: 97, kickPower: 82, accuracy: 86, headMovement: 88, blocking: 76, footwork: 88, chin: 82, bodyToughness: 66, legToughness: 64, cardio: 64, recovery: 66, strength: 82, explosiveness: 96, balance: 78, clinch: 62, takedowns: 43, takedownDefense: 86, topControl: 56, guardWork: 36, getUps: 82, submissions: 26, submissionDefense: 50, gnp: 88 }),
+    style: { archetype: 'Explosive counter striker', stanceWidth: 0.6, crouch: 0.25, bounce: 0.25, handHeight: 0.3, leadHandExtend: 0.7, bladed: 0.85, rhythm: 0.8, swagger: 0.7, aggression: 0.19, counter: 0.95, clinchBias: 0.05, takedownBias: 0.02, kickBias: 0.25, subBias: 0.02 },
     look: { skin: [0.33, 0.2, 0.135], ethnicity: { african: 0.85, asian: 0, caucasian: 0.15 }, age: 28, hair: 'cornrows', hairColor: [0.04, 0.03, 0.03], beard: 'none', brokenNose: 0.05, cauliflowerEars: 0.05, tattoo: 'calfBands', shorts: { cut: 'board', main: '#dfe6ec', trim: '#2a66b8' }, gloves: '#1b1c20', kneeSleeves: false, ankleSupports: false },
   },
   {
@@ -63,8 +63,8 @@ export const ROSTER: readonly FighterDef[] = [
     bio: 'Twelve years of Muay Thai in a dockyard gym. If he locks his hands behind your head, the knees do not stop.',
     strengths: ['Thai clinch and knees', 'Elbows', 'Punishing kicks'], weaknesses: ['Upright: open to the double leg', 'Slow feet'],
     physique: { heightM: 1.97, reachM: 2.02, massKg: 114, legM: 1.12, muscle: 0.7, fat: 0.2, shoulders: 0.62, limbLength: 0.7 },
-    attr: attr({ handSpeed: 66, kickSpeed: 78, handPower: 80, kickPower: 95, accuracy: 78, headMovement: 50, blocking: 84, footwork: 56, chin: 86, bodyToughness: 88, legToughness: 94, cardio: 74, recovery: 74, strength: 84, explosiveness: 66, balance: 80, clinch: 96, takedowns: 54, takedownDefense: 58, topControl: 60, guardWork: 42, getUps: 56, submissions: 34, submissionDefense: 54, gnp: 82 }),
-    style: { archetype: 'Muay Thai specialist', stanceWidth: 0.25, crouch: 0.05, bounce: 0.15, handHeight: 1, leadHandExtend: 0.5, bladed: 0.15, rhythm: 0.75, swagger: 0.1, aggression: 0.65, counter: 0.4, clinchBias: 0.7, takedownBias: 0.05, kickBias: 0.6, subBias: 0.03 },
+    attr: attr({ handSpeed: 66, kickSpeed: 78, handPower: 80, kickPower: 95, accuracy: 78, headMovement: 53, blocking: 84, footwork: 56, chin: 89, bodyToughness: 88, legToughness: 94, cardio: 71, recovery: 74, strength: 84, explosiveness: 66, balance: 80, clinch: 96, takedowns: 51, takedownDefense: 62, topControl: 60, guardWork: 42, getUps: 64, submissions: 37, submissionDefense: 54, gnp: 82 }),
+    style: { archetype: 'Muay Thai specialist', stanceWidth: 0.25, crouch: 0.05, bounce: 0.15, handHeight: 1, leadHandExtend: 0.5, bladed: 0.15, rhythm: 0.75, swagger: 0.1, aggression: 0.65, counter: 0.4, clinchBias: 0.86, takedownBias: 0.05, kickBias: 0.6, subBias: 0.03 },
     look: { skin: [0.9, 0.73, 0.64], ethnicity: { african: 0, asian: 0.05, caucasian: 0.95 }, age: 35, hair: 'bald', hairColor: [0.6, 0.5, 0.36], beard: 'full', brokenNose: 0.7, cauliflowerEars: 0.2, tattoo: 'none', shorts: { cut: 'muayThai', main: '#17181c', trim: '#b3202a' }, gloves: '#1b1c20', kneeSleeves: false, ankleSupports: true },
   },
   {
@@ -73,8 +73,8 @@ export const ROSTER: readonly FighterDef[] = [
     bio: 'Former loose forward who does everything well and nothing carelessly. Mixes levels until something gives.',
     strengths: ['No weak phase', 'Strikes into takedowns', 'Composure'], weaknesses: ['No single overwhelming weapon'],
     physique: { heightM: 1.88, reachM: 1.94, massKg: 110, legM: 1.04, muscle: 0.8, fat: 0.24, shoulders: 0.85, limbLength: 0.5 },
-    attr: attr({ handSpeed: 78, kickSpeed: 72, handPower: 84, kickPower: 78, accuracy: 78, headMovement: 72, blocking: 76, footwork: 78, chin: 82, bodyToughness: 80, legToughness: 80, cardio: 82, recovery: 80, strength: 84, explosiveness: 80, balance: 82, clinch: 78, takedowns: 80, takedownDefense: 80, topControl: 80, guardWork: 66, getUps: 80, submissions: 68, submissionDefense: 76, gnp: 84 }),
-    style: { archetype: 'Complete mixed martial artist', stanceWidth: 0.5, crouch: 0.4, bounce: 0.45, handHeight: 0.7, leadHandExtend: 0.3, bladed: 0.45, rhythm: 1, swagger: 0.3, aggression: 0.6, counter: 0.5, clinchBias: 0.25, takedownBias: 0.3, kickBias: 0.35, subBias: 0.3 },
+    attr: attr({ handSpeed: 78, kickSpeed: 72, handPower: 84, kickPower: 78, accuracy: 78, headMovement: 72, blocking: 76, footwork: 78, chin: 82, bodyToughness: 80, legToughness: 80, cardio: 73, recovery: 80, strength: 84, explosiveness: 80, balance: 82, clinch: 78, takedowns: 80, takedownDefense: 72, topControl: 77, guardWork: 60, getUps: 80, submissions: 71, submissionDefense: 76, gnp: 84 }),
+    style: { archetype: 'Complete mixed martial artist', stanceWidth: 0.5, crouch: 0.4, bounce: 0.45, handHeight: 0.7, leadHandExtend: 0.3, bladed: 0.45, rhythm: 1, swagger: 0.3, aggression: 0.6, counter: 0.5, clinchBias: 0.25, takedownBias: 0.22, kickBias: 0.35, subBias: 0.3 },
     look: { skin: [0.58, 0.4, 0.28], ethnicity: { african: 0.15, asian: 0.5, caucasian: 0.35 }, age: 31, hair: 'topknot', hairColor: [0.06, 0.045, 0.04], beard: 'stubble', brokenNose: 0.4, cauliflowerEars: 0.5, tattoo: 'waveShoulderRight', shorts: { cut: 'board', main: '#1d6f78', trim: '#0e1a1e' }, gloves: '#1b1c20', kneeSleeves: false, ankleSupports: false },
   },
   {
@@ -83,8 +83,8 @@ export const ROSTER: readonly FighterDef[] = [
     bio: 'Judo and freestyle base. Lets you come to him, takes your balance, and lies on you like a collapsed building.',
     strengths: ['Throws from the body lock', 'Nearly impossible to take down', 'Smothering control'], weaknesses: ['Short, slow on the outside', 'Rarely hunts the finish'],
     physique: { heightM: 1.83, reachM: 1.86, massKg: 120, legM: 0.98, muscle: 0.85, fat: 0.48, shoulders: 1, limbLength: 0.25 },
-    attr: attr({ handSpeed: 58, kickSpeed: 44, handPower: 80, kickPower: 58, accuracy: 62, headMovement: 52, blocking: 74, footwork: 54, chin: 90, bodyToughness: 94, legToughness: 78, cardio: 66, recovery: 78, strength: 98, explosiveness: 76, balance: 97, clinch: 92, takedowns: 84, takedownDefense: 97, topControl: 88, guardWork: 50, getUps: 72, submissions: 64, submissionDefense: 88, gnp: 78 }),
-    style: { archetype: 'Defensive grappler', stanceWidth: 0.75, crouch: 0.5, bounce: 0.05, handHeight: 0.55, leadHandExtend: 0.55, bladed: 0.2, rhythm: 0.7, swagger: 0, aggression: 0.35, counter: 0.6, clinchBias: 0.65, takedownBias: 0.35, kickBias: 0.05, subBias: 0.25 },
+    attr: attr({ handSpeed: 58, kickSpeed: 44, handPower: 77, kickPower: 58, accuracy: 62, headMovement: 52, blocking: 74, footwork: 54, chin: 87, bodyToughness: 94, legToughness: 78, cardio: 66, recovery: 78, strength: 98, explosiveness: 76, balance: 97, clinch: 92, takedowns: 84, takedownDefense: 93, topControl: 84, guardWork: 56, getUps: 80, submissions: 64, submissionDefense: 88, gnp: 78 }),
+    style: { archetype: 'Defensive grappler', stanceWidth: 0.75, crouch: 0.5, bounce: 0.05, handHeight: 0.55, leadHandExtend: 0.55, bladed: 0.2, rhythm: 0.7, swagger: 0, aggression: 0.35, counter: 0.6, clinchBias: 0.65, takedownBias: 0.27, kickBias: 0.05, subBias: 0.25 },
     look: { skin: [0.84, 0.64, 0.51], ethnicity: { african: 0, asian: 0.1, caucasian: 0.9 }, age: 33, hair: 'buzz', hairColor: [0.08, 0.06, 0.05], beard: 'full', brokenNose: 0.5, cauliflowerEars: 1, tattoo: 'none', shorts: { cut: 'vale', main: '#4b1118', trim: '#cfcfcf' }, gloves: '#1b1c20', kneeSleeves: true, ankleSupports: false },
   },
 ];
