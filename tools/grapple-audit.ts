@@ -13,13 +13,14 @@
  *   grip       cm between a palm and what it is holding, at rest or in the last fifth of a move
  *   float      cm of air under a man who ought to be lying, kneeling or standing on something
  *   root       cm between where the simulation has him and where he is drawn
+ *   short      cm between the striking surface and the skin it is aimed at when a blow lands
  *   face       degrees a man looks away from the other half a second after they come apart
  */
 import { writeFileSync } from 'node:fs';
 import { createMatch, stepMatch } from '../src/sim';
 import { Btn, type InputFrame } from '../src/shared/input';
 import type { MatchState } from '../src/shared/state';
-import { MatchPhase, Mode, Move, Pos, StrikeId, Sub, SubStage } from '../src/shared/ids';
+import { ActionKind, MatchPhase, Mode, Move, Pos, StrikeId, Sub, SubStage } from '../src/shared/ids';
 import { cloneState } from '../src/shared/stateCodec';
 import { ROSTER, WEIGHT_CLASSES } from '../src/data/roster';
 import { By, EDGES, MOVE_DEFS, POSITIONS, isGuard, type Edge } from '../src/sim/grapple/graph';
@@ -33,10 +34,10 @@ import { q4, qrel, qrotInv, v3, vsub } from '../src/render/core/q';
 import type { BodySolver } from '../src/render/anim/solver';
 import type { Hold } from '../src/render/anim/pair';
 
-export const METRICS = ['arm', 'leg', 'roll', 'trunk', 'hip', 'torso', 'limb', 'cross', 'floor', 'grip', 'float', 'root', 'face'] as const;
+export const METRICS = ['arm', 'leg', 'roll', 'trunk', 'hip', 'torso', 'limb', 'cross', 'floor', 'grip', 'float', 'root', 'face', 'short'] as const;
 export type Metric = (typeof METRICS)[number];
 /** What is worth looking at: a value over this is counted as a fault. */
-export const LIMIT: Record<Metric, number> = { arm: 40, leg: 32, roll: 60, trunk: 14, hip: 8, torso: 8, limb: 9, cross: 6, floor: 3, grip: 6, float: 7, root: 30, face: 25 };
+export const LIMIT: Record<Metric, number> = { arm: 40, leg: 32, roll: 60, trunk: 14, hip: 8, torso: 8, limb: 9, cross: 6, floor: 3, grip: 6, float: 7, root: 30, face: 25, short: 5 };
 export interface Worst { v: number; at: string }
 export interface Result { name: string; pair: string; m: Record<Metric, Worst> }
 const DEG = 180 / Math.PI, hit = closest(), Q = q4(), V = v3(), U = v3();
@@ -74,6 +75,7 @@ export class Rig2 {
       if (g.pos && !g.move && g.t > 20) this.support(i, S, `${who} ${where}`, low);
       if (g.pos && (!g.move || p > 0.8 || p < 0.1) && f.action.kind === 0) this.grips(i, S, `${who} ${where}`);
     }
+    if (measure && g.pos) for (let i = 0; i < 2; i++) { const a = s.fighters[i].action; if (a.kind === ActionKind.Strike && a.t === a.startup) this.put('short', this.an.f[i].weaponError * 100, `${i === g.top ? 'top' : 'bot'} ${StrikeId[a.strike]} ${where}`); }
     if (measure) {
       for (const a of S[0].caps.torso) for (const b of S[1].caps.torso) { if (a.name === 'neck' || b.name === 'neck') continue; segSeg(hit, a.a, a.b, b.a, b.b); this.put('torso', (a.r + b.r - hit.d) * 100, `${a.name}/${b.name} ${where}`); }
       for (let i = 0; i < 2; i++) for (const a of [...S[i].caps.legs, ...S[i].caps.arms]) { for (const b of S[1 - i].caps.torso) { if (b.name === 'neck') continue; segSeg(hit, a.a, a.b, b.a, b.b); this.put('limb', (a.r + b.r - hit.d) * 100, `${i === g.top ? 'top' : 'bot'} ${a.name} in ${b.name} ${where}`); } if (i === 0) for (const b of [...S[1].caps.legs, ...S[1].caps.arms]) { segSeg(hit, a.a, a.b, b.a, b.b); this.put('cross', (a.r + b.r - hit.d) * 100, `f0 ${a.name}/f1 ${b.name} ${where}`); } }
@@ -98,7 +100,7 @@ export function begin(s: MatchState, e: Edge, mover: number, toSide: number): vo
   g.mdur = Math.max(8, Math.round(MOVE_DEFS[e.move].dur * WEIGHT_CLASSES[s.weightClass].grappleTime));
 }
 export const edgeName = (e: Edge): string => `${Pos[e.from]}>${Move[e.move]}>${Pos[e.to]}`;
-const settle = (r: Rig2, pos: Pos, top: number, side: number, n = 24): void => { r.s = r.fresh(1); placeInPosition(r.s, pos, top, { side }); r.an.f.forEach((f) => { f.reset(); f.solver.forget(); }); r.clear(); for (let t = 0; t < n; t++) r.tick([IDLE, IDLE], false); };
+const settle = (r: Rig2, pos: Pos, top: number, side: number, n = 24): void => { r.s = r.fresh(1); placeInPosition(r.s, pos, top, { side }); (r.an as unknown as { pair: { rest(): void } }).pair.rest(); /* nothing carries over from the last case */ r.an.f.forEach((f) => { f.reset(); f.solver.forget(); }); r.clear(); for (let t = 0; t < n; t++) r.tick([IDLE, IDLE], false); };
 
 type Case = { name: string; run: (r: Rig2) => void };
 export function cases(kind: string): Case[] {
@@ -131,7 +133,7 @@ export function cases(kind: string): Case[] {
   return out;
 }
 const KEYS: [string, number][] = [['punchR', Btn.RearPunch], ['punchL', Btn.LeadPunch], ['elbowR', Btn.RearPunch | Btn.Mod], ['elbowL', Btn.LeadPunch | Btn.Mod], ['bodyR', Btn.RearPunch | Btn.Body], ['bodyL', Btn.LeadPunch | Btn.Body], ['kickR', Btn.RearKick], ['kickL', Btn.LeadKick], ['stomp', Btn.LeadKick | Btn.Body], ['powerKick', Btn.RearKick | Btn.Power]];
-void StrikeId; void isGuard;
+void isGuard;
 export function pairsOf(spec: string): [number, number][] {
   if (spec === 'quick') return [[2, 0], [1, 3], [7, 5], [5, 7]]; const all: [number, number][] = []; for (const w of [0, 4]) for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (a !== b) all.push([w + a, w + b]);
   return spec === 'all' ? all : spec.split(',').map((x) => x.split('-').map(Number) as [number, number]);

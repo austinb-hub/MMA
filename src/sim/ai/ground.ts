@@ -30,10 +30,12 @@ export class Ground {
 
   /** What each position is worth to him with what it leads to, [pos * 2 + (0 on top, 1 underneath)]. */
   private readonly worth: readonly number[];
+  /** What he has been working on in the gym: some submissions come to mind sooner than others tonight. */
+  private readonly taste: readonly number[];
   /** His last few choices: the other man has seen them, and nobody good is that predictable. */
   private readonly seenBefore: number[] = [];
 
-  constructor(private readonly who: 0 | 1, def: number, private readonly k: Skill, private readonly dice: Dice) { this.def = ROSTER[def]; this.worth = this.look(); }
+  constructor(private readonly who: 0 | 1, def: number, private readonly k: Skill, private readonly dice: Dice) { this.def = ROSTER[def]; this.worth = this.look(); this.taste = Array.from({ length: Sub.COUNT }, () => dice.range(0.35, 1.65)); }
   /** A submission is an opening, not a habit: nobody dives on the first arm he sees. */
   reset(): void { this.subWait = Math.max(this.subWait, Math.round(this.dice.range(90, 900) * (1.5 - 1.4 * this.def.style.subBias))); this.think = Math.round(this.dice.range(6, 16)); this.answered = 0; this.answer = null; this.gripT = 0; this.held = { b: 0, mx: 0, mz: 0 }; }
 
@@ -120,7 +122,7 @@ export class Ground {
         if (this.subWait > 0 || (k.grapple > 0.4 && (m.chance < 0.4 - 0.2 * st.subBias || me.stamina < 0.3))) return 0;
         const v = (0.04 + 0.62 * st.subBias + 0.5 * Math.max(0, st.subBias - 0.5) + (a.submissions - 60) * 0.004) * (0.3 + m.chance) * (0.5 + 0.5 * k.grapple);
         // A choke from the back is why you took the back.
-        return Math.max(0, v * (isRear(g.pos) && m.id === Sub.RearNakedChoke ? 2.2 : again(1000 + m.id)) * (tired > 0.6 ? 0.6 : 1));
+        return Math.max(0, v * (isRear(g.pos) && m.id === Sub.RearNakedChoke ? 2.2 : this.taste[m.id] * again(1000 + m.id)) * (tired > 0.6 ? 0.6 : 1));
       }
       const e = LEADS.get(`${g.pos}|${m.id}|${m.label}`); if (!e) return 0.02;
       // Space is what every escape is made of. Good fighters make some before they spend it.
@@ -159,7 +161,7 @@ export class Ground {
     if (p.standing) {
       if (s.fighters[this.who].stamina < 0.1 + 0.25 * this.k.reads) return out;
       if (this.mood < 0.35 + 0.3 * this.k.defend) out.b = Btn.Guard;
-      else if (top || p.neutral) { out.mx = 100 * this.def.style.aggression; out.mz = this.mood > 0.8 ? 90 : 0; }
+      else if (top || p.neutral) { out.mx = Math.round(100 * this.def.style.aggression); out.mz = this.mood > 0.8 ? 90 : 0; }
       return out;
     }
     // Leaning on somebody and framing against him both burn. Do it to get somewhere, then rest where you are.

@@ -120,7 +120,7 @@ export class BodySolver {
    */
   private readonly ref = [v3(), v3(), v3(), v3()]; private readonly now = [v3(), v3(), v3(), v3()]; private known = false; private turn = 0;
   /** Limbs that are hitting this frame: allowed to turn faster, and never mistaken for a seam. */ readonly loose = [false, false, false, false];
-  begin(dt: number): void { this.loose.fill(false); if (this.turn > 0) { for (let i = 0; i < 4; i++) vcopy(this.ref[i], this.now[i]); this.known = true; } else this.known = false; this.turn = dt; }
+  begin(dt: number): void { this.loose.fill(false); this.through = -1; if (this.turn > 0) { for (let i = 0; i < 4; i++) vcopy(this.ref[i], this.now[i]); this.known = true; } else this.known = false; this.turn = dt; }
   forget(): void { this.known = false; this.turn = 0; this.swings.fill(false); }
   /** Shared two-bone solve. Writes mid joint, end joint and both segment rotations; returns the reach error. */
   private two(l: LimbDef, target: Vec, pole: Vec, min: number, limb: number): number {
@@ -174,6 +174,7 @@ export class BodySolver {
    * knee stands at round the line from shoulder to hand (hip to foot) is a quantity with a memory: it runs downhill, at a human
    * speed, on one cost that knows about overlap, the shoulder's range, the canvas and the direction the pose asks for.
    */
+  /** The limb landing a blow this frame, or -1: it is meant to touch the other man, so his body does not push it away. */ through = -1;
   close = false; private readonly swings = [false, false, false, false]; private readonly at = [v3(), v3(), v3(), v3()]; private readonly palmQ = [q4(), q4()];
   /** Upper and lower segment of each limb as last solved. */ private readonly lay = [0, 1, 2, 3].map(() => [v3(), v3()]);
   private readonly near: WorldCapsule[] = [];
@@ -196,11 +197,11 @@ export class BodySolver {
     };
     let a0 = 0, best: number; const first = !this.swings[limb];
     if (!first) { vcopy(C5, this.at[limb]); if (perp(C5, D) > 0.12) a0 = Math.atan2(dot(C5, v), dot(C5, u)); }
-    let a = a0; best = cost(a0);
+    const sent = this.through === limb; let a = sent ? 0 : a0; best = sent ? 0 : cost(a0); if (!sent) { // a blow does not look for room: it goes where the technique puts it, as fast as a joint can
     // somewhere much better on the far side of an obstacle is worth going round for, but only much better, or it would dither
     let far = a0, fc = best; for (let i = 0; i < 12; i++) { const q = -Math.PI + (i * Math.PI) / 6, k = cost(q); if (k < fc) { fc = k; far = q; } }
-    if (first || fc < best * 0.35 - 12) { a = far; best = fc; } for (const st of STEPS) for (const sg of [-1, 1]) for (let n = 0; n < 3; n++) { const k = cost(a + st * sg); if (k >= best - 1e-6) break; best = k; a += st * sg; }
-    if (!first && this.turn > 0) { let d = a - a0; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); const mx = (arm ? 13 : 9) * (this.loose[limb] ? 2 : 1) * this.turn * this.share; a = a0 + clampN(d * 0.6, -mx, mx); }
+    if (first || fc < best * 0.35 - 12) { a = far; best = fc; } for (const st of STEPS) for (const sg of [-1, 1]) for (let n = 0; n < 3; n++) { const k = cost(a + st * sg); if (k >= best - 1e-6) break; best = k; a += st * sg; } }
+    if (!first && this.turn > 0) { let d = a - a0; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); const mx = (arm ? 13 : 9) * (this.loose[limb] ? 2 : 1) * this.turn * this.share; a = a0 + clampN(d * (sent ? 1 : 0.6), -mx, mx); }
     set(a); vsub(this.lay[limb][0], M, S); vsub(this.lay[limb][1], E, M); vcopy(this.at[limb], C4); vcopy(this.now[limb], C4); this.swings[limb] = true; cross(C5, C4, D); this.orient(l, C5); return Math.max(0, reach - max);
   }
   /** On the way to its next grip a hand or foot goes round the other man's trunk. Fades out near the middle of him, where "out" has no direction. */
@@ -208,9 +209,13 @@ export class BodySolver {
     if (opp) for (const c of opp.torso) { if (c.name === 'neck') continue; vsub(V1, c.b, c.a); vsub(V2, t, c.a); const l = dot(V1, V1), u = l > 1e-9 ? clampN(dot(V2, V1) / l, 0, 1) : 0; vmad(V3, c.a, V1, u); vsub(V3, t, V3); const d = len(V3), m = c.r + r; if (d < m && d > 1e-4) vmad(t, t, V3, ((m - d) / d) * smooth(0.12, 0.5, d / m)); }
   }
   /** How many times a frame each limb is placed: the speed limit is shared between them. */ share = 1 / 3;
+  /** Take and give back a limb's memory: a limb that is hitting is solved in its resting grip first every frame, and must not start from there. */
+  remember(limb: number, m: { at: Vec; palm: Quat; known: boolean }): void { m.known = this.swings[limb]; vcopy(m.at, this.at[limb]); if (limb < 2) qcopy(m.palm, this.palmQ[limb]); }
+  recall(limb: number, m: { at: Vec; palm: Quat; known: boolean }): void { if (!m.known) return; this.swings[limb] = true; vcopy(this.at[limb], m.at); if (limb < 2) qcopy(this.palmQ[limb], m.palm); }
   /** Has this limb been placed at close quarters since the last cut? Then where it is now is worth remembering. */
   placed(limb: number): boolean { return this.close && this.swings[limb]; }
   private armClose(g: Goals, s: number, opp?: CapsuleSet): void {
+    if (this.through === s) opp = undefined;
     const rig = this.rig, n = s ? 'R' : 'L', l = rig.arm[s], qw = g.d[lo(s) + L_QW], Wh = this.handQ[s], T = this.wrist[s], R = this.caps.by, first = !this.swings[s];
     if (first) { vcopy(T, g.pos[s]); this.hug(l, s, T, g.pole[s], LIMITS.elbowMin, R['uarm' + n].r, R['farm' + n].r, [this.caps.torso, opp?.torso, opp?.arms, opp?.legs], 'neck'); this.wristLimit(g, s, qw, Wh); this.swings[s] = false; } else qcopy(Wh, this.palmQ[s]);
     qrot(V4, Wh, rig.palmPoint[s]); vsub(T, g.pos[s], V4); if (T[1] < 0.045) T[1] = 0.045; this.round(T, 0.025, opp); this.inFront(T, s); this.clear(T, 0.03);
@@ -316,7 +321,7 @@ export class BodySolver {
     P.fk(l.root); vcopy(pole, g.pole[limb]); vcopy(T, g.pos[limb]); const Wf = W[foot], R = this.caps.by;
     if (qw > 0) { qcopy(Wf, g.q[limb]); this.sole(s, Wf, T); }
     if (this.close) {
-      const place = (): number => this.hug(l, limb, T, g.pole[limb], LIMITS.kneeMin, R['thigh' + n].r, R['shin' + n].r, [opp?.torso, opp?.legs, opp?.arms, this.otherLeg(s)], '');
+      if (this.through === limb) opp = undefined; const place = (): number => this.hug(l, limb, T, g.pole[limb], LIMITS.kneeMin, R['thigh' + n].r, R['shin' + n].r, [opp?.torso, opp?.legs, opp?.arms, this.otherLeg(s)], '');
       if (!this.plant[s]) this.round(T, 0.045, opp); this.miss[limb] = place(); this.ankleLimit(g, s, qw, Wf); const y = T[1];
       if (this.plant[s] && qw > 0) this.ballStays(g, s, Wf, T); else this.sole(s, Wf, T);
       if (this.plant[s] && qw > 0 || T[1] !== y) { this.miss[limb] = this.two(l, T, this.at[limb], LIMITS.kneeMin, limb); vcopy(this.at[limb], this.now[limb]); } this.dressLeg(g, s); return;
