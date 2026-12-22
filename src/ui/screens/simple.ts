@@ -53,7 +53,7 @@ export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => vo
       h('dt', {}, 'Volume'), h('dd', {}, slider('Volume', s.master, (v) => change({ master: v }))),
       h('dt', {}, 'Crowd'), h('dd', {}, slider('Crowd', s.crowd, (v) => change({ crowd: v }))),
       h('dt', {}, 'Camera and menu motion'), h('dd', {}, pick('Camera and menu motion', [['system', 'Follow my device'], ['reduced', 'Reduced'], ['full', 'Full']] as const, s.motion, (v) => change({ motion: v }))),
-      h('dt', {}, 'Control hints in fights'), h('dd', {}, pick('Control hints in fights', [['on', 'Show'], ['off', 'Hide']] as const, s.hints ? 'on' : 'off', (v) => change({ hints: v === 'on' }))),
+      h('dt', {}, 'Control hints in fights'), h('dd', {}, pick('Control hints in fights', [['all', 'Always'], ['grappling', 'Only when tied up'], ['off', 'Never']] as const, s.hints, (v) => change({ hints: v }))),
       h('dt', {}, 'Measurements'), h('dd', {}, pick('Measurements', [['metric', 'Centimetres and kilos'], ['imperial', 'Feet and pounds']] as const, s.units, (v) => change({ units: v }))))) };
 }
 export function touchScreen(proceed: () => void): Screen {

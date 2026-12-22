@@ -1,13 +1,14 @@
 /** On-screen control hints. Everything comes from the simulation's own tables, so a hint is never a lie. */
 import type { MatchState } from '../shared/state';
 import { Btn } from '../shared/input';
-import { Mode } from '../shared/ids';
+import { ActionKind, Mode } from '../shared/ids';
+import { STRIKES, strikeFor } from '../sim/combat';
 import type { InputManager } from '../input';
 import { actionForBit, codeLabel, type Action } from '../input';
 import { h } from './dom';
 
 /** Mirrors sim/grapple's AvailableMove. */
-export interface AvailableMove { kind: 'move' | 'sub' | 'strike' | 'defend' | 'escape'; id: number; label: string; b: number; mx: number; mz: number; hold: boolean; chance: number; cost: number; danger?: number }
+export interface AvailableMove { kind: 'move' | 'sub' | 'strike' | 'defend' | 'escape'; id: number; label: string; b: number; mx: number; mz: number; hold: boolean; chance: number; cost: number; danger?: number; wait?: number }
 
 const ORDER = [Btn.Guard, Btn.Mod, Btn.Body, Btn.Power, Btn.Head, Btn.Grapple, Btn.Sub, Btn.Burst, Btn.Disengage, Btn.LeadPunch, Btn.RearPunch, Btn.LeadKick, Btn.RearKick, Btn.SwitchStance];
 export function keyFor(input: InputManager, a: Action): string { const c = input.bindings[input.device][a][0]; return c ? codeLabel(c) : input.device === 'gamepad' ? 'Left stick' : 'unbound'; }
@@ -25,13 +26,38 @@ export function comboKeys(input: InputManager, bits: number, mx = 0, mz = 0): st
 }
 export const keys = (labels: string[]): HTMLElement => h('span', { class: 'keys' }, labels.map((l, i) => [i > 0 && h('span', { class: 'plus' }, '+'), h('kbd', {}, l)]));
 
-export interface HintRow { label: string; bits: number; mx: number; mz: number; hold: boolean; chance: number; urgent: boolean }
+export interface HintRow { label: string; bits: number; mx: number; mz: number; hold: boolean; chance: number; urgent: boolean; /** Cannot be done for a moment yet. */ later?: boolean }
 /** The few options worth showing right now. */
 export function hintRows(s: MatchState, me: number, moves: AvailableMove[]): HintRow[] {
   if (s.fighters[me].mode !== Mode.Grappling) return [];
-  const rows = moves.filter((m) => m.kind !== 'strike').map((m) => ({ label: m.label, bits: m.b, mx: m.mx, mz: m.mz, hold: m.hold, chance: m.chance, urgent: m.kind === 'defend' || (m.kind === 'escape' && s.grapple.sub.id !== 0) }));
+  // The submission display says what to do about the grip, so the list only adds what it does not.
+  if (s.grapple.sub.id !== 0) moves = moves.filter((m) => m.kind === 'sub' && m.id !== s.grapple.sub.id);
+  const rows = moves.filter((m) => m.kind !== 'strike').map((m) => ({ label: m.label, bits: m.b, mx: m.mx, mz: m.mz, hold: m.hold, chance: m.chance, later: (m.wait ?? 0) > 6, urgent: m.kind === 'defend' || (m.kind === 'escape' && s.grapple.sub.id !== 0) }));
   // The list arrives best first. Keep the best few, then show them in a fixed order, so a hint stays where it was
   // while its odds change.
   const place = (r: HintRow): number => (r.urgent ? 0 : 1000) + (r.bits & Btn.Disengage ? 400 : r.bits & Btn.Sub ? 300 : r.bits & Btn.Mod ? 200 : 100) + (r.mx > 0 ? 0 : r.mz !== 0 ? 1 : 2) * 10;
   return rows.sort((a, b) => Number(b.urgent) - Number(a.urgent) || b.chance - a.chance).slice(0, 7).sort((a, b) => place(a) - place(b));
+}
+
+/** Further apart than this nothing reaches, so the first thing to do is walk. */
+const FAR = 1.75;
+/**
+ * The same list while standing. Names come from strikeFor, the function the simulation throws with, so they follow the
+ * distance: what is a hook at arm's length is shown as an elbow up close. Rows keep their places; only words change.
+ */
+export function standingRows(s: MatchState, me: number): HintRow[] {
+  const f = s.fighters[me], o = s.fighters[1 - me], d = Math.hypot(o.x - f.x, o.z - f.z);
+  const row = (label: string, bits: number, x: Partial<HintRow> = {}): HintRow => ({ label, bits, mx: 0, mz: 0, hold: false, chance: -1, urgent: false, ...x });
+  const hit = (button: number, mods = 0): HintRow => row(STRIKES[strikeFor(s, me, button, button | mods)].name, button | mods);
+  if (f.mode === Mode.KnockedDown) return f.downT > 0 || f.body.stun >= 0.62
+    ? [row('Cover up', Btn.Guard, { hold: true, urgent: true }), hit(Btn.RearKick)] : [row('Get up', Btn.Disengage, { urgent: true }), row('Cover up', Btn.Guard, { hold: true }), hit(Btn.RearKick)];
+  if (f.mode !== Mode.Standing) return [];
+  const near = row('Step in', 0, { mx: 1 });
+  if (o.mode === Mode.KnockedDown) return [...(d > 1.2 ? [near] : []), hit(Btn.RearPunch), row('Follow him down', Btn.Grapple)];
+  if (o.mode !== Mode.Standing) return [];
+  const urgent: HintRow[] = [];
+  if (o.action.kind === ActionKind.Shoot) urgent.push(row('Sprawl', Btn.Disengage, { urgent: true }));
+  else if (f.body.stun > 0.45) urgent.push(row('Cover up', Btn.Guard, { hold: true, urgent: true }), row('Tie him up', Btn.Grapple, { urgent: true }));
+  return [...urgent, ...(d > FAR ? [near] : []), hit(Btn.LeadPunch), hit(Btn.RearPunch), hit(Btn.LeadPunch, Btn.Mod), hit(Btn.RearKick),
+    ...(urgent.length > 1 ? [] : [row('Guard', Btn.Guard, { hold: true })]), row('Double leg', Btn.Body | Btn.Grapple), ...(d < 1.12 && urgent.length < 2 ? [row('Tie him up', Btn.Grapple)] : [])];
 }

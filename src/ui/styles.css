@@ -178,12 +178,12 @@ input[type='range']::-moz-range-thumb { width: 0.7rem; height: 1.8rem; backgroun
 .results .mat svg { display: none; }
 .verdict { grid-column: 1 / -1; background: var(--ink); color: var(--chalk); padding: 1.3rem var(--pad) 1.2rem; animation: drop 0.6s cubic-bezier(0.16, 0.8, 0.2, 1) both; }
 .verdict.blue { background: var(--blue); } .verdict.red { background: var(--red); }
-.verdict p { font-size: 1.3rem; font-weight: 620; }
+.verdict p { font-size: 1.15rem; font-weight: 560; } .verdict .how { font-size: 1.4rem; font-weight: 680; }
 .results .stats { margin: 1.1rem 0 0 var(--pad); width: calc(100% - var(--pad)); } .results .aside { margin: 1.2rem var(--pad) 0 0; display: flex; flex-direction: column; gap: 1.2rem; }
 .results .stats th, .results .stats td { padding-block: 0.27rem; }
 .results > .foot { position: fixed; left: 0; right: 0; bottom: 0; padding: 0.8rem var(--pad) 1.1rem; background: var(--canvas); box-shadow: 0 -0.09rem var(--ink-soft); align-items: center; }
 .wear { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; } .wear figure { display: flex; gap: 0.9rem; align-items: center; border-top: 0.4rem solid var(--blue); padding-top: 0.7rem; } .wear .red { border-color: var(--red); }
-.wear .sil { height: 7.4rem; width: 3.9rem; flex: none; } .wear figcaption strong { display: block; font-weight: 800; font-stretch: 112%; } .cards ~ .wear .sil { height: 5.6rem; }
+.wear .sil { height: 9.6rem; width: 5.5rem; flex: none; } .wear figcaption strong { display: block; font-weight: 800; font-stretch: 112%; } .cards ~ .wear .sil { height: 7rem; width: 4rem; }
 .stats th, .stats td { padding: 0.36rem 0.4rem; border-bottom: 0.06rem solid var(--ink-soft); font-size: 0.98rem; }
 .stats th { font-weight: 620; } .stats td.a { text-align: left; font-weight: 700; width: 7rem; } .stats td.b { text-align: right; font-weight: 700; width: 7rem; } .stats td.m { text-align: center; color: var(--ink-soft); }
 .stats .lead { background: linear-gradient(transparent 62%, var(--tape) 62%); }

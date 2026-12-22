@@ -138,7 +138,7 @@ export function runLesson(host: PracticeHost, l: Lesson, flow: LessonFlow): Prom
       frame: () => { if (dirty || dev !== host.input.device) { dirty = false; dev = host.input.device; draw(host.input); if (over) { host.input.setFighting(false); box.querySelector<HTMLElement>('button')?.focus(); } } },
       menu: [['Set this step up again', restart], ['Skip this step', () => { hold = 1; }], ['All lessons', flow.list]],
     };
-  });
+  }, 'off');
 }
 /** Steps that start tied up or on the floor. Decided by building one and looking. */
 const placed = new WeakMap<Step, boolean>();

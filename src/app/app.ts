@@ -25,7 +25,7 @@ import { makeAudio, makeLobby, warmLobby, makeRenderer, type GameAudio } from '.
 import { FightRunner } from './fight';
 import { LocalSession } from './localSession';
 import type { Screen } from './screen';
-import { loadSettings, reducedMotion, saveSettings, type Settings } from './settings';
+import { loadSettings, reducedMotion, saveSettings, type HintLevel, type Settings } from './settings';
 
 const LOBBY_TEXT: Record<LobbyError, string> = {
   'room-not-found': 'That room does not exist any more. Check the code, or ask your friend for a new link.',
@@ -49,7 +49,7 @@ const TIPS = [
 const pickOne = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
 const newSeed = (): number => (Math.random() * 0xffffffff) >>> 0;
 
-interface FightExtras { tags?: [string, string]; onOver(final: MatchState): void; quit(): void; overlay?: (el: HTMLElement) => { frame?(s: MatchState, events: SimEvent[], dt: number): void; dispose?(): void; menu?: [string, () => void][]; settings?: () => HTMLElement }; practice?: boolean }
+interface FightExtras { tags?: [string, string]; onOver(final: MatchState): void; quit(): void; overlay?: (el: HTMLElement) => { frame?(s: MatchState, events: SimEvent[], dt: number): void; dispose?(): void; menu?: [string, () => void][]; settings?: () => HTMLElement }; practice?: boolean; /** Overrides the player's setting: a lesson shows its own keys. */ hints?: HintLevel }
 
 export class App {
   private readonly input = new InputManager();
@@ -227,7 +227,7 @@ export class App {
   }
   private runFight(session: MatchSession, x: FightExtras): void {
     const { canvas, renderer } = this.stage!, el = h('main', { class: 'fight' }, canvas);
-    const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice });
+    const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: x.hints ?? this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice });
     el.append(hud.el);
     const extra = x.overlay?.(el);
     const run = new FightRunner(session, renderer, this.input, () => this.audio, {
@@ -292,7 +292,7 @@ export class App {
     return {
       input: this.input, preview: this.preview, title: () => this.title(), show: (s) => this.show(s),
       pick: (back, done) => this.pickBoth(back, 'Partner', done),
-      fight: (f, make, overlay) => this.fight(f, make, { quit: () => this.title(), onOver: () => this.title(), overlay, practice: true }),
+      fight: (f, make, overlay, hints) => this.fight(f, make, { quit: () => this.title(), onOver: () => this.title(), overlay, practice: true, hints }),
     };
   }
 
@@ -444,5 +444,5 @@ export class App {
 export interface PracticeHost {
   input: InputManager; preview: PreviewHost; title(): void; show(s: Screen): void;
   pick(back: () => void, done: (f: [number, number]) => void): void;
-  fight(f: [number, number], make: () => MatchSession, overlay: NonNullable<FightExtras['overlay']>): Promise<void>;
+  fight(f: [number, number], make: () => MatchSession, overlay: NonNullable<FightExtras['overlay']>, hints?: HintLevel): Promise<void>;
 }

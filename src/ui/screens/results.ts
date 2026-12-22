@@ -7,7 +7,8 @@ import { button, fitType, h, redrawer } from '../dom';
 import { mat } from '../parts';
 import { conditionNote, silhouette } from '../silhouette';
 import { JUDGE_NAMES } from '../officials';
-import { clockText, finishName, isDecision, officialTime } from '../text';
+import { clockText, isDecision } from '../text';
+import { announce } from '../announce';
 
 export interface ResultsActions { rematch(): void; select(): void; leave(): void }
 export interface ResultsModel { rematch: string | null; status: string; score?: string }
@@ -16,7 +17,7 @@ export interface ResultsScreen extends Screen { update(m: ResultsModel): void }
 /** The official result, how it was scored, and what actually happened in there. */
 export function resultsScreen(s: MatchState, act: ResultsActions, first: ResultsModel, leaveLabel: string): ResultsScreen {
   const [a, b] = s.fighters, names = [ROSTER[a.def].last, ROSTER[b.def].last], side = s.winner === 0 ? 'blue' : s.winner === 1 ? 'red' : '';
-  const line = isDecision(s.finish) ? finishName(s.finish) : `${finishName(s.finish, s.finishStrike, s.finishSub)}, round ${s.round}, ${officialTime(s)}`;
+  const said = announce(s);
   const row = (what: string, x: number, y: number, f: (v: number) => string = String): HTMLElement =>
     h('tr', {}, h('td', { class: 'a num' }, h('span', { class: x > y ? 'lead' : '' }, f(x))), h('td', { class: 'm' }, what), h('td', { class: 'b num' }, h('span', { class: y > x ? 'lead' : '' }, f(y))));
   const p = a.stats, q = b.stats, pct = (st: typeof p): number => (st.thrown ? Math.round((100 * st.landed) / st.thrown) : 0);
@@ -44,7 +45,7 @@ export function resultsScreen(s: MatchState, act: ResultsActions, first: Results
   });
   draw(first);
   const el = h('main', { class: 'screen scroll results' }, mat(),
-    h('header', { class: `verdict ${side}` }, h('p', {}, s.winner < 0 ? line : `${ROSTER[s.fighters[s.winner].def].first}, by ${line.replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())}`), h('h1', { class: 'fit', data: { max: 7.4 } }, s.winner < 0 ? 'No winner' : names[s.winner])),
+    h('header', { class: `verdict ${side}` }, h('p', { class: 'how' }, said.how), h('h1', { class: 'fit', data: { max: 6.2 } }, said.name), h('p', { class: 'num' }, said.detail)),
     stats, h('div', { class: 'aside' }, cards, wear), foot);
   return {
     el,
