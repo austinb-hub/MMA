@@ -30,7 +30,7 @@ The random state is part of `MatchState`, so a modified client could foresee eve
 
 ## What the player sees
 - **Positions** glide: when a correction moves a fighter, the picture keeps the old spot and closes the gap with a 90 ms time constant (45 ms for the head). Clocks (`action.t`, `grapple.mt`, `react.t`) are never smoothed. Errors above 1.2 m are shown at once.
-- **Falls, taps and stoppages wait for the server** (`src/net/verdicts.ts`). On 150 to 250 ms links roughly one in five predicted knockdowns was wrong in a first measurement. Until confirmed, a predicted fall is drawn as a hard hit. The fall then starts from its beginning and catches up.
+- **Falls, taps and stoppages wait for the server** (`src/net/verdicts.ts`). On 150 to 250 ms links 7 of 46 predicted knockdowns were wrong when measured. Until confirmed, a predicted fall is drawn as a hard hit. The fall then starts from its beginning and catches up.
 - **Sounds happen once** (`src/net/ledger.ts`). Strikes, contacts, fence, slams and the start of grapples and submissions play immediately. Knockdown, rocked, referee, bell, finish and the outcomes of grapples and submissions wait for the server. A wrongly predicted thud is a "false sound" in the table.
 - `view()` returns buffers that are reused on every call.
 

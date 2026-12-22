@@ -1,5 +1,5 @@
 /**
- * Some pictures must not be taken back: a man falling, a referee waving it off. On a slow link about one in five
+ * Some pictures must not be taken back: a man falling, a referee waving it off. On a slow link about one in seven
  * predicted knockdowns is wrong, because the opponent moved during the round trip. So until the server agrees, a
  * predicted fall is drawn as what it certainly was, a hard hit (the reaction is in state already), and a predicted
  * stoppage as the fight going on. Once confirmed, the fall starts at its beginning and catches up with the state's clock.

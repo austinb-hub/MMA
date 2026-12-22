@@ -32,12 +32,13 @@ export interface GameServerOptions {
   stun: string[]; rtc: boolean;
   /** Source of match seeds and dice salts. Must be unpredictable to players. */
   random32(): number;
+  onError(message: string): void;
   /** Address to put into invite links, or null to let the client use its own. */
   inviteOrigin(host: string): string | null;
 }
 export const DEFAULT_OPTIONS: GameServerOptions = {
   timing: DEFAULT_TIMING, minRoundSeconds: 60, intro: true, maxRooms: 400, maxRoomsPerIp: 6, maxConnsPerIp: 16,
-  seatHoldMs: 60000, idleMs: 15 * 60000, stun: [], rtc: false, random32: () => randomBytes(4).readUInt32LE(0), inviteOrigin: () => null,
+  seatHoldMs: 60000, idleMs: 15 * 60000, stun: [], rtc: false, random32: () => randomBytes(4).readUInt32LE(0), inviteOrigin: () => null, onError: (m) => console.error(m),
 };
 
 /** Token bucket. */
@@ -163,7 +164,11 @@ export class GameServer {
   private exit(c: Client, now: number): void { const r = c.room; c.room = null; r?.leave(c, now); if (r?.closed) this.rooms.delete(r.code); }
 
   update(now: number): void {
-    for (const [code, r] of this.rooms) { r.update(now); if (r.closed) this.rooms.delete(code); }
+    for (const [code, r] of this.rooms) {
+      // One broken fight must not take the others with it.
+      try { r.update(now); } catch (e) { this.o.onError(`room ${code}: ${e instanceof Error ? e.stack : String(e)}`); r.abort(); }
+      if (r.closed) this.rooms.delete(code);
+    }
     if (now - this.sweepAt > 5000) {
       this.sweepAt = now;
       for (const c of this.clients) if (!c.greeted && now - c.openedAt > 10000) c.kill(1008, 'no hello');

@@ -1,5 +1,5 @@
 /** One private room: two seats, a stage machine and at most one fight. Every field is decided here, never by a client. */
-import { Finish, WeightClass } from '../shared/ids';
+import { Finish, MatchPhase, WeightClass } from '../shared/ids';
 import type { LobbyError, LobbyPlayer } from '../shared/lobby';
 import type { MatchState } from '../shared/state';
 import { ROSTER } from '../data/roster';
@@ -21,6 +21,8 @@ export class Room {
   stage: WireView['stage'] = 'waiting';
   score: [number, number] = [0, 0];
   match: MatchHost | null = null;
+  /** The fight just decided, kept while its results are on screen. */
+  private decided: MatchHost | null = null;
   lastResult: WireView['lastResult'];
   closed = false;
   private tag = 0;
@@ -62,7 +64,9 @@ export class Room {
     const i = this.indexOf(m);
     if (i === null) return;
     this.broadcast();
-    if (this.match && this.stage === 'fighting') { this.match.attach(i, now); this.sendMatch(i); }
+    if (this.match && this.stage === 'fighting') { this.match.attach(i, now); this.sendMatch(i, this.match); }
+    // Refreshed on the results screen: the final state carries everything that screen shows.
+    else if (this.decided && this.stage === 'results') this.sendMatch(i, this.decided);
   }
   disconnect(m: Member, now: number): void {
     const i = this.indexOf(m);
@@ -94,7 +98,7 @@ export class Room {
 
   // ------------------------------------------------------------ stages
   private toSelect(): void {
-    this.match = null; this.lastResult = undefined;
+    this.match = null; this.decided = null; this.lastResult = undefined;
     // The host is always seat 0.
     if (!this.players[0] && this.players[1]) { this.players = [this.players[1], null]; this.score = [0, 0]; }
     for (const p of this.players) if (p) { p.ready = false; p.rematch = false; }
@@ -145,28 +149,34 @@ export class Room {
     const config: MatchConfig = { seed: this.o.random32(), weightClass: this.weightClass, fighters: [a.fighter, b.fighter], rounds: this.rounds, roundSeconds: this.roundSeconds, intro: this.o.intro };
     this.tag = (this.tag + 1) & 0xff; this.matchCount++;
     for (const p of [a, b]) { p.ready = false; p.rematch = false; }
-    this.lastResult = undefined; this.stage = 'fighting';
+    this.lastResult = undefined; this.decided = null; this.stage = 'fighting';
     this.match = new MatchHost(config, this.tag, {
       send: (i, bytes) => this.players[i]?.member?.sendFast(bytes),
       random32: this.o.random32,
       onEnd: (s) => this.finish(s),
     }, now, this.o.timing);
     this.broadcast();
-    for (const i of [0, 1] as const) { if (this.players[i]!.member) this.sendMatch(i); else this.match.detach(i, now); }
+    for (const i of [0, 1] as const) { if (this.players[i]!.member) this.sendMatch(i, this.match); else this.match.detach(i, now); }
   }
-  private sendMatch(i: 0 | 1): void {
-    const m = this.match!;
+  private sendMatch(i: 0 | 1, m: MatchHost): void {
     this.tell(i, { k: 'match', id: `${this.code}-${this.matchCount}`, tag: m.tag, you: i, config: m.config, snap: m.snapshot() });
   }
   private finish(s: MatchState): void {
     // Hitting the safety limit without a result is a draw.
-    const finish = s.finish || Finish.Draw, winner = s.finish ? s.winner : -1;
+    if (!s.finish) { s.finish = Finish.Draw; s.winner = -1; }
+    s.phase = MatchPhase.Over;
+    const { finish, winner } = s;
     if (winner === 0 || winner === 1) this.score[winner]++;
     this.matchesPlayed++;
-    this.match = null; this.stage = 'results';
+    // Whatever the last packets did, both players leave the fight from exactly this state.
+    for (const i of [0, 1] as const) this.tell(i, { k: 'snap', tag: this.match!.tag, snap: this.match!.snapshot() });
+    this.decided = this.match; this.match = null; this.stage = 'results';
     this.lastResult = { finish, winner, round: s.round, clock: s.clock };
     this.broadcast();
   }
+
+  /** The simulation threw. Nobody wins; the room survives. */
+  abort(): void { if (!this.match) { this.closed = true; return; } this.toSelect(); this.broadcast(); }
 
   // ------------------------------------------------------------ traffic
   onInput(m: Member, p: InputPacket, now: number): void {

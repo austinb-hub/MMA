@@ -265,6 +265,22 @@ describe('rooms', () => {
     expect(b.lobby.view).toMatchObject({ you: 0, stage: 'waiting' });
     b.lobby.leave(); await w.run(500); expect(w.server.rooms.size).toBe(0);
   });
+  it('a refresh on the results screen brings the final state back', async () => {
+    const f = await fight(net(50), 64, { roundSeconds: 5 }); await over(f); const want = hashState(f.host.state); expect(f.host.state.phase).toBe(MatchPhase.Over);
+    f.b.refresh(); void f.b.lobby.join(f.code, 'Benno'); await f.w.until(() => !!f.b.session, 5000, 'session'); const s = f.b.session!; await f.w.run(3000);
+    expect(hashState(s.rb.conf)).toBe(want); expect(s.view().curr.phase).toBe(MatchPhase.Over); expect(s.status.phase).toBe('ended'); expect(f.b.lobby.view!.lastResult).toEqual(f.a.lobby.view!.lastResult);
+    f.a.lobby.requestRematch(); f.b.lobby.requestRematch(); await f.w.until(() => f.b.lobby.view!.stage === 'fighting' && f.b.session !== s, 5000, 'rematch');
+  });
+  it('a player who missed the last packets still sees the ending', async () => {
+    const f = await fight(net(50), 65, { roundSeconds: 5 }); await f.w.until(() => f.host.state.phase === MatchPhase.Decision || f.host.state.phase === MatchPhase.Stopped, 60000, 'ending');
+    const s = f.a.session!; f.a.tamper = () => new Uint8Array([2]); await over(f); expect(s.view().curr.phase).toBe(MatchPhase.Over); expect(hashState(s.rb.conf)).toBe(hashState(f.host.state));
+  });
+  it('a crash in one fight does not touch another', async () => {
+    const errors: string[] = [], w = new World(66, { onError: (m) => errors.push(m) }), [a, b, c, d] = ['Anna', 'Benno', 'Clara2', 'Dietrich'].map((n) => new Machine(w, net(30), n));
+    const one = await startFight(w, a, b, { roundSeconds: 60 }), two = await startFight(w, c, d, { roundSeconds: 60 }); await w.run(4000);
+    const other = w.server.rooms.get(two)!.match!, t = other.tick; (w.server.rooms.get(one)!.match!.state as unknown as { fighters: null }).fighters = null; await w.run(2000);
+    expect(errors.length).toBe(1); expect(other.tick - t).toBeGreaterThan(110); expect(a.lobby.view!.stage).toBe('select');
+  });
   it('leaving mid-fight is a forfeit', async () => {
     const f = await fight(net(50), 61, { roundSeconds: 60 }); await f.w.run(3000); f.a.lobby.leave();
     await f.w.until(() => f.b.lobby.view!.stage === 'results', 30000, 'result'); expect(f.b.lobby.view!.lastResult).toMatchObject({ finish: Finish.Forfeit, winner: 1 });

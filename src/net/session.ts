@@ -101,9 +101,10 @@ export class OnlineSession implements MatchSession {
     if (p) {
       s.opponent = p.opponentGone ? 'gone' : p.opponentUnstable ? 'unstable' : 'ok'; s.graceSeconds = p.opponentGone ? p.graceSeconds : 0;
       const untilStart = p.paused || p.loading || !this.clock.ready ? 0 : (this.base - this.clock.serverNow(now)) / 60;
-      s.phase = this.finished || (p.ended && this.rb.predTick >= p.tick) ? 'ended' : p.loading ? 'loading' : p.paused ? 'paused' : untilStart > 0 ? 'countdown' : 'live';
+      s.phase = p.ended && this.rb.predTick >= p.tick ? 'ended' : p.loading ? 'loading' : p.paused ? 'paused' : untilStart > 0 ? 'countdown' : 'live';
       s.countdownSeconds = Math.max(0, untilStart);
     }
+    if (this.finished) { s.phase = 'ended'; s.countdownSeconds = 0; }
     return s;
   }
 
