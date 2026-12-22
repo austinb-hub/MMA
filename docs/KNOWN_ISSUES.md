@@ -54,7 +54,7 @@ Brought up to date by animation QA (phase 3). Numbers: `tools/assets/check.ts`, 
 - Prints and smears follow the simulation's idea of feet and backs, not the drawn ones: a print can lie a few centimetres beside the sole that made it. Blood that reaches the fence stays on the canvas in front of it.
 - Creases after falls are hard to see from the broadcast camera. Fence flex was seen in stills only.
 - When the camera stands outside the cage, the panel it looks through is taken away. At the edge of the picture that can leave a gap where fence should be.
-- Tied up on the floor the camera still turns by over 100 degrees now and then (56 times in 16 fights), at up to 97 degrees a second.
+- Tied up on the floor the camera still turns by over 100 degrees now and then (52 times in 16 fights), at walking pace: 46 degrees a second at most.
 
 ## Found or left open at integration (phase 2)
 Numbers are from `tools/probe` and `tools/assets/fight.ts audit` on 22 December.
