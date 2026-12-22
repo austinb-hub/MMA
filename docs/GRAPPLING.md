@@ -80,13 +80,13 @@ Heavyweights: moves take 1.22x as long, cost 1.35x, scrambles and get-ups are ha
 | Share of the fight spent grappling | 48% | 47% | `tools/grapple-cpu.ts 5 2` |
 | Submissions, share of finishes | 18% | 38% | same; varies by about 10 points between runs of this size |
 | Entries a fight, seconds each | 6.5, 35 s | 5.4, 51 s | same |
-| One naked shot with chain ends on top (bots, 30 each pairing) | mean 31%, 0 to 80% | mean 28%, 0 to 57% | `tools/grapple-balance.ts` |
+| One naked shot with chain ends on top (bots, 30 each pairing) | mean 27%, 0 to 80% | mean 21%, 0 to 60% | `tools/grapple-balance.ts` |
 
-Cost: about 5 to 13 microseconds a tick for `stepGrapple`.
+Cost: 8 microseconds a tick for `stepGrapple` under random input (best batch of 40).
 
 ## Known weak spots
 
-- Pose library: the underhook get-ups (top man folds over the rising man, up to 14 cm of torso overlap for the tallest pairs), the hip slide out of back control, the north-south bridge, the mounted triangle's setup hand, the americana from half guard (grip 7 to 10 cm short on short arms), and the armbar from back mount (turns him over by blending, there is no key for it).
+- Pose library: the underhook get-ups (top man folds over the rising man, up to 14 cm of torso overlap for the tallest pairs), the hip slide, side control and mount transitions out of back control (17 to 19 cm for 1.83 m against 1.97 m), the north-south bridge, the mounted triangle's setup hand, the americana from half guard (grip 7 to 10 cm short on short arms), and the armbar from back mount (turns him over by blending, there is no key for it).
 - Lone shots by poor wrestlers against good ones land 0 to 10% of the time. That is intended, but nothing in the interface says so.
 - Submission success is sensitive: small changes to `ST.escape` or `ST.commitGood` move the finish share by 10 points or more.
 
