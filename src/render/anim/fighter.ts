@@ -64,7 +64,7 @@ export class FighterAnim {
   /** Seam detection and smoothing. `key` names what the body is doing; a new key, or a clock that jumped, is a seam. */
   finish(v: FView, dt: number, key: number, t: number): void {
     const jumped = key !== this.key || t < this.lastT - 1.5 || t > this.lastT + dt * 60 + 4; this.key = key; this.lastT = t;
-    this.inertia.apply(this.pose, dt, jumped, Math.hypot(v.vx, v.vz) * dt + 4 * dt);
+    const L = this.solver.loose, hitting = L[0] || L[1] || L[2] || L[3]; this.inertia.apply(this.pose, dt, jumped, Math.hypot(v.vx, v.vz) * dt + 4 * dt + (hitting ? 0.08 : 0), L); // a knee or an elbow is carried in by the hips
     if (this.grounded) this.solver.aboveCanvas(); if (this.inertia.active) { for (let i = 0; i < 2; i++) if (this.solver.plant[i]) this.solver.leg(this.g, i, undefined); } // seams must not drag a planted foot, nor push a limb through the mat
     this.solver.caps.update(); this.last2.copy(this.last); this.last.copy(this.pose); this.lastDt = dt;
   }
@@ -380,7 +380,7 @@ export class FighterAnim {
       this.tip(A, sp, s); vsub(B, T, A); this.weaponError = len(B); if (this.weaponError < 0.004) break;
       vmad(g.pos[limb], g.pos[limb], B, it === 0 ? c : c * 0.95);
       const miss = S.miss[limb]; if (it > 0 && miss > 0.003) { vcopy(C, B); const q = norm(C), mv = Math.min(kick ? 0.1 : 0.06, q) * (kick ? 0.8 : 0.6) * c; g.pelvis[0] += C[0] * mv; g.pelvis[2] += C[2] * mv; g.pelvis[1] += C[1] * mv * 0.5; vset(D, 1, 0, 0); qrot(D, g.chestQ, D); if (!kick) { qaxis(Q1, D[0], D[1], D[2], Math.min(0.05, mv)); qmul(g.chestQ, Q1, g.chestQ); } }
-      if (c < 0.999) break; // only a blow that is landing has to be exact
+      if (c < 0.999 && (it >= 2 || miss <= 0.003)) break; // only a blow that is landing has to be exact, but a target at the end of his reach has to pull the hips in on the way there, not all at once on the last frame
     }
     if (standing) this.keepLegs(kick ? s : -1); S.trunk(g); S.limbs(g, opp); this.tip(A, sp, s); this.weaponError = dist(A, T);
   }
