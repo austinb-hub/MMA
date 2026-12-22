@@ -87,8 +87,8 @@ export class LimbSeam {
   update(w: number, dt: number, cue: boolean, free: boolean, axis: RO3, trust = false): void {
     const o = this.oe, M = this.most; if (!this.known) { this.clear(); this.known = true; this.keep(); return; }
     vsub(V, this.end, this.we); absorb(o, V, w, dt, cue, free || trust ? 1e9 : M[0] * dt * dt + 0.006, 7);
-    qconj(Q, this.wt); qmul(Q, this.turn, Q); qlog(V, Q); absorb(this.ot, V, w, dt, cue, trust ? 1e9 : M[1] * dt * dt + 0.012, COAST);
-    vcopy(U, this.wk); let a = 0; if (perp(U, axis) > 0.05) { cross(J, U, this.knee); a = Math.atan2(J[0] * axis[0] + J[1] * axis[1] + J[2] * axis[2], U[0] * this.knee[0] + U[1] * this.knee[1] + U[2] * this.knee[2]); } vset(V, a, 0, 0); absorb(this.ok, V, w, dt, cue, trust ? 1e9 : M[2] * dt * dt + 0.012, COAST); this.keep();
+    qconj(Q, this.wt); qmul(Q, this.turn, Q); qlog(V, Q); absorb(this.ot, V, w, dt, cue, trust ? 1e9 : M[1] * (free ? 4 : 1) * dt * dt + 0.012, COAST);
+    vcopy(U, this.wk); let a = 0; if (perp(U, axis) > 0.05) { cross(J, U, this.knee); a = Math.atan2(J[0] * axis[0] + J[1] * axis[1] + J[2] * axis[2], U[0] * this.knee[0] + U[1] * this.knee[1] + U[2] * this.knee[2]); } vset(V, a, 0, 0); absorb(this.ok, V, w, dt, cue, trust ? 1e9 : M[2] * (free ? 4 : 1) * dt * dt + 0.012, COAST); this.keep();
     this.busy = len(o.x) > 1e-4 || len(this.ot.x) > 1e-3 || Math.abs(this.ok.x[0]) > 1e-3; if (!this.busy) return;
     vadd(this.end, this.end, o.x); qexp(R, this.ot.x); qmul(this.turn, R, this.turn); const b = clampN(this.ok.x[0], -2.6, 2.6); cross(J, axis, this.knee); for (let k = 0; k < 3; k++) this.knee[k] = this.knee[k] * Math.cos(b) + J[k] * Math.sin(b);
   }

@@ -76,6 +76,7 @@ export class MatchAnim {
     for (let i = 0; i < 2; i++) fillView(this.v[i], p, c, i, alpha);
     const cut = [0, 1].map((i) => !this.started || Math.hypot(this.v[i].x - this.lx[i], this.v[i].z - this.lz[i]) > 0.5);
     for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.v[i]; if (!this.started) vset(this.head[i], w.x, 1.6 * f.rig.k, w.z); else f.headCentre(this.head[i], f.solver.pose); }
+    for (let i = 0; i < 2; i++) { const o = c.fighters[1 - i]; this.f[i].threat = o.action.kind === ActionKind.Strike || o.action.kind === ActionKind.Shoot || o.action.kind === ActionKind.TieUp; this.f[i].foeHurt = o.body.stunTicks > 0 ? 1 : Math.max(0, 0.6 * (o.body.head - c.fighters[i].body.head)); }
     this.stage(c); for (let i = 0; i < 2; i++) if (cut[i]) this.f[i].solver.forget(); else this.f[i].solver.begin(dt);
     const held = GrappleLayer.active(c) && this.pair.update(p, c, alpha, dt, this.v, (i) => this.f[i].update(this.v[i], dt, undefined, this.head[1 - i], cut[i]));
     // An opponent's blow can reach this screen when it is already half thrown. The limb is on its way at once, so that is a seam like any other.
