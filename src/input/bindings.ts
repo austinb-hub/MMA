@@ -54,13 +54,24 @@ const KEY_LABEL: Record<string, string> = {
   Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`',
   ArrowUp: 'Up arrow', ArrowDown: 'Down arrow', ArrowLeft: 'Left arrow', ArrowRight: 'Right arrow', Enter: 'Enter', CapsLock: 'Caps lock', Backspace: 'Backspace',
 };
-/** Physical keys print differently on AZERTY, QWERTZ and Dvorak. Filled in where the browser can tell us. */
-const layout = new Map<string, string>();
+/**
+ * Physical keys print differently on AZERTY, QWERTZ and Dvorak. Chrome and Edge tell us what is on them. Firefox and
+ * Safari do not, so there every key pressed teaches us its own name, and what was learned is kept for next time.
+ */
+const layout = new Map<string, string>(), KEYS_STORE = 'cagework.keycaps.v1'; let told = false;
 export async function learnKeyboardLayout(): Promise<void> {
+  try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(KEYS_STORE) ?? '{}') as Record<string, unknown>)) if (typeof v === 'string' && v.length === 1) layout.set(k, v); } catch { /* Nothing learned yet. */ }
   try {
     const kb = (navigator as unknown as { keyboard?: { getLayoutMap(): Promise<Map<string, string>> } }).keyboard;
-    if (kb) (await kb.getLayoutMap()).forEach((v, k) => layout.set(k, v.length === 1 ? v.toUpperCase() : v));
-  } catch { /* Labels fall back to the US layout. */ }
+    if (kb) { (await kb.getLayoutMap()).forEach((v, k) => layout.set(k, v.length === 1 ? v.toUpperCase() : v)); told = true; }
+  } catch { /* Labels fall back to what has been learned, then to the US layout. */ }
+}
+/** A key was pressed without modifiers: remember what is printed on it. */
+export function learnKeycap(code: string, key: string): void {
+  if (told || key.length !== 1 || key === ' ' || !/^(Key|Digit|Semicolon|Quote|Comma|Period|Slash|Bracket|Backslash|Minus|Equal|Backquote|Intl)/.test(code)) return;
+  // Sharp s has no single capital; everything else is shown the way it is printed.
+  const cap = key.toUpperCase().length === 1 ? key.toUpperCase() : key; if (layout.get(code) === cap) return; layout.set(code, cap);
+  try { localStorage.setItem(KEYS_STORE, JSON.stringify(Object.fromEntries(layout))); } catch { /* Private mode: learned for this visit. */ }
 }
 export function codeLabel(code: string): string {
   if (code === 'rs' || /^b\d+$/.test(code)) return PAD_LABEL[code] ?? `Button ${code.slice(1)}`;

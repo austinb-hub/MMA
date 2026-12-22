@@ -1,5 +1,5 @@
 import { Btn, type InputFrame } from '../shared/input';
-import { ACTIONS, ACTION_BIT, loadBindings, saveBindings, type Action, type Bindings, type Device } from './bindings';
+import { ACTIONS, ACTION_BIT, learnKeycap, loadBindings, saveBindings, type Action, type Bindings, type Device } from './bindings';
 import { toFighterFrame } from './direction';
 import { Latch } from './latch';
 
@@ -61,6 +61,7 @@ export class InputManager {
   private setDevice(d: Device): void { if (d !== this.device) { this.device = d; this.onDevice(d); } }
 
   private key(e: KeyboardEvent, down: boolean): void {
+    if (down && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) learnKeycap(e.code, e.key);
     if (down && this.capture) {
       e.preventDefault(); e.stopPropagation();
       if (!e.repeat) this.capture('keyboard', e.code);
