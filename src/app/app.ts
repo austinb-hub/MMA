@@ -52,6 +52,7 @@ const newSeed = (): number => (Math.random() * 0xffffffff) >>> 0;
 
 interface FightExtras { tags?: [string, string]; onOver(final: MatchState): void; quit(): void; overlay?: (el: HTMLElement) => { frame?(s: MatchState, events: SimEvent[], dt: number): void; dispose?(): void; menu?: [string, () => void][]; settings?: () => HTMLElement }; practice?: boolean; /** Overrides the player's setting: a lesson shows its own keys. */ hints?: HintLevel }
 
+const FOUGHT = 'cagework.fought.v1';
 /** One drawn arena and the two men in it. */
 interface Stage { canvas: HTMLCanvasElement; renderer: MatchRenderer; fighters: string }
 
@@ -178,8 +179,10 @@ export class App {
       friend: () => this.join(''), cpu: () => this.cpuSetup(), lessons: () => void this.lessons(), practice: () => void this.gym(),
       controls: () => this.show(controlsScreen(this.input, () => this.title())),
       settings: () => this.show(settingsScreen(this.settings, (p) => this.change(p), () => this.title())),
-    }, this.preview, [a, b], notice));
+    }, this.preview, [a, b], notice, this.newcomer()));
   }
+  /** Has never finished a lesson or a fight here. */
+  private newcomer(): boolean { try { return !localStorage.getItem('cagework.lessons.v1') && !localStorage.getItem(FOUGHT); } catch { return false; } }
   private cpuSetup(): void { this.show(cpuScreen(this.cpu, (s) => { this.cpu = s; }, () => this.pickBoth(() => this.cpuSetup(), 'The CPU', (f) => this.cpuTape(f)), () => this.title())); }
 
   /** Choose your own fighter, then the other one. */
@@ -247,7 +250,7 @@ export class App {
     const extra = x.overlay?.(el);
     const run = new FightRunner(session, this.stage!.renderer, this.input, () => this.audio, {
       onFrame: (s, events, dt) => { hud.update(s, events, dt); extra?.frame?.(s, events, dt); },
-      onOver: (final) => { if (this.screen === screen) x.onOver(final); },
+      onOver: (final) => { if (!x.practice) try { localStorage.setItem(FOUGHT, '1'); } catch { /* Private mode. */ } if (this.screen === screen) x.onOver(final); },
     });
     run.drawGap = this.debug.drawGap;
     // The graphics driver can take the picture away at any moment: a driver update, a laptop switching cards, too many

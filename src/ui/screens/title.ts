@@ -7,7 +7,7 @@ import type { PreviewHost } from '../previewHost';
 export interface TitleActions { friend(): void; cpu(): void; lessons(): void; practice(): void; controls(): void; settings(): void }
 
 /** The door. Two men from one division are already standing there. */
-export function titleScreen(go: TitleActions, preview: PreviewHost, pair: [number, number], notice?: string): Screen {
+export function titleScreen(go: TitleActions, preview: PreviewHost, pair: [number, number], notice?: string, newcomer = false): Screen {
   const hooks = [h('div', { class: 'slab' }), h('div', { class: 'slab red' })] as const;
   const el = h('main', { class: 'screen title' }, mat(),
     h('div', { class: 'poster' }, hooks, h('div', { class: 'billing' }, pair.map((i) => h('div', {}, h('small', {}, ROSTER[i].first), h('span', { class: 'fit', data: { max: 5.4 } }, ROSTER[i].last))))),
@@ -17,7 +17,7 @@ export function titleScreen(go: TitleActions, preview: PreviewHost, pair: [numbe
         notice && h('p', { class: 'alert', role: 'alert' }, notice),
         button('Play a friend', go.friend, { class: 'main', data: { first: 1 } }),
         button('Fight the CPU', go.cpu),
-        button('Learn to fight', go.lessons),
+        button(newcomer ? ['Learn to fight', h('small', {}, 'New here? Start with this')] : 'Learn to fight', go.lessons),
         button('Open gym', go.practice),
         h('div', { class: 'row', style: 'gap:1.6rem' }, button('Controls', go.controls, { class: 'plain' }), button('Settings', go.settings, { class: 'plain' })))));
   return {

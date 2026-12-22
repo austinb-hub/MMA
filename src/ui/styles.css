@@ -71,6 +71,7 @@ kbd { display: inline-block; font: 680 0.86em/1 var(--face); font-stretch: 92%; 
 .wordmark { font-size: 4.6rem; font-weight: 900; font-stretch: 125%; letter-spacing: -0.045em; line-height: 0.86; }
 .title .menu { width: 19rem; padding-bottom: 1rem; }
 .title .menu .btn { font-size: 1.12rem; }
+.title .menu small { display: block; font-size: 0.82rem; font-weight: 480; }
 .title .menu .btn.main { font-size: 1.5rem; font-weight: 760; padding-block: 0.9rem 0.95rem; }
 .poster { position: absolute; inset: 0 0 0 27rem; display: grid; grid-template-columns: 1fr 1fr; }
 .slab { position: relative; background: var(--blue); animation: rise 0.7s cubic-bezier(0.16, 0.8, 0.2, 1) both; } .slab.red { background: var(--red); animation-name: drop; }
