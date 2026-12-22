@@ -38,26 +38,36 @@ export class GrappleLayer {
     this.dt = dt; for (const f of this.f) f.solver.close = true; const g = curr.grapple, a = prev.grapple, same = a.pos === g.pos && a.move === g.move && a.top === g.top, from = this.base(g.pos, g.top, g.side); if (!from) return false;
     // moveFrames returns shared objects: take what we need from the older state first
     let mp = moveFrames(prev); const p0 = mp.p, s0 = copy(mp.start), e0 = copy(mp.end); mp = moveFrames(curr); const entry = mp.entry, p1 = mp.p; if (same) { lerpF(s0, mp.start, al, this.fs); lerpF(e0, mp.end, al, this.fe); } else { lerpF(mp.start, mp.start, 0, this.fs); lerpF(mp.end, mp.end, 0, this.fe); }
+    const spot = g.pos * 4 + g.top * 2 + g.side; if (spot !== this.at) { this.at = spot; this.away = null; this.hold = null; this.up = 0; } // a new position starts bare
     const p = same ? p0 + (p1 - p0) * al : p1, moving = g.move !== Move.None, exit = moving && g.to === Pos.None, pp = this.pp;
+    if (moving) { this.hold = null; if (p > 0.7) { this.away = null; this.up = 0; } } // if it fails and runs back it runs back to the bare position
     if (entry || exit) {
       for (let i = 0; i < 2; i++) { const f = this.f[i]; if (entry && f.lying) { this.stand[i].copy(f.lieG); continue; } standing(i); this.stand[i].copy(f.g); }
-      pp.mixStanding(this.stand, from, this.fs, entry ? smooth(0, 1, p) : 1 - smooth(0, 1, p));
+      pp.mixStanding(this.stand, this.away ?? from, this.fs, entry ? smooth(0, 1, p) : 1 - smooth(0, 1, p));
       if (!entry) for (const f of this.f) f.lying = false;
     } else if (moving) {
       for (const f of this.f) f.lying = false;
       const to = this.base(g.to, g.toTop, g.toSide) ?? from, role = g.mover === g.top ? 0 : 1, clip = clipFor(g.pos, g.move, role), K = clip?.keys ?? [];
-      let i = 0; while (i < K.length && p > K[i].t) i++; const ta = i ? K[i - 1].t : 0, tb = i < K.length ? K[i].t : 1, m = g.toSide === 1 /* the whole movement goes to the side he chose, not to the old side and then across */, ka = i ? pp.key('', K[i - 1].pose, g.top, m) : from, kb = i < K.length ? pp.key('', K[i].pose, g.top, m) : to, t = sat((p - ta) / Math.max(1e-4, tb - ta)), ease = i < K.length ? K[i].ease : undefined, u = ease ? EASE[ease](t) : through(t, i > 0 ? 1 : 0, i < K.length ? 1 : 0);
+      let i = 0; while (i < K.length && p > K[i].t) i++; const ta = i ? K[i - 1].t : 0, tb = i < K.length ? K[i].t : 1, m = g.toSide === 1 /* the whole movement goes to the side he chose, not to the old side and then across */, ka = i ? pp.key('', K[i - 1].pose, g.top, m) : this.away ?? from, kb = i < K.length ? pp.key('', K[i].pose, g.top, m) : to, t = sat((p - ta) / Math.max(1e-4, tb - ta)), ease = i < K.length ? K[i].ease : undefined, u = ease ? EASE[ease](t) : through(t, i > 0 ? 1 : 0, i < K.length ? 1 : 0);
       pp.mix(ka, this.fs, kb, i < K.length ? this.fs : this.fe, u);
     } else this.settled(curr, from);
     this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); pp.finish(moving && p > 0.5 ? g.toTop : g.top);
     for (let i = 0; i < 2; i++) this.blows[i].play(this.f[i], v[i], this.f[1 - i].solver, !POSITIONS[g.pos].standing, dt); this.was = true; return true;
   }
+  /** The hold on the picture: its four keys (from, setup, locked, finishing), which submission it is and how deep, 0..3. Outlives the submission until the grip has been let go. */
+  private hold: PairKeyGoals[] | null = null; private holdId = 0; private depth = 0;
+  /** Where the bodies really are when something new begins, if that is not the bare position: sat up to punch, or still in a hold. */
+  private away: PairKeyGoals | null = null; private at = -1;
   private settled(s: MatchState, from: PairKeyGoals): void {
-    const g = s.grapple, sub = g.sub, pp = this.pp, d = sub.id ? SUBS_AT[`${sub.id}:${g.pos}:${sub.attacker === g.top ? 'top' : 'bottom'}`] ?? SUBS_AT[`${sub.id}:${g.pos}`] ?? SUBS[sub.id as keyof typeof SUBS] : undefined;
-    if (!d || sub.stage === SubStage.None) { const u = POSES_UP[g.pos as Pos], want = u ? smooth(0.6, 0.15, g.pressure) : 0; // he only sits up when he has stopped driving his weight in
-      this.up += (want - this.up) * (1 - Math.exp(-this.dt * 5)); if (u && this.up > 0.01) pp.mix(from, this.fs, pp.key('', u, g.top, g.side === 1), this.fs, smooth(0, 1, this.up)); else pp.mix(from, this.fs, from, this.fs, 0); return; }
-    this.up = 0;
-    const m = g.side === 1, K = [from, pp.key('', d.setup, g.top, m), pp.key('', d.locked, g.top, m), pp.key('', d.finishing, g.top, m)], i = Math.min(3, sub.stage), u = smooth(0, 1, sat(sub.progress * 1.15) * (1 - 0.3 * sub.defense)); pp.mix(K[i - 1], this.fs, K[i], this.fs, u);
+    const g = s.grapple, sub = g.sub, pp = this.pp, m = g.side === 1, d = sub.id ? SUBS_AT[`${sub.id}:${g.pos}:${sub.attacker === g.top ? 'top' : 'bottom'}`] ?? SUBS_AT[`${sub.id}:${g.pos}`] ?? SUBS[sub.id as keyof typeof SUBS] : undefined, on = d !== undefined && sub.stage !== SubStage.None, id = sub.id * 2 + (sub.attacker === g.top ? 1 : 0);
+    if (on && (!this.hold || this.holdId !== id)) { this.hold = [this.away ?? from, pp.key('', d.setup, g.top, m), pp.key('', d.locked, g.top, m), pp.key('', d.finishing, g.top, m)]; this.holdId = id; this.depth = 0; this.up = 0; }
+    if (this.hold) {
+      // stages jump in the state (a lock starts half tight, an escape is over in a tick); arms and legs get there at their own speed
+      const want = on ? Math.min(3, sub.stage) - 1 + sat(sub.progress * 1.15) * (1 - 0.3 * sub.defense) : 0, sp = this.dt * (on ? 3.2 : 2.4); this.depth += Math.max(-sp, Math.min(sp, want - this.depth)); if (!on) this.hold[0] = from;
+      const K = this.hold, q = Math.min(2, Math.floor(this.depth)), near = Math.round(this.depth); this.away = near ? K[near] : null; pp.mix(K[q], this.fs, K[q + 1], this.fs, smooth(0, 1, this.depth - q)); if (!on && this.depth <= 0) this.hold = null; return;
+    }
+    const u = POSES_UP[g.pos as Pos], want = u ? smooth(0.6, 0.15, g.pressure) : 0; // he only sits up when he has stopped driving his weight in
+    this.up += (want - this.up) * (1 - Math.exp(-this.dt * 5)); const k = u && this.up > 0.01 ? pp.key('', u, g.top, m) : null; this.away = k && this.up > 0.5 ? k : null; if (k) pp.mix(from, this.fs, k, this.fs, smooth(0, 1, this.up)); else pp.mix(from, this.fs, from, this.fs, 0);
   }
   /** Weight, posture and strain on top of the authored pose. */
   private flesh(s: MatchState, dt: number, v: [FView, FView], moving: boolean, p: number): void {
@@ -83,6 +93,6 @@ export class GrappleLayer {
     });
   }
   /** Called when nobody is holding anybody. */
-  rest(): void { if (this.was) { for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.strain = 0; this.pp.feet = null; } }
+  rest(): void { if (this.was) { this.at = -1; this.hold = null; this.away = null; this.up = 0; for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.strain = 0; this.pp.feet = null; } }
 }
 const isGuardLike = (p: Pos): boolean => p === Pos.FullGuard || p === Pos.ClosedGuard || p === Pos.HalfGuard || p === Pos.ButterflyGuard;

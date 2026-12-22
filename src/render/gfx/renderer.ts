@@ -45,7 +45,7 @@ class Renderer implements MatchRenderer {
     try { S = await loadShared(); from = 0.25; span = 0.65; [refA, ...A] = await Promise.all([REFEREE, ...f.map(rosterId)].map(loadFighter)); } finally { off(); } if (this.dead) return;
     this.arena ??= new Arena(this.gl, this.scene); this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
     this.pair = f; this.clips = S.clips; this.again = null; this.tape.fill(null); this.taped = this.ended = -1; this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); return m; });
-    if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, S.detail, this.strands, LEVELS[this.q].layers); this.scene.add(this.refMesh.group); }
+    if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, S.detail, this.strands, LEVELS[this.q].layers); this.scene.add(this.refMesh.group); } this.anim.others = [this.ref!.solver.caps];
     this.sweat.fill(0); this.setQuality(this.q); this.op.cut(); onProgress?.(1);
   }
   frame(view: { prev: MatchState; curr: MatchState; alpha: number }, events: SimEvent[], dt: number, local: 0 | 1): void {
@@ -93,7 +93,7 @@ class Renderer implements MatchRenderer {
   }
   private startReplay(): void {
     if (this.ended < 0 || !this.pair) return; const from = this.ended - REPLAY.before, to = Math.min(this.taped - 1, this.ended + REPLAY.after); let t = from; while (t < to && this.tape[t % REPLAY.length]?.tick !== t) t++; if (to - t < 40) return;
-    this.head = t; this.tail = to; const L = this.anim!; this.again = new MatchAnim([L.f[0].rig, L.f[1].rig], this.pair, this.clips!);
+    this.head = t; this.tail = to; const L = this.anim!; this.again = new MatchAnim([L.f[0].rig, L.f[1].rig], this.pair, this.clips!); this.again.others = [this.ref!.solver.caps];
   }
   private replayView(dt: number): { prev: MatchState; curr: MatchState; alpha: number } | null {
     if (!this.again) return null; this.head += dt * 60 * REPLAY.speed; const i = Math.floor(this.head), a = this.tape[i % REPLAY.length], b = this.tape[(i + 1) % REPLAY.length]; if (i >= this.tail || a?.tick !== i || b?.tick !== i + 1) { this.again = null; this.op.cut(); return null; } return { prev: a, curr: b, alpha: this.head - i };

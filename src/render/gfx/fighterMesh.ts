@@ -55,8 +55,8 @@ export class FighterMesh {
 
   private skin(): void {
     const m = new THREE.MeshStandardMaterial({ map: this.a.albedo, roughness: 1, metalness: 0 }), dmg = !!this.paint;
-    patch(m, this.u, { pars: SKIN_VERT_PARS, bind: 'transformed = skinShape(transformed, bindN);' }, (s) => s
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uMask, uDetail, uDamage, uRelief; uniform float uSweat, uFlush; uniform vec3 uScatter; vec4 skinMask; float skinBlood; float skinPore; vec3 skinRel;`)
+    patch(m, this.u, { pars: SKIN_VERT_PARS + '\nattribute vec4 aTan; varying vec4 vTan;', bind: 'transformed = skinShape(transformed, bindN); vTan = vec4(normalMatrix * dqRot(dqM[0], aTan.xyz), aTan.w);' }, (s) => s
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uMask, uDetail, uDamage, uRelief; uniform float uSweat, uFlush; uniform vec3 uScatter; varying vec4 vTan; vec4 skinMask; float skinBlood; float skinPore; vec3 skinRel;`)
 
       .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
         skinMask = texture2D(uMask, vMapUv); skinRel = texture2D(uRelief, vMapUv).xyz; skinBlood = 0.; diffuseColor.rgb *= 1. - vec3(.15, .19, .20) * skinRel.b;
@@ -68,19 +68,20 @@ export class FighterMesh {
         float beads = smoothstep(.62 - .3 * uSweat, .95, dt2.z * .6 + texture2D(uDetail, vMapUv * 5.).z * .5) * uSweat;
         float roughnessFactor = mix(.62, .43, skinMask.g) + .12 * (.5 - dt.z) + .12 * skinMask.b; roughnessFactor = mix(roughnessFactor, .37, uSweat * (.35 + .65 * skinMask.g) * (1. - .5 * skinMask.b)); roughnessFactor = mix(roughnessFactor, .24, beads); roughnessFactor = mix(roughnessFactor, .24, skinBlood);`)
       .replace('#include <normal_fragment_maps>', /* glsl */`{
-        vec2 fw = fwidth(vMapUv); float near = 1. - smoothstep(.004, .016, max(fw.x, fw.y) * 19.), near2 = 1. - smoothstep(.004, .016, max(fw.x, fw.y) * 47.); vec2 dn = (dt.xy - .5) * 1.1 * near + (dt2.xy - .5) * 2. * (.22 + .8 * beads) * near2 + (skinRel.xy - .502) * 1.65; vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vMapUv), s1 = dFdy(vMapUv); vec3 N = normal, q1p = cross(q1, N), q0p = cross(N, q0), T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y; float dd = max(dot(T, T), dot(B, B)); if (dd > 0.) normal = normalize((T * dn.x + B * dn.y) * inversesqrt(dd) + N); }`)
-      .replace('#include <aomap_fragment>', 'float ambientOcclusion = skinMask.r * skinMask.r; reflectedLight.indirectDiffuse *= mix(vec3(ambientOcclusion), vec3(1.), vec3(.22, .10, .08)); reflectedLight.indirectSpecular *= ambientOcclusion; float crease = skinMask.r * (1. - .45 * skinRel.b); reflectedLight.directDiffuse *= .45 + .55 * crease; reflectedLight.indirectDiffuse *= 1. - .4 * skinRel.b; reflectedLight.directSpecular *= .2 + .8 * crease * crease;')
+        vec2 fw = fwidth(vMapUv); float near = 1. - smoothstep(.004, .016, max(fw.x, fw.y) * 19.), near2 = 1. - smoothstep(.004, .016, max(fw.x, fw.y) * 47.); vec2 dn = (dt.xy - .5) * 1.1 * near + (dt2.xy - .5) * 2. * (.22 + .8 * beads) * near2 + (skinRel.xy - .502) * 1.65; vec3 T = normalize(vTan.xyz - normal * dot(normal, vTan.xyz)), B = cross(normal, T) * sign(vTan.w); normal = normalize(normal + T * dn.x + B * dn.y); }`)
+      .replace('#include <aomap_fragment>', 'float ambientOcclusion = skinMask.r * skinMask.r; reflectedLight.indirectDiffuse *= mix(vec3(ambientOcclusion), vec3(1.), vec3(.22, .10, .08)); reflectedLight.indirectSpecular *= ambientOcclusion; float crease = skinMask.r * (1. - .45 * skinRel.b); reflectedLight.directDiffuse *= .45 + .55 * crease; reflectedLight.indirectDiffuse *= 1. - .4 * skinRel.b; reflectedLight.directSpecular *= (.2 + .8 * crease * crease) * (1. - .92 * smoothstep(.05, .6, skinMask.b)) * smoothstep(.0, .25, skinMask.r); /* no shine on the scalp between hairs, nor inside the mouth */ reflectedLight.directDiffuse *= .25 + .75 * smoothstep(.0, .25, skinMask.r);')
       .replace('#include <lights_physical_pars_fragment>', SKIN_LIGHT)
       , dmg ? 'dq-skin' : 'dq-skin-ref');
     this.add(this.a.body, m, true, this.depth('skin'));
   }
   private kit(): void {
     const m = new THREE.MeshStandardMaterial({ map: this.a.kitMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, forceSinglePass: true });
-    patch(m, this.u, { pars: 'attribute vec4 mat2p; varying vec2 vKit;', bind: 'vKit = mat2p.xy;' }, (s) => s
-      .replace('#include <common>', '#include <common>\nvarying vec2 vKit; uniform vec3 uCorner; uniform sampler2D uDetail; uniform float uSweat;')
+    patch(m, this.u, { pars: 'attribute vec4 mat2p; varying vec3 vKit;', bind: 'vKit = mat2p.xyz;' }, (s) => s
+      .replace('#include <common>', '#include <common>\nvarying vec3 vKit; uniform vec3 uCorner; uniform sampler2D uDetail; uniform float uSweat;')
       .replace('#include <map_fragment>', '#include <map_fragment>\n if (vMapUv.x > .656 && vMapUv.y > .052 && vMapUv.y < .18 && vKit.y < .01) diffuseColor.rgb = uCorner;')
-      .replace('#include <roughnessmap_fragment>', 'float weave = texture2D(uDetail, vMapUv * vec2(60., 30.)).z; float roughnessFactor = clamp(vKit.x + .18 * (weave - .5) - .12 * uSweat * vKit.y, .1, 1.); diffuseColor.rgb *= mix(1., .82 + .3 * weave, vKit.y); diffuseColor.rgb *= 1. - .18 * uSweat * vKit.y;')
-      .replace('#include <opaque_fragment>', 'float fuzz = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.) * vKit.y; outgoingLight += diffuseColor.rgb * fuzz * .35 * reflectedLight.directDiffuse; \n#include <opaque_fragment>'), 'dq-kit');
+      .replace('#include <roughnessmap_fragment>', 'float weave = texture2D(uDetail, vMapUv * vec2(60., 30.)).z; float roughnessFactor = clamp(vKit.x + .18 * (weave - .5) - .12 * uSweat * vKit.y, .1, 1.); diffuseColor.rgb *= mix(1., .82 + .3 * weave, vKit.y); diffuseColor.rgb *= 1. - .18 * uSweat * vKit.y;'
+        )
+      .replace('#include <opaque_fragment>', 'float fuzz = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.) * vKit.y; outgoingLight += diffuseColor.rgb * fuzz * .35 * reflectedLight.directDiffuse; outgoingLight *= 1. - .84 * vKit.z; /* teeth and guard sit in the shade of the lips */ \n#include <opaque_fragment>'), 'dq-kit');
     this.add(this.a.kit, m, true, this.depth('kit'));
   }
   private eyes(): void {
@@ -100,10 +101,10 @@ export class FighterMesh {
         vec3 comb = hk < .5 ? vec3(0., -.25, .1) : hk < 1.5 ? vec3(.10, .0, .45) : hk < 2.5 ? vec3(0., -.12, 0.) : hk < 3.5 ? vec3(0.) : hk < 4.5 ? vec3(0., .25, -.9) : vec3(0., -.75, .05); vec3 dir = normalize(bindN + comb * layer * (hk > 4.5 ? .8 : 1.)); transformed += dir * hairLen.x * layer + bindN * .0005;` }, (s) => s
       .replace('#include <common>', '#include <common>\nvarying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin; uniform vec3 uHair; uniform float uLayers; uniform sampler2D uStrand, uMask;')
       .replace('#include <map_fragment>', /* glsl */`float hk = vH.z, u = vLayer, shade = 1., tall = 1.; vec2 p = vH.xy;
-        if (hk < .5) p *= 38.; else if (hk < 1.5) p = p * vec2(24., 15.) + vec2(.02, -.22) * u; else if (hk < 2.5) { float w = u * 7. + p.x * 130.; tall = .5 + .5 * smoothstep(.15, .85, texture2D(uStrand, p * 2.3).r * .75 + .35 * texture2D(uStrand, p * 6.1 + .2).r); tall = mix(1., tall, smoothstep(.006, .016, vLen)); p = p * 14. + vec2(sin(w), cos(w + p.y * 90.)) * .05 * u; } // curls end at different heights, so the outline is broken up
+        if (hk < .5) p *= 38.; else if (hk < 1.5) p = p * 26. - normalize(p + 1e-5) * .30 * u; else if (hk < 2.5) { float w = u * 7. + p.x * 130.; tall = .5 + .5 * smoothstep(.15, .85, texture2D(uStrand, p * 2.3).r * .75 + .35 * texture2D(uStrand, p * 6.1 + .2).r); tall = mix(1., tall, smoothstep(.006, .016, vLen)); p = p * 14. + vec2(sin(w), cos(w + p.y * 90.)) * .05 * u; } // curls end at different heights, so the outline is broken up
         else if (hk < 3.5) { float r = abs(fract(p.x + .5) - .5) * 2., knot = .5 + .5 * sin(p.y * 620. + step(.5, fract(p.x * .5 + .25)) * 3.14 + (fract(p.x + .5) - .5) * 5.); tall = (1. - smoothstep(.45, .92, r)) * (.72 + .28 * knot); shade = .5 + .75 * knot * (1. - r * r); p = vec2(p.x * .7, p.y * 26.); } // plaits: rounded rows with a twist running along them
         else if (hk < 4.5) p *= vec2(36., 6.); else { float w = u * 4. + p.y * 160.; p = p * 24. + vec2(sin(w), cos(w)) * .05 * u; }
-        vec4 st = texture2D(uStrand, p); vec2 fp = fwidth(p); float lod = smoothstep(.010, .045, max(fp.x, fp.y)), clump = texture2D(uStrand, p * .17 + .37).r; // a strand is a thirtieth of the tile: once it is a pixel wide, strands are a tone and no longer lines
+        vec4 st = texture2D(uStrand, p); if (hk > .5 && hk < 1.5) { vec2 flow = normalize(vH.xy + 1e-5) * .055; vec4 s1 = texture2D(uStrand, p + flow), s2 = texture2D(uStrand, p - flow), s3 = texture2D(uStrand, p + flow * 2.), s4 = texture2D(uStrand, p - flow * 2.); st.r = max(st.r, max(max(s1.r, s2.r), max(s3.r, s4.r)) * .93); st.g = (st.g + s1.g + s2.g + s3.g + s4.g) * .2; st.g = clamp((st.g - .45) * 2.1 + .5, 0., 1.); } /* locks lie away from the crown, so smear the strands that way */ vec2 fp = fwidth(p); float lod = smoothstep(.010, .045, max(fp.x, fp.y)), clump = texture2D(uStrand, p * .17 + .37).r; // a strand is a thirtieth of the tile: once it is a pixel wide, strands are a tone and no longer lines
         float dens = texture2D(uMask, vSkin).b, h = u / max(.05, tall), root = smoothstep(.0002, .0022, vLen);
         float strand = smoothstep(-.10, .16, st.r - h * .86 - .12 - .55 * (1. - dens)), mass = clamp(1.15 - h * (.95 - .35 * clump), 0., 1.) * dens, cover = mix(strand, mass, lod) * smoothstep(.0, .95, dens) * root * step(h, 1.);
         float slant = clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), .12, 1.); diffuseColor.a = 1. - pow(1. - min(cover, .985) * .96, 7. / (uLayers * slant)); // the same head of hair whatever the number of shells, and solid where the line of sight runs along them

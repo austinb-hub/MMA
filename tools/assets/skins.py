@@ -59,12 +59,12 @@ def scalp(P, J, hi, style):
     c = np.array([0, hi[1] - .098, J['head'][2] + .012]); d = P - c; az = np.abs(np.arctan2(d[:, 0], d[:, 2])); el = np.arctan2(d[:, 1], np.hypot(d[:, 0], d[:, 2]))
     recess = dict(short=.10, buzz=.05, curly=.0, cornrows=.02, topknot=.0, mohawk=.04, bald=.0).get(style, 0)
     # forehead, receding corner, temple point, sideburn in front of the ear, over the ear, nape. A smooth curve: straight pieces read as a cut-out.
-    line = _hairline(recess)(np.clip(az, 0, 3.15)); wob = .15 * (fbm(P, 38, 4, 51) - .5)
+    line = _hairline(recess)(np.clip(az, 0, 3.15)); wob = (.20 * (fbm(P, 30, 3, 51) - .5) + .15 * (fbm(P, 130, 3, 52) - .5))
     return el - line - wob, az, el
 @functools.lru_cache(None)
 def _hairline(recess): return PchipInterpolator([0, .34, .64, .86, 1.0, 1.10, 1.19, 1.28, 1.36, 1.62, 1.80, 2.15, 2.7, 3.15], [.47, .50 + recess * .8, .49 + recess, .38 + recess * .6, .17, -.06, -.28, -.33, -.12, -.12, -.34, -.50, -.56, -.54])
 HAIRCUT = {  # how the sides are cut: share of full density at three heights (elevation -.45, 0, .45) and width of the hairline's own fade, radians
- 'short': ((.0, .42, 1), .30), 'buzz': ((.0, .40, .92), .32), 'mohawk': ((.0, .25, .42), .22), 'curly': ((.25, .85, 1), .22), 'cornrows': ((.6, 1, 1), .13), 'topknot': ((.05, .60, 1), .24), 'long-tied': ((.15, .80, 1), .20), 'bald': ((0, .3, .4), .3)}
+ 'short': ((.0, .42, 1), .38), 'buzz': ((.0, .40, .92), .42), 'mohawk': ((.0, .25, .42), .26), 'curly': ((.15, .75, 1), .34), 'cornrows': ((.6, 1, 1), .13), 'topknot': ((.05, .60, 1), .24), 'long-tied': ((.15, .80, 1), .20), 'bald': ((0, .3, .4), .3)}
 def coverage(P, J, hi, style):
     """How much hair grows here, 0..1: thins out over a couple of centimetres at every edge, faded up the sides the way a barber does it."""
     sc, az, el = scalp(P, J, hi, style); (lo_, mid, up), wd = HAIRCUT[style]; side = np.interp(el, [-.45, 0, .45], [lo_, mid, up]); back = np.interp(az, [0, .7, 1.0], [1, .6, 0]); den = sm(0, wd, sc) * (side * (1 - back) + back)
@@ -191,7 +191,7 @@ def paint(sid, f, ao, v):
     follicle = np.clip(1.5 * sm(.52, .8, noise(P, 1150, 7)) + .22, 0, 1); br = beard_region(P, J, hi, A)[L['beard'] if L['beard'] != 'none' else 'stubble']; br = np.clip(br * (1.12 - .5 * fbm(P, 60, 3, 21)) * head, 0, 1)
     k = {'none': .16, 'stubble': .55, 'goatee': .86, 'full': .84, 'moustache': .82}[L['beard']] * br ** 1.25 * (follicle * .6 + .4); shadow = base * [.62, .60, .62] * .55 + hc * .45; col = col * (1 - k[:, None]) + shadow * k[:, None]
     if L['beard'] in ('goatee',): s2 = beard_region(P, J, hi, A)['stubble'] * head * .22 * follicle; col = col * (1 - s2[:, None]) + shadow * s2[:, None]
-    den = coverage(P, J, hi, L['hair']) * w('head', 'neck') * (1 - earzone(P, J, hi)); fade = 1; grain = np.clip(.5 + 1.3 * (noise(P, 1150, 7) - .5) + .5 * (fbm(P, 300, 2, 34) - .5), 0, 1); shade_ = np.clip(den * 1.12 - .55 * grain * (1 - den) * (den < 1), 0, 1)  # at the edge single hairs, then a tone
+    den = coverage(P, J, hi, L['hair']) * w('head', 'neck') * (1 - earzone(P, J, hi)); fade = 1; grain = np.clip(.5 + 1.3 * (noise(P, 1150, 7) - .5) + .5 * (fbm(P, 300, 2, 34) - .5), 0, 1); shade_ = np.clip(den ** 1.2 * 1.1 - .7 * grain * (1 - den), 0, 1)  # at the edge single hairs, then a tone
     if L['hair'] == 'cornrows': rw = np.abs((rows(P, J, hi)[0] + .5) % 1 - .5) * 2; shade_ *= .22 + .78 * sm(.86, .62, rw)
     amt = dict(bald=.22, buzz=.86, short=.9, curly=.95, cornrows=.62, topknot=.93, mohawk=.72, **{'long-tied': .93}).get(L['hair'], .9); k = shade_ * amt * (.8 + .2 * follicle); col = col * (1 - k[:, None]) + (hc * .8 + base * [.12, .11, .11]) * k[:, None]
     chest = np.exp(-(((P - np.array([0, J['uarmL'][1] - .09, J['upper'][2] + .16])) / [.10, .09, .09]) ** 2).sum(1)); low = np.exp(-(((P - np.array([0, J['spine2'][1] - .02, J['spine2'][2] + .16])) / [.022, .10, .06]) ** 2).sum(1)); legs = w('shinL', 'shinR') * .8 + w('thighL', 'thighR') * .35 + w('farmTL', 'farmTR', 'farmL', 'farmR') * .5
@@ -199,8 +199,8 @@ def paint(sid, f, ao, v):
     # ------------- ink sits under the top layer of skin, so it is never pure black
     ink = tattoo(L['tattoo'], P, J, N, SIZE) * (.86 + .14 * fbm(P, 200, 2, 4)); inkc = np.array([.10, .125, .15]) * (.6 + .5 * lum); col = col * (1 - ink[:, None]) + (inkc * .82 + col * .18) * ink[:, None]
     # inside the mouth: whatever faces into the cavity behind the lips is dark and wet, or an open mouth shows cheek-coloured walls
-    tv = v[np.unique(np.concatenate([mh.base()[2][f'helper-{x}-teeth'][:, :, 0].ravel() for x in ('upper', 'lower')]))]; t0, t1 = tv.min(0), tv.max(0); mid = np.array([0, (t0[1] + t1[1]) / 2, t0[2]]); q = mid - P; q /= np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-6)
-    cavity = sm(.0, .25, (N * q).sum(1)) * sm(t1[0] + .010, t1[0], np.abs(P[:, 0])) * sm(.045, .030, np.abs(P[:, 1] - mid[1])) * sm(t0[2] - .05, t0[2] - .03, P[:, 2]) * sm(t1[2] + .001, t1[2] - .006, P[:, 2]); col = col * (1 - cavity[:, None]) + np.array([.15, .045, .045]) * cavity[:, None]
+    tv = v[np.unique(np.concatenate([mh.base()[2][f'helper-{x}-teeth'][:, :, 0].ravel() for x in ('upper', 'lower')]))]; t0, t1 = tv.min(0), tv.max(0); mid = np.array([0, (t0[1] + t1[1]) / 2, t0[2]]); shut = sm(.30, .10, cav)  # with the lips closed no light reaches it
+    cavity = shut * sm(t1[0] + .006, t1[0] - .004, np.abs(P[:, 0])) * sm(.045, .030, np.abs(P[:, 1] - mid[1])) * sm(t0[2] - .05, t0[2] - .03, P[:, 2]) * sm(t1[2] + .004, t1[2] - .002, P[:, 2]); col = col * (1 - cavity[:, None]) + np.array([.075, .02, .02]) * cavity[:, None]; cav = cav * (1 - cavity)
     col = np.clip(col, .012, .98)
     oil = np.clip(.42 + .35 * interp(NOSE) + .22 * head * sm(ey + .02, ey + .05, Y) + .12 * w('upper', 'chest', 'deltL', 'deltR') - .25 * pale_m + .35 * lip + .16 * (fbm(P, 40, 3, 70) - .5) - .2 * ink, 0, 1); hairm = np.clip(np.maximum(den * (L['hair'] != 'bald'), br * {'none': 0, 'stubble': .4}.get(L['beard'], .85)) + brow * .8, 0, 1)
     os.makedirs(OUT, exist_ok=True); im = image(col); Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/{sid}_a.webp', quality=82 if f else 70, method=6)
@@ -238,9 +238,9 @@ def detail():
     Image.fromarray(np.stack([(n[..., 0] * .5 + .5) * 255, (n[..., 1] * .5 + .5) * 255, hh * 255], -1).astype(np.uint8)).save(f'{OUT}/detail_n.webp', quality=88, method=6)
 
 def main():
-    R = roster(); ids = [x for x in sys.argv[1:] if x[0] != '-'] or list(META['bodies']); exe = '/tmp/cagework_ao'; subprocess.run(['g++', '-O3', '-o', exe, f'{HERE}/ao.cpp'], check=True); os.makedirs(OUT, exist_ok=True)
+    R = roster(); ids = [x for x in sys.argv[1:] if x[0] != '-'] or list(META['bodies']); exe = '/tmp/cagework_ao'; os.path.exists(exe) or subprocess.run(['g++', '-O3', '-o', exe, f'{HERE}/ao.cpp'], check=True); os.makedirs(OUT, exist_ok=True)
     for sid in ids:
-        v = np.load(f'/tmp/cagework_{sid}.npy'); b = v[:NB]; n = mh.vnormals(b, QUADS); b.astype(np.float32).tofile('/tmp/ao_v'); n.astype(np.float32).tofile('/tmp/ao_n'); TRI.astype(np.uint32).tofile('/tmp/ao_t'); subprocess.run([exe, '/tmp/ao_v', '/tmp/ao_n', '/tmp/ao_t', '/tmp/ao_o', '160', '.35'], check=True)
-        paint(sid, R.get(sid), np.fromfile('/tmp/ao_o', np.float32), v)
+        v = np.load(f'/tmp/cagework_{sid}.npy'); b = v[:NB]; n = mh.vnormals(b, QUADS); T = f'/tmp/ao_{sid}_'; b.astype(np.float32).tofile(T + 'v'); n.astype(np.float32).tofile(T + 'n'); TRI.astype(np.uint32).tofile(T + 't'); subprocess.run([exe, T + 'v', T + 'n', T + 't', T + 'o', '160', '.35'], check=True)
+        paint(sid, R.get(sid), np.fromfile(T + 'o', np.float32), v)
     detail()
 if __name__ == '__main__': main()

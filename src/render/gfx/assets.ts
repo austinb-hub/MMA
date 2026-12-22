@@ -53,6 +53,18 @@ export function weldedNormals(pos: Float32Array, index: ArrayLike<number>, of?: 
   }
   for (let i = 0; i < pos.length / 3; i++) { const k = at(i) * 3, l = Math.hypot(acc[k], acc[k + 1], acc[k + 2]) || 1; n[i * 3] = acc[k] / l; n[i * 3 + 1] = acc[k + 1] / l; n[i * 3 + 2] = acc[k + 2] / l; } return n;
 }
+/** Direction of rising u along the skin per vertex, smoothed over the mesh, w = side of rising v. Relief lit from per-triangle derivatives shows every triangle where skin is squeezed. */
+function tangents(pos: Float32Array, nor: Float32Array, uv: Uint16Array, index: ArrayLike<number>): Float32Array {
+  const V = pos.length / 3, tu = new Float32Array(V * 3), tv = new Float32Array(V * 3), out = new Float32Array(V * 4);
+  for (let t = 0; t < index.length; t += 3) {
+    const a = index[t], b = index[t + 1], c = index[t + 2], u1 = uv[b * 2] - uv[a * 2], v1 = uv[b * 2 + 1] - uv[a * 2 + 1], u2 = uv[c * 2] - uv[a * 2], v2 = uv[c * 2 + 1] - uv[a * 2 + 1], s = Math.sign(u1 * v2 - u2 * v1);
+    for (let k = 0; k < 3; k++) { const e1 = pos[b * 3 + k] - pos[a * 3 + k], e2 = pos[c * 3 + k] - pos[a * 3 + k], x = (e1 * v2 - e2 * v1) * s, y = (e2 * u1 - e1 * u2) * s; for (const q of [a, b, c]) { tu[q * 3 + k] += x; tv[q * 3 + k] += y; } }
+  }
+  for (let i = 0; i < V; i++) {
+    const o = i * 3, nx = nor[o], ny = nor[o + 1], nz = nor[o + 2], d = tu[o] * nx + tu[o + 1] * ny + tu[o + 2] * nz, x = tu[o] - nx * d, y = tu[o + 1] - ny * d, z = tu[o + 2] - nz * d, l = Math.hypot(x, y, z) || 1;
+    out[i * 4] = x / l; out[i * 4 + 1] = y / l; out[i * 4 + 2] = z / l; out[i * 4 + 3] = (ny * z - nz * y) * tv[o] + (nz * x - nx * z) * tv[o + 1] + (nx * y - ny * x) * tv[o + 2] < 0 ? -1 : 1;
+  } return out;
+}
 const attr = (a: ArrayLike<number> & ArrayBufferView, n: number, norm = false): THREE.BufferAttribute => new THREE.BufferAttribute(a as unknown as Float32Array, n, norm);
 const bones = (g: THREE.BufferGeometry, bi: Uint8Array, bw: Uint8Array): void => { g.setAttribute('skI', attr(bi, 4)); g.setAttribute('skW', attr(bw, 4, true)); };
 const big = new THREE.Sphere(new THREE.Vector3(), 50);
@@ -68,7 +80,7 @@ export function loadFighter(id: string): Promise<FighterAssets> {
     if (M.hv) { const hv = R.f32(M.hv * 3), hn = R.f32(M.hv * 3), hu = R.f32(M.hv * 2), hl = R.f32(M.hv * 4), hi = R.u8(M.hv * 4), hw = R.u8(M.hv * 4), ht = R.u32(M.ht * 3), g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', attr(hv, 3)); g.setAttribute('normal', attr(hn, 3)); g.setAttribute('uv', attr(hu, 2)); g.setAttribute('hairLen', attr(hl, 4)); bones(g, hi, hw); g.setIndex(new THREE.BufferAttribute(ht, 1)); g.boundingSphere = big; hair = g; }
     const drop = R.u8(Math.ceil(raw(S) / 8)), quads = raw(S), keep = new Uint16Array((quads - M.drop) * 6); let o = 0;
     for (let f = 0; f < quads; f++) if (!(drop[f >> 3] & (128 >> (f & 7)))) for (const t of [f * 2, f * 2 + 1]) for (let c = 0; c < 3; c++) keep[o++] = S.index[t * 3 + c];
-    const body = new THREE.BufferGeometry(); body.setAttribute('position', attr(pos, 3)); body.setAttribute('normal', attr(weldedNormals(pos, S.index, S.of), 3)); body.setAttribute('uv', attr(S.uv, 2, true)); bones(body, S.bi, S.bw); ['mLid', 'mBrow', 'mLip', 'mPain', 'mRaise', 'mBlow'].forEach((n, i) => body.setAttribute(n, attr(face[i], 4, true))); body.setIndex(new THREE.BufferAttribute(keep, 1)); body.boundingSphere = big;
+    const body = new THREE.BufferGeometry(); body.setAttribute('position', attr(pos, 3)); const nor = weldedNormals(pos, S.index, S.of); body.setAttribute('normal', attr(nor, 3)); body.setAttribute('aTan', attr(tangents(pos, nor, S.uv, S.index), 4)); body.setAttribute('uv', attr(S.uv, 2, true)); bones(body, S.bi, S.bw); ['mLid', 'mBrow', 'mLip', 'mPain', 'mRaise', 'mBlow'].forEach((n, i) => body.setAttribute(n, attr(face[i], 4, true))); body.setIndex(new THREE.BufferAttribute(keep, 1)); body.boundingSphere = big;
     const kit = new THREE.BufferGeometry(); kit.setAttribute('position', attr(kv, 3)); kit.setAttribute('normal', attr(weldedNormals(kv, kt, weld(kv)), 3)); kit.setAttribute('uv', attr(kuv, 2)); kit.setAttribute('mat2p', attr(km, 4, true)); bones(kit, kbi, kbw); kit.setIndex(new THREE.BufferAttribute(kt, 1)); kit.boundingSphere = big;
     const eyes = new THREE.BufferGeometry(), rig = new Rig(S.raw, rb), eb = new Uint8Array(M.ev * 4), ew = new Uint8Array(M.ev * 4); for (let i = 0; i < M.ev; i++) { eb[i * 4] = rig.id[es[i] ? 'eyeR' : 'eyeL']; ew[i * 4] = 255; }
     eyes.setAttribute('position', attr(ev, 3)); eyes.setAttribute('normal', attr(weldedNormals(ev, et), 3)); eyes.setAttribute('uv', attr(euv, 2)); bones(eyes, eb, ew); eyes.setIndex(new THREE.BufferAttribute(et, 1)); eyes.boundingSphere = big;

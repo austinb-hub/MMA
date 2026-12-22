@@ -66,6 +66,15 @@ def weights():
 
 WEIGHTS = weights()
 
+def even(W, v, quads, it=26, wide=.20):
+    """Skin weights for drawing. Folding MakeHuman's rig into ours leaves steps between collarbone, neck, deltoid and arm, and a raised
+    arm then breaks the skin into facets there. Even them out round each shoulder; elsewhere they stay as they were. 26 passes over 20 cm measured best of four settings: more of either folds the armpit."""
+    q = quads[:, :, 0]; e = np.concatenate([q[:, [i, (i + 1) % 4]] for i in range(4)]); e = np.unique(np.sort(e, 1), axis=0); e = np.concatenate([e, e[:, ::-1]]); n = np.bincount(e[:, 0], minlength=NB); b = v[:NB]; m = np.zeros(NB); size = np.ptp(b[:, 1]) / 1.8  # the base mesh is in decimetres
+    for s in 'LR': sh, cl = mh.joint(v, f'upperarm01.{s}'), mh.joint(v, f'clavicle.{s}'); d = cl - sh; t = np.clip((b - sh) @ d / (d @ d), 0, 1); r = np.linalg.norm(b - sh - t[:, None] * d, axis=1); m = np.maximum(m, np.clip((wide - r / size) / .07, 0, 1))
+    m *= 1 - W[:NB][:, [ID[x] for x in ('head', 'jaw')]].sum(1); o = W.copy(); X = W[:NB].copy()
+    for _ in range(it): a = np.zeros_like(X); np.add.at(a, e[:, 0], X[e[:, 1]]); X = X * (1 - .6 * m[:, None]) + (a / np.maximum(n, 1)[:, None]) * .6 * m[:, None]
+    o[:NB] = X / X.sum(1, keepdims=True); return o
+
 def top4(W):
     i = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, i, 1); w /= w.sum(1, keepdims=True)
     q = np.floor(w * 255 + .5).astype(int); q[:, 0] += 255 - q.sum(1)
@@ -277,7 +286,7 @@ def main():
     # one render vertex per (position, uv) pair
     key, inv = np.unique(quads.reshape(-1, 2), axis=0, return_inverse=True); inv = inv.reshape(-1, 4)
     pos_of = key[:, 0]; uv = vt[key[:, 1]].copy(); uv[:, 1] = 1 - uv[:, 1]
-    W = WEIGHTS; wi, ww = top4(W)
+    W = even(WEIGHTS, mh.base()[0], quads); wi, ww = top4(W)
     R = roster(); index = np.concatenate([inv[:, [0, 1, 2]], inv[:, [0, 2, 3]]], 1).reshape(-1, 3)
     meta = dict(bones=[dict(name=n, parent=-1 if p is None else ID[p]) for n, p, _ in RIG], verts=len(key), tris=len(index), positions=NB,
                 bodies={})

@@ -280,7 +280,7 @@ export class BodySolver {
     qrel(QA, W[l.mid], Wh); const tw = twistAngle(QA, l.dLo); vcopy(T1, l.dLo);
     qaxis(QB, T1[0], T1[1], T1[2], tw * 0.72); qmul(W[id['farmT' + n]], W[l.mid], QB); qaxis(QB, T1[0], T1[1], T1[2], tw * 0.22); qmul(QC, W[l.mid], QB);
     // upper arm: deltoid follows half the swing, biceps half the twist
-    const clav = W[id['clav' + n]]; qrel(QA, clav, W[l.root]); const ut = twistAngle(QA, l.dUp); vcopy(T2, l.dUp);
+    const clav = W[id['clav' + n]]; qrel(QA, clav, W[l.root]); let ut = twistAngle(QA, l.dUp); ut *= 1 - smooth(2.2, 3.1, Math.abs(ut)); /* at half a turn plus and minus are the same place: without this the drawn arm jumps there */ vcopy(T2, l.dUp);
     qcopy(QD, W[l.root]); qcopy(W[id['uarmT' + n]], QD);
     qaxis(QB, T2[0], T2[1], T2[2], -ut * 0.55); qmul(W[l.root], QD, QB);
     qaxis(QB, T2[0], T2[1], T2[2], -ut * 0.9); qmul(QA, QD, QB); qslerp(W[id['delt' + n]], clav, QA, 0.5);

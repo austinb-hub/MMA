@@ -15,9 +15,9 @@ wsum = lambda ns: W[:, [ID[n] for n in ns]].sum(1)
 
 class Kit:
     """Accumulates parts. Per vertex: position, atlas uv, material (roughness, cloth sheen), four bones."""
-    def __init__(s): s.v, s.uv, s.m, s.w, s.t, s.n = [], [], [], [], [], 0
-    def add(s, v, tris, w, uv, rough, sheen):
-        n = len(v); s.v.append(v); s.uv.append(np.broadcast_to(uv, (n, 2)).copy()); s.m.append(np.broadcast_to([rough, sheen], (n, 2)).copy()); s.w.append(w); s.t.append(np.asarray(tris).reshape(-1, 3) + s.n); s.n += n
+    def __init__(s): s.v, s.uv, s.m, s.w, s.t, s.k, s.n = [], [], [], [], [], [], 0
+    def add(s, v, tris, w, uv, rough, sheen, mouth=0):
+        n = len(v); s.k.append(np.full(n, mouth)); s.v.append(v); s.uv.append(np.broadcast_to(uv, (n, 2)).copy()); s.m.append(np.broadcast_to([rough, sheen], (n, 2)).copy()); s.w.append(w); s.t.append(np.asarray(tris).reshape(-1, 3) + s.n); s.n += n
 def smooth_vals(a, quads, n, it):
     e = np.concatenate([quads[:, [i, (i + 1) % 4]] for i in range(4)]); e = np.concatenate([e, e[:, ::-1]]); c = np.bincount(e[:, 0], minlength=n)
     for _ in range(it): s = np.zeros_like(a); np.add.at(s, e[:, 0], a[e[:, 1]]); a = .5 * a + .5 * s / np.maximum(c, 1).reshape((-1,) + (1,) * (a.ndim - 1))
@@ -26,7 +26,7 @@ def smooth_vals(a, quads, n, it):
 def unwrap(kit):
     """Faces of the last part that straddle the texture cut get their own copies of the vertices on the far side."""
     v, uv, m, w, t = kit.v[-1], kit.uv[-1], kit.m[-1], kit.w[-1], kit.t[-1]; o = kit.n - len(v); t = t - o; x = uv[t, 0]; bad = np.ptp(x, axis=1) > .3; low = bad[:, None] & (x < .3); ids, inv = np.unique(t[low], return_inverse=True); t = t.copy(); t[low] = len(v) + inv
-    nu = uv[ids].copy(); nu[:, 0] += .625; kit.v[-1] = np.concatenate([v, v[ids]]); kit.uv[-1] = np.concatenate([uv, nu]); kit.m[-1] = np.concatenate([m, m[ids]]); kit.w[-1] = np.concatenate([w, w[ids]]); kit.t[-1] = t + o; kit.n += len(ids)
+    nu = uv[ids].copy(); nu[:, 0] += .625; kit.k[-1] = np.concatenate([kit.k[-1], kit.k[-1][ids]]); kit.v[-1] = np.concatenate([v, v[ids]]); kit.uv[-1] = np.concatenate([uv, nu]); kit.m[-1] = np.concatenate([m, m[ids]]); kit.w[-1] = np.concatenate([w, w[ids]]); kit.t[-1] = t + o; kit.n += len(ids)
 
 drape_split = -1.  # height below which left and right legs must not cross, set by shorts()
 def shell(kit, b, n, mask, offset, uvf, rough, sheen, it=2, rim=.0025, cuts=(), drape=0, field=None):
@@ -86,7 +86,7 @@ def shorts(kit, B, J, b, n, cut):
     drape_split = crotch + .004; n0 = kit.n; uv0 = lambda p, nn: uvt(np.arctan2(p[:, 0], p[:, 2] - J['hips'][2] - .02), p[:, 1]); shell(kit, b, n, m, off, uv0, .78, .8, it=2, rim=.003, cuts=(waist, hem), drape=7)
     # the inside of the leg is plain cloth: wrapping the print round there would put a side stripe on it
     v, uv, mt, w, t = kit.v[-1], kit.uv[-1], kit.m[-1], kit.w[-1], kit.t[-1] - n0; c = v[t].mean(1); fn = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9); inner = (c[:, 1] < crotch + .015) & (fn[:, 0] * np.sign(c[:, 0]) < -.25) | (np.abs(c[:, 0]) < .03) & (c[:, 1] < crotch + .03); ids, inv = np.unique(t[inner], return_inverse=True); t = t.copy(); t[inner] = len(v) + inv.reshape(-1, 3); plain = np.repeat([[205 / 1024, 200 / 512]], len(ids), 0)
-    kit.v[-1] = np.concatenate([v, v[ids]]); kit.uv[-1] = np.concatenate([uv, plain]); kit.m[-1] = np.concatenate([mt, mt[ids]]); kit.w[-1] = np.concatenate([w, w[ids]]); kit.t[-1] = t + n0; kit.n += len(ids); unwrap(kit)
+    kit.v[-1] = np.concatenate([v, v[ids]]); kit.uv[-1] = np.concatenate([uv, plain]); kit.m[-1] = np.concatenate([mt, mt[ids]]); kit.k[-1] = np.concatenate([kit.k[-1], kit.k[-1][ids]]); kit.w[-1] = np.concatenate([w, w[ids]]); kit.t[-1] = t + n0; kit.n += len(ids); unwrap(kit)
     return tor & (b[:, 1] < waist - .015) & (b[:, 1] > crotch) | (leg > .45) & (b[:, 1] <= crotch + .02) & (b[:, 1] > hem + .055 * k)
 
 def band(kit, J, b, n, s, a, c, bones, off, sw, rough=.85, sheen=.6):
@@ -186,7 +186,7 @@ def referee(kit, B, J, b, n):
 
 def pack(sid, kit, extra, skip):
     v = np.concatenate(kit.v); uv = np.concatenate(kit.uv); m = np.concatenate(kit.m); w = np.concatenate(kit.w); t = np.concatenate(kit.t); i = np.argsort(-w, 1)[:, :4]; q = np.take_along_axis(w, i, 1); q /= q.sum(1, keepdims=True); qi = np.floor(q * 255 + .5).astype(int); qi[:, 0] += 255 - qi.sum(1)
-    out = [v.astype(np.float32), uv.astype(np.float32), i.astype(np.uint8), np.clip(qi, 0, 255).astype(np.uint8), np.concatenate([m * 255, m * 0], 1).astype(np.uint8), t.astype(np.uint32)]; meta = dict(kv=len(v), kt=len(t))
+    out = [v.astype(np.float32), uv.astype(np.float32), i.astype(np.uint8), np.clip(qi, 0, 255).astype(np.uint8), np.concatenate([m * 255, np.concatenate(kit.k)[:, None] * 255, m[:, :1] * 0], 1).astype(np.uint8), t.astype(np.uint32)]; meta = dict(kv=len(v), kt=len(t))
     e = extra['eyes']; out += [e[0].astype(np.float32), e[1].astype(np.float32), e[2].astype(np.uint32), e[3].astype(np.uint32)]; meta.update(ev=len(e[0]), et=len(e[2])); h = extra['hair']; meta.update(hv=0, ht=0)
     if h: i = np.argsort(-h['w'], 1)[:, :4]; q = np.take_along_axis(h['w'], i, 1); q /= q.sum(1, keepdims=True); qi = np.floor(q * 255 + .5).astype(int); qi[:, 0] += 255 - qi.sum(1); out += [h['v'].astype(np.float32), h['n'].astype(np.float32), h['uv'].astype(np.float32), np.concatenate([np.stack([h['len'], h['kind']], 1), h['uv2']], 1).astype(np.float32), i.astype(np.uint8), np.clip(qi, 0, 255).astype(np.uint8), h['t'].astype(np.uint32)]; meta.update(hv=len(h['v']), ht=len(h['t']))
     drop = skip[QUADS].all(1); out.append(np.packbits(drop)); meta['drop'] = int(drop.sum())
@@ -199,9 +199,12 @@ def main():
     for sid in (sys.argv[1:] or META['bodies']):
         B = META['bodies'][sid]; J = {x: np.array(B['joints'][i]) for i, x in enumerate(BONES)}; v = np.load(f'/tmp/cagework_{sid}.npy'); b = v[:NB]; n = mh.vnormals(b, QUADS); f = R.get(sid); L = f['l'] if f else None; kit = Kit(); A = landmarks(v, J); skip = np.zeros(NB, bool)
         for part, sw in (('helper-upper-teeth', 0), ('helper-lower-teeth', 2)):
-            q = F[part][:, :, 0]; u, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); tv = v[u]
+            q = F[part][:, :, 0]; u, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); tv = v[u].copy(); fr = tv[:, 2] > tv[:, 2].max() - .012  # the rows end in tall blocks at the back teeth: cut both to the height of the front, or they stand in the open mouth
+            if 'lower' in part: tv[:, 1] = np.minimum(tv[:, 1], tv[fr, 1].max())
+            else: tv[:, 1] = np.maximum(tv[:, 1], tv[fr, 1].min())
             if part.endswith('upper-teeth') and f: c = tv.mean(0); tv = c + (tv - c) * [1.07, 1.25, 1.10]  # the guard is thicker than the teeth it covers
-            kit.add(tv, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), np.eye(len(BONES))[[ID['jaw' if 'lower' in part else 'head']] * len(u)], swatch([1, 0, 3, 2][sum(map(ord, sid)) % 4] if f and sw == 0 else 9), .35, 0)
+            keep = tv[q][:, :, 2].min(1) > tv[:, 2].max() - (.034 if 'upper' in part else .020); q = q[keep]; u2, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); tv = tv[u2]; u = u[u2]  # the mouth is shallower than the rows: what lies further back would stand through its wall
+            kit.add(tv, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), np.eye(len(BONES))[[ID['jaw' if 'lower' in part else 'head']] * len(u)], swatch([1, 0, 3, 2][sum(map(ord, sid)) % 4] if f and sw == 0 else 9), .45, 0, 1)
         if f:
             for s in 'LR':
                 _, h = glove(kit, B, J, b, n, s); skip |= h
