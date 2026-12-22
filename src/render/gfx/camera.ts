@@ -5,7 +5,7 @@ import type { MatchState } from '../../shared/state';
 import { MatchPhase } from '../../shared/ids';
 import { INTRO, introBeat } from '../../sim/match/timing';
 
-export interface Subject { x: number; z: number; /** highest point of the body */ top: number; yaw: number }
+export interface Subject { x: number; z: number; /** highest point of the body */ top: number; yaw: number; /** hips to head on the canvas plane, metres */ sx: number; sz: number }
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 
 export class Operator {
@@ -23,11 +23,14 @@ export class Operator {
     const a = S[local], b = S[1 - local], cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2, dx = b.x - a.x, dz = b.z - a.z, sep = Math.hypot(dx, dz), cam = this.cam;
     // Side-on to the pair. In a clinch or on the floor side-on stops meaning much, so the angle is held more loosely,
     // and it never whips round to the far side because two men rolled over.
-    const goal = sep > 0.25 ? Math.atan2(dz, -dx) : this.yaw, err = wrap(goal - this.yaw), dead = ground > 0.5 || sep < 0.75 ? 0.75 : 0.2, push = Math.abs(err) > dead && !(Math.abs(err) > 2.4 && ground > 0.5) ? err - Math.sign(err) * dead : 0;
+    const long = Math.hypot(a.sx, a.sz) > Math.hypot(b.sx, b.sz) ? a : b; let goal = sep > 0.25 ? Math.atan2(dz, -dx) : this.yaw;
+    // on the floor the longest body lies across the picture, seen from whichever side we are already on
+    if (ground > 0.5 && Math.hypot(long.sx, long.sz) > 0.3) { goal = Math.atan2(long.sz, -long.sx); if (Math.abs(wrap(goal - this.yaw)) > Math.PI / 2) goal += Math.PI; }
+    const err = wrap(goal - this.yaw), dead = ground > 0.5 ? 0.45 : sep < 0.75 ? 0.75 : 0.2, push = Math.abs(err) > dead && !(Math.abs(err) > 2.4 && ground > 0.5) ? err - Math.sign(err) * dead : 0;
     this.vYaw = Math.max(-1.7, Math.min(1.7, this.vYaw + (push * 9 - 5.2 * this.vYaw) * dt)); if (this.first) { this.yaw = goal; this.vYaw = 0; } this.yaw = wrap(this.yaw + this.vYaw * dt);
     // graphics cover the top 9% and bottom 16%, so the subject fills the middle three quarters
-    const tan = Math.tan((15 * Math.PI) / 180), top = Math.max(a.top, b.top); let yaw = this.yaw, fov = 30, x = cx, z = cz, d = Math.max((sep + 1.25) / (2 * tan * cam.aspect * 0.8), (top + 0.35) / (2 * tan * 0.72));
-    d = Math.max(ground > 0.5 ? 3.9 : 4.7, Math.min(9.5, d)); let h = 1.75 + 0.125 * (d - 5) + ground * 0.25, ty = Math.max(0.5, top * 0.52 + 0.04);
+    const tan = Math.tan((15 * Math.PI) / 180), top = Math.max(a.top, b.top); let yaw = this.yaw, fov = 30, x = cx, z = cz, d = Math.max((sep + 1.05) / (2 * tan * cam.aspect * 0.8), (top + 0.12) / (2 * tan * 0.7));
+    d = Math.max(ground > 0.5 ? 3.6 : 4.4, Math.min(9.5, d)); let h = 1.5 + 0.12 * (d - 4.4) + ground * 0.45, ty = ground > 0.5 ? 0.36 : Math.max(0.5, top * 0.5 - 0.02);
     if (this.mode === 'intro' || st.phase === MatchPhase.Intro) {
       const beat = introBeat(st.phaseT); if (beat !== this.lastBeat && (beat === 'blue' || beat === 'red' || beat === 'centre')) this.first = true; this.lastBeat = beat;
       if (beat === 'blue' || beat === 'red') { const i = beat === 'blue' ? 0 : 1, s = S[i], u = Math.min(1, (st.phaseT - (i ? INTRO.red : INTRO.blue)) / 300); yaw = s.yaw + Math.PI + (0.5 - u * 0.8) * (i ? -1 : 1); x = s.x; z = s.z; fov = 26 - 5 * u; d = 3.6 - 1.5 * u; h = s.top - 0.25 + 0.1 * u; ty = s.top - 0.35 + 0.12 * u; }

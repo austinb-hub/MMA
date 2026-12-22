@@ -19,6 +19,11 @@ export function loadMesh(id: string): Mesh {
   for (let i = 0; i < V; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = b.lo[k] + (q[of[i] * 3 + k] / 65535) * (b.hi[k] - b.lo[k]);
   const m = { pos, index, bi, bw, of, n: V }; cache.set(id, m); return m;
 }
+/** Clothes as a mesh of their own (kit.py's output), for checking fit in any pose. */
+export function loadKit(id: string): Mesh {
+  const M = JSON.parse(readFileSync(`${ASSETS}kit/kit.json`, 'utf8'))[id] as { kv: number; kt: number }, f = readFileSync(`${ASSETS}kit/${id}.bin`), at = (o: number, n: number): ArrayBuffer => f.buffer.slice(f.byteOffset + o, f.byteOffset + o + n) as ArrayBuffer, n = M.kv;
+  const t = new Uint32Array(at(n * 32, M.kt * 12)), of = new Uint16Array(n); for (let i = 0; i < n; i++) of[i] = i; return { pos: new Float32Array(at(0, n * 12)), bi: new Uint8Array(at(n * 20, n * 4)), bw: new Uint8Array(at(n * 24, n * 4)), index: Uint16Array.from(t), of, n };
+}
 export function skin(m: Mesh, p: Pose, out = new Float32Array(m.n * 3)): Float32Array {
   const nb = p.rig.n, R = p.rig.rest, dq = new Float64Array(nb * 8);
   for (let i = 0; i < nb; i++) { // real part = rotation, dual part = half translation * rotation

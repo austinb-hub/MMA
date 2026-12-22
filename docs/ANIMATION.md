@@ -1,0 +1,54 @@
+# Animation, bodies and picture
+
+Owner: Agent 3. Code in `src/render`, asset pipeline in `tools/assets`, output in `public/assets`. Public surface: `src/render/index.ts` (`createRenderer`, `createPreview`).
+
+## Principles
+1. **The state is the clock.** Everything important is a function of `MatchState`: `action.t/startup`, `react.t`, `grapple.mt/mdur`, `sub.stage/progress`. The renderer keeps memory only for cosmetic things: which spot each foot is standing on, falling bodies, smoothing.
+2. **Goals, not joint angles** (`anim/goals.ts`). Every layer describes a pose as places: pelvis here, ribcage facing there, this hand at that point with its elbow that way. One analytic solver (`anim/solver.ts`) dresses it on any body. Blending goals keeps feet on the floor and gloves on targets, and carries between a 1.70 m and a 1.97 m man.
+3. **Seams are hidden by inertialisation** (`anim/inertia.ts`). When what the state asks for jumps, the difference becomes an offset that dies away in about 0.15 s, starting with the speed the body really had. The target is never delayed.
+4. `src/render/anim`, `core` and `body` have no DOM or WebGL in them, so all of it runs in Node (tests, audits, film strips).
+
+## Layers for one frame (`anim/match.ts`)
+| Who owns the body | File | Notes |
+|---|---|---|
+| Standing, striking, defending, blow reactions | `anim/fighter.ts` | stance and footwork, captured trunk and limb, head where the sim hurts it, guard, weapon onto the target, breath and fatigue |
+| Footwork | `anim/feet.ts` | each foot is nailed by the ball until a trained man would step; heel lift and pivots turn about the ball |
+| Strikes | `anim/strikeSpecs.ts`, `anim/clips.ts` | one row per technique: capture, striking surface, extra hip and shoulder turn, pivots, folds, spins. Elbows and knees are landed by moving the body (`aimJoint`) |
+| Grappling | `anim/grapple/layer.ts`, `anim/pair.ts` | plays Agent 2's pair poses and transitions in the start/end frames of `moveFrames`, re-aims grips at the live bodies, adds steps, strain, posture, breath, ground strikes |
+| Falling, lying, getting up | `anim/ragdoll.ts`, `anim/solo.ts` | 17 masses, Verlet at 120 Hz, canvas, fence and opponent collisions, muscle tone from "out" to "putting his hands down"; hips are drawn to where the sim says he is |
+| Referee | `anim/referee.ts` | same footwork; one gesture per `RefSignal` |
+
+Blow reactions while standing are closed-form damped oscillations of `react.t`, scaled by `react.mag` and pushed along the blow's direction. They are not a simulation; falls are.
+
+### Solver
+Spine bend and twist are shared over five joints and limited (75 and 50 degrees). The shoulder girdle follows the hand. Arms and legs are two-bone IK with an elbow/knee direction ("pole") that swings round bodies (capsules), stays above the canvas, and cannot turn faster than a person's (30 and 20 rad/s) except on the striking limb. Limits: shoulder roll 105 degrees, wrist 62, forearm twist 95/85, ankle 32 up and 55 down. A planted foot keeps its ball exactly; if the ankle runs out of range the heel moves.
+
+### Grapple pose conventions
+See the header of `anim/grapple/poseSpec.ts`. `at` for a hand is the palm centre, for a foot the ankle joint. Offsets are in the bone's bind frame.
+
+## Bodies
+`tools/assets` rebuilds everything from the CC0 MakeHuman files and CMU takes, in this order:
+```
+python3 tools/assets/bodies.py   # shapes, rig, anchors, capsules, damage spots, face morphs (also writes scratch files to /tmp used by the next two)
+python3 tools/assets/skins.py    # albedo, mask and relief textures, about 8 minutes
+python3 tools/assets/kit.py      # gloves, shorts, sleeves, mouthguard, eyes, hair, referee's uniform
+python3 tools/assets/clips.py    # strikes cut from motion capture
+```
+`MH_DATA` and `CMU_DATA` point at the sources. One shared topology (26,756 triangles, 65 bones). Per-fighter looks live in `shapes.py` and in `src/data/roster.ts` (`physique`, `look`).
+Skinning is dual-quaternion (`gfx/dqs.ts`). Skin (`gfx/fighterMesh.ts`): softened terminator, anatomical relief map, two scales of pores, oil and sweat, exertion flush, swelling as geometry; bruises, cuts and blood are painted from state into one texture per fighter (`gfx/damage.ts`). Hair is shells whose edge comes from a painted density map.
+
+## Tools
+| | |
+|---|---|
+| `npx tsx tools/assets/strip.ts Jab RearLowKick --views side,front --fighters 0,1` | film strip of any strike or movement through `stepMatch`, no browser |
+| `npx tsx tools/assets/posesheet.ts Mount` | contact sheet of pair poses |
+| `npx tsx tools/assets/check.ts all --fighters 0,5` | per-strike numbers: contact error, foot slide, floor, overlaps, jumps, limits |
+| `npx tsx tools/assets/fight.ts audit --fighters 2,3` | CPU fight, worst moments with tick numbers; `film --at <tick>` shows one; `moves` lists grapples |
+| `npx tsx tools/assets/silhouettes.ts`, `fit.ts` | body shapes; do the clothes fit when he moves |
+| `tools/browser-lock.sh node tools/assets/shot.mjs plan.mjs --sheet out.png` | the real renderer in any situation |
+
+## Camera
+`gfx/camera.ts`. Broadcast keeps the local fighter on screen-left and side-on; on the floor it puts the longest body across the picture from whichever side it is already on. `setCamera('replay')` after a finish plays the last 105 ticks before it and 60 after at half speed from the recorded states, then returns to live.
+
+## Quality levels
+`LEVELS` in `gfx/renderer.ts`: pixel ratio 1 / 1.25 / 2, shadow map 1024 / 1536 / 2048, hair shells 6 / 10 / 16, crowd half or full. The renderer steps down by itself when frames take longer than 1/48 s for a while, then lowers resolution. It never steps back up by itself.

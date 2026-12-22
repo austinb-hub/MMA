@@ -187,8 +187,8 @@ export class BodySolver {
   aboveCanvas(): void {
     this.caps.update(); let up = 0; for (const c of this.caps.torso) { const y = c.r * 0.9 - 0.012 - Math.min(c.a[1], c.b[1]); if (y > up) up = y; } if (up > 0) for (const p of this.pose.P) p[1] += up;
     for (let limb = 0; limb < 4; limb++) {
-      const s = limb & 1, leg = limb > 1, l = leg ? this.rig.leg[s] : this.rig.arm[s], P = this.pose, M = P.P[l.mid], E = P.P[l.end], r = leg ? 0.055 : 0.04; if (M[1] >= r && E[1] >= r) continue;
-      vcopy(V5, E); if (V5[1] < r) V5[1] = r; vcopy(VP, M); if (VP[1] < r) VP[1] = r; vsub(VP, VP, P.P[l.root]); if (leg) { this.two(l, V5, VP, LIMITS.kneeMin, limb); this.dressLeg(DUMMY, s); } else { qrel(QD, P.W[l.mid], P.W[l.end]); this.two(l, V5, VP, LIMITS.elbowMin, limb); qmul(this.handQ[s], P.W[l.mid], QD); this.dressArm(this.lastG, s); }
+      const s = limb & 1, leg = limb > 1, l = leg ? this.rig.leg[s] : this.rig.arm[s], P = this.pose, M = P.P[l.mid], E = P.P[l.end], r = leg ? 0.055 : 0.04; vcopy(V5, E); if (V5[1] < r) V5[1] = r; if (leg) this.sole(s, P.W[l.end], V5); if (M[1] >= r && V5[1] - E[1] < 0.003) continue;
+      vcopy(VP, M); if (VP[1] < r) VP[1] = r; vsub(VP, VP, P.P[l.root]); vsub(V1, V5, P.P[l.root]); norm(V1); if (perp(VP, V1) < 0.035) { vset(V2, 1, 0, 0); qrot(V2, l.fLo, V2); qrot(V2, P.W[l.mid], V2); cross(VP, V1, V2); } if (leg) { this.two(l, V5, VP, LIMITS.kneeMin, limb); this.dressLeg(DUMMY, s); } else { qrel(QD, P.W[l.mid], P.W[l.end]); this.two(l, V5, VP, LIMITS.elbowMin, limb); qmul(this.handQ[s], P.W[l.mid], QD); this.dressArm(this.lastG, s); }
     }
   }
   private lastG: Goals = DUMMY;
@@ -250,7 +250,7 @@ export class BodySolver {
       this.miss[limb] = this.two(l, T, pole, LIMITS.kneeMin, limb); this.ankleLimit(g, s, qw, Wf); if (!this.plant[s] || qw <= 0) this.sole(s, Wf, T); else { const r = rig.rest, a = foot * 3, b = toe * 3; vset(T4, r[b] - r[a], r[b + 1] - r[a + 1], r[b + 2] - r[a + 2]); qrot(T3, g.q[limb], T4); vadd(T, g.pos[limb], T3); qrot(T3, Wf, T4); vsub(T, T, T3); }
       if (it < 2) this.swivel(l, pole, R['thigh' + n].r, R['shin' + n].r, [opp?.torso, opp?.legs, opp?.arms, this.otherLeg(s)], '', 0.06);
     }
-    if (qw > 0 && this.plant[s]) this.miss[limb] = this.two(l, T, pole, LIMITS.kneeMin, limb); // the ball stays; whatever the ankle could not give, the heel takes up
+    this.miss[limb] = this.two(l, T, pole, LIMITS.kneeMin, limb); // the last word on the ankle: the ball of a planted foot stays, a free one clears the canvas
     this.dressLeg(g, s);
   }
   private dressLeg(g: Goals, s: number): void {

@@ -57,7 +57,7 @@ def scalp(P, J, hi, style):
     """1 on the hair-bearing scalp. P bind positions. Hairline from elevation over the brow as a function of azimuth round the head."""
     c = np.array([0, hi[1] - .098, J['head'][2] + .012]); d = P - c; az = np.abs(np.arctan2(d[:, 0], d[:, 2])); el = np.arctan2(d[:, 1], np.hypot(d[:, 0], d[:, 2]))
     recess = dict(short=.12, buzz=.05, curly=.0, cornrows=.02, topknot=.0, mohawk=.04, bald=.0).get(style, 0)
-    line = np.interp(az, [0, .45, .8, 1.15, 1.35, 1.6, 1.95, 2.3, 3.15], [.62, .66 + recess, .58 + recess, .28, -.18, -.2, -.02, -.42, -.52])
+    line = np.interp(az, [0, .4, .75, 1.0, 1.2, 1.32, 1.46, 1.58, 1.95, 2.3, 3.15], [.60, .64 + recess, .60 + recess, .40, .12, -.12, -.36, -.2, -.02, -.42, -.52])
     return el - line, az, el
 def beard_region(P, J, hi, A):
     """Signed-ish masks for beard, moustache, goatee from mouth, jaw and ear landmarks."""
@@ -119,9 +119,11 @@ def paint(sid, f, ao, v):
     B = META['bodies'][sid]; J = {n: np.array(B['joints'][i]) for i, n in enumerate(BONES)}; b = v[:NB]; n = mh.vnormals(b, QUADS); hi = np.array(B['hi']); A = landmarks(v, J); L = f['l'] if f else dict(skin=[.74, .56, .45], ethnicity=dict(african=.3, asian=.1, caucasian=.6), hair='short', hairColor=[.12, .1, .09], beard='none', tattoo='none', age=46); ph = f['p'] if f else dict(muscle=.4, fat=.4)
     P = interp(b); N = interp(n); N /= np.linalg.norm(N, axis=1, keepdims=True); w = lambda *ns: interp(sum(W[:, ID[x]] for x in ns)); base = np.array(L['skin']); dark = 1 - base.mean(); seed = sum(map(ord, sid)) % 97
     lum = base.mean(); pale = np.clip((lum - .45) / .3, 0, 1); red = np.zeros(len(P)); val = np.ones(len(P)); head = w('head', 'jaw', 'eyeL', 'eyeR'); body = 1 - head
+    relief(sid, P, N, J, b, n, ph, w, body)
+    if '--relief' in sys.argv: return
     # large and small mottling
-    val *= 1 + .10 * (fbm(P, 14, 4, seed) - .5) + .05 * (fbm(P, 90, 3, seed + 5) - .5); red += .5 * (fbm(P, 22, 4, seed + 9) - .5)
-    red += interp(CHEEK) * .28 + interp(NOSE) * .5 + interp(EAR) * .45; val *= 1 - .05 * interp(NOSE)
+    val *= 1 + .10 * (fbm(P, 14, 4, seed) - .5) + .05 * (fbm(P, 90, 3, seed + 5) - .5); red += .3 * (fbm(P, 22, 4, seed + 9) - .5)
+    red += interp(CHEEK) * .14 + interp(NOSE) * .28 + interp(EAR) * .2; val *= 1 - .05 * interp(NOSE)
     hands = w(*[x for x in BONES if x.startswith('hand') or x[0] == 'f' and x[1].isdigit()]); feet = w('footL', 'footR', 'toeL', 'toeR'); red += .35 * hands + .35 * feet
     for j, r, k in [('shinL', .075, .45), ('shinR', .075, .45), ('farmL', .055, .5), ('farmR', .055, .5), ('toeL', .05, .25), ('toeR', .05, .25)]:
         c = J[j] + ([0, 0, .05] if 'shin' in j else [0, 0, -.03] if 'farm' in j else [0, 0, 0]); g = np.exp(-((P - c) ** 2).sum(1) / r ** 2); red += k * g; val *= 1 - (.10 + .12 * dark) * g
@@ -131,7 +133,7 @@ def paint(sid, f, ao, v):
     for _ in range(14): acc = np.zeros_like(sv); np.add.at(acc, e[:, 0], sv[e[:, 1]]); sv = .5 * sv + .5 * acc / cnt[:, None]
     ridge = np.clip(((b - sv) * n).sum(1) / .0032, -1, 1); cut = (.20 - .22 * ph['fat']) * body * (1 - hands_feet(P)); val *= 1 + interp(ridge) * np.where(interp(ridge) < 0, cut * 1.25, cut * .55)
     # crevices are darker and redder
-    cav = interp(ao); val *= 1 - .20 * (1 - np.clip(cav * 1.25, 0, 1)); red += .35 * (1 - np.clip(cav * 1.2, 0, 1))
+    cav = interp(ao); val *= 1 - .20 * (1 - np.clip(cav * 1.25, 0, 1)); red += .18 * (1 - np.clip(cav * 1.2, 0, 1))
     # palms and soles: paler, most visibly on dark skin
     palmN = np.zeros(NB)
     for s in 'LR': o = np.array(B['anchors']['hand' + s][1:]); o /= np.linalg.norm(o); palmN += np.clip(n @ o - .15, 0, 1) * sum(W[:, ID[x]] for x in BONES if x.endswith(s) and (x.startswith('hand') or x[0] == 'f' and x[1].isdigit()))
@@ -182,7 +184,30 @@ def paint(sid, f, ao, v):
     oil = np.clip(.42 + .35 * interp(NOSE) + .22 * head * sm(ey + .02, ey + .05, Y) + .12 * w('upper', 'chest', 'deltL', 'deltR') - .25 * pale_m + .35 * lip + .16 * (fbm(P, 40, 3, 70) - .5) - .2 * ink, 0, 1); hairm = np.clip(np.maximum(den, br * {'none': 0, 'stubble': .4}.get(L['beard'], .85)) + brow * .8, 0, 1)
     os.makedirs(OUT, exist_ok=True); im = image(col); Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/{sid}_a.webp', quality=82 if f else 70, method=6)
     m = image(np.stack([np.clip(cav * 1.15, 0, 1), oil, hairm], 1)); m = np.stack([gaussian_filter(m[..., i], .8) for i in range(3)], -1); Image.fromarray((np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f'{OUT}/{sid}_m.webp', quality=78, method=6)
-    print(sid, [os.path.getsize(f'{OUT}/{sid}_{x}.webp') // 1024 for x in 'am'], 'KB')
+    print(sid, [os.path.getsize(f'{OUT}/{sid}_{x}.webp') // 1024 for x in 'amn'], 'KB')
+
+def relief(sid, P, N, J, b, n, ph, w, body):
+    """Anatomy the mesh is too coarse to carry, as slopes along the texture axes: <id>_n.webp (R du, G dv, B groove depth).
+    Starts from the mesh's own ridges, exaggerated, then adds what a lean trained man shows: linea alba and abdominal rows, serratus
+    fingers, pectoral and deltoid borders, the spinal gutter, quadriceps. Everything fades with body fat."""
+    lean = np.clip(1.25 - 2.2 * ph['fat'], .12, 1) * (.55 + .5 * ph['muscle']); q = QUADS; e = np.concatenate([q[:, [i, (i + 1) % 4]] for i in range(4)]); e = np.concatenate([e, e[:, ::-1]]); cnt = np.bincount(e[:, 0], minlength=NB); H = np.zeros(NB); sv = b.copy(); done = 0
+    for it, k in ((4, .7), (14, .55), (34, .22)):
+        while done < it: acc = np.zeros_like(sv); np.add.at(acc, e[:, 0], sv[e[:, 1]]); sv = .5 * sv + .5 * acc / cnt[:, None]; done += 1
+        H += np.clip(((b - sv) * n).sum(1), -.006, .006) * k
+    h = interp(H) * body * (1 - .8 * hands_feet(P)) * (.6 + .6 * lean); G = np.zeros(len(P)); X, Y, Z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; k = b[:, 1].max() / 1.8; line = lambda d, s: np.exp(-(d / s) ** 2)
+    front = np.clip(N[:, 2] * 1.6 - .2, 0, 1) * w('spine1', 'spine2', 'spine3', 'chest', 'hips'); y0, y1 = J['spine1'][1] + .035 * k, J['chest'][1] + .055 * k; ab = sm(y0 - .06 * k, y0, Y) * sm(y1 + .03 * k, y1 - .01, Y) * front
+    G += ab * (1.0 * line(P[:, 0], .0055 * k) + .75 * line(X - (.060 + .012 * (Y - y0) / (y1 - y0)) * k, .010 * k))
+    for i, t in enumerate((.30, .58, .84)): G += ab * .8 * line(Y - (y0 + (y1 - y0) * t) - .10 * X * (1 if i else .3), .0055 * k) * sm(.066 * k, .052 * k, X) * sm(.0, .008, X)
+    side = w('chest', 'spine3', 'upper') * np.clip(np.abs(N[:, 0]) * 1.5 - .3, 0, 1) * sm(J['upper'][2] - .02, J['upper'][2] + .05, Z); u = (Y - J['chest'][1]) / (.034 * k) + (Z - J['upper'][2]) * 14; G += .55 * side * sm(-.5, .3, u) * sm(4.4, 3.4, u) * np.clip(np.cos(u * 2 * np.pi) - .1, 0, 1)
+    pec = J['chest'][1] + .115 * k; G += .8 * w('chest', 'upper') * np.clip(N[:, 2] * 2, 0, 1) * line(Y - pec + .35 * np.clip(X - .10 * k, -.1, .02), .009 * k) * sm(.155 * k, .12 * k, X) * sm(.0, .03, X); G += .6 * w('chest', 'upper') * np.clip(N[:, 2] * 2, 0, 1) * line(P[:, 0], .007 * k) * sm(pec - .02, pec + .02, Y)
+    G += .8 * w('spine1', 'spine2', 'spine3', 'chest', 'upper') * np.clip(-N[:, 2] * 2, 0, 1) * line(P[:, 0], .010 * k)
+    for s in 'LR':
+        sg = 1 if s == 'L' else -1; a, c = J['uarm' + s], J['farm' + s]; ax = (c - a) / np.linalg.norm(c - a); q_ = P - a; t = q_ @ ax / np.linalg.norm(c - a); r = q_ - (q_ @ ax)[:, None] * ax; lat = r @ np.cross(ax, [0, 0, 1]) * sg; arm = w('uarm' + s, 'uarmT' + s, 'delt' + s); G += arm * (.7 * line(t - .46 - .9 * np.abs(lat), .035) * sm(.05, .3, t) + .7 * line(r[:, 2], .006 * k) * sm(.42, .55, t) * sm(.98, .85, t))
+        a, c = J['thigh' + s], J['shin' + s]; t = (a[1] - Y) / (a[1] - c[1]); cx = a[0] + (c[0] - a[0]) * t; dx = (P[:, 0] - cx) * sg; th = w('thigh' + s) * np.clip(N[:, 2] * 1.6, 0, 1); G += th * .6 * (line(dx - .028 * k + .03 * t, .007 * k) * sm(.35, .6, t) + line(dx + .030 * k - .02 * t, .007 * k) * sm(.45, .7, t)) * sm(1.0, .92, t); calf = w('shin' + s) * np.clip(-N[:, 2] * 1.8, 0, 1); tc = (c[1] - Y) / (c[1] - J['foot' + s][1]); G += calf * .7 * (line(P[:, 0] - (c[0] + (J['foot' + s][0] - c[0]) * tc), .006 * k) * sm(.5, .3, tc) + line(tc - .46 - 3 * np.abs(P[:, 0] - c[0]) ** 1.2, .03))
+    G = np.clip(G, 0, 1.4) * lean * body; T = 1024; hi = gaussian_filter(image(h), 8) * 1.25 - .0021 * gaussian_filter(image(G), 2.4); gi = gaussian_filter(image(G), 2.0)
+    A3 = b[TRI]; ar3 = np.linalg.norm(np.cross(A3[:, 1] - A3[:, 0], A3[:, 2] - A3[:, 0]), axis=1); U3 = UV[TUV]; d1, d2 = U3[:, 1] - U3[:, 0], U3[:, 2] - U3[:, 0]; arU = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]); per = np.sqrt(np.maximum(arU, 1e-12) / np.maximum(ar3, 1e-12)); vs = np.zeros(NB); vc = np.zeros(NB); np.add.at(vs, TRI.ravel(), np.repeat(per, 3)); np.add.at(vc, TRI.ravel(), 1); uvm = gaussian_filter(image(interp(vs / np.maximum(vc, 1))), 4)
+    gx = (np.roll(hi, -1, 1) - np.roll(hi, 1, 1)) * .5 * SIZE * uvm; gy = (np.roll(hi, -1, 0) - np.roll(hi, 1, 0)) * .5 * SIZE * uvm; m = np.zeros((SIZE, SIZE), np.float32); m[YS, XS] = 1; m = np.clip(gaussian_filter(m, 3) * 2 - 1, 0, 1)
+    o = np.stack([np.clip(-gx * m * .8, -.5, .5) + .5, np.clip(-gy * m * .8, -.5, .5) + .5, np.clip(gi, 0, 1)], -1); Image.fromarray((np.clip(o, 0, 1) * 255 + .5).astype(np.uint8)).resize((T, T), Image.LANCZOS).save(f'{OUT}/{sid}_n.webp', quality=90, method=6)
 
 def detail():
     """Tiling pore/crease normal map: many small pits joined by a faint net of creases."""
@@ -192,7 +217,7 @@ def detail():
     Image.fromarray(np.stack([(n[..., 0] * .5 + .5) * 255, (n[..., 1] * .5 + .5) * 255, hh * 255], -1).astype(np.uint8)).save(f'{OUT}/detail_n.webp', quality=88, method=6)
 
 def main():
-    R = roster(); ids = sys.argv[1:] or list(META['bodies']); exe = '/tmp/cagework_ao'; subprocess.run(['g++', '-O3', '-o', exe, f'{HERE}/ao.cpp'], check=True); os.makedirs(OUT, exist_ok=True)
+    R = roster(); ids = [x for x in sys.argv[1:] if x[0] != '-'] or list(META['bodies']); exe = '/tmp/cagework_ao'; subprocess.run(['g++', '-O3', '-o', exe, f'{HERE}/ao.cpp'], check=True); os.makedirs(OUT, exist_ok=True)
     for sid in ids:
         v = np.load(f'/tmp/cagework_{sid}.npy'); b = v[:NB]; n = mh.vnormals(b, QUADS); b.astype(np.float32).tofile('/tmp/ao_v'); n.astype(np.float32).tofile('/tmp/ao_n'); TRI.astype(np.uint32).tofile('/tmp/ao_t'); subprocess.run([exe, '/tmp/ao_v', '/tmp/ao_n', '/tmp/ao_t', '/tmp/ao_o', '160', '.35'], check=True)
         paint(sid, R.get(sid), np.fromfile('/tmp/ao_o', np.float32), v)

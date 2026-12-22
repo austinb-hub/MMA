@@ -83,7 +83,7 @@ export function surfaceNormal(o: Vec, b: BodySolver, name: string): Vec {
 }
 
 /** Push torsos apart and off the canvas. Returns the largest overlap found. */
-export function separate(top: BodySolver, bot: BodySolver, gt: Goals, gb: Goals, slack = 0.02): number {
+export function separate(top: BodySolver, bot: BodySolver, gt: Goals, gb: Goals, slack = 0.04): number {
   let worst = 0; vset(A, 0, 0, 0); let n = 0;
   for (const p of top.caps.torso) for (const q of bot.caps.torso) {
     if (p.name === 'neck' || q.name === 'neck') continue; segSeg(HIT, p.a, p.b, q.a, q.b); const d = p.r + q.r - slack - HIT.d; if (d > 0) { if (d > worst) worst = d; vmad(A, A, HIT.n, d); n++; }

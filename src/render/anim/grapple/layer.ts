@@ -55,7 +55,8 @@ export class GrappleLayer {
   }
   private settled(s: MatchState, from: PairKeyGoals): void {
     const g = s.grapple, sub = g.sub, pp = this.pp, d = sub.id ? SUBS_AT[`${sub.id}:${g.pos}:${sub.attacker === g.top ? 'top' : 'bottom'}`] ?? SUBS_AT[`${sub.id}:${g.pos}`] ?? SUBS[sub.id as keyof typeof SUBS] : undefined;
-    if (!d || sub.stage === SubStage.None) { const u = POSES_UP[g.pos as Pos], want = u ? 1 - g.pressure : 0; this.up += (want - this.up) * (1 - Math.exp(-this.dt * 5)); if (u && this.up > 0.01) pp.mix(from, this.fs, pp.key('', u, g.top, g.side === 1), this.fs, smooth(0, 1, this.up)); else pp.mix(from, this.fs, from, this.fs, 0); return; }
+    if (!d || sub.stage === SubStage.None) { const u = POSES_UP[g.pos as Pos], want = u ? smooth(0.6, 0.15, g.pressure) : 0; // he only sits up when he has stopped driving his weight in
+      this.up += (want - this.up) * (1 - Math.exp(-this.dt * 5)); if (u && this.up > 0.01) pp.mix(from, this.fs, pp.key('', u, g.top, g.side === 1), this.fs, smooth(0, 1, this.up)); else pp.mix(from, this.fs, from, this.fs, 0); return; }
     this.up = 0;
     const m = g.side === 1, K = [from, pp.key('', d.setup, g.top, m), pp.key('', d.locked, g.top, m), pp.key('', d.finishing, g.top, m)], i = Math.min(3, sub.stage), u = smooth(0, 1, sat(sub.progress * 1.15) * (1 - 0.3 * sub.defense)); pp.mix(K[i - 1], this.fs, K[i], this.fs, u);
   }
@@ -65,7 +66,7 @@ export class GrappleLayer {
     for (let i = 0; i < 2; i++) {
       const G = this.f[i].g, top = i === g.top, t = v[i].tick / 60, k = this.f[i].rig.k, q = this.strain * (top ? 0.8 : 1.15) * (0.6 + 0.4 * v[i].s.stamina), ph = i * 2.4; // two men never strain in time
       const n = (f: number, o: number): number => Math.sin(t * f + o + ph) * 0.55 + Math.sin(t * f * 1.83 + o * 2.1 + ph) * 0.45, quiver = this.strain > 0.7 ? Math.sin(t * 47 + ph) * 0.0025 * (this.strain - 0.7) : 0;
-      G.pelvis[0] += (0.016 * n(3.1, 0) + quiver) * q * k; G.pelvis[2] += 0.016 * n(2.6, 1.3) * q * k; G.pelvis[1] += 0.008 * n(3.7, 2) * q * k - (top && !POSITIONS[g.pos].standing ? 0.02 * g.pressure : 0);
+      G.pelvis[0] += (0.016 * n(3.1, 0) + quiver) * q * k; G.pelvis[2] += 0.016 * n(2.6, 1.3) * q * k; G.pelvis[1] += 0.008 * n(3.7, 2) * q * k - (top && !POSITIONS[g.pos].standing ? 0.04 * g.pressure : 0);
       const tilt = (o: Quat, ax: number, ay: number, az: number): void => { vset(X, ax, ay, az); const l = Math.hypot(ax, ay, az); if (l < 1e-5) return; vset(X, ax / l, ay / l, az / l); qrot(X, o, X); qaxis(Q, X[0], X[1], X[2], l); qmul(Q2, Q, o); o.set(Q2); };
       tilt(G.pelvisQ, 0.05 * n(2.3, 0.4) * q, 0.05 * n(1.9, 3) * q, 0); tilt(G.chestQ, 0.06 * n(2.9, 0.7) * q, 0.07 * n(2.2, 2.2) * q, 0.05 * n(2.6, 4) * q); tilt(G.headQ, 0.06 * n(2.1, 5) * q, 0.09 * n(1.7, 1) * q, 0);
       // broken posture folds a man, good frames open him

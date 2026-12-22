@@ -124,7 +124,7 @@ export class FighterAnim {
     const spin = spec?.spin ?? 0, env = spec ? (spin ? smooth(-0.5, -0.08, tau) * (1 - smooth(0.12, 0.5, tau)) : smooth(-1, -0.45, tau) * (1 - smooth(0.32, 1, tau))) : 0;
     const peak = spec ? smooth(-0.6, 0, tau) * (1 - smooth(0.12, 0.8, tau)) : 0, load = spec ? Math.sin(Math.PI * sat((tau + 1) / 0.75)) * (tau < -0.25 ? 1 : 0) : 0, missed = a.resolved === HitResult.Miss || a.resolved < 0;
     // captured strikes are slower than fighters': spend less of the time arriving and more of it hidden
-    const tc = tau < 0 ? Math.max(-1, tau) * (kick ? 0.52 : 0.78) : tau;
+    const tc = tau < 0 ? Math.max(-1, tau) * (kick ? 0.52 : 0.78) : kick ? Math.min(1, tau * 1.5) : tau;
     const over = spec && missed ? smooth(0, 0.16, tau) * (1 - smooth(0.2, 0.7, tau)) : 0;
 
     // ---------------------------------------------------------------- feet
@@ -185,7 +185,7 @@ export class FighterAnim {
     this.keepLegs(held);
 
     // ---------------------------------------------------------------- head: exactly where the sim hurts it
-    qeuler(g.headQ, v.yaw + E * chYaw * 0.18, 0.2 + 0.06 * this.guardW + 0.03 * n1, 0);
+    qeuler(g.headQ, v.yaw + E * chYaw * 0.18, 0.15 + 0.06 * this.guardW + 0.03 * n1, 0);
     if (spin && Math.abs(tau) < 0.9) { const y = this.spinAt(spin, tau), lag = clampN(y, -7, 7); qaxis(Q1, 0, 1, 0, e * (lag < -Math.PI ? y : y * 0.9)); qmul(g.headQ, Q1, g.headQ); }
     this.lookAt(oppPos, v, spin !== 0 && Math.abs(tau) < 0.55 ? 0 : 1);
     this.reactHead(v);
@@ -208,10 +208,11 @@ export class FighterAnim {
     else { S.trunk(g); S.limbs(g, opp); this.weaponError = 0; }
     this.eyes(oppPos); if (held >= 0) this.wasHeld = held;
   }
+  /** Radians the eyes are raised in their sockets: the upper lid goes with them. */ gazeUp = 0;
   /** The chin is down, so the eyes look out from under the brow at the other man. */
   private eyes(o: Vec): void {
     const P = this.pose, id = this.rig.id, W = P.W[id.head]; vsub(A, o, P.P[id.eyeL]); if (norm(A) < 0.1) return; qconj(Q1, W); qrot(A, Q1, A);
-    qeuler(Q2, clampN(Math.atan2(A[0], A[2]), -0.45, 0.45), clampN(-Math.asin(clampN(A[1], -1, 1)), -0.2, 0.25), 0); qmul(P.W[id.eyeL], W, Q2); qmul(P.W[id.eyeR], W, Q2);
+    qeuler(Q2, clampN(Math.atan2(A[0], A[2]), -0.45, 0.45), clampN(-Math.asin(clampN(A[1], -1, 1)), -0.42, 0.25), 0); this.gazeUp = Math.max(0, Math.asin(clampN(A[1], -1, 1))); qmul(P.W[id.eyeL], W, Q2); qmul(P.W[id.eyeR], W, Q2);
   }
 
   /** Spin angle over the strike: all the way round by the end. */
@@ -249,14 +250,14 @@ export class FighterAnim {
 
   private lookAt(o: Vec, v: FView, w: number): void {
     if (w <= 0) return; vset(A, o[0] - v.x, 0, o[2] - v.z); if (norm(A) < 0.2) return; const y = Math.atan2(A[0], A[2]), h = neutralHeadY(this.def) + v.hy, pitch = clampN((h - o[1]) * 0.7, -0.35, 0.6);
-    qeuler(Q1, y, 0.2 + pitch, 0.05 * this.leadBlend); qslerp(this.g.headQ, this.g.headQ, Q1, w * 0.85);
+    qeuler(Q1, y, 0.14 + pitch, 0.05 * this.leadBlend); qslerp(this.g.headQ, this.g.headQ, Q1, w * 0.85);
   }
 
   /** Move hips and bend the trunk until the head is at `t`. */
   placeHead(t: Vec, w: number): void {
     const g = this.g, S = this.solver, P = S.pose, id = this.rig.id;
-    for (let it = 0; it < 3; it++) {
-      S.trunk(g); this.headCentre(A, P); vsub(B, t, A); vmul(B, B, w); const el = len(B); if (el < 0.002) break; if (el > 0.5) vmul(B, B, 0.5 / el);
+    for (let it = 0; it < 6; it++) {
+      S.trunk(g); this.headCentre(A, P); vsub(B, t, A); vmul(B, B, w); const el = len(B); if (el < 0.004) break; if (el > 0.5) vmul(B, B, 0.5 / el);
       // knees take the height, hips a little of the travel, the spine the rest
       const down = B[1] < 0 ? 0.62 : 0.8; g.pelvis[0] += B[0] * 0.24; g.pelvis[2] += B[2] * 0.24; g.pelvis[1] += B[1] * down;
       vsub(C, A, P.P[id.spine1]); const lever = Math.max(0.35, len(C)); vset(D2, B[0] * 0.76, B[1] * (1 - down), B[2] * 0.76); cross(E3, C, D2); vmul(E3, E3, 1 / (lever * lever));
@@ -327,7 +328,7 @@ export class FighterAnim {
     S.trunk(g); const def = kick ? R.leg[s] : R.arm[s], reach = kick ? R.legLen : R.armLen, root = P.P[def.root];
     // the free path: the captured limb, hung on this body
     const kk = kick ? ('f' + L) as 'fL' : ('h' + L) as 'hL', pk = kick ? ('fp' + L) as 'fpL' : ('hp' + L) as 'hpL', we = kick ? smooth(-0.92, -0.5, tau) * (1 - smooth(0.3, 0.75, tau)) : smooth(-0.9, -0.4, tau) * (1 - smooth(0.3, 0.85, tau));
-    const tc = tau < 0 ? Math.max(-1, tau) * (kick ? 0.52 : 0.78) : tau; clip.vec(A, kk, sp.spin ? Math.max(tc, -0.55) : tc, m); vmul(A, A, reach); qrot(A, QH, A); vadd(A, A, root); clip.vec(B, pk, tc, m); qrot(B, QH, B);
+    const tc = tau < 0 ? Math.max(-1, tau) * (kick ? 0.52 : 0.78) : kick ? Math.min(1, tau * 1.5) : tau; clip.vec(A, kk, sp.spin ? Math.max(tc, -0.55) : tc, m); vmul(A, A, reach); qrot(A, QH, A); vadd(A, A, root); clip.vec(B, pk, tc, m); qrot(B, QH, B);
     if (sp.free) { qaxis(Q1, 0, 1, 0, v.yaw + e * this.spinAt(sp.spin!, tau)); const open = smooth(-0.55, 0, tau); vset(A, sd * mix(-0.04, 0.45, open), -0.06, mix(0.2, 0.05, open)); qrot(A, Q1, A); vadd(A, A, root); vset(B, sd * 0.9, -0.25, 0.1); qrot(B, Q1, B); }
     if (sp.spin && tau < -0.3) { const w = 1 - smooth(-0.6, -0.3, tau); vlerp(A, A, kick ? this.feet.f[s].ankle : g.pos[s], w); if (kick) { qaxis(Q1, 0, 1, 0, e * this.spinAt(sp.spin, tau)); vset(C, sd * 0.13 * k, 0.12 * k, -0.12 * k); qrot(C, Q1, C); vadd(C, C, vset(F3, v.x, 0, v.z)); vlerp(A, A, C, w * smooth(-0.95, -0.7, tau)); } }
     if (!kick && sp.pole) { vset(C, sd * sp.pole[0], sp.pole[1], sp.pole[2]); qrot(C, QH, C); norm(C); vlerp(B, B, C, sp.palm === 'down' ? 0.96 : 0.8); }

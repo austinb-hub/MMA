@@ -8,7 +8,7 @@ export const REFEREE = 'referee';
 export interface KitMeta { kv: number; kt: number; ev: number; et: number; hv: number; ht: number; drop: number }
 export interface FighterAssets {
   id: string; rig: Rig; body: THREE.BufferGeometry; kit: THREE.BufferGeometry; eyes: THREE.BufferGeometry; hair: THREE.BufferGeometry | null;
-  albedo: THREE.Texture; masks: THREE.Texture; kitMap: THREE.Texture;
+  albedo: THREE.Texture; relief: THREE.Texture; masks: THREE.Texture; kitMap: THREE.Texture;
 }
 const url = (p: string): string => `${import.meta.env.BASE_URL}assets/${p}`;
 const bin = async (p: string): Promise<ArrayBuffer> => { const r = await fetch(url(p)); if (!r.ok) throw new Error(`asset ${p}: ${r.status}`); return r.arrayBuffer(); };
@@ -33,6 +33,8 @@ export const loadShared = (): Promise<Shared> => (shared ??= (async () => {
   const r = new Reader(sh); return { raw, index: r.u16(raw.tris * 3), of: r.u16(raw.verts), uv: r.u16(raw.verts * 2), bi: r.u8(raw.verts * 4), bw: r.u8(raw.verts * 4), kit, clips: new ClipLibrary(clips), detail };
 })());
 
+/** Index of the first vertex at each position. */
+function weld(p: Float32Array): Uint32Array { const m = new Map<string, number>(), o = new Uint32Array(p.length / 3); for (let i = 0; i < o.length; i++) { const k = `${Math.round(p[i * 3] * 2e4)},${Math.round(p[i * 3 + 1] * 2e4)},${Math.round(p[i * 3 + 2] * 2e4)}`, h = m.get(k); if (h === undefined) m.set(k, i); o[i] = h ?? i; } return o; }
 /** Area-weighted normals over welded positions, so texture seams do not show in the lighting. */
 export function weldedNormals(pos: Float32Array, index: ArrayLike<number>, of?: ArrayLike<number>): Float32Array {
   const n = new Float32Array(pos.length), at = of ? (i: number): number => of[i] : (i: number): number => i, acc = new Float32Array(pos.length);
@@ -49,7 +51,7 @@ const big = new THREE.Sphere(new THREE.Vector3(), 50);
 export function loadFighter(id: string): Promise<FighterAssets> {
   let p = cache.get(id); if (p) return p;
   p = (async () => {
-    const S = await loadShared(), [b, k, albedo, masks, kitMap] = await Promise.all([bin(`bodies/${id}.bin`), bin(`kit/${id}.bin`), texture(`skin/${id}_a.webp`, true), texture(`skin/${id}_m.webp`, false), texture(`kit/${id}_k.webp`, true)]);
+    const S = await loadShared(), [b, k, albedo, masks, relief, kitMap] = await Promise.all([bin(`bodies/${id}.bin`), bin(`kit/${id}.bin`), texture(`skin/${id}_a.webp`, true), texture(`skin/${id}_m.webp`, false), texture(`skin/${id}_n.webp`, false), texture(`kit/${id}_k.webp`, true)]);
     const rb = S.raw.bodies[id], V = S.raw.verts, NP = S.raw.positions, r = new Reader(b), q = r.u16(NP * 3), ex = r.i8(NP * 9), pos = new Float32Array(V * 3), face = [0, 1, 2].map(() => new Int8Array(V * 4));
     for (let i = 0; i < V; i++) { const s = S.of[i]; for (let c = 0; c < 3; c++) { pos[i * 3 + c] = rb.lo[c] + (q[s * 3 + c] / 65535) * (rb.hi[c] - rb.lo[c]); for (let e = 0; e < 3; e++) face[e][i * 4 + c] = ex[s * 9 + e * 3 + c]; } }
     const M = S.kit[id], R = new Reader(k), kv = R.f32(M.kv * 3), kuv = R.f32(M.kv * 2), kbi = R.u8(M.kv * 4), kbw = R.u8(M.kv * 4), km = R.u8(M.kv * 4), kt = R.u32(M.kt * 3), ev = R.f32(M.ev * 3), euv = R.f32(M.ev * 2), et = R.u32(M.et * 3), es = R.u32(M.ev);
@@ -58,10 +60,10 @@ export function loadFighter(id: string): Promise<FighterAssets> {
     const drop = R.u8(Math.ceil(raw(S) / 8)), quads = raw(S), keep = new Uint16Array((quads - M.drop) * 6); let o = 0;
     for (let f = 0; f < quads; f++) if (!(drop[f >> 3] & (128 >> (f & 7)))) for (const t of [f * 2, f * 2 + 1]) for (let c = 0; c < 3; c++) keep[o++] = S.index[t * 3 + c];
     const body = new THREE.BufferGeometry(); body.setAttribute('position', attr(pos, 3)); body.setAttribute('normal', attr(weldedNormals(pos, S.index, S.of), 3)); body.setAttribute('uv', attr(S.uv, 2, true)); bones(body, S.bi, S.bw); ['mLid', 'mBrow', 'mLip'].forEach((n, i) => body.setAttribute(n, attr(face[i], 4, true))); body.setIndex(new THREE.BufferAttribute(keep, 1)); body.boundingSphere = big;
-    const kit = new THREE.BufferGeometry(); kit.setAttribute('position', attr(kv, 3)); kit.setAttribute('normal', attr(weldedNormals(kv, kt), 3)); kit.setAttribute('uv', attr(kuv, 2)); kit.setAttribute('mat2p', attr(km, 4, true)); bones(kit, kbi, kbw); kit.setIndex(new THREE.BufferAttribute(kt, 1)); kit.boundingSphere = big;
+    const kit = new THREE.BufferGeometry(); kit.setAttribute('position', attr(kv, 3)); kit.setAttribute('normal', attr(weldedNormals(kv, kt, weld(kv)), 3)); kit.setAttribute('uv', attr(kuv, 2)); kit.setAttribute('mat2p', attr(km, 4, true)); bones(kit, kbi, kbw); kit.setIndex(new THREE.BufferAttribute(kt, 1)); kit.boundingSphere = big;
     const eyes = new THREE.BufferGeometry(), rig = new Rig(S.raw, rb), eb = new Uint8Array(M.ev * 4), ew = new Uint8Array(M.ev * 4); for (let i = 0; i < M.ev; i++) { eb[i * 4] = rig.id[es[i] ? 'eyeR' : 'eyeL']; ew[i * 4] = 255; }
     eyes.setAttribute('position', attr(ev, 3)); eyes.setAttribute('normal', attr(weldedNormals(ev, et), 3)); eyes.setAttribute('uv', attr(euv, 2)); bones(eyes, eb, ew); eyes.setIndex(new THREE.BufferAttribute(et, 1)); eyes.boundingSphere = big;
-    return { id, rig, body, kit, eyes, hair, albedo, masks, kitMap };
+    return { id, rig, body, kit, eyes, hair, albedo, masks, relief, kitMap };
   })();
   cache.set(id, p); p.catch(() => cache.delete(id)); return p;
 }

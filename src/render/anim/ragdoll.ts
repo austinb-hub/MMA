@@ -58,14 +58,18 @@ export class Ragdoll {
       if (opp) for (const c of [...opp.torso, ...opp.legs]) { vsub(A, c.b, c.a); vsub(B, x, c.a); const t = Math.max(0, Math.min(1, (A[0] * B[0] + A[1] * B[1] + A[2] * B[2]) / Math.max(1e-6, A[0] * A[0] + A[1] * A[1] + A[2] * A[2]))); vmad(C, c.a, A, t); vsub(C, x, C); const d = len(C), m = c.r + r * 0.8; if (d < m && d > 1e-4) vmad(x, x, C, ((m - d) / d) * 0.5); }
     }
   }
+  /** Which way the middle joint points. A straight limb has no answer of its own, so it keeps the last one. */
+  private poleOf(pole: Vec, mid: Vec, root: Vec, axis: Vec): void {
+    vsub(B, mid, root); const d = B[0] * axis[0] + B[1] * axis[1] + B[2] * axis[2]; vmad(B, B, axis, -d); const l = len(B); vcopy(C, pole); if (perp(C, axis) < 1e-3) { if (l > 1e-4) vmul(pole, B, 1 / l); return; } const w = Math.min(1, l / 0.05); for (let k = 0; k < 3; k++) pole[k] = C[k] * (1 - w) + (l > 1e-5 ? B[k] / l : 0) * w; norm(pole);
+  }
   /** Masses -> goals. */
   goals(g: Goals, limp: number): void {
     const x = this.x, r = this.rig; vlerp(g.pelvis, x[P.HL], x[P.HR], 0.5); vsub(X, x[P.HL], x[P.HR]); norm(X); vsub(Y, x[P.SP], g.pelvis); perp(Y, X); cross(Z, X, Y); qbasis(g.pelvisQ, X, Y, Z);
     vsub(X, x[P.SL], x[P.SR]); norm(X); vsub(Y, x[P.UP], x[P.SP]); perp(Y, X); cross(Z, X, Y); qbasis(g.chestQ, X, Y, Z);
     vsub(Y, x[P.HD], x[P.UP]); norm(Y); vcopy(A, Z); vmad(A, A, X, 0.45 * limp); perp(A, Y); qlook(g.headQ, A, Y);
     for (let s = 0; s < 2; s++) {
-      const sh = x[P.SL + s], el = x[P.EL + s], w = x[P.WL + s], hp = x[P.HL + s], kn = x[P.KL + s], an = x[P.AL + s], to = x[P.TL + s]; vcopy(g.pos[s], w); vsub(A, w, sh); norm(A); vsub(B, el, sh); perp(B, A); vcopy(g.pole[s], B); g.d[lo(s) + L_QW] = 0;
-      vsub(A, w, el); norm(A); vmad(g.pos[s], g.pos[s], A, 0.07 * r.k); vcopy(g.pos[2 + s], an); vsub(A, an, hp); norm(A); vsub(B, kn, hp); perp(B, A); vcopy(g.pole[2 + s], B); vsub(A, to, an); norm(A); vsub(B, kn, an); norm(B); qlook(TQ, A, B); g.q[2 + s].set(TQ); g.d[lo(2 + s) + L_QW] = 0.8; g.d[CURL + s] = 0.38; g.d[THUMB + s] = 0.25;
+      const sh = x[P.SL + s], el = x[P.EL + s], w = x[P.WL + s], hp = x[P.HL + s], kn = x[P.KL + s], an = x[P.AL + s], to = x[P.TL + s]; vcopy(g.pos[s], w); vsub(A, w, sh); norm(A); this.poleOf(g.pole[s], el, sh, A); g.d[lo(s) + L_QW] = 0;
+      vsub(A, w, el); norm(A); vmad(g.pos[s], g.pos[s], A, 0.07 * r.k); vcopy(g.pos[2 + s], an); vsub(A, an, hp); norm(A); this.poleOf(g.pole[2 + s], kn, hp, A); vsub(A, to, an); norm(A); vsub(B, kn, an); norm(B); qlook(TQ, A, B); g.q[2 + s].set(TQ); g.d[lo(2 + s) + L_QW] = 0.8; g.d[CURL + s] = 0.38; g.d[THUMB + s] = 0.25;
     }
     g.d[HUNCH] = 0.05; g.d[JAW] = 0.35 * limp; g.d[LID] = limp;
   }
