@@ -151,8 +151,8 @@ export class OnlineSession implements MatchSession {
       rb.addRecords(p.first, me ? own : p.opp, me ? p.opp : own);
     }
     if (p.hashTick) rb.expectHash(p.hashTick, p.hash);
-    this.correct(() => rb.reconcile());
-    if (rb.desynced) this.askSync(now);
+    // The prediction is repaired once per picture, in advance(): a slow machine finds a dozen packets waiting, and rebuilding for each
+    // of them would make it slower still.
   }
 
   private askSync(now: number): void { if (now - this.syncAsked > 500) { this.syncAsked = now; this.port.requestSync(); } }
@@ -177,6 +177,8 @@ export class OnlineSession implements MatchSession {
     const rb = this.rb, p = this.packet;
     this.smooth.decay(dt); this.viewFresh = false;
     const stopped = !p || p.paused || p.loading;
+    this.correct(() => rb.reconcile());
+    if (rb.desynced) this.askSync(now);
     if (!stopped && this.clock.ready) {
       this.clock.update(now);
       let target = Math.floor(this.clock.position);
