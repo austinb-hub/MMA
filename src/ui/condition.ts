@@ -29,7 +29,7 @@ const LINES: [number, string[], number][] = [[0, ['neck', 'head'], 0.05], [1, ['
 /** Seconds between two pictures of the same face, however fast it changes. */
 const FACE_GAP = 0.7;
 
-export interface Condition { el: HTMLElement; /** `f` is confirmed, `now` what is on the screen this instant (for the flash of a hit). */ update(f: FighterState, now: FighterState, tick: number, dt: number): void }
+export interface Condition { el: HTMLElement; /** `f` is confirmed, so nothing here is ever taken back, not even the flash of a hit. */ update(f: FighterState, tick: number, dt: number): void }
 export function condition(who: 0 | 1, photograph: Photograph | undefined): Condition {
   const face = h('canvas', { class: 'face' }), body = h('canvas', { class: 'whole' }), el = h('div', { class: 'cond2', 'aria-hidden': 'true' }, face, body), struck = toggler(face, 'hit');
   /** The body as it was photographed: brightness and coverage per pixel, and how much each pixel belongs to each part. */
@@ -51,13 +51,13 @@ export function condition(who: 0 | 1, photograph: Photograph | undefined): Condi
     for (let i = 0; i < alpha.length; i++) { if (!alpha[i]) continue; let r = 0, g = 0, b = 0; for (let p = 0; p < c.length; p++) { const s = share[i * c.length + p]; r += c[p][0] * s; g += c[p][1] * s; b += c[p][2] * s; } const l = lum[i] * 0.86; o[i * 4] = r * l; o[i * 4 + 1] = g * l; o[i * 4 + 2] = b * l; o[i * 4 + 3] = alpha[i]; }
     ctx.putImageData(img, 0, 0);
   };
-  return { el, update(f, now, tick, dt) {
+  return { el, update(f, tick, dt) {
     faceWait -= dt;
     if ((sizeWait -= dt) <= 0) {
       sizeWait = 0.5; const k = Math.min(3, devicePixelRatio || 1);
       for (const [c, kind] of [[face, 'face'], [body, 'body']] as const) { const w = Math.round(c.clientWidth * k), hh = Math.round(c.clientHeight * k); if (!w || (c.width === w && c.height === hh && c.dataset.taken)) continue; if (!photograph) return; c.width = w; c.height = hh; c.dataset.taken = '1'; if (kind === 'body') { plate = null; photograph(who, 'body', c, develop); } else faceKey = ''; }
     }
-    const r = now.react, lit = r.t < 14 && r.mag > 0.12 && (r.result === HitResult.Clean || r.result === HitResult.Partial) ? OF_REGION[r.region] ?? -1 : -1, step = (v: number): number => Math.round(v * 24);
+    const r = f.react, lit = r.t < 14 && r.mag > 0.12 && (r.result === HitResult.Clean || r.result === HitResult.Partial) ? OF_REGION[r.region] ?? -1 : -1, step = (v: number): number => Math.round(v * 24);
     struck(lit === 0); const levels = PARTS.map((p) => step(f.body[p])).concat(step(f.body.trauma)).join(), key = `${levels}/${lit}`; if (plate && key !== bodyKey) { bodyKey = key; colour(f, lit); }
     let look = `${Math.floor(tick / 900)}/${step(f.body.bleed)}`; for (let k = 0; k <= Spot.RightEar; k++) look += `,${step(f.cuts[k])}.${step(f.swelling[k])}.${step(f.bruises[k])}`;
     if (look !== faceKey && faceWait <= 0 && face.dataset.taken && photograph) { faceKey = look; faceWait = FACE_GAP; photograph(who, 'face', face); }

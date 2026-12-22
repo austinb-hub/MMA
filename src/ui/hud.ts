@@ -69,7 +69,7 @@ export class Hud {
     sure.fighters.forEach((c, i) => {
       const u = this.sides[i], f = i === this.me ? s.fighters[i] : c;
       const have = Math.round(f.stamina * 100);
-      u.stamina(`${have}%`); u.lost(`${100 - Math.round(f.staminaMax * 100)}%`); u.low(f.stamina < 0.25); u.cond.update(c, s.fighters[i], sure.tick, dt);
+      u.stamina(`${have}%`); u.lost(`${100 - Math.round(f.staminaMax * 100)}%`); u.low(f.stamina < 0.25); u.cond.update(c, sure.tick, dt);
       // With nothing to report the line names the bar above it, which is how a newcomer learns what it is.
       // It changes on the beat of the fight's clock, so both players read the same words at the same moment.
       const beat = Math.floor(sure.tick / 48), n = beat === u.noteAt ? this.notes[i] : (this.notes[i] = conditionNote(c, c.stance === Stance.Orthodox)); u.noteAt = beat; u.note(n || `Stamina ${have}%`); u.soft(!n);

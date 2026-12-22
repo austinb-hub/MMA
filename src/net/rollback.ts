@@ -45,7 +45,7 @@ export class Rollback {
   private hashes = new Map<number, number>();
   private dirty = false;
 
-  constructor(config: MatchConfig, snap: Snapshot, private me: 0 | 1, private ledger: EventLedger) {
+  constructor(private readonly config: MatchConfig, snap: Snapshot, private me: 0 | 1, private ledger: EventLedger) {
     this.conf = createMatch(config); this.pred = createMatch(config); this.prev = createMatch(config);
     for (const s of [this.conf, this.pred, this.prev]) copyState(snap.state, s);
     this.confTick = this.predTick = this.authTick = snap.tick;
@@ -112,6 +112,21 @@ export class Rollback {
     else { inp[this.me] = this.local[k]; inp[foe] = guessInput(this.last[foe], tick - this.authTick); }
     this.used[0][k] = inp[0]; this.used[1][k] = inp[1];
     this.predict(this.pred, tick, inp[0], inp[1]);
+  }
+
+  private spare: MatchState | null = null;
+  /**
+   * The same moments again with the opponent doing something else from the first tick he is not known for: what becomes of
+   * the blow that lands at `tick`? Returns its HitResult, or -1 when there is no such blow then.
+   */
+  whatIf(tick: number, strike: number, other: InputFrame): number {
+    const s = (this.spare ??= createMatch(this.config)), foe = 1 - this.me; let found = -1; copyState(this.conf, s);
+    const see = (e: SimEvent): void => { if (e.type === 'contact' && e.who === this.me && e.strike === strike && Math.abs(e.tick - tick) <= 2) found = e.result; };
+    for (let t = this.confTick + 1; t <= tick + 2 && found < 0; t++) {
+      const k = t % RING, known = t <= this.authTick, inp: [InputFrame, InputFrame] = [NEUTRAL_INPUT, NEUTRAL_INPUT]; inp[this.me] = known ? this.auth[this.me][k] : this.local[k]; inp[foe] = known ? this.auth[foe][k] : other;
+      for (const d of this.directives) if (d.tick === t) applyDirective(s, d); stepMatch(s, inp, see);
+    }
+    return found;
   }
 
   /** Bring `conf` up to date and repair `pred` if it was wrong. Returns true if the picture changed. */

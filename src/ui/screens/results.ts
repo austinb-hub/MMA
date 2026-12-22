@@ -54,7 +54,7 @@ export function resultsScreen(s: MatchState, act: ResultsActions, first: Results
     el,
     enter() { fitType(el); void document.fonts.ready.then(() => fitType(el)); },
     // A second or two of pictures, then nothing moves any more.
-    frame: (_n, dt) => { if (photograph) looks.forEach((c, i) => c.update(s.fighters[i], calm(s.fighters[i]), s.tick, dt)); },
+    frame: (_n, dt) => { if (photograph) looks.forEach((c, i) => c.update(calm(s.fighters[i]), s.tick, dt)); },
     resize: () => fitType(el),
     update: draw,
   };

@@ -7,6 +7,7 @@ import type { MatchConfig } from '../sim';
 import type { Night } from '../sim/night';
 import { ByteWriter, fromBase64 } from './bytes';
 import { NetClock } from './clock';
+import { Doubts } from './doubts';
 import { EventLedger } from './ledger';
 import { MAX_PREDICT, encodeInput, newer8, type TicksPacket } from './protocol';
 import { Rollback } from './rollback';
@@ -36,6 +37,7 @@ export class OnlineSession implements MatchSession {
   rb: Rollback;
   private smooth: Smoother;
   readonly verdicts = new Verdicts();
+  readonly doubts: Doubts;
   private w = new ByteWriter();
   private epoch: number;
   private base: number;
@@ -64,7 +66,7 @@ export class OnlineSession implements MatchSession {
   constructor(readonly config: MatchConfig, readonly localIndex: 0 | 1, readonly tag: number, snapshot: string, private port: SessionPort) {
     const snap = decodeSnapshot(fromBase64(snapshot), config);
     this.rb = new Rollback(config, snap, localIndex, this.ledger);
-    this.smooth = new Smoother(config, snap.state);
+    this.smooth = new Smoother(config, snap.state); this.doubts = new Doubts(localIndex); this.ledger.doubts = { of: this.doubts, oracle: this.rb };
     this.epoch = snap.epoch; this.base = snap.tick; this.nextInput = snap.tick + 1; this.inputAck = snap.tick;
     this.clock.restart(snap.tick);
     this.lastHeard = port.now();
@@ -87,7 +89,7 @@ export class OnlineSession implements MatchSession {
     this.advance(now, now - this.lastFrame > HIDDEN_AFTER_MS ? () => NEUTRAL_INPUT : this.lastSample);
   }
   view(): FightView {
-    if (!this.viewFresh) { this.smooth.render(this.rb.prev, this.rb.pred); this.verdicts.apply(this.smooth.prev, this.smooth.curr, this.rb.conf, this.rb.predTick); this.viewFresh = true; }
+    if (!this.viewFresh) { this.smooth.render(this.rb.prev, this.rb.pred); this.verdicts.apply(this.smooth.prev, this.smooth.curr, this.rb.conf, this.rb.predTick); this.doubts.apply(this.smooth.prev, this.smooth.curr, this.rb.predTick); this.viewFresh = true; }
     return { prev: this.smooth.prev, curr: this.smooth.curr, alpha: this.alpha, conf: this.rb.conf, reel: this.rb.reel };
   }
   drainEvents(): SimEvent[] { return this.ledger.drain(); }
@@ -195,6 +197,7 @@ export class OnlineSession implements MatchSession {
       if (!this.live || (p.ended && rb.predTick >= p.tick)) { rb.settleView(); this.alpha = 1; }
       this.correct(() => rb.reconcile());
     } else if (this.live || stopped) { this.correct(() => { rb.reconcile(); rb.settleView(); }); this.alpha = 1; }
+    for (const e of this.doubts.review(rb, rb.predTick)) this.ledger.add(e);
     this.send(now);
   }
 

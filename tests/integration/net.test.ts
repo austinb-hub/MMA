@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Btn, NEUTRAL_INPUT, type InputFrame } from '../../src/shared/input';
-import { Finish, MatchPhase, Mode, Pos } from '../../src/shared/ids';
+import { Finish, HitResult, MatchPhase, Mode, Pos } from '../../src/shared/ids';
 import type { MatchState, SimEvent } from '../../src/shared/state';
 import { hashState } from '../../src/shared/stateCodec';
 import { createMatch, stepMatch } from '../../src/sim';
@@ -135,7 +135,7 @@ describe('events', () => {
       for (const m of [f.a, f.b]) {
         expect(m.events.filter((e) => !isPredictable(e)).map((e) => `${e.type}@${e.tick}`)).toEqual(decisive);
         for (const type of ['strike', 'contact'] as const) {
-          const real = f.truth.filter((e) => e.type === type).length, heard = m.events.filter((e) => e.type === type).length;
+          const real = f.truth.filter((e) => e.type === type).length, heard = m.events.filter((e) => e.type === type && !(e.type === 'contact' && e.late /* the rest of a blow already told */)).length;
           // Phantoms may add a few; nothing real may be missing and nothing may play twice.
           expect(heard).toBeGreaterThanOrEqual(real); expect(heard).toBeLessThanOrEqual(real * 1.25 + 3);
         }
@@ -163,6 +163,24 @@ describe('what the player sees', () => {
       await finishAndCompare(f);
     }
     expect(falls).toBeGreaterThan(20); expect(finishes).toBe(games);
+  });
+});
+
+describe('blows whose outcome is still open', () => {
+  it('contact is answered at once, the rest follows only when it is true, and at most once', async () => {
+    const f = await fight(net(150, 0.02), 77, { roundSeconds: 60 }), S = [f.a.session!, f.b.session!], heard: { e: Extract<SimEvent, { type: 'contact' }>; at: number }[][] = [[], []];
+    for (const [k, m] of [f.a, f.b].entries()) { const cpu = createCpu(k as 0 | 1, 3, 500 + k); m.sample = () => cpu.think(S[k].rb.pred); m.onFrame = () => { for (const e of m.events.splice(0)) if (e.type === 'contact') heard[k].push({ e: structuredClone(e), at: S[k].rb.predTick }); }; }
+    await over(f); const blows = f.truth.filter((e) => e.type === 'contact'), good = (r: number): boolean => r === HitResult.Clean || r === HitResult.Partial; let late = 0;
+    for (const k of [0, 1] as const) {
+      const first = heard[k].filter((h) => !h.e.late), rest = heard[k].filter((h) => h.e.late); late += rest.length; expect(S[k].doubts.softened).toBeGreaterThan(3);
+      // The contact itself never waits. A blow of his may arrive late, that is the line.
+      const mine = first.filter((h) => h.e.who === k); expect(mine.filter((h) => h.at - h.e.tick > 2).length / mine.length).toBeLessThan(0.03);
+      for (const h of rest) { expect(h.e.who).toBe(k); const t = blows.filter((e) => e.who === k && e.strike === h.e.strike && Math.abs(e.tick - h.e.tick) <= 12); expect(t.some((e) => good(e.result)), `tick ${h.e.tick}`).toBe(true); expect(rest.filter((x) => x.e.strike === h.e.strike && Math.abs(x.e.tick - h.e.tick) <= 3).length).toBe(1); expect(h.at - h.e.tick).toBeLessThan(20); }
+    }
+    expect(late).toBeGreaterThan(5);
+  });
+  it('without delay nothing is softened for long', async () => {
+    const f = await fight(net(10), 78, { roundSeconds: 30 }), S = f.a.session!, cpu = createCpu(0, 3, 9), waits: number[] = []; f.a.sample = () => cpu.think(S.rb.pred); f.a.onFrame = () => { for (const e of f.a.events.splice(0)) if (e.type === 'contact' && e.late) waits.push(S.rb.predTick - e.tick); }; await over(f); expect(Math.max(0, ...waits)).toBeLessThanOrEqual(4);
   });
 });
 

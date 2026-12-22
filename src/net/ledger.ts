@@ -6,6 +6,7 @@
  * the sound was a phantom; nothing that matters hangs on it. Decisive events wait for the server.
  */
 import type { SimEvent } from '../shared/state';
+import type { Doubts, Oracle } from './doubts';
 
 /** Same event within this many ticks = the same occurrence, moved slightly by a correction. */
 const MATCH_WINDOW = 12;
@@ -28,7 +29,7 @@ const keyOf = (e: SimEvent): string => {
     default: return `${e.type}|${'who' in e ? e.who : ''}`;
   }
 };
-interface Entry { key: string; tick: number; confirmed: boolean }
+interface Entry { key: string; tick: number; confirmed: boolean; /** Result the player was told, for blows. */ told: number }
 
 export class EventLedger {
   private entries: Entry[] = [];
@@ -38,12 +39,16 @@ export class EventLedger {
   delivered = 0; phantoms = 0;
   readonly deliveredBy: Record<string, number> = {}; readonly phantomsBy: Record<string, number> = {};
 
+  /** What may be said about blows that are still a guess. Set by the session. */
+  doubts: { of: Doubts; oracle: Oracle } | null = null;
+
   predicted(e: SimEvent, now: number): void {
     if (!isPredictable(e)) return;
     const key = keyOf(e);
     if (this.entries.some((x) => x.key === key && Math.abs(x.tick - e.tick) <= MATCH_WINDOW)) return;
-    this.entries.push({ key, tick: e.tick, confirmed: false });
-    if (now - e.tick <= STALE) { this.out.push(e); this.delivered++; this.deliveredBy[e.type] = (this.deliveredBy[e.type] ?? 0) + 1; }
+    const say = e.type === 'contact' && this.doubts ? this.doubts.of.first(e, this.doubts.oracle) : e;
+    this.entries.push({ key, tick: e.tick, confirmed: false, told: e.type === 'contact' ? e.result : -1 });
+    if (now - e.tick <= STALE) { this.out.push(say); this.delivered++; this.deliveredBy[e.type] = (this.deliveredBy[e.type] ?? 0) + 1; }
   }
   confirmed(e: SimEvent, now: number): void {
     // Re-stepping after a resync replays ticks already accounted for.
@@ -51,10 +56,12 @@ export class EventLedger {
     if (!isPredictable(e)) { this.out.push(e); return; }
     const key = keyOf(e);
     const x = this.entries.find((y) => !y.confirmed && y.key === key && Math.abs(y.tick - e.tick) <= MATCH_WINDOW);
-    if (x) { x.confirmed = true; x.tick = e.tick; return; }
-    this.entries.push({ key, tick: e.tick, confirmed: true });
+    if (x) { x.confirmed = true; x.tick = e.tick; if (e.type === 'contact' && now - e.tick <= STALE) { const more = this.doubts?.of.settled(e, x.told, now); if (more) this.out.push(more); } return; }
+    this.entries.push({ key, tick: e.tick, confirmed: true, told: e.type === 'contact' ? e.result : -1 });
     if (now - e.tick <= STALE) this.out.push(e);
   }
+  /** Say something outside the count of events: the second half of a blow. */
+  add(e: SimEvent): void { this.out.push(e); }
   /** The confirmed simulation has finished `tick`. */
   settle(tick: number): void {
     if (tick <= this.confirmedTo) return;
