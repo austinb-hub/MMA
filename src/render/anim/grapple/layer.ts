@@ -11,6 +11,7 @@ import type { FView, FighterAnim } from '../fighter';
 import { FL, Goals, HUNCH } from '../goals';
 import { type Frame, PairPlayer, type PairKeyGoals } from '../pair';
 import type { PairPose } from './poseSpec';
+import { Blows } from './blows';
 import { MOVES, MOVES_AT, POSES, POSES_UP, SUBS, SUBS_AT, clipFor } from './poses';
 
 const lerpF = (a: Frame, b: Frame, t: number, o: Frame): Frame => { o.x = a.x + (b.x - a.x) * t; o.z = a.z + (b.z - a.z) * t; const d = b.yaw - a.yaw; o.yaw = a.yaw + (d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * t; return o; };
@@ -20,7 +21,7 @@ const X = v3(), Q: Quat = q4(), Q2: Quat = q4(), B = v3();
 
 export class GrappleLayer {
   private readonly pp: PairPlayer; private readonly stand: [Goals, Goals] = [new Goals(), new Goals()]; private readonly fs: Frame = { x: 0, z: 0, yaw: 0 }; private readonly fe: Frame = { x: 0, z: 0, yaw: 0 }; 
-  private strain = 0; /** how far the top man has postured up */ private up = 0; private dt = 1 / 60; private warm: [PairPose, number, boolean][] | null = null; private was = false;
+  private strain = 0; /** how far the top man has postured up */ private up = 0; private dt = 1 / 60; private warm: [PairPose, number, boolean][] | null = null; private was = false; private readonly blows = [new Blows(), new Blows()];
   constructor(private readonly f: [FighterAnim, FighterAnim]) { this.pp = new PairPlayer([f[0].solver, f[1].solver], [f[0].g, f[1].g]); }
   static active(s: MatchState): boolean { return s.grapple.pos !== Pos.None; }
 
@@ -36,7 +37,7 @@ export class GrappleLayer {
 
   /** Returns false when there is no picture for this state (then the standing layer carries on). `standing(i)` fills fighter i's own goals as if free. */
   update(prev: MatchState, curr: MatchState, al: number, dt: number, v: [FView, FView], standing: (i: number) => void): boolean {
-    this.dt = dt; const g = curr.grapple, a = prev.grapple, same = a.pos === g.pos && a.move === g.move && a.top === g.top, from = this.base(g.pos, g.top, g.side); if (!from) return false;
+    this.dt = dt; for (const f of this.f) f.solver.close = true; const g = curr.grapple, a = prev.grapple, same = a.pos === g.pos && a.move === g.move && a.top === g.top, from = this.base(g.pos, g.top, g.side); if (!from) return false;
     // moveFrames returns shared objects: take what we need from the older state first
     let mp = moveFrames(prev); const p0 = mp.p, s0 = copy(mp.start), e0 = copy(mp.end); mp = moveFrames(curr); const entry = mp.entry, p1 = mp.p; if (same) { lerpF(s0, mp.start, al, this.fs); lerpF(e0, mp.end, al, this.fe); } else { lerpF(mp.start, mp.start, 0, this.fs); lerpF(mp.end, mp.end, 0, this.fe); }
     const p = same ? p0 + (p1 - p0) * al : p1, moving = g.move !== Move.None, exit = moving && g.to === Pos.None, pp = this.pp;
@@ -51,7 +52,7 @@ export class GrappleLayer {
       pp.mix(ka, this.fs, kb, i < K.length ? this.fs : this.fe, u);
     } else this.settled(curr, from);
     this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); pp.finish(moving && p > 0.5 ? g.toTop : g.top);
-    for (let i = 0; i < 2; i++) this.f[i].pairStrike(v[i], this.f[1 - i].solver.caps); this.was = true; return true;
+    for (let i = 0; i < 2; i++) this.blows[i].play(this.f[i], v[i], this.f[1 - i].solver, !POSITIONS[g.pos].standing, dt); this.was = true; return true;
   }
   private settled(s: MatchState, from: PairKeyGoals): void {
     const g = s.grapple, sub = g.sub, pp = this.pp, d = sub.id ? SUBS_AT[`${sub.id}:${g.pos}:${sub.attacker === g.top ? 'top' : 'bottom'}`] ?? SUBS_AT[`${sub.id}:${g.pos}`] ?? SUBS[sub.id as keyof typeof SUBS] : undefined;
@@ -84,6 +85,6 @@ export class GrappleLayer {
     });
   }
   /** Called when nobody is holding anybody. */
-  rest(): void { if (this.was) { this.was = false; this.strain = 0; this.pp.feet = null; } }
+  rest(): void { if (this.was) { for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.strain = 0; this.pp.feet = null; } }
 }
 const isGuardLike = (p: Pos): boolean => p === Pos.FullGuard || p === Pos.ClosedGuard || p === Pos.HalfGuard || p === Pos.ButterflyGuard;

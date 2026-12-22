@@ -1,0 +1,107 @@
+/**
+ * OWNER: grappling. A blow thrown while two men hold each other. The striking limb leaves its grip, is cocked, lands on the other
+ * man's body AS IT IS DRAWN this frame, and goes back to its grip, on one continuous path that swings round the shoulder or hip
+ * and never through it. Elbow and knee blows are the same path: a hand or foot goal that leaves the joint itself on the target.
+ */
+import { ActionKind, Limb, StrikeId as S, Zone } from '../../../shared/ids';
+import { STRIKES } from '../../../sim/combat/strikes';
+import { type Quat, type Vec, cross, dot, len, mix, norm, perp, q4, qaxis, qmul, qrot, qrotInv, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../../core/q';
+import type { FView, FighterAnim } from '../fighter';
+import { CURL, FL, L_QW, THUMB, lo } from '../goals';
+import { handFromPalm } from '../pair';
+import type { BodySolver } from '../solver';
+
+type Tip = 'fist' | 'hammer' | 'elbow' | 'knee' | 'heel';
+interface Blow {
+  tip: Tip;
+  /** Elbow or knee, in the striker's chest (hip) frame: x out to the side of the limb, y up his spine, z forward. */ pole: [number, number, number];
+  /** Cocked: hand or foot from the shoulder or hip, same frame, in limb lengths. */ chamber: [number, number, number];
+  /** Elbow and knee blows: which way the outer half of the limb points on landing. */ fold?: [number, number, number];
+  /** The side of the target it lands on, same frame, weighed against the side that faces the shoulder. */ on?: [number, number, number];
+  palm?: 'in' | 'down' | 'up';
+  /** Shoulders turned into it, radians; then how far the trunk drops onto it. */ turn: number; drop: number;
+}
+const B: Partial<Record<S, Blow>> = {
+  [S.ClinchHook]: { tip: 'fist', on: [1.2, 0, -0.2], pole: [1, -0.1, -0.1], chamber: [0.42, -0.2, 0.3], palm: 'in', turn: 0.34, drop: 0 },
+  [S.ClinchUppercut]: { tip: 'fist', on: [0.1, -1.6, -0.3], pole: [0.5, -0.9, -0.2], chamber: [0.18, -0.5, 0.22], palm: 'up', turn: 0.28, drop: -0.05 },
+  [S.ClinchElbow]: { tip: 'elbow', on: [1, 0.2, -0.2], pole: [1, 0.1, 0.2], chamber: [0.1, 0.02, 0.42], fold: [-0.9, 0.05, 0.25], palm: 'down', turn: 0.4, drop: 0.04 },
+  [S.ClinchKneeBody]: { tip: 'knee', pole: [0.15, 0.2, 1], chamber: [0.12, -0.78, -0.42], fold: [0.05, -0.75, -0.65], turn: -0.12, drop: -0.14 },
+  [S.ClinchKneeHead]: { tip: 'knee', on: [0, -1, 0], pole: [0.1, 0.3, 1], chamber: [0.12, -0.78, -0.45], fold: [0.02, -0.85, -0.5], turn: -0.12, drop: -0.18 },
+  [S.ClinchKneeThigh]: { tip: 'knee', pole: [0.3, 0, 1], chamber: [0.16, -0.84, -0.3], fold: [0.12, -0.85, -0.5], turn: -0.08, drop: 0 },
+  [S.ClinchFootStomp]: { tip: 'heel', pole: [0.25, 0.1, 1], chamber: [0.14, -0.66, 0.2], turn: 0, drop: 0 },
+  [S.GnpStraight]: { tip: 'fist', pole: [0.75, -0.35, -0.5], chamber: [0.2, -0.12, 0.3], palm: 'down', turn: 0.36, drop: 0.24 },
+  [S.GnpHook]: { tip: 'fist', on: [1.1, 0.2, -0.1], pole: [1, 0.05, -0.2], chamber: [0.5, -0.05, 0.22], palm: 'in', turn: 0.36, drop: 0.2 },
+  [S.GnpHammerfist]: { tip: 'hammer', on: [0.4, 0.5, 0], pole: [0.7, 0, -0.5], chamber: [0.24, 0.16, 0.38], palm: 'in', turn: 0.22, drop: 0.2 },
+  [S.GnpElbow]: { tip: 'elbow', on: [0.7, 0.5, 0], pole: [1, 0.1, 0.1], chamber: [0.12, 0.02, 0.42], fold: [-0.85, 0.35, 0.3], palm: 'down', turn: 0.38, drop: 0.34 },
+  [S.GnpBody]: { tip: 'fist', on: [1.1, 0.1, 0], pole: [1, -0.1, -0.35], chamber: [0.42, -0.2, 0.16], palm: 'in', turn: 0.26, drop: 0.08 },
+  [S.GnpKneeBody]: { tip: 'knee', pole: [0.35, 0.3, 1], chamber: [0.35, -0.7, -0.5], fold: [0.15, -0.55, -0.8], turn: -0.06, drop: 0.04 },
+  [S.GuardPunch]: { tip: 'fist', on: [0.4, 0, 0], pole: [0.8, -0.5, -0.2], chamber: [0.24, -0.2, 0.28], palm: 'down', turn: 0.2, drop: 0.08 },
+  [S.GuardElbow]: { tip: 'elbow', on: [1, 0, -0.2], pole: [1, 0, 0.2], chamber: [0.12, -0.02, 0.42], fold: [-0.85, 0.2, 0.35], palm: 'down', turn: 0.32, drop: 0.12 },
+  [S.Upkick]: { tip: 'heel', pole: [0.25, 0.7, 0.7], chamber: [0.14, 0.1, 0.5], turn: 0, drop: 0 },
+};
+export const BLOWS: Readonly<Partial<Record<S, Blow>>> = B;
+const RADIUS: Record<Tip, number> = { fist: 0.035, hammer: 0.045, elbow: 0.035, knee: 0.055, heel: 0.03 };
+const A = v3(), C = v3(), D = v3(), N = v3(), T = v3(), H = v3(), K = v3(), U = v3(), F = v3(), W = v3(), W1 = v3(), W2 = v3(), X = v3(), Y = v3(), Q: Quat = q4();
+
+/** From a to b as seen from `root`: the direction turns, the length changes; the straight line would pass the joint. */
+export function swing(o: Vec, a: Vec, b: Vec, root: Vec, u: number): Vec {
+  vsub(X, a, root); vsub(Y, b, root); const la = norm(X), lb = norm(Y), c = Math.max(-1, Math.min(1, dot(X, Y))), th = Math.acos(c), l = la + (lb - la) * u; if (perp(Y, X) < 1e-4) { vset(Y, 0, -1, 0); perp(Y, X); }
+  const cs = Math.cos(th * u) * l, sn = Math.sin(th * u) * l; for (let i = 0; i < 3; i++) o[i] = root[i] + X[i] * cs + Y[i] * sn; return o;
+}
+function tipOf(o: Vec, b: Blow, S0: BodySolver, s: number): Vec {
+  const P = S0.pose, R = S0.rig; switch (b.tip) {
+    case 'elbow': return vcopy(o, P.P[R.arm[s].mid]); case 'knee': return vcopy(o, P.P[R.leg[s].mid]);
+    case 'heel': return P.point(o, R.leg[s].end, vset(X, 0, -R.ankleH, 0.02)); case 'hammer': return P.point(o, R.arm[s].end, R.palmPoint[s]); default: return P.point(o, R.arm[s].end, R.knuckle[s]);
+  }
+}
+/** The point on the other man this blow is for: skin of the head, ribs or thigh facing the striker. */
+function targetOn(o: Vec, opp: BodySolver, zone: number, from: Vec, r: number, side?: Vec): Vec {
+  const c = opp.caps.by, pick = zone === Zone.Head ? c.head : zone === Zone.Body ? c.belly : len(vsub(A, c.thighL.a, from)) < len(vsub(C, c.thighR.a, from)) ? c.thighL : c.thighR, u = zone === Zone.Body ? 0.75 : 0.5;
+  vlerp(o, pick.a, pick.b, u); vsub(N, from, o); norm(N); if (side) vadd(N, N, side); vsub(C, pick.b, pick.a); if (zone !== Zone.Head) { norm(C); perp(N, C); } norm(N); return vmad(o, o, N, pick.r + r - 0.01);
+}
+/** Where a limb that has been hitting is on its way back from, in his chest or hip frame. */
+interface Trail { w: number; p: Vec; from: Vec; strike: number; t: number }
+const trail = (): Trail => ({ w: 0, p: v3(), from: v3(), strike: 0, t: 0 });
+/** One man's blows. Remembers only where each limb really is, so that a combination starts from there and not from the grip. */
+export class Blows {
+  private readonly tr = [trail(), trail(), trail(), trail()];
+  forget(): void { for (const t of this.tr) { t.w = 0; t.strike = 0; } }
+  /** Limbs that are not (or no longer) hitting go home by the same road, over a fifth of a second. Before the pair is solved. */
+  private home(f: FighterAnim, dt: number, except: number): boolean {
+    let any = false; const P = f.solver.pose, R = f.rig; for (let l = 0; l < 4; l++) { const t = this.tr[l]; if (l === except || t.w <= 0) continue; t.strike = 0; t.w = Math.max(0, t.w - dt * 5); if (t.w <= 0) continue; any = true; const root = P.P[l < 2 ? R.arm[l].root : R.leg[l - 2].root], g = f.g; vadd(X, qrot(X, l < 2 ? g.chestQ : g.pelvisQ, t.p), root); vcopy(C, X); swing(g.pos[l], vcopy(H, g.pos[l]), C, root, smooth(0, 1, t.w)); if (l > 1 && g.pos[l][1] < 0.07) g.pos[l][1] = 0.07; }
+    return any;
+  }
+/** Puts the blow on top of the pair pose that is already in f.g and on f.solver. Returns false when nothing is being thrown. */
+play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number): boolean {
+  const a = v.s.action, b = a.kind === ActionKind.Strike ? B[a.strike as S] : undefined; if (!b) { if (this.home(f, dt, -1)) f.solver.limbs(f.g, opp.caps); return false; }
+  const d = STRIKES[a.strike], leg = d.limb >= Limb.LeadLeg, lead = v.s.stance === 0 ? 0 : 1, s = d.limb === Limb.RearHand || d.limb === Limb.RearLeg ? 1 - lead : lead, e = s ? -1 : 1, limb = leg ? FL + s : s, g = f.g, S0 = f.solver, P = S0.pose, R = f.rig, l = leg ? R.leg[s] : R.arm[s], L = l.a + l.b;
+  const tau = v.t < a.startup ? -1 + v.t / a.startup : v.t < a.startup + a.active ? 0 : sat((v.t - a.startup - a.active) / Math.max(1, a.recovery));
+  const cock = smooth(-1, -0.42, tau) * (1 - smooth(0.3, 1, tau)), c = smooth(-0.56, -0.02, tau) * (1 - smooth(0.04, 0.62, tau)), up = g.chestQ, base = leg ? g.pelvisQ : g.chestQ;
+  // trunk: wound the other way first, then turned and dropped onto the blow
+  const root = P.P[l.root], from = v3(), place = (o: Vec, q: readonly number[]): Vec => { vset(o, e * q[0], q[1], q[2]); return qrot(o, base, o); }; if (b.on) place(from, b.on); const spot = (): Vec => targetOn(T, opp, d.zone, root, RADIUS[b.tip], b.on ? from : undefined); spot(); vsub(D, T, root); norm(D);
+  vset(A, 0, 1, 0); qrot(A, up, A); qaxis(Q, A[0], A[1], A[2], -e * (b.turn * c - 0.22 * Math.sign(b.turn || 1) * cock * (1 - c))); qmul(g.chestQ, Q, g.chestQ);
+  cross(A, vset(C, 0, 1, 0), D); if (!floor || Math.abs(D[1]) > 0.97) { vset(A, 1, 0, 0); qrot(A, g.chestQ, A); } if (norm(A) > 0.1) { qaxis(Q, A[0], A[1], A[2], b.drop * c - 0.1 * cock * (1 - c) * (b.drop > 0 ? 1 : 0)); qmul(g.chestQ, Q, g.chestQ); }
+  S0.trunk(g); this.home(f, dt, limb); const tr = this.tr[limb], local = (o: Vec, p: Vec): void => { vsub(o, p, root); qrotInv(o, base, vcopy(X, o)); };
+  if (tr.strike !== a.strike || v.t < tr.t - 0.5) { if (tr.w > 0) vcopy(tr.from, tr.p); else local(tr.from, g.pos[limb]); } tr.strike = a.strike; tr.t = v.t;
+  if (tau < 0) { qrot(H, base, tr.from); vadd(H, H, root); } else vcopy(H, g.pos[limb]); vcopy(K, g.pole[limb]); const keep = 1 - cock;
+  g.d[lo(limb) + L_QW] *= keep; if (!leg) { g.d[CURL + s] = mix(g.d[CURL + s], 1, cock); g.d[THUMB + s] = mix(g.d[THUMB + s], 1, cock); }
+  let lean = 0; const end = P.P[l.end], hand = v3();
+  for (let it = 0; it < 3; it++) {
+    spot(); vsub(D, T, root); const far = norm(D);
+    // what cannot be reached with the limb is reached with the body
+    const span = b.tip === 'elbow' || b.tip === 'knee' ? l.a : L * 0.97 + (leg ? 0 : 0.08 * R.k), least = b.fold ? span : L * 0.52, near = Math.max(-0.2 - lean, Math.min(0.26 - lean, far > span ? far - span : far < least ? far - least : 0)); // too close to hit is made room for
+    if (Math.abs(near) > 0.004) { const m = near * c * 0.8; lean += m; vmad(g.pelvis, g.pelvis, D, m * (leg ? 1 : 0.5)); if (floor && g.pelvis[1] < 0.12) g.pelvis[1] = 0.12; if (!leg) { vset(A, 0, 1, 0); qrot(A, g.chestQ, A); cross(C, A, D); if (norm(C) > 0.2) { qaxis(Q, C[0], C[1], C[2], Math.max(-0.12, Math.min(0.22, m * 1.6))); qmul(g.chestQ, Q, g.chestQ); } } S0.trunk(g); vsub(D, T, root); norm(D); }
+    // where hand or foot must be so that the striking surface is there
+    if (b.fold) { place(F, b.fold); norm(F); perp(F, D); norm(F); vmad(A, root, D, l.a); vmad(A, A, D, -l.b * 0.3); vmad(A, A, F, l.b * 0.84); vcopy(U, D); if (leg) vset(hand, 0, 0, 0); else { P.point(hand, l.end, R.palmPoint[s]); vsub(hand, hand, end); } vadd(A, A, hand); }
+    else { tipOf(C, b, S0, s); if (leg) vsub(hand, end, C); else { P.point(hand, l.end, R.palmPoint[s]); vsub(hand, hand, C); } vcopy(A, T); vadd(A, A, hand); place(U, b.pole); norm(U); }
+    if (leg && b.fold && A[1] < 0.07) A[1] = 0.07;
+    place(C, b.chamber); vmul(C, C, L); vadd(C, C, root); if (leg && C[1] < 0.08) C[1] = 0.08;
+    // from the grip to the chamber by way of the space in front of him, wherever the grip was
+    place(W, leg ? [0.25, -0.8, 0.3] : [0.3, -0.3, 0.5]); vmul(W, W, L); vadd(W, W, root); swing(W1, H, W, root, cock); swing(W2, W, C, root, cock); swing(C, W1, W2, root, cock); swing(g.pos[limb], C, A, root, c);
+    place(F, b.pole); norm(F); vlerp(g.pole[limb], K, F, cock); vlerp(g.pole[limb], g.pole[limb], U, c); norm(g.pole[limb]);
+    if (!leg && b.palm) { place(F, b.palm === 'in' ? [-1, 0, 0] : b.palm === 'up' ? [0, 0.6, -0.8] : [0, -1, -0.2]); vsub(Y, P.P[l.end], P.P[l.mid]); norm(Y); vcopy(X, Y); handFromPalm(Q, R, s, F, X); if (cock > 0.5) { g.q[s].set(Q); g.d[lo(s) + L_QW] = smooth(0.5, 0.9, cock); } }
+    S0.loose[limb] = true; S0.limbs(g, opp.caps); tipOf(A, b, S0, s); vsub(C, T, A); f.weaponError = len(C); if (it && f.weaponError < 0.004) break;
+  }
+  tr.w = cock > 0.02 || tau < 0 ? 1 : 0; local(tr.p, g.pos[limb]); return true;
+}
+}

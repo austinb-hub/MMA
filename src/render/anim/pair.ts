@@ -47,11 +47,12 @@ export function toWorld(l: Goals, f: Frame, out: Goals): void {
 export function dirToWorld(o: Vec, d: Vec, yaw: number): Vec { const c = Math.cos(yaw), s = Math.sin(yaw); return vset(o, d[0] * c + d[2] * s, d[1], -d[0] * s + d[2] * c); }
 
 /** World rotation that points the palm along n with the fingers continuing the forearm. */
-export function handFromPalm(o: Quat, rig: Rig, s: number, n: Vec, forearm: Vec): Quat {
-  const y = vmul(C, n, -1); norm(y); const z = vcopy(D, forearm); if (perp(z, y) < 0.2) { vset(E3, 0, 1, 0); vmad(z, z, E3, 0.3); perp(z, y); } cross(E3, y, z); qbasis(Q1, E3, y, z); qconj(Q2, rig.handFrame[s]); return qmul(o, Q1, Q2);
+export function handFromPalm(o: Quat, rig: Rig, s: number, n: Vec, forearm: Vec, was?: Vec | null): Quat {
+  const y = vmul(C, n, -1); norm(y); const z = vcopy(D, forearm); // an arm that comes straight at the surface says nothing about where the fingers go: then they stay where they are
+  if (was) { vcopy(E3, was); perp(E3, y); vadd(z, z, vmul(E3, E3, 0.55)); } if (perp(z, y) < 0.2) { vset(E3, 0, 1, 0); vmad(z, z, E3, 0.3); perp(z, y); } cross(E3, y, z); qbasis(Q1, E3, y, z); qconj(Q2, rig.handFrame[s]); return qmul(o, Q1, Q2);
 }
 
-const HP = v3(), HQ4 = q4();
+const HP = v3(), HQ4 = q4(), WAS = v3();
 /** Where one hold wants a limb right now: position into HP, orientation into HQ4, returns the orientation weight. */
 function holdTarget(h: Hold, i: number, g: Goals, me: BodySolver, opp: BodySolver, dirYaw: number): number {
   const s = i & 1, limb = i < 2 ? me.rig.arm[s] : me.rig.leg[s], P = me.pose; vcopy(HP, g.pos[i]); if (h.raw) { qcopy(HQ4, g.q[i]); return g.d[lo(i) + L_QW]; }
@@ -60,9 +61,10 @@ function holdTarget(h: Hold, i: number, g: Goals, me: BodySolver, opp: BodySolve
     if (i >= FL && h.who === 2 && !h.hasOff) { surfaceNormal(B, t, h.anchor); vmad(HP, HP, B, 0.045); } // an ankle hooked on somebody sits its own radius off the skin
   }
   vsub(D, P.P[limb.end], P.P[limb.mid]); norm(D); qset(HQ4, 0, 0, 0, 1);
+  const was = i < 2 && me.placed(i) ? qrot(WAS, P.W[limb.end], me.rig.fingerDir[s]) : null;
   if (i < 2) {
-    if (h.dir) { dirToWorld(A, h.dir, dirYaw); vcopy(B, D); handFromPalm(HQ4, me.rig, s, A, B); return 1; }
-    if (h.who) { surfaceNormal(A, h.who === 1 ? me : opp, h.anchor); vmul(A, A, -1); vcopy(B, D); handFromPalm(HQ4, me.rig, s, A, B); return h.who === 2 ? 0.85 : 0.6; }
+    if (h.dir) { dirToWorld(A, h.dir, dirYaw); vcopy(B, D); handFromPalm(HQ4, me.rig, s, A, B, was); return 1; }
+    if (h.who) { surfaceNormal(A, h.who === 1 ? me : opp, h.anchor); vmul(A, A, -1); vcopy(B, D); handFromPalm(HQ4, me.rig, s, A, B, was); return h.who === 2 ? 0.85 : 0.6; }
   } else if (h.dir) {
     dirToWorld(A, h.dir, dirYaw); norm(A); vmul(B, D, -1);
     if (h.planted && Math.abs(A[1]) < 0.35) { const w = smooth(0.14, 0.34, P.P[limb.mid][1]); A[1] *= 1 - w; norm(A); vset(C, 0, 1, 0); for (let q = 0; q < 3; q++) B[q] += (C[q] - B[q]) * w; } // a knee up means a flat sole, a knee down means laces on the mat
@@ -126,11 +128,11 @@ export class PairPlayer {
   private readonly wa: [BodyGoals, BodyGoals] = [newBodyGoals(), newBodyGoals()]; private readonly wb: [BodyGoals, BodyGoals] = [newBodyGoals(), newBodyGoals()];
   readonly out: [Goals, Goals]; /** keys are solved on spare bodies: the live ones hold the picture on screen */ private readonly ks: [BodySolver, BodySolver];
   /** `out`: the fighters' own goal buffers, so whatever acts on a standing man (blows, breath) also acts on a held one. */
-  constructor(readonly s: [BodySolver, BodySolver], out: [Goals, Goals] = [new Goals(), new Goals()]) { this.out = out; this.ks = [new BodySolver(s[0].rig), new BodySolver(s[1].rig)]; }
+  constructor(readonly s: [BodySolver, BodySolver], out: [Goals, Goals] = [new Goals(), new Goals()]) { this.out = out; this.ks = [new BodySolver(s[0].rig), new BodySolver(s[1].rig)]; for (const k of this.ks) k.close = true; }
   /** Solved once per pose object, role assignment and side. `_id` is only for the caller's own readability. */
   key(_id: string, pose: PairPose, top: number, mirror: boolean): PairKeyGoals {
     let c = this.cache.get(pose); if (!c) this.cache.set(pose, (c = [])); const k = top * 2 + (mirror ? 1 : 0); let r = c[k];
-    if (!r) { const t = newBodyGoals(), b = newBodyGoals(); solvePair(pose, mirror, ORIGIN, this.ks[top], this.ks[1 - top], t, b); r = { by: top === 0 ? [t, b] : [b, t] }; c[k] = r; }
+    if (!r) { for (const k of this.ks) k.forget(); const t = newBodyGoals(), b = newBodyGoals(); solvePair(pose, mirror, ORIGIN, this.ks[top], this.ks[1 - top], t, b); r = { by: top === 0 ? [t, b] : [b, t] }; c[k] = r; }
     return r;
   }
   /** Goals only: u = 0 at a, 1 at b. Call finish() afterwards (possibly after adding motion on top). */
