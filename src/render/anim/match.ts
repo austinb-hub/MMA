@@ -1,12 +1,14 @@
 /** Both fighters for one frame: interpolates the two sim states and runs whichever layer owns each body. No DOM, no WebGL. */
 import type { MatchState } from '../../shared/state';
+import { DT } from '../../shared/constants';
+import { cloneState } from '../../shared/stateCodec';
 import { ActionKind, MatchPhase, Mode } from '../../shared/ids';
 import { BREAK, DECISION, INTRO, STOPPED_TICKS } from '../../sim/match/timing';
 import { type Vec, smooth, v3, vset } from '../core/q';
 import type { Rig } from '../body/rig';
 import type { ClipLibrary } from './clips';
 import { FighterAnim, type FView, newView } from './fighter';
-import type { CapsuleSet, Pose } from './solver';
+import { type CapsuleSet, Pose } from './solver';
 import { Face } from './face';
 import { GrappleLayer } from './grapple/layer';
 import { HEARING, INTROS, LOSSES, READY, WAITING, WINS, newAct, play } from './stage';
@@ -19,12 +21,12 @@ export function fillView(o: FView, p: MatchState, c: MatchState, i: number, al: 
   const same = a.action.kind === b.action.kind && a.action.strike === b.action.strike && b.action.t > a.action.t;
   o.t = same ? L(a.action.t, b.action.t) : Math.max(0, b.action.t - 1 + k); o.reactT = b.react.t > a.react.t ? L(a.react.t, b.react.t) : Math.max(0, b.react.t - 1 + k); o.modeT = b.modeT > a.modeT ? L(a.modeT, b.modeT) : b.modeT;
   o.tx = same ? L(a.action.tx, b.action.tx) : b.action.tx; o.ty = same ? L(a.action.ty, b.action.ty) : b.action.ty; o.tz = same ? L(a.action.tz, b.action.tz) : b.action.tz;
-  o.breath = a.breath + (b.breath - a.breath - Math.round(b.breath - a.breath)) * k; o.tick = c.tick - 1 + k; return o;
+  o.breath = a.breath + (b.breath - a.breath - Math.round(b.breath - a.breath)) * k; o.tick = c.tick - (1 - k) * Math.max(1, c.tick - p.tick); return o;
 }
 export class MatchAnim {
   readonly f: [FighterAnim, FighterAnim]; readonly v: [FView, FView] = [newView(), newView()];
   readonly head: [Vec, Vec] = [v3(), v3()]; private readonly lx = [0, 0]; private readonly lz = [0, 0]; private readonly blow = [0, 0]; private readonly seam = [0, 0]; private started = false; private readonly pair: GrappleLayer; private n = 0;
-  constructor(rigs: [Rig, Rig], readonly roster: [number, number], lib: ClipLibrary) { this.f = [new FighterAnim(rigs[0], roster[0], lib), new FighterAnim(rigs[1], roster[1], lib)]; for (const i of [0, 1]) this.f[i].foe = { k: rigs[1 - i].k, height: rigs[1 - i].height }; this.pair = new GrappleLayer(this.f); this.touch = new Contacts([this.f[0].solver, this.f[1].solver]); }
+  constructor(rigs: [Rig, Rig], readonly roster: [number, number], lib: ClipLibrary) { this.f = [new FighterAnim(rigs[0], roster[0], lib), new FighterAnim(rigs[1], roster[1], lib)]; for (const i of [0, 1]) this.f[i].foe = { k: rigs[1 - i].k, height: rigs[1 - i].height }; this.was = [new Pose(rigs[0]), new Pose(rigs[1])]; this.pair = new GrappleLayer(this.f); this.touch = new Contacts([this.f[0].solver, this.f[1].solver]); }
   /** Expressions, blinking and gaze. Bearded mouths move less: the beard is a separate shell. */ readonly face: [Face, Face] = [new Face(1), new Face(2)];
   private readonly touch: Contacts;
   /** Where skin is pressed this frame, strongest first (`anim/grapple/contact.ts`). Read the first `contactCount`, keep none of them. */
@@ -50,10 +52,30 @@ export class MatchAnim {
   /** Solve a few pair poses ahead of time. */
   warm(n: number): void { for (let i = 0; i < n; i++) this.pair.prepare(); }
   pose(i: number): Pose { return this.f[i].pose; }
+  /**
+   * One picture. The bodies are solved once for every tick of the simulation, from the states both screens share, and only the finished
+   * poses are interpolated to the moment of the picture. So nothing that has a memory (steps, seams, blinking) ever learns how fast
+   * this machine draws: 30 and 144 pictures a second show the same movement at the same moment.
+   */
   update(p: MatchState, c: MatchState, alpha: number, dt: number): void {
+    const frozen = p === c, gap = c.tick - this.tick; let n = 0;
+    if (frozen) { this.owed += dt; while (this.owed >= DT - 1e-6 && n++ < 4) { this.owed -= DT; this.step(p, c, 1); } if (!this.started) this.step(p, c, 1); this.owed = Math.min(this.owed, DT); }
+    else if (gap !== 0 || !this.started) {
+      // pictures that were never drawn: their ticks happened all the same, and the state before this one says where to
+      if (this.started && gap > 1 && gap <= 40 && this.past) for (let k = 1; k < gap; k++) { const u = k / (gap - 1); this.step(this.past, p, u); }
+      else if (gap > 40) this.started = false;
+      this.step(p, c, 1); this.tick = c.tick; this.past = cloneState(c);
+    }
+    const a = frozen ? 1 : alpha; for (let i = 0; i < 2; i++) { const f = this.f[i]; (f.drawn ??= new Pose(f.rig)).between(this.was[i], f.solver.pose, a); if (!frozen) fillView(this.v[i], p, c, i, alpha); f.headCentre(this.head[i], f.drawn); }
+    if (this.liftBy !== -1) { const f = this.f[this.liftBy], p2 = f.pose, q = p2.P[p2.rig.id[f.mood.lifted ? 'handR' : 'handL']]; vset(this.lifted, q[0], q[1] - 0.05, q[2]); }
+  }
+  private tick = -1; private owed = 0; private past: MatchState | null = null; private readonly was: [Pose, Pose];
+  /** One tick for both men. */
+  private step(p: MatchState, c: MatchState, alpha: number): void {
+    const dt = DT; for (let i = 0; i < 2; i++) this.was[i].copy(this.f[i].solver.pose);
     for (let i = 0; i < 2; i++) fillView(this.v[i], p, c, i, alpha);
     const cut = [0, 1].map((i) => !this.started || Math.hypot(this.v[i].x - this.lx[i], this.v[i].z - this.lz[i]) > 0.5);
-    for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.v[i]; if (!this.started) vset(this.head[i], w.x, 1.6 * f.rig.k, w.z); else f.headCentre(this.head[i], f.pose); }
+    for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.v[i]; if (!this.started) vset(this.head[i], w.x, 1.6 * f.rig.k, w.z); else f.headCentre(this.head[i], f.solver.pose); }
     this.stage(c); for (let i = 0; i < 2; i++) if (cut[i]) this.f[i].solver.forget(); else this.f[i].solver.begin(dt);
     const held = GrappleLayer.active(c) && this.pair.update(p, c, alpha, dt, this.v, (i) => this.f[i].update(this.v[i], dt, undefined, this.head[1 - i], cut[i]));
     // An opponent's blow can reach this screen when it is already half thrown. The limb is on its way at once, so that is a seam like any other.
@@ -61,8 +83,9 @@ export class MatchAnim {
     if (held) for (let i = 0; i < 2; i++) { this.f[i].grounded = true; const g = c.grapple; this.f[i].finish(this.v[i], dt, this.seam[i] * 2 ** 40 + 8 * 4096 + g.pos * 1024 + g.move * 8 + g.top * 2 + g.side + (g.sub.id * 16 + g.sub.stage) * 65536 * 4, 0, true); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
     else { this.pair.rest(); if (++this.n % 4 === 0) this.pair.prepare(); }
     if (!held) for (let i = 0; i < 2; i++) { this.f[i].frame(this.v[i], dt, this.started ? this.f[1 - i].solver.caps : undefined, this.head[1 - i], cut[i]); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
-    for (let i = 0; i < 2; i++) this.face[i].update(this.f[i].pose, c, i, dt, this.head[1 - i], this.v[i].reactT, /full|goatee|moustache/.test(this.f[i].def.look.beard) ? 0.45 : 1);
+    for (let i = 0; i < 2; i++) this.face[i].update(this.f[i].solver.pose, c, i, dt, this.head[1 - i], this.v[i].reactT, /full|goatee|moustache/.test(this.f[i].def.look.beard) ? 0.45 : 1);
     if (cut[0] || cut[1]) this.touch.clear(); this.touch.update(c, dt);
-    this.started = true; if (this.liftBy !== -1) { const f = this.f[this.liftBy], p2 = f.pose, q = p2.P[p2.rig.id[f.mood.lifted ? 'handR' : 'handL']]; vset(this.lifted, q[0], q[1] - 0.05, q[2]); }
+    for (let i = 0; i < 2; i++) if (cut[i]) this.was[i].copy(this.f[i].solver.pose);
+    this.started = true;
   }
 }

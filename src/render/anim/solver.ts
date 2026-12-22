@@ -26,6 +26,8 @@ export class Pose {
     this.p.set(rig.rest);
   }
   copy(o: Pose): void { this.w.set(o.w); this.p.set(o.p); }
+  /** Between two poses a tick apart. */
+  between(a: Pose, b: Pose, t: number): void { if (t >= 1) { this.copy(b); return; } for (let i = 0; i < this.p.length; i++) this.p[i] = a.p[i] + (b.p[i] - a.p[i]) * t; for (let i = 0; i < this.rig.n; i++) qslerp(this.W[i], a.W[i], b.W[i], t); }
   /** World position of a point given relative to a bone's joint in bind axes. */
   point(o: Vec, bone: number, off: ArrayLike<number>): Vec { qrot(o, this.W[bone], off); return vadd(o, o, this.P[bone]); }
   anchor(o: Vec, name: string): Vec { const a = this.rig.anchors[name]; return this.point(o, a.bone, a.off); }
@@ -233,11 +235,6 @@ export class BodySolver {
   private round(t: Vec, r: number, opp?: CapsuleSet): void {
     if (opp) for (const c of opp.torso) { if (c.name === 'neck') continue; vsub(V1, c.b, c.a); vsub(V2, t, c.a); const l = dot(V1, V1), u = l > 1e-9 ? clampN(dot(V2, V1) / l, 0, 1) : 0; vmad(V3, c.a, V1, u); vsub(V3, t, V3); const d = len(V3), m = c.r + r; if (d < m && d > 1e-4) vmad(t, t, V3, ((m - d) / d) * smooth(0.12, 0.5, d / m)); }
   }
-  /**
-   * Every frame of a hold begins from the pose itself: limbs where the goals have them, hands turned the way they say. Two men who
-   * hold each other's wrists have more than one way to settle, and starting from last frame's would make it depend on how they got there.
-   */
-  afresh(g: Goals): void { this.swings.fill(false); this.led.fill(true); const l0 = this.lastG; this.caps.update(); for (let s = 0; s < 2; s++) { this.leg(g, s); this.swings[s] = false; this.arm(g, s); this.swings[s] = false; this.swings[2 + s] = false; } this.lastG = l0; this.caps.update(); }
   /** How many times a frame each limb is placed: the speed limit is shared between them. */ share = 1 / 3;
   /** Take and give back a limb's memory: a limb that is hitting is solved in its resting grip first every frame, and must not start from there. */
   remember(limb: number, m: { at: Vec; palm: Quat; known: boolean }): void { m.known = this.swings[limb]; vcopy(m.at, this.at[limb]); if (limb < 2) qcopy(m.palm, this.palmQ[limb]); }
