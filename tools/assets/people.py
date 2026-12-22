@@ -156,17 +156,6 @@ def dress(p, P, L, props=None):
         ka, kb = o3[0], next((x for x in o3[1:] if M3[x] != M3[o3[0]]), o3[1])  # colours come from whoever is on that side
         for tri, w in (((A, ab, ad), ka), ((ab, B, D), kb), ((ab, D, ad), kb)): pv.append(np.array(tri)); pc.append(np.repeat(C3[w][None], 3, 0)); pm.append(np.repeat(M3[w], 3))
     pv = np.concatenate(pv); M.add(pv, np.arange(len(pv)).reshape(-1, 3), np.concatenate(pc), np.concatenate(pm))
-    if L.get('towel'):
-        # laid over one shoulder: follows whatever is under it, all the way round
-        Rc, o = R['chest'], T['chest']; w = (v - o) @ Rc; x0 = L['towel'] * .135 * k; band = w[(np.abs(w[:, 0] - x0) < .035 * k) & (g('uarm', 'farm', 'hand') < .55)]; sh = J['uarmL'] - J['chest']; cz = band[:, 2].mean(); cy = sh[1] - .10 * k; an = np.linspace(-.55, np.pi + .5, 14); rel = band[:, 1:] - [cy, cz]; dirs = np.stack([np.sin(an), np.cos(an)], 1); rr = np.array([np.quantile((rel @ d_)[np.abs(rel @ [d_[1], -d_[0]]) < .035 * k], .97) if (np.abs(rel @ [d_[1], -d_[0]]) < .035 * k).any() else .1 for d_ in dirs]) + .016 * k; rr = np.minimum(rr + .012 * k, .20 * k); rr = np.convolve(np.pad(rr, 1, 'edge'), [.25, .5, .25], 'valid')
-        P_l, tq = [], []
-        for off in (0, .010 * k):
-            for a_, r in zip(an, rr): P_l += [[x0 + e_ * .058 * k + .006 * np.sin(a_ * 5 + e_), cy + np.sin(a_) * (r - off), cz + np.cos(a_) * (r - off)] for e_ in (-1, 0, 1)]
-        n_ = len(an) * 3
-        for lay in (0, 1):
-            for a_ in range(len(an) - 1):
-                for b_ in range(2): p0 = lay * n_ + a_ * 3 + b_; f_ = [[p0, p0 + 3, p0 + 1], [p0 + 1, p0 + 3, p0 + 4]]; tq += f_ if lay else [[x[0], x[2], x[1]] for x in f_]
-        M.add(np.array(P_l) @ Rc.T + o, tq, col('e4e2da'))
     if L.get('long'):
         # MakeHuman's own hair helper: a shell of long hair
         q = mh.base()[2]['helper-hair'][:, :, 0]; ids, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); h0 = p['full'][ids]; fc = h0[q].mean(1); q = q[~((fc[:, 2] > ez - .045 * k) & (fc[:, 1] < ey + .035 * k)) & (fc[:, 1] > ey - (.26 if L.get('long') == 1 else .12) * k)]; h = h0 - J['head']; low = h[:, 1] < -.17 * k; h = h @ R['head'].T + T['head']; M.add(h, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), col(L['hair']), HAIR)
@@ -237,7 +226,7 @@ STAFF = {  # name: (tris, person, looks, pose, props)
  'photo2': (950, dict(sex='female', H=1.69, eth={S: 1}, old=.1, muscle=.4, weight=.4), dict(CREW, skin='cda184', hair='14110f', long=1, puff=.012, bib='3e4650'), P_(lean=.15, bend=.12, handL=(.02, .15, .42), handR=(-.09, .17, .24), elbowL=(.4, -1, .1), elbowR=(-.7, -.9, 0), curl=.7, head=(0, -.03), footL=(.14, 0, .12), footR=(-.14, 0, -.12)), longlens),
  'camera': (1200, dict(sex='male', H=1.82, eth={C: .8, A: .2}, old=.25, muscle=.6, weight=.55), dict(CREW, skin='b88a70', hair='2d2119', cap='1a1b1f', capback=1), P_(handR=(-.20, .10, .34), handL=(.02, .12, .40), elbowR=(-.6, -1, .1), elbowL=(.5, -1, .1), curl=.7, head=(-.05, .02), footL=(.20, 0, .18), footR=(-.18, 0, -.14)), operator),
  'guard': (800, dict(sex='male', H=1.88, eth={A: .5, C: .5}, old=.3, muscle=.85, weight=.75), dict(SUIT, skin='7c553f', hair='17120f', puff=.005, top='141518', shirt='141518'), P_(handL=(-.03, -.56, .16), handR=(.03, -.53, .17), elbowL=(.9, -.4, -.2), elbowR=(-.9, -.4, -.2), curl=.6, footL=(.18, 0, 0), footR=(-.18, 0, 0)), guard),
- 'coach': (3600, dict(sex='male', H=1.77, eth={C: 1}, old=.45, muscle=.6, weight=.65), dict(skin='c09078', hair='5c5148', cap='8a8a8a', capteam=1, top='8a8a8a', sleeve='short', bottom='1b1c21', towel=1), P_(pelvis=(.40, 0, -.10), lean=.25, bend=.12, footL=(.20, 0, .22), footR=(-.16, .02, -.34), toeR=(-.1, .7), kneeL=(.3, .5, 1), kneeR=(-.2, -.3, 1), handR=(-.16, -.14, .40), handL=(.30, -.10, .44), rollL=-.8, curlL=.15, curlR=.75, head=(0, -.35)), coach),
+ 'coach': (3600, dict(sex='male', H=1.77, eth={C: 1}, old=.45, muscle=.6, weight=.65), dict(skin='c09078', hair='5c5148', cap='8a8a8a', capteam=1, top='8a8a8a', sleeve='short', bottom='1b1c21'), P_(pelvis=(.40, 0, -.10), lean=.25, bend=.12, footL=(.20, 0, .22), footR=(-.16, .02, -.34), toeR=(-.1, .7), kneeL=(.3, .5, 1), kneeR=(-.2, -.3, 1), handR=(-.16, -.14, .40), handL=(.30, -.10, .44), rollL=-.8, curlL=.15, curlR=.75, head=(0, -.35)), coach),
  'cutman': (3600, dict(sex='male', H=1.80, eth={A: .7, C: .3}, old=.5, muscle=.55, weight=.6), dict(skin='6d4934', hair=None, top='8a8a8a', sleeve='short', bottom='1b1c21'), P_(pelvis=(.90, 0, -.18), lean=.38, bend=.22, handR=(-.06, 1.22, .50), handL=(.10, 1.27, .46), absL=1, absR=1, curlR=.75, curlL=.35, elbowR=(-.9, -.4, 0), elbowL=(.9, -.4, 0), head=(0, .30), footL=(.20, 0, .10), footR=(-.18, 0, -.16)), cutman),
  'second': (3000, dict(sex='male', H=1.75, eth={C: .5, S: .5}, old=.15, muscle=.6, weight=.5), dict(skin='b98a6e', hair='1c1612', top='8a8a8a', sleeve='short', bottom='1b1c21'), P_(lean=.2, bend=.26, handL=(.05, 1.08, .36), handR=(-.17, 1.06, .34), absL=1, absR=1, curlL=.6, curlR=.8, head=(0, .3), footL=(.15, 0, .06), footR=(-.15, 0, -.05)), second),
 }

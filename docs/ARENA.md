@@ -35,7 +35,7 @@ Feet in `Night` are placed from the stance, not from the drawn feet, so a print 
 One key from straight above, fixed in the world, with the only shadow map. A front light, a weak one opposite and two from behind turn with the camera, because of a ring of lamps those are the ones that count from any side. Canvas bounce from below. `grade.ts`: a straight middle and a soft shoulder, so that light skin keeps its shape and dark skin its brightness.
 
 ## Running order
-Introductions: roof to cage (1.7 s), blue; the crowd (1.1 s), red; wide for the walk; close on the gloves. Break: own corner, hanging screen, own corner close, the other corner, crowd, own corner, the house from above, own corner. Stoppage: 2 s live and closing in, two takes of the finish (0.6 and 0.28 speed), the winner. Decision: the three men from the front, then in on the raised hand.
+Introductions: roof to cage (1.7 s), blue; the crowd (1.1 s), red; wide for the walk; close on the gloves. Break: the house from above while they walk, own corner, hanging screen, own corner close, the other corner, crowd, own corner, the house from above, own corner. Stoppage: 2 s live and closing in, two takes of the finish (0.6 and 0.28 speed), the winner. Decision: the three men from the front, then in on the raised hand.
 
 ## Quality
 | | low | medium | high |

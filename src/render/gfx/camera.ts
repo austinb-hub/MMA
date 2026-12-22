@@ -29,8 +29,8 @@ export function outline(s: Subject, p: Pose, x: number, z: number): void {
 /** A shot that is placed rather than solved: what it looks at, from which way and how far. Follows from the fight's clock alone, so it is the same on both screens. */
 interface Shot { /** A change of name is a cut. */ id: string; /** The man it is about, if one. */ who?: number; x: number; y: number; z: number; /** Look direction. */ yaw: number; /** Height of the lens. */ high: number; d: number; fov: number; soft: number; open?: boolean; /** House lights as this camera is exposed for them. */ bright?: number; dim?: number; /** How far a hand-held camera wanders, metres. */ hand?: number }
 const smooth = (a: number, b: number, t: number): number => { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); }, mix = (a: number, b: number, t: number): number => a + (b - a) * t;
-/** Seconds into the break at which each picture of the running order begins. `own`: the corner of whoever sits at this screen. */
-const BREAK_ORDER: [number, 'own' | 'own2' | 'other' | 'house' | 'board' | 'crowd'][] = [[1.5, 'own'], [12, 'board'], [15.5, 'own2'], [27, 'other'], [33, 'crowd'], [36.5, 'own'], [46, 'house'], [49.5, 'own2']];
+/** Seconds into the break at which each picture of the running order begins. From above while they walk to their corners, in once they sit. `own`: the corner of whoever sits at this screen. */
+const BREAK_ORDER: [number, 'own' | 'own2' | 'other' | 'house' | 'board' | 'crowd'][] = [[1.5, 'house'], [5.4, 'own'], [14, 'board'], [17.5, 'own2'], [27, 'other'], [33, 'crowd'], [36.5, 'own'], [46, 'house'], [49.5, 'own2']];
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
 
@@ -80,7 +80,7 @@ export class Operator {
     }
     if (st.phase === MatchPhase.RoundBreak && this.mode === 'corner') {
       let n = 0; while (n + 1 < BREAK_ORDER.length && t >= BREAK_ORDER[n + 1][0]) n++; const [from, what] = BREAK_ORDER[n], q = t - from, id = `break${n}`; if (what === 'crowd') return { ...this.people(q, 1), id };
-      if (what === 'house') { const u = q / 3.5; return { id, x: 0, y: 0.6, z: 0, yaw: -1.1 + 0.05 * u, high: 9.5, d: 19, fov: 38, soft: 0.0014, open: true }; }
+      if (what === 'house') { const u = q / 3.9; return { id, x: 0, y: 0.6, z: 0, yaw: -1.1 + 0.05 * u, high: 9.5, d: 19, fov: 38, soft: 0.0014, open: true }; }
       if (what === 'board') { const a = (Math.PI / 4) * 0.98; return { id, x: Math.sin(a) * 19, y: mix(6.4, 9.1, smooth(0, 2.6, q)), z: Math.cos(a) * 19, yaw: a, high: 1.7, d: 18, fov: 32, soft: 0.0016, open: true, hand: 0.02 }; }
       const i = what === 'other' ? 1 - local : local, s = S[i], out = Math.atan2(s.x, s.z), w = i ? 1 : -1, u = Math.min(1, q / 10); return what === 'own2' ? { id, who: i, x: s.x, y: 1.0, z: s.z, yaw: out - (0.30 - 0.12 * u) * w, high: 1.36, d: mix(2.2, 1.85, u), fov: 27, soft: 0.009, hand: 0.014 } : { id, who: i, x: s.x, y: 0.93, z: s.z, yaw: out - (0.02 + 0.12 * u) * w, high: 1.5, d: mix(3.3, 3.0, u), fov: 30, soft: 0.0075, hand: 0.014 };
     }
