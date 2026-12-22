@@ -73,16 +73,18 @@ So escapes are earned in two steps: frame (Guard, stick away) until there is spa
 
 Heavyweights: moves take 1.22x as long, cost 1.35x, scrambles and get-ups are harder (`WEIGHT_CLASSES.scramble`, `getUp`), and being underneath recovers less.
 
-## Measured (21 December, CPU level 2, 60 fights a class unless stated; re-run the tools after any change)
+## Measured (22 December, after integration, CPU level 2, 60 fights a class; re-run the tools after any change)
 
 | What | Lightweight | Heavyweight | Tool |
 |---|---|---|---|
-| Share of the fight spent grappling | 48% | 47% | `tools/grapple-cpu.ts 5 2` |
-| Submissions, share of finishes | 18% | 38% | same; varies by about 10 points between runs of this size |
-| Entries a fight, seconds each | 6.5, 35 s | 5.4, 51 s | same |
-| One naked shot with chain ends on top (bots, 30 each pairing) | mean 27%, 0 to 80% | mean 21%, 0 to 60% | `tools/grapple-balance.ts` |
+| Share of the fight spent grappling | 32% | 38 to 41% | `tools/grapple-cpu.ts 5 2`, `tools/balance.ts --ai` |
+| Submissions, share of finishes | about 39% (20% of fights) | 15 to 20% (13% of fights) | same; varies by about 10 points between runs of this size |
+| Entries a fight, seconds each (heavyweight) | | 5.9, 34 s | `tools/grapple-cpu.ts 5 2` |
+| Longest unbroken standing clinch in 72 fights | 48 s (131 s before the referee was given a limit) | | |
 
-Cost: 8 microseconds a tick for `stepGrapple` under random input (best batch of 40).
+The naked-shot figures from phase 1 (mean 21 to 27% ending on top) were not measured again.
+
+Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mostly on the floor; a 16-tick rollback 0.3 ms on average.
 
 ## Known weak spots
 

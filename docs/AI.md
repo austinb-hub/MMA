@@ -16,14 +16,18 @@ Owner: Agent 5. Code: `src/sim/ai`. `createCpu(who, level, seed).think(state)` r
 
 Tests: `tests/unit/ai.test.ts`.
 
-## Measured (21 Dec, level 2 against level 2, `npx tsx tools/balance.ts --ai --n=12`, 144 fights a division)
+## Measured (22 Dec, after integration, level 2 against level 2)
+`npx tsx tools/balance.ts --ai --n=12` (144 fights a division) for the table; win rates are the mean of four other seed sets of 192 fights each (`npx tsx tools/probe/tune.ts --wc=0 --iters=0 --n=16 --seed=5`, 9, 13, 17; heavyweight 5, 9, 13), because one set of this size moves a fighter by 8 points either way.
 | | Lightweight | Heavyweight |
 |---|---|---|
-| Time grappling | 38% | 44% |
-| Landed per fighter-minute, accuracy | 7.4, 50% | 6.3, 55% |
-| Finishes (KO or TKO, submission) | 60%, 17% | 21%, 33% |
-| Win rates | Quintanal 74, Varnhagen 56, Achterberg 36, Valadão 31 | Rawhiti-Cole 69, Kobakhia 69, Vaskelis 36, Obiora-Lund 21 |
+| Time grappling | 32% | 41% |
+| Landed per fighter-minute, accuracy | 6.8, 49% | 6.2, 55% |
+| Finishes: KO, TKO, submission | 16%, 15%, 20% | 24%, 26%, 13% |
+| Knockdowns a fight | 1.7 | 1.6 |
+| Win rates | Varnhagen 57, Achterberg 52, Valadão 47, Quintanal 45 | Kobakhia 56, Vaskelis 50, Rawhiti-Cole 47, Obiora-Lund 47 |
 
-Same body on both sides, three 3-minute rounds: champion beats sparring 47 of 48 and contender 29 of 48; contender beats regional 36 of 48; regional beats sparring 40 of 48.
+Before integration the win rates ran from 21 to 74, lightweights were knocked out cold in 58% of fights and the referee stopped 2%.
 
-Known gaps: Obiora-Lund, Valadão, Vaskelis and Achterberg win too rarely and Quintanal, Rawhiti-Cole and Kobakhia too often against the goal of 38 to 62% each; output is still above the goal of 3 to 6 landed a minute at lightweight; checks, parries and catches together are about 2 to 3% of contacts.
+The ladder of levels (champion over contender and so on) was not measured again after the attribute changes; `tests/unit/ai.test.ts` still shows a champion beating a sparring partner with the same body.
+
+Known gaps: knockdowns are about three times as frequent as in the sport; output is above 3 to 6 landed a minute; checks, parries and catches together are about 3% of contacts. The CPU never throws a spinning or flying strike, a lead head kick or a roll, never goes to north-south or knee on belly, and never uses the sweeps and guard changes listed by `npx tsx tools/probe/coverage.ts`. A player can do all of them.

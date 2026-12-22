@@ -5,7 +5,7 @@ Owner: Agent 3. Code in `src/render`, asset pipeline in `tools/assets`, output i
 ## Principles
 1. **The state is the clock.** Everything important is a function of `MatchState`: `action.t/startup`, `react.t`, `grapple.mt/mdur`, `sub.stage/progress`. The renderer keeps memory only for cosmetic things: which spot each foot is standing on, falling bodies, smoothing.
 2. **Goals, not joint angles** (`anim/goals.ts`). Every layer describes a pose as places: pelvis here, ribcage facing there, this hand at that point with its elbow that way. One analytic solver (`anim/solver.ts`) dresses it on any body. Blending goals keeps feet on the floor and gloves on targets, and carries between a 1.70 m and a 1.97 m man.
-3. **Seams are hidden by inertialisation** (`anim/inertia.ts`). When what the state asks for jumps, the difference becomes an offset that dies away in about 0.15 s, starting with the speed the body really had. The target is never delayed.
+3. **Seams are hidden by inertialisation** (`anim/inertia.ts`). When what the state asks for jumps, the difference becomes an offset that dies away in about 0.15 s, starting with the speed the body really had. The target is never delayed. A limb that is striking (`solver.loose`) is exempt from seam detection: however fast it goes, that is the technique. Before integration clinch and ground blows tripped the detector and arrived a tenth of a second after they had landed.
 4. `src/render/anim`, `core` and `body` have no DOM or WebGL in them, so all of it runs in Node (tests, audits, film strips).
 
 ## Layers for one frame (`anim/match.ts`)
@@ -45,10 +45,12 @@ Skinning is dual-quaternion (`gfx/dqs.ts`). Skin (`gfx/fighterMesh.ts`): softene
 | `npx tsx tools/assets/check.ts all --fighters 0,5` | per-strike numbers: contact error, foot slide, floor, overlaps, jumps, limits |
 | `npx tsx tools/assets/fight.ts audit --fighters 2,3` | CPU fight, worst moments with tick numbers; `film --at <tick>` shows one; `moves` lists grapples |
 | `npx tsx tools/assets/silhouettes.ts`, `fit.ts` | body shapes; do the clothes fit when he moves |
-| `tools/browser-lock.sh node tools/assets/shot.mjs plan.mjs --sheet out.png` | the real renderer in any situation |
+| `tools/browser-lock.sh node tools/assets/shot.mjs plan.mjs --sheet out.png` | the real renderer in any situation; `lab('cpu', ticks)` plays a CPU fight with the app's camera cuts |
+| `npx tsx tools/probe/contact.ts` | at every contact in CPU fights: drawn weapon to drawn body, by technique |
+| `npx tsx tools/probe/latency.ts` | ticks from a press to visible movement |
 
 ## Camera
-`gfx/camera.ts`. Broadcast keeps the local fighter on screen-left and side-on; on the floor it puts the longest body across the picture from whichever side it is already on. `setCamera('replay')` after a finish plays the last 105 ticks before it and 60 after at half speed from the recorded states, then returns to live.
+`gfx/camera.ts`. Broadcast keeps the local fighter on screen-left and side-on; on the floor it puts the longest body across the picture from whichever side it is already on. The referee is faded out (screen-door, shadows kept) whenever he stands between the lens and the fight. `setCamera('replay')` after a finish plays the last 105 ticks before it and 60 after at half speed from the recorded states, then returns to live.
 
 ## Quality levels
 `LEVELS` in `gfx/renderer.ts`: pixel ratio 1 / 1.25 / 2, shadow map 1024 / 1536 / 2048, hair shells 6 / 10 / 16, crowd half or full. The renderer steps down by itself when frames take longer than 1/48 s for a while, then lowers resolution. It never steps back up by itself.

@@ -63,5 +63,8 @@ WebRTC data channel (unordered, no retransmit) when available, WebSocket otherwi
 
 ## Tooling
 - `npm run dev` client + server with reload; `npm run build`; `npm start` serves game and sockets on one port (`PORT`, default 8080).
-- `npm run check` typecheck + unit tests.
+- `npm run check` typecheck + unit and integration tests (`tests/integration/game.test.ts` covers behaviour no single folder owns).
+- `npm run test:e2e` every browser script in `tests/e2e`. Each builds the game and serves it on a free port by itself; `--base=URL` tests a server that is already running. `npm run test:browser` is the two-browser network test.
+- `tools/probe`: `coverage.ts` (what CPU fights actually use), `contact.ts`, `latency.ts`, `tune.ts` (balance search).
+- Address options `?cpu=a,b` (with `auto`, `level`, `speed`, `seed`, `intro`), `res` and `drawms` exist for tests. They are safe in production: `cpu` starts a fight that never leaves the browser, `speed` exists only there, `res` and `drawms` change how often and how finely this browser draws and nothing a server or opponent sees. `secs` and `rounds` are requests the server refuses unless started with `CAGEWORK_DEV=1`.
 - Headless browser: only through `tools/browser-lock.sh` (2 cores, no GPU). Chromium lives at `/opt/pw-browsers/chromium`; launch via `playwright-core` with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.

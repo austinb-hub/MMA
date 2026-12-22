@@ -71,6 +71,8 @@ Anti-stunlock: `stagger` shortens each successive hit reaction. Anti-spam: `repe
 
 Stamina has a short pool (`stamina`) and a ceiling (`staminaMax`) that falls with everything spent, faster when already empty. `recoverBetweenRounds(s, who, seconds)` gives part of it back.
 
+Division physics (`WEIGHT_CLASSES` in `src/data/roster.ts`) is the only place a weight class is special-cased: speed, power, costs, and how much more it takes to hurt, shove and turn a bigger man. The referee's patience is `WORRY` in `src/sim/match`.
+
 ## API (`src/sim/combat`)
 
 `stepCombat`, `createFighterState`, `applyStrike`, `StrikeOutcome`, `StrikeOpts`, `spendStamina`, `stepCondition`, `recoverBetweenRounds`, `resolveStrikeTiming`, `knockDown`, `clearAction`, `strikePoint`, `strikeFor`, `mapStrike`, `STRIKES`, `STRIKE_MAP`, `STANDING_STRIKES`, `neutralHeadY`, `neutralHeadForward`, `rangeScale`, `fatigueOf`, `mobility`, `vision`, `legDamage`, `legGone`, `fenceGap`, `TUNE`. `body.ts` also has `weaponPath`, `limbSide` for the renderer.
