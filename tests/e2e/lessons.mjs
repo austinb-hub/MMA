@@ -22,7 +22,8 @@ const look = () => p.evaluate(() => {
 });
 const held = new Set();
 const hold = async (want) => { for (const c of [...held]) if (!want.includes(c)) { held.delete(c); await p.keyboard.up(c); } for (const c of want) if (!held.has(c)) { held.add(c); await p.keyboard.down(c); } };
-const chord = async (labels, ms) => { await hold(labels.map(code)); await p.waitForTimeout(ms); await hold([]); };
+/** Presses these together, then lets go of all but `keep`. */
+const chord = async (labels, ms, keep = []) => { await hold(labels.map(code)); await p.waitForTimeout(ms); await hold(keep.map(code)); };
 const reactive = /arrives|Slip to the side|kicking your lead leg|When he shoots|Duck under|to the body now/;
 async function play(id) {
   const t0 = Date.now(); let step = 0, since = Date.now(), beat = 0; const times = [];
@@ -49,7 +50,7 @@ async function play(id) {
     if (/hold guard and forward/.test(s.say)) { await chord(g, 2500); continue; }
     // Punching range is the player's job when the step is about something else.
     if (s.far > (/front kick/.test(s.say) ? 1.6 : 1.15) && !g.includes('D')) { await hold(['KeyD']); await p.waitForTimeout(70); continue; }
-    beat++; await chord(g, 90 + 60 * (beat % 7)); await p.waitForTimeout(40 + 45 * (beat % 5));
+    beat++; await chord(g, 90 + 60 * (beat % 7), /Keep the direction held/.test(s.fix) ? g.filter((k) => 'WASD'.includes(k)) : []); await p.waitForTimeout(40 + 45 * (beat % 5));
   }
   await hold([]);
   if (!(await p.evaluate((l) => JSON.parse(localStorage.getItem('cagework.lessons.v1') ?? '[]').includes(l), id))) errors.push(`${TITLES[id]} finished but was not marked done`);

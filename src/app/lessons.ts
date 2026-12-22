@@ -112,7 +112,7 @@ export function runLesson(host: PracticeHost, l: Lesson, flow: LessonFlow): Prom
         const before = memo.n;
         if (st.done(s, e, memo)) { hold = secs(1.1); dirty = true; return; }
         if (memo.n !== before) dirty = true;
-        const put = st.wrong?.(s, e); if (put && put !== note) { note = put; dirty = true; }
+        const put = st.wrong?.(s, e) || slipped(st, e); if (put && put !== note) { note = put; dirty = true; }
         // Nothing in a lesson should wear anyone out or end the session.
         if (s.tick % 120 === 0) heal(s);
         if (s.phase !== MatchPhase.Fighting) { if (s.phaseT > secs(2)) restart(); return; }
@@ -147,6 +147,8 @@ export function runLesson(host: PracticeHost, l: Lesson, flow: LessonFlow): Prom
     };
   }, 'off');
 }
+/** Letting go of the direction half way is the commonest way to lose a move, and the least visible one. */
+const slipped = (st: Step, e: SimEvent[]): string => ((st.keys ?? []).some(([b, mx, mz]) => (b & (GR | D | X)) !== 0 && (mx || mz)) && e.some((x) => x.type === 'grapple' && x.who === 0 && x.outcome === 'fail') ? 'Lost it half way. Keep the direction held down until the move is finished.' : '');
 /** Steps that start tied up or on the floor. Decided by building one and looking. */
 const placed = new WeakMap<Step, boolean>();
 function isPlaced(st: Step): boolean {
