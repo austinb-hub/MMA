@@ -66,7 +66,7 @@ export class FighterAnim {
   finish(v: FView, dt: number, key: number, t: number): void {
     const jumped = key !== this.key || t < this.lastT - 1.5 || t > this.lastT + dt * 60 + 4; this.key = key; this.lastT = t;
     const L = this.solver.loose, hitting = L[0] || L[1] || L[2] || L[3]; this.inertia.apply(this.pose, dt, jumped, Math.hypot(v.vx, v.vz) * dt + 4 * dt + (hitting ? 0.08 : 0), L); // a knee or an elbow is carried in by the hips
-    if (this.grounded) this.solver.aboveCanvas(); if (this.inertia.active) { for (let i = 0; i < 2; i++) if (this.solver.plant[i] && (!this.grounded || dist(this.last.P[this.rig.id[i ? 'footR' : 'footL']], this.g.pos[FL + i]) < 0.15)) this.solver.leg(this.g, i, undefined); } // seams must not drag a planted foot, nor push a limb through the mat; but a foot that was in the air (a held leg let go by a correction) has to travel to its place
+    if (this.grounded || this.inertia.active) this.solver.aboveCanvas(); if (this.inertia.active) { for (let i = 0; i < 2; i++) if (this.solver.plant[i] && (!this.grounded || dist(this.last.P[this.rig.id[i ? 'footR' : 'footL']], this.g.pos[FL + i]) < 0.15)) this.solver.leg(this.g, i, undefined); } // seams must not drag a planted foot, nor push a limb through the mat; but a foot that was in the air (a held leg let go by a correction) has to travel to its place
     this.solver.caps.update(); this.last2.copy(this.last); this.last.copy(this.pose); this.lastDt = dt;
   }
   /** He is on the canvas: where he lies, in world goals. A grapple that starts from here starts from this, not from standing. */
