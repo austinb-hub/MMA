@@ -83,9 +83,14 @@ export class Operator {
       if (what === 'board') { const a = (Math.PI / 4) * 0.98; return { id, x: Math.sin(a) * 19, y: mix(6.4, 9.1, smooth(0, 2.6, q)), z: Math.cos(a) * 19, yaw: a, high: 1.7, d: 18, fov: 32, soft: 0.0016, open: true, hand: 0.02 }; }
       const i = what === 'other' ? 1 - local : local, s = S[i], out = Math.atan2(s.x, s.z), w = i ? 1 : -1, u = Math.min(1, q / 10); return what === 'own2' ? { id, x: s.x, y: 1.0, z: s.z, yaw: out - (0.30 - 0.12 * u) * w, high: 1.36, d: mix(2.2, 1.85, u), fov: 27, soft: 0.009, hand: 0.014 } : { id, x: s.x, y: 0.93, z: s.z, yaw: out - (0.02 + 0.12 * u) * w, high: 1.5, d: mix(3.3, 3.0, u), fov: 30, soft: 0.0075, hand: 0.014 };
     }
+    if (this.mode === 'winner' && st.phase === MatchPhase.Decision) {
+      // Three men in a row, seen from where the referee looks, so nobody has his back to the house. Then in on the raised hand.
+      const [p, q] = S, r = st.ref, told = st.winner >= 0 && t > DECISION.reveal / 60 + 0.9, u = told ? smooth(0, 4, t - DECISION.reveal / 60 - 0.9) : smooth(0, 7, t), w = told ? S[st.winner] : null, mx = (p.x + q.x + r.x) / 3, mz = (p.z + q.z + r.z) / 3, k = w ? 0.55 : 0, face = Math.atan2(r.x - (p.x + q.x) / 2, r.z - (p.z + q.z) / 2), front = Math.hypot(r.x - (p.x + q.x) / 2, r.z - (p.z + q.z) / 2) > 0.35 ? face : r.yaw;
+      return { id: told ? 'raised' : 'verdict', x: mx + (w ? (w.x - mx) * k : 0), y: told ? 1.42 : 1.12, z: mz + (w ? (w.z - mz) * k : 0), yaw: front + Math.PI, high: told ? 1.18 : 1.3, d: told ? mix(4.1, 3.4, u) : mix(5.0, 4.4, u), fov: 28, soft: 0.0075, hand: 0.018 };
+    }
     if (this.mode === 'winner' && st.winner >= 0) {
-      const i = st.winner, s = S[i], decided = st.phase === MatchPhase.Decision, q = decided ? t - DECISION.reveal / 60 : t - 6.5, u = smooth(0, 5, q), lift = st.ref.x - s.x, liftZ = st.ref.z - s.z, near = Math.hypot(lift, liftZ) < 1.3 ? 0.34 : 0; const up = Math.max(0.55, s.top - 0.62);
-      return { id: 'winner', x: s.x + lift * near, y: up, z: s.z + liftZ * near, yaw: s.yaw + Math.PI + (0.5 - 0.3 * u) * (i ? -1 : 1), high: Math.max(0.7, up - 0.22), d: mix(3.9, 3.2, u), fov: 28, soft: 0.0075, hand: 0.02 };
+      const s = S[st.winner], q = t - 6.5, u = smooth(0, 3, q), up = Math.max(0.55, s.top - 0.62);
+      return { id: 'winner', x: s.x, y: up, z: s.z, yaw: s.yaw + Math.PI + (0.5 - 0.3 * u) * (st.winner ? -1 : 1), high: Math.max(0.7, up - 0.22), d: mix(3.9, 3.3, u), fov: 28, soft: 0.0075, hand: 0.02 };
     }
     return null;
   }

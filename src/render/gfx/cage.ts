@@ -63,8 +63,8 @@ export class Cage {
           diffuseColor.rgb *= 1. - .30 * st.b * mix(1., .8 + .4 * weave.z, near); // sweat darkens cloth
           float when = texture2D(uStain, vMapUv, -2.).g * 255. - 1., age = max(0., uNow - when) * ${(WHEN / 60).toFixed(1)}, amount = st.r * uBlood * mix(1., .82 + .36 * (1. - weave.z), near), dry = 1. - exp(-age / 95.);
           // fresh it is a deep, clear red; within minutes it goes brown and sinks into the cloth
-          vec3 thin = mix(vec3(.42, .048, .038), vec3(.27, .075, .052), dry), thick = mix(vec3(.105, .0036, .0040), vec3(.050, .0095, .0075), dry); vec3 bc = mix(thin * (diffuseColor.rgb + .25), thick, smoothstep(.28, .85, amount)); diffuseColor.rgb = mix(diffuseColor.rgb, bc, smoothstep(.02, .42, amount) * .96); wetB = smoothstep(.45, .95, amount) * (1. - smoothstep(20., 140., age));`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness - .16 * st.b, .22, wetB);')
+          vec3 thin = mix(vec3(.42, .048, .038), vec3(.27, .075, .052), dry), thick = mix(vec3(.105, .0036, .0040), vec3(.050, .0095, .0075), dry); vec3 bc = mix(thin * (diffuseColor.rgb + .25), thick, smoothstep(.28, .85, amount)); diffuseColor.rgb = mix(diffuseColor.rgb, bc, smoothstep(.02, .42, amount) * .96); wetB = smoothstep(.72, 1., amount) * (1. - smoothstep(12., 70., age)); /* cloth drinks it: only a deep, fresh pool shines */`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness - .16 * st.b, .40, wetB);')
         .replace('#include <normal_fragment_maps>', /* glsl */`{ vec2 e = vec2(1. / 512., 0.); float cx = texture2D(uStain, vMapUv + e.xy).a - texture2D(uStain, vMapUv - e.xy).a, cy = texture2D(uStain, vMapUv + e.yx).a - texture2D(uStain, vMapUv - e.yx).a; vec2 g = vec2(cx, cy) * 1.5 + (weave.xy - .5) * -.55 * near * (1. - wetB); normal = normalize(normal - (viewMatrix * vec4(g.x, 0., -g.y, 0.)).xyz); }`)
         .replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= (1. - .72 * shadeB.x) * (1. - .62 * shadeB.y); reflectedLight.indirectDiffuse *= (1. - .95 * shadeB.x) * (1. - .35 * shadeB.y); reflectedLight.directSpecular *= 1. - shadeB.x; reflectedLight.indirectSpecular *= 1. - shadeB.x;');
     };
@@ -88,7 +88,7 @@ export class Cage {
       s.fragmentShader = softShadow(s.fragmentShader).replace('#include <common>', '#include <common>\nvarying float vFade; varying vec3 vW; float pn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1., 0.), vec2(127.1, 311.7)), dot(i + vec2(0., 1.), vec2(127.1, 311.7)), dot(i + 1., vec2(127.1, 311.7)))) * 43758.5); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }')
         // vinyl: a stitched seam every 95 cm, dull where backs and hands have rubbed it, scratches
         .replace('#include <color_fragment>', '#include <color_fragment>\n float ang = atan(vW.x, vW.z), side = floor(ang / .7853982 + .5) * .7853982, along = dot(vW.xz, vec2(cos(side), -sin(side))), seam = abs(fract(along / .95 + .5) - .5) * .95; float rail = step(1.6, vW.y); float rub = pn(vec2(along * 3., vW.y * 5. + side * 7.)) * .6 + pn(vec2(along * 14., vW.y * 11. + side)) * .4, scr = smoothstep(.72, .78, pn(vec2(along * 5. + vW.y * 9., vW.y * 60. - along * 22. + side * 3.))); diffuseColor.rgb *= 1. - .6 * rail * smoothstep(.008, .003, seam); diffuseColor.rgb += .010 * smoothstep(.45, .8, rub) + .018 * scr;')
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness + .30 * smoothstep(.4, .75, rub) + .1 * scr;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a *= vFade; if (gl_FragColor.a < .02) discard;');
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness + .30 * smoothstep(.4, .75, rub) + .1 * scr;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a *= vFade * smoothstep(.5, 1.3, length(vViewPosition)); if (gl_FragColor.a < .02) discard;');
     };
     const pm = new THREE.Mesh(keep(Q.build()), this.pads); pm.castShadow = pm.receiveShadow = true; pm.frustumCulled = false; pm.renderOrder = 4; G.add(pm);
     // ---- chain link: eight sheets in one mesh. The wire is worked out in the shader, so it stays thin and clean at any distance
@@ -101,7 +101,7 @@ export class Cage {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade; varying vec2 vWire; varying float vPush; vec3 wireN;')
         .replace('#include <map_fragment>', /* glsl */`{ // two families of zig-zag wire, each passing over and under the other
           vec2 q = vWire / ${LINK}; float a = q.x + q.y, b = q.x - q.y, da = abs(fract(a) - .5), db = abs(fract(b) - .5), fw = max(fwidth(a), fwidth(b)) * .7 + 1e-4, R = .043, ca = smoothstep(R + fw, R - fw, .5 - da), cb = smoothstep(R + fw, R - fw, .5 - db); float over = step(.5, fract((floor(a + .5) + floor(b + .5)) * .5 + .25)), cover = max(ca, cb), far = smoothstep(.10, .45, fw); cover = mix(cover, .17, far);
-          bool onA = over > .5 ? ca > .5 : cb <= .5; float d = onA ? (fract(a + .5) - .5) : (fract(b + .5) - .5), t = clamp(d / R, -1., 1.); vec2 across = onA ? vec2(.7071, .7071) : vec2(.7071, -.7071); wireN = mix(vec3(across * t, sqrt(max(0., 1. - t * t))), vec3(0., 0., 1.), far); diffuseColor.a *= cover * vFade; if (diffuseColor.a < .008) discard; diffuseColor.rgb *= mix(1. - .45 * (over > .5 == onA ? 0. : 1.) * max(ca, cb), .85, far); }`)
+          bool onA = over > .5 ? ca > .5 : cb <= .5; float d = onA ? (fract(a + .5) - .5) : (fract(b + .5) - .5), t = clamp(d / R, -1., 1.); vec2 across = onA ? vec2(.7071, .7071) : vec2(.7071, -.7071); wireN = mix(vec3(across * t, sqrt(max(0., 1. - t * t))), vec3(0., 0., 1.), far); diffuseColor.a *= cover * vFade * smoothstep(.6, 1.9, length(vViewPosition)); /* nothing right in front of the lens */ if (diffuseColor.a < .008) discard; diffuseColor.rgb *= mix(1. - .45 * (over > .5 == onA ? 0. : 1.) * max(ca, cb), .85, far); }`)
         .replace('#include <normal_fragment_maps>', 'vec3 nU = vec3(0., 1., 0.); nU = normalize((viewMatrix * vec4(nU, 0.)).xyz); vec3 nT = normalize(cross(nU, normal)); normal = normalize(nT * wireN.x + nU * wireN.y + normal * wireN.z);');
     };
     const lm = new THREE.Mesh(lg, this.link); lm.frustumCulled = false; lm.renderOrder = 5; G.add(lm);
@@ -113,7 +113,7 @@ export class Cage {
   /** Fades sides that stand between the lens and the fight and lets the mesh swing. */
   update(dt: number, cam: THREE.Vector3, whole: boolean): void {
     let left = Math.min(dt, 0.1); while (left > 0) { const h = Math.min(left, 0.016); left -= h; for (let i = 0; i < 4; i++) { const q = this.hits.value[i]; this.vel[i] += (-190 * q.w - 11 * this.vel[i]) * h; q.w += this.vel[i] * h; } }
-    for (let k = 0; k < 8; k++) { const d = cam.x * CAGE_NORMALS_X[k] + cam.z * CAGE_NORMALS_Z[k], f = this.fades.value; f[k] += ((!whole && d > CAGE_APOTHEM - 0.75 ? 0 : 1) - f[k]) * Math.min(1, dt * 6); if (f[k] > 0.985) f[k] = 1; else if (f[k] < 0.015) f[k] = 0; }
+    for (let k = 0; k < 8; k++) { const d = cam.x * CAGE_NORMALS_X[k] + cam.z * CAGE_NORMALS_Z[k], f = this.fades.value; f[k] += ((!whole && d > CAGE_APOTHEM - 0.2 ? 0 : 1) - f[k]) * Math.min(1, dt * 6); if (f[k] > 0.985) f[k] = 1; else if (f[k] < 0.015) f[k] = 0; }
   }
   dispose(): void { for (const d of this.junk) d.dispose(); }
 }

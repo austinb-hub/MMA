@@ -1,6 +1,6 @@
 /**
  * Short films from the real renderer and the real sound, frame by frame, so a slow machine only takes longer.
- *   tools/browser-lock.sh node tools/film/run.mjs --out /tmp/x.mp4 --fighters 1,2 --seed 7 --from 600 --ticks 600 [--until s.finish] [--intro] [--patient] [--cut]
+ *   tools/browser-lock.sh node tools/film/run.mjs --out /tmp/x.mp4 --fighters 1,2 --seed 7 --from 600 --ticks 600 [--until s.finish] [--intro] [--patient: nobody presses ready, so breaks, stoppages and introductions run their full length] [--cut]
  *       [--rounds 3 --secs 300 --levels 2,2 --step 2 --w 960 --h 540 --quality medium --local 0] [--sound only|no] [--solo crowd|effects]
  * --sound only writes a .wav and prints its loudness (EBU R 128, through ffmpeg).
  */
