@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
 import { ActionKind, HitResult, MatchPhase, Region, Spot } from '../../shared/ids';
-import type { CameraMode, FightView, MatchRenderer, Quality } from '../../shared/renderer';
+import type { CameraMode, FightView, MatchRenderer, PortraitKind, Quality } from '../../shared/renderer';
 import type { MatchState, SimEvent } from '../../shared/state';
 import { Night, bleedWeight, flow } from '../../sim/night';
 import type { ClipLibrary } from '../anim/clips';
@@ -15,6 +15,7 @@ import { loadPeople } from './people';
 import { REFEREE, loadFighter, loadShared, rosterId } from './assets';
 import { RefAnim } from '../anim/referee';
 import { Operator, type Subject, outline, subject } from './camera';
+import { type Joints, Photographer } from './portrait';
 import { type Showing, TAKES, Tape } from './tape';
 import { watchDownloads } from './download';
 import { Governor } from './governor';
@@ -38,7 +39,7 @@ class Renderer implements MatchRenderer {
   private readonly sweat = [0, 0]; private readonly sub: [Subject, Subject] = [subject(), subject()]; private readonly V = new THREE.Vector3();
   /** Automatic step-down, and whether to draw at all. The offline tools switch both off, because they render slowly on purpose. */ auto = true; skipDraw = false;
 
-  constructor(canvas: HTMLCanvasElement, o: { quality: Quality; reducedMotion?: boolean; blood?: number }) { this.gl = makeGL(canvas, false); this.gore = o.blood ?? 1; this.q = o.quality; this.pace = new Governor(o.quality); this.op.reduced = !!o.reducedMotion; this.gl.info.autoReset = false; /* a picture is several passes: count them together */ }
+  constructor(canvas: HTMLCanvasElement, o: { quality: Quality; reducedMotion?: boolean; blood?: number }) { this.gl = makeGL(canvas, false); this.photo = new Photographer(this.gl, this.scene); this.gore = o.blood ?? 1; this.q = o.quality; this.pace = new Governor(o.quality); this.op.reduced = !!o.reducedMotion; this.gl.info.autoReset = false; /* a picture is several passes: count them together */ }
 
   async load(f: [number, number], onProgress?: (p: number) => void): Promise<void> {
     // What both men share comes first and is about a quarter of it; the last bit of the bar is building, not fetching.
@@ -57,7 +58,7 @@ class Renderer implements MatchRenderer {
     g.setScissorTest(true); g.setScissor(0, 0, 4, 4); g.setViewport(0, 0, 4, 4); A.before(this.op.cam, [], 0, 0, false); g.render(this.scene, this.op.cam); g.setScissorTest(false); g.setViewport(0, 0, this.w, this.h); r.fade = 1; A.warm(false);
   }
   frame(view: FightView, events: SimEvent[], dt: number, local: 0 | 1): void {
-    const A = this.arena; if (!this.anim || !A) return; this.gl.info.reset(); const night = this.night ?? this.keepNight(view.curr, events); this.onEvents(events, view.curr); if (!view.reel) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
+    const A = this.arena; if (!this.anim || !A) return; this.gl.info.reset(); if (!this.skipDraw) this.photo.take(this.meshes, (view.conf ?? view.curr).fighters, this.op.cam, A.key); const night = this.night ?? this.keepNight(view.curr, events); this.onEvents(events, view.curr); if (!view.reel) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
     if (again) this.anim.update(view.prev, view.curr, view.alpha, dt); an.update(prev, curr, alpha, again ? dt * TAKES[again.take].speed : dt);
     let ground = 0;
     for (let i = 0; i < 2; i++) {
@@ -125,6 +126,7 @@ class Renderer implements MatchRenderer {
   private readonly pace: Governor;
   private governor(dt: number): void { const n = this.auto ? this.pace.frame(dt) : null; if (n) { this.scale = n.scale; this.level(n.quality); } }
   night: Night | null = null;
+  private readonly photo: Photographer; portrait(who: 0 | 1, kind: PortraitKind, into: HTMLCanvasElement, done?: (j: Joints) => void): void { this.photo.ask(who, kind, into, done); }
   private gore = 1; setBlood(v: number): void { this.gore = v; this.arena?.setBlood(v); for (const m of this.meshes) m.blood = v; if (this.refMesh) this.refMesh.blood = v; }
   setCamera(m: CameraMode): void { this.op.set(m); }
   setQuality(q: Quality): void { this.pace.reset(q); this.scale = 1; this.level(q); }

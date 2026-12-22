@@ -1,11 +1,11 @@
 import type { Screen } from '../../app/screen';
-import type { MatchState } from '../../shared/state';
+import type { FighterState, MatchState } from '../../shared/state';
 import { MAX_ROUNDS } from '../../shared/state';
 import { Stance } from '../../shared/ids';
 import { ROSTER } from '../../data/roster';
 import { button, fitType, h, redrawer } from '../dom';
 import { mat } from '../parts';
-import { conditionNote, silhouette } from '../silhouette';
+import { condition, conditionNote, type Photograph } from '../condition';
 import { JUDGE_NAMES } from '../officials';
 import { clockText, isDecision } from '../text';
 import { announce } from '../announce';
@@ -14,8 +14,9 @@ export interface ResultsActions { rematch(): void; select(): void; leave(): void
 export interface ResultsModel { rematch: string | null; status: string; score?: string }
 export interface ResultsScreen extends Screen { update(m: ResultsModel): void }
 
+const calm = (f: FighterState): FighterState => (f.react.t < 60 ? { ...f, react: { ...f.react, t: 9999 } } : f);
 /** The official result, how it was scored, and what actually happened in there. */
-export function resultsScreen(s: MatchState, act: ResultsActions, first: ResultsModel, leaveLabel: string): ResultsScreen {
+export function resultsScreen(s: MatchState, act: ResultsActions, first: ResultsModel, leaveLabel: string, photograph?: Photograph): ResultsScreen {
   const [a, b] = s.fighters, names = [ROSTER[a.def].last, ROSTER[b.def].last], side = s.winner === 0 ? 'blue' : s.winner === 1 ? 'red' : '';
   const said = announce(s);
   const row = (what: string, x: number, y: number, f: (v: number) => string = String): HTMLElement =>
@@ -36,7 +37,7 @@ export function resultsScreen(s: MatchState, act: ResultsActions, first: Results
         return h('tr', {}, h('th', {}, n), x.map((v, r) => h('td', {}, cell(v, y[r]))), h('td', { class: 't' }, cell(sum(x), sum(y))));
       }))));
   // What it cost them, for as long as they want to look at it.
-  const wear = h('section', { class: 'wear' }, s.fighters.map((f, i) => { const sil = silhouette(); sil.update(f); return h('figure', { class: i ? 'red' : 'blue' }, sil.el, h('figcaption', {}, h('strong', {}, names[i]), h('span', {}, conditionNote(f, f.stance === Stance.Orthodox) || 'Barely a mark'))); }));
+  const looks = ([0, 1] as const).map((i) => condition(i, photograph)), wear = h('section', { class: 'wear' }, s.fighters.map((f, i) => { const c = looks[i]; return h('figure', { class: i ? 'red' : 'blue' }, photograph && c.el, h('figcaption', {}, h('strong', {}, names[i]), h('span', {}, conditionNote(f, f.stance === Stance.Orthodox) || 'Barely a mark'))); }));
   const foot = h('div', { class: 'foot' });
   const onFoot = redrawer();
   const draw = (m: ResultsModel): void => onFoot(JSON.stringify(m), () => {
@@ -52,6 +53,8 @@ export function resultsScreen(s: MatchState, act: ResultsActions, first: Results
   return {
     el,
     enter() { fitType(el); void document.fonts.ready.then(() => fitType(el)); },
+    // A second or two of pictures, then nothing moves any more.
+    frame: (_n, dt) => { if (photograph) looks.forEach((c, i) => c.update(s.fighters[i], calm(s.fighters[i]), s.tick, dt)); },
     resize: () => fitType(el),
     update: draw,
   };

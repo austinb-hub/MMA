@@ -19,6 +19,7 @@ export interface Reel {
   /** Newest confirmed tick, -1 when there is none. */
   readonly last: number;
 }
+export type PortraitKind = 'face' | 'body';
 export interface MatchRenderer {
   /** Load/prepare both fighters and the arena. Reports 0..1. */
   load(fighters: [number, number], onProgress?: (p: number) => void): Promise<void>;
@@ -39,6 +40,11 @@ export interface MatchRenderer {
   readonly cameraYaw: number;
   /** What the building remembers (marks on the canvas, the crowd), from the session. Left unset, the renderer keeps one of its own from what it is shown. */
   night?: Night | null;
+  /**
+   * Fill `into` (at its own size) with this fighter as he looks now: his face with its cuts and swelling, or his whole body from
+   * the front, cut out. Done with one of the next frames. `done` gets where his joints are, in shares of the picture.
+   */
+  portrait?(who: 0 | 1, kind: PortraitKind, into: HTMLCanvasElement, done?: (joints: Record<string, [number, number]>) => void): void;
   /** What is on screen is the finish being shown again, not the present. */
   readonly replaying: boolean;
   dispose(): void;

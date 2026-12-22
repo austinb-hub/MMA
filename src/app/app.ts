@@ -12,6 +12,7 @@ import { availableMoves } from '../sim/grapple';
 import type { MatchConfig } from '../sim';
 import { h, button } from '../ui/dom';
 import { adjust, focusFirst, moveFocus } from '../ui/focus';
+import type { Photograph } from '../ui/condition';
 import { Hud } from '../ui/hud';
 import { PreviewHost } from '../ui/previewHost';
 import { controlsScreen } from '../ui/screens/controls';
@@ -26,7 +27,7 @@ import { FightRunner } from './fight';
 import { readDebug, roomInAddress, type LocalFight } from './debug';
 import { LocalSession } from './localSession';
 import type { Screen } from './screen';
-import { loadSettings, reducedMotion, saveSettings, type HintLevel, type Settings } from './settings';
+import { bloodAmount, loadSettings, reducedMotion, saveSettings, type HintLevel, type Settings } from './settings';
 
 const LOBBY_TEXT: Record<LobbyError, string> = {
   'room-not-found': 'That room does not exist any more. Check the code, or ask your friend for a new link.',
@@ -140,6 +141,7 @@ export class App {
   private change(p: Partial<Settings>): void {
     this.settings = { ...this.settings, ...p }; saveSettings(this.settings);
     this.applyMotion(); this.applyVolume();
+    if (p.blood) this.stage?.renderer.setBlood?.(bloodAmount(this.settings));
     if (p.quality) this.stage?.renderer.setQuality(p.quality);
   }
   private say(text: string): void { this.toast.textContent = text; this.toast.hidden = false; clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => { this.toast.hidden = true; }, 6000); }
@@ -236,7 +238,7 @@ export class App {
     // The renderer measures its canvas, so it has to be in the page from the start.
     canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;visibility:hidden'; host.append(canvas);
     try {
-      renderer = await makeRenderer(canvas, { quality: this.settings.quality, reducedMotion: reducedMotion(this.settings) });
+      renderer = await makeRenderer(canvas, { quality: this.settings.quality, reducedMotion: reducedMotion(this.settings), blood: bloodAmount(this.settings) });
       if (!stale()) { renderer.resize(innerWidth, innerHeight, this.dpr()); await renderer.load(f, (p) => { if (!stale()) progress(p); }); }
       if (stale()) { renderer.dispose(); canvas.remove(); return null; }
       canvas.style.cssText = ''; return { canvas, renderer, fighters: f.join() };
@@ -245,7 +247,7 @@ export class App {
   private runFight(session: MatchSession, x: FightExtras): void {
     const el = h('main', { class: 'fight' }, this.stage!.canvas);
     if (this.debug.probe && session instanceof LocalSession) (window as unknown as { cagework: unknown }).cagework = session;
-    const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: () => x.hints ?? this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice });
+    const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: () => x.hints ?? this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice, photograph: (...a) => this.stage?.renderer.portrait?.(...a) });
     el.append(hud.el);
     const extra = x.overlay?.(el);
     const run = new FightRunner(session, this.stage!.renderer, this.input, () => this.audio, {
@@ -304,6 +306,8 @@ export class App {
     this.input.setFighting(true);
   }
 
+  /** Pictures of both men after the fight. Nothing draws the cage behind the results, so each is taken with a frame of its own. */
+  private stills(final: MatchState, me: 0 | 1): Photograph { return (...a) => { const r = this.stage?.renderer; r?.portrait?.(...a); r?.frame({ prev: final, curr: final, alpha: 1 }, [], 1 / 600, me); }; }
   private async cpuFight(f: [number, number], seed: number, o: { auto?: boolean; intro?: boolean; speed?: number } = {}): Promise<void> {
     const config: MatchConfig = { seed, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: this.cpu.rounds, roundSeconds: this.cpu.roundSeconds, intro: o.intro ?? true };
     const make = (): MatchSession => {
@@ -317,7 +321,7 @@ export class App {
       quit: () => this.title(),
       onOver: (final) => {
         const m: ResultsModel = { rematch: 'Rematch', status: '' };
-        this.show(resultsScreen(final, { rematch: () => void this.cpuFight(f, newSeed(), o), select: back, leave: () => this.title() }, m, 'Main menu'), true);
+        this.show(resultsScreen(final, { rematch: () => void this.cpuFight(f, newSeed(), o), select: back, leave: () => this.title() }, m, 'Main menu', this.stills(final, 0)), true);
       },
     });
   }
@@ -460,7 +464,7 @@ export class App {
       tags: names, quit: () => this.title(),
       onOver: (final) => {
         const v = this.view; if (!v) { this.title(); return; }
-        const s = resultsScreen(final, { rematch: () => this.lobby?.requestRematch(), select: () => this.lobby?.backToSelect(), leave: () => this.title() }, this.resultsModel(v), 'Leave room');
+        const s = resultsScreen(final, { rematch: () => this.lobby?.requestRematch(), select: () => this.lobby?.backToSelect(), leave: () => this.title() }, this.resultsModel(v), 'Leave room', this.stills(final, session.localIndex));
         this.online = { kind: 'results', s }; this.show(s, true);
         // The room may have moved on while the last seconds played out here.
         if (v.stage !== 'results' && v.stage !== 'fighting') this.onView(v);

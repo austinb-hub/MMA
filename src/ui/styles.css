@@ -89,7 +89,8 @@ div + div > .fit { margin-left: auto; }
 .select { display: grid; grid-template-rows: auto 1fr auto; padding-block: 2rem 1.6rem; }
 .select .top { display: flex; justify-content: space-between; align-items: center; gap: 2rem; z-index: 2; }
 .select .top h1 { font-size: 1.9rem; }
-.select .stage { position: absolute; left: 24.5rem; right: 24.5rem; top: 5rem; bottom: 11rem; }
+/* The men stand in the light at full height; the panels and the tiles lie over the edges of the picture. */
+.select .stage { position: absolute; inset: 3.4rem 0 8.6rem; background: radial-gradient(ellipse 24rem 1.5rem at 50% calc(100% - 1.7rem), rgb(24 35 52 / 0.34), transparent 70%), radial-gradient(ellipse 30rem 26rem at 50% 46%, rgb(255 255 255 / 0.62), transparent 72%); }
 .preview { position: absolute; inset: 0; width: 100%; height: 100%; }
 .corner { position: absolute; top: 5.9rem; bottom: 11.2rem; width: 21rem; z-index: 2; display: flex; flex-direction: column; gap: 0.75rem; }
 .corner.blue { left: var(--pad); } .corner.red { right: var(--pad); }
@@ -183,8 +184,8 @@ input[type='range']::-moz-range-thumb { width: 0.7rem; height: 1.8rem; backgroun
 .results .stats { margin: 1.1rem 0 0 var(--pad); width: calc(100% - var(--pad)); } .results .aside { margin: 1.2rem var(--pad) 0 0; display: flex; flex-direction: column; gap: 1.2rem; }
 .results .stats th, .results .stats td { padding-block: 0.2rem; }
 .results > .foot { position: fixed; left: 0; right: 0; bottom: 0; padding: 0.8rem var(--pad) 1.1rem; background: var(--canvas); box-shadow: 0 -0.09rem var(--ink-soft); align-items: center; }
-.wear { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; } .wear figure { display: flex; gap: 0.9rem; align-items: center; border-top: 0.4rem solid var(--blue); padding-top: 0.7rem; } .wear .red { border-color: var(--red); }
-.wear .sil { height: 9.6rem; width: 5.5rem; flex: none; } .wear figcaption strong { display: block; font-weight: 800; font-stretch: 112%; } 
+.wear { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; } .wear figure { display: grid; gap: 0.35rem; justify-items: start; border-top: 0.4rem solid var(--blue); padding-top: 0.7rem; } .wear .red { border-color: var(--red); }
+.wear .cond2 { height: 10.4rem; width: 100%; justify-content: space-evenly; } .wear .cond2 .face { width: 7.6rem; } .wear .cond2 .whole { width: 5rem; } .wear figcaption { font-size: 0.95rem; line-height: 1.3; } .wear figcaption strong { display: block; font-weight: 800; font-stretch: 112%; } 
 .stats th, .stats td { padding: 0.36rem 0.4rem; border-bottom: 0.06rem solid var(--ink-soft); font-size: 0.98rem; }
 .stats th { font-weight: 620; } .stats td.a { text-align: left; font-weight: 700; width: 7rem; } .stats td.b { text-align: right; font-weight: 700; width: 7rem; } .stats td.m { text-align: center; color: var(--ink-soft); }
 .stats .lead { background: linear-gradient(transparent 62%, var(--tape) 62%); }

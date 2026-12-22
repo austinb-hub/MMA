@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { announce, blowName } from '../../src/ui/announce';
 import { standingRows } from '../../src/ui/hints';
-import { damageColour } from '../../src/ui/silhouette';
+import { damageColour } from '../../src/ui/condition';
 import { subAdvice } from '../../src/ui/subPad';
 import { SUB_NAME } from '../../src/ui/text';
 import { putInSub, standApart } from '../../src/app/situations';

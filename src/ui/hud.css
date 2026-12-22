@@ -1,6 +1,6 @@
 /* Broadcast graphics: strips of athletic tape laid over the picture. Solid, so they read over any action. */
 .fight { position: absolute; inset: 0; background: #59636b; }
-.fight canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.fight > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; font-size: 1rem; }
 .prompt kbd { margin: 0 0.3em; } .hud kbd, .lesson kbd { background: var(--ink); color: var(--chalk); border-color: #0c1320; }
 
@@ -10,20 +10,22 @@
 .bug .mid.late { background: var(--tape); color: var(--ink); }
 .bug .clock { font-size: 2.15rem; font-weight: 800; font-stretch: 100%; line-height: 1; letter-spacing: -0.02em; }
 .bug .roundno { font-size: 0.82rem; font-weight: 560; margin-top: 0.15rem; }
-/* A card is an L: the figure stands tall at the outer edge, where nobody fights, and the words stay low. */
+/* A card is an L: the pictures stand tall at the outer edge, where nobody fights, and the words stay low. */
 .man { display: flex; align-items: flex-end; min-width: 0; --corner: var(--blue); } .man.red { --corner: var(--red); }
 .man.right { flex-direction: row-reverse; text-align: right; }
-.man .figure { background: var(--chalk); border-top: 0.4rem solid var(--corner); padding: 0.35rem 0.45rem 0.3rem; flex: none; }
-.man .sil { display: block; height: 8.6rem; width: 4.95rem; }
+/* His face as it is now and his body from the front, both photographed from the man in the cage (condition.ts). */
+.man .figure { border-top: 0.4rem solid var(--corner); flex: none; height: 8.6rem; }
+.cond2 { height: 100%; display: flex; background: linear-gradient(#1b2738 40%, #111a28); } .man.right .cond2 { flex-direction: row-reverse; }
+.cond2 .face { width: 6.1rem; height: 100%; display: block; } .cond2 .whole { width: 4rem; height: calc(100% - 0.5rem); margin: 0.25rem 0.1rem; display: block; }
+.cond2 .face.hit { box-shadow: inset 0 0 0 0.2rem var(--red); }
 .man .info { flex: 0 1 21rem; min-width: 0; height: var(--card); padding: 0.4rem 1rem 0; background: var(--chalk); border-top: 0.4rem solid var(--corner); }
 .man .name { font-weight: 820; font-stretch: 112%; font-size: 1.24rem; line-height: 1; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 0.08em; }
 .man .name small { font-size: 0.8rem; font-weight: 500; font-stretch: 100%; letter-spacing: 0; margin: 0 0.5rem; color: var(--ink-soft); }
-.sil .hit { stroke: var(--red); stroke-width: 6; }
 /* Wind: what is in the tank now. The hatched end is what the fight has taken for good. */
-.wind { position: relative; height: 0.82rem; margin: 0.28rem 0 0.2rem; background: var(--canvas-worn); box-shadow: inset 0 0 0 0.09rem var(--ink); display: flex; overflow: hidden; }
+.wind { position: relative; height: 0.72rem; margin: 0.3rem 0 0.24rem; background: var(--canvas-worn); overflow: hidden; }
 .man.right .wind { transform: scaleX(-1); }
-.wind i { background: var(--ink); height: 100%; } .wind.low i { background: var(--red); }
-.wind b { position: absolute; right: 0; top: 0; bottom: 0; border-left: 0.16rem solid var(--ink); background: repeating-linear-gradient(-45deg, var(--ink-soft) 0 0.12rem, var(--chalk) 0.12rem 0.42rem); }
+.wind i, .wind b { position: absolute; top: 0; bottom: 0; } .wind i { left: 0; background: var(--ink); } .wind.low i { background: var(--red); }
+.wind b { right: 0; background: repeating-linear-gradient(-45deg, var(--ink-soft) 0 0.1rem, var(--chalk) 0.1rem 0.36rem); }
 .cond { font-size: 0.88rem; font-weight: 620; line-height: 1.1; min-height: 1.1em; white-space: nowrap; } .cond.soft { font-weight: 450; }
 
 .refsays { position: absolute; top: 1.1rem; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--chalk); font-weight: 700; font-size: 1.3rem; padding: 0.4rem 1.1rem 0.46rem; opacity: 0; transition: opacity 0.12s; } .refsays.on { opacity: 1; }
@@ -34,33 +36,34 @@
 .again { position: absolute; top: 1.1rem; left: 50%; transform: translateX(-50%); background: var(--chalk); font-weight: 760; font-stretch: 112%; font-size: 1.2rem; padding: 0.36rem 1.1rem 0.42rem; visibility: hidden; } .again.on { visibility: visible; }
 /* Sits exactly where the referee's words appear; they take its place for the second they are up. */
 .soon { position: absolute; top: 1.1rem; left: 50%; transform: translateX(-50%); background: var(--tape); color: var(--ink); font-weight: 680; font-size: 1.1rem; padding: 0.34rem 1rem 0.4rem; visibility: hidden; } .soon.on { visibility: visible; } .refsays { z-index: 1; }
-/* Both stand on the condition figures, inside the side strips the camera leaves free (SAFE_AREA in shared/renderer.ts). */
-.hints { position: absolute; left: 1.5rem; bottom: 11.4rem; display: grid; grid-template-columns: auto auto auto; gap: 0.2rem 0; max-width: 17.3rem; }
-.hint { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 0.6rem; background: var(--chalk); padding: 0.24rem 0.6rem 0.24rem 0.35rem; font-weight: 580; font-size: 0.93rem; line-height: 1.25; }
-.hint small { font-size: 0.8em; font-weight: 500; margin-left: 0.45rem; opacity: 0.75; }
-.hints.standing .hint { font-size: 0.9rem; padding-block: 0.16rem; }
-.hint.urgent { background: var(--ink); color: var(--chalk); } .hint.urgent kbd { background: var(--chalk); color: var(--ink); }
-.hint.later { opacity: 0.55; }
-.hinthead { grid-column: 1 / -1; display: flex; justify-content: space-between; background: var(--ink); color: var(--chalk); font-size: 0.8rem; font-weight: 600; padding: 0.12rem 0.6rem 0.16rem 0.45rem; }
-.keys { white-space: nowrap; } .plus { margin: 0 0.18rem; opacity: 0.6; }
-.odds { width: 2.6rem; height: 0.42rem; background: linear-gradient(90deg, var(--tape) var(--p), var(--canvas-worn) 0); }
+.hints, .subpad { --dark: 16 25 39; color: var(--chalk); }
+/* Both stand on the condition pictures, inside the side strips the camera leaves free (SAFE_AREA in shared/renderer.ts). The picture shows through, so they cost as little of the fight as words can. */
+.hints { position: absolute; left: 1.5rem; bottom: 10.6rem; display: grid; grid-template-columns: auto auto auto; gap: 0.12rem 0; max-width: 16.5rem; }
+.hint { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 0.5rem; background: linear-gradient(90deg, rgb(var(--dark) / 0.86) 45%, rgb(var(--dark) / 0.62)); padding: 0.13rem 0.55rem 0.13rem 0.3rem; font-weight: 580; font-size: 0.86rem; line-height: 1.25; }
+.hud .hints kbd, .hud .subpad kbd { background: var(--chalk); color: var(--ink); border-color: #b9c0bf; }
+.hint small { font-size: 0.86em; font-weight: 500; margin-left: 0.4rem; opacity: 0.85; }
+.hint.urgent { background: var(--tape); color: var(--ink); } .hud .hint.urgent kbd { background: var(--ink); color: var(--chalk); border-color: #0c1320; }
+.hint.later { opacity: 0.6; }
+.keys { white-space: nowrap; } .plus { margin: 0 0.12rem; opacity: 0.7; }
+/* Odds: five pips are read faster than a bar this short. */
+.odds { width: 2.3rem; height: 0.36rem; background: linear-gradient(90deg, var(--tape) var(--p), rgb(255 255 255 / 0.26) 0); mask: repeating-linear-gradient(90deg, #000 0 0.38rem, transparent 0.38rem 0.48rem); }
 
-.subpad { position: absolute; right: 1.5rem; bottom: 11.4rem; width: 17rem; background: var(--chalk); padding: 0.7rem 0.9rem 0.8rem; }
-.subpad h3 { font-size: 1.3rem; } .subpad .who { font-size: 0.88rem; font-weight: 560; margin-top: 0.15rem; }
-.subpad .ring { display: grid; grid-template: 'u u u' auto 'l g r' 9rem 'd d d' auto / auto 1fr auto; gap: 0.3rem; align-items: center; justify-items: center; margin: 0.45rem 0 0.4rem; }
-.subpad .k { background: var(--canvas-worn); color: var(--ink-soft); border-color: transparent; } .subpad .k.lit { background: var(--tape); color: var(--ink); border-color: var(--ink); }
-.subpad .up { grid-area: u; } .subpad .down { grid-area: d; } .subpad .left { grid-area: l; } .subpad .right { grid-area: r; }
-.subpad .grid { grid-area: g; width: 100%; height: 100%; position: relative; background: linear-gradient(var(--ink-soft), var(--ink-soft)) 50% 50% / 0.06rem 100% no-repeat, linear-gradient(var(--ink-soft), var(--ink-soft)) 50% 50% / 100% 0.06rem no-repeat, var(--canvas-lit); overflow: hidden; }
-.subpad.covered .grid { box-shadow: inset 0 0 0 0.22rem var(--ink); } .subpad.danger .grid { box-shadow: inset 0 0 0 0.3rem var(--red); }
+.subpad { position: absolute; right: 1.5rem; bottom: 10.6rem; width: 13.4rem; background: rgb(var(--dark) / 0.84); padding: 0.5rem 0.65rem 0.6rem; }
+.subpad h3 { font-size: 1.02rem; } .subpad .who { font-size: 0.8rem; font-weight: 500; line-height: 1.25; margin-top: 0.1rem; }
+.subpad .ring { position: relative; height: 7rem; margin: 0.4rem 0 0.35rem; }
+.hud .subpad .k { position: absolute; z-index: 1; font-size: 0.78rem; background: rgb(255 255 255 / 0.2); color: var(--chalk); border-color: transparent; } .hud .subpad .k.lit { background: var(--tape); color: var(--ink); border-color: var(--chalk); }
+.subpad .up { left: 50%; top: 0; transform: translateX(-50%); } .subpad .down { left: 50%; bottom: 0; transform: translateX(-50%); } .subpad .left { left: 0; top: 50%; transform: translateY(-50%); } .subpad .right { right: 0; top: 50%; transform: translateY(-50%); }
+.subpad .grid { position: absolute; inset: 1.1rem 1.9rem; background: linear-gradient(rgb(255 255 255 / 0.35), rgb(255 255 255 / 0.35)) 50% 50% / 0.06rem 100% no-repeat, linear-gradient(rgb(255 255 255 / 0.35), rgb(255 255 255 / 0.35)) 50% 50% / 100% 0.06rem no-repeat, rgb(255 255 255 / 0.1); overflow: hidden; }
+.subpad.covered .grid { box-shadow: inset 0 0 0 0.16rem var(--chalk); } .subpad.danger .grid { box-shadow: inset 0 0 0 0.3rem var(--red); }
 .subpad .atk, .subpad .def { position: absolute; transform: translate(-50%, -50%); }
-.subpad .atk { width: 1.2rem; height: 1.2rem; } .subpad .def { width: 2.9rem; height: 2.9rem; border: 0.42rem solid; border-radius: 50%; }
+.subpad .atk { width: 0.85rem; height: 0.85rem; box-shadow: 0 0 0 0.1rem var(--chalk); } .subpad .def { width: 2rem; height: 2rem; border: 0.3rem solid; border-radius: 50%; box-shadow: 0 0 0 0.08rem var(--chalk), inset 0 0 0 0.08rem var(--chalk); }
 .subpad .atk.blue { background: var(--blue); } .subpad .atk.red { background: var(--red); } .subpad .def.blue { border-color: var(--blue); } .subpad .def.red { border-color: var(--red); }
-.subpad .tell { font-size: 1.06rem; font-weight: 700; line-height: 1.2; min-height: 2.6rem; display: flex; align-items: center; flex-wrap: wrap; gap: 0 0.3rem; white-space: pre-wrap; padding: 0.2rem 0.5rem; background: var(--canvas-lit); }
-.subpad .tell.now { background: var(--tape); } .subpad .more { font-size: 0.84rem; margin-top: 0.45rem; }
-.gauge { display: grid; grid-template-columns: 3.6rem 1fr; align-items: center; font-size: 0.86rem; font-weight: 600; margin-top: 0.38rem; } .gauge div { position: relative; height: 0.62rem; background: var(--canvas-worn); } .gauge i { display: block; height: 100%; background: var(--ink); }
+.subpad .tell { font-size: 0.95rem; font-weight: 700; line-height: 1.22; min-height: 2.5rem; display: flex; align-items: center; flex-wrap: wrap; gap: 0 0.3rem; white-space: pre-wrap; }
+.subpad .tell.now { background: var(--tape); color: var(--ink); padding: 0 0.4rem; } .subpad .more { font-size: 0.78rem; margin-top: 0.35rem; opacity: 0.9; }
+.gauge { display: grid; grid-template-columns: 3.1rem 1fr; align-items: center; font-size: 0.78rem; font-weight: 600; margin-top: 0.22rem; } .gauge div { position: relative; height: 0.46rem; background: rgb(255 255 255 / 0.22); } .gauge i { display: block; height: 100%; background: var(--chalk); }
 /* The post is where a grip becomes a finish. */
-.gauge.lock div::after { content: ''; position: absolute; left: var(--post); top: -0.16rem; bottom: -0.16rem; width: 0.14rem; background: var(--ink); }
-.gauge.esc i { background: var(--tape); box-shadow: inset 0 0 0 0.09rem var(--ink); } .gauge.tap { display: none; } .gauge.tap i { background: var(--red); } .subpad.ending .gauge.tap { display: grid; }
+.gauge.lock div::after { content: ''; position: absolute; left: var(--post); top: -0.16rem; bottom: -0.16rem; width: 0.14rem; background: var(--tape); }
+.gauge.esc i { background: var(--tape); } .gauge.tap { display: none; } .gauge.tap i { background: #e0484f; } .subpad.ending .gauge.tap { display: grid; }
 
 .third { position: absolute; bottom: 3rem; left: 3rem; width: max-content; min-width: 30rem; max-width: 60rem; background: var(--chalk); padding: 1.1rem 2.4rem 1.2rem 1.6rem; border-left: 1rem solid var(--ink); visibility: hidden;
   clip-path: polygon(0 0, 100% 0, calc(100% - 0.7rem) 12%, calc(100% - 0.15rem) 25%, calc(100% - 0.8rem) 38%, calc(100% - 0.1rem) 52%, calc(100% - 0.65rem) 64%, 100% 78%, calc(100% - 0.75rem) 90%, calc(100% - 0.2rem) 100%, 0 100%); }
@@ -90,7 +93,7 @@
 .lesson .wrong { background: var(--tape); padding: 0.35rem 0.6rem; font-weight: 600; margin-bottom: 0.5rem; }
 .lesson .steps { display: flex; gap: 0.25rem; margin-top: 0.4rem; } .lesson .steps i { height: 0.5rem; flex: 1; background: var(--canvas-worn); } .lesson .steps i.done { background: var(--tape); } .lesson .steps i.now { background: var(--ink); }
 .overlay .pick { flex-wrap: wrap; } .overlay .pick .btn { flex: 1 1 auto; font-size: 0.92rem; padding-inline: 0.7rem; } .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; } .grid2 .btn { padding: 0.35rem 0.7rem; min-height: 2.1rem; font-size: 0.92rem; }
-@media (max-width: 959px), (max-height: 539px) { .refsays, .soon { top: 0.35rem; font-size: 1.1rem; padding-block: 0.25rem 0.3rem; } .hints { max-width: 15.2rem; } .hint { column-gap: 0.4rem; font-size: 0.88rem; } .bug { width: calc(100% - 1.2rem); bottom: 0.6rem; } .man .sil { height: 6.6rem; width: 3.8rem; } .hints { bottom: 9.2rem; left: 0.6rem; } .subpad { bottom: 9.2rem; right: 0.6rem; width: 15rem; } .subpad .ring { grid-template-rows: auto 7rem auto; } .breakpanel { left: 0.6rem; right: 0.6rem; bottom: 1rem; grid-template-columns: 10rem 1fr 15rem; gap: 1.2rem; padding: 0.9rem 1rem; } }
+@media (max-width: 959px), (max-height: 539px) { .refsays, .soon { top: 0.35rem; font-size: 1.1rem; padding-block: 0.25rem 0.3rem; } .hints { max-width: 15.2rem; } .bug { width: calc(100% - 1.2rem); bottom: 0.6rem; } .man .figure { height: 7rem; } .cond2 .face { width: 5rem; } .cond2 .whole { width: 3.3rem; } .hints { bottom: 8.6rem; left: 0.6rem; } .subpad { bottom: 8.6rem; right: 0.6rem; } .breakpanel { left: 0.6rem; right: 0.6rem; bottom: 1rem; grid-template-columns: 10rem 1fr 15rem; gap: 1.2rem; padding: 0.9rem 1rem; } }
 .overlay .box { max-height: calc(100vh - 2rem); overflow-y: auto; }
 /* The gym adds a partner and a starting position to the menu: beside the buttons, not under them. */
 .overlay .box:has(.grid2) { width: 48rem; } .overlay:has(.grid2) { padding-left: 4rem; }

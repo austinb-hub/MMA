@@ -69,6 +69,6 @@ export function subPad(): { el: HTMLElement; update(s: MatchState, me: number, i
       early: ['Tap ', burst, ' now, before he locks it'], cover: ['Get your ring onto the square'], centre: ['Let go: the ring comes back to the middle'], now: ['Now! Tap ', burst], stay: q.stage === SubStage.Setup ? ['Hold ', guard, ' and fight his hands'] : ['Stay on it'],
     };
     tell.className = `tell ${last}`; tell.replaceChildren(...words[last!]);
-    more.replaceChildren(...(mine ? [K(keyFor(input, 'disengage')), ' lets go'] : ['Hold ', guard, ' to defend harder']));
+    more.replaceChildren(...(mine ? [K(keyFor(input, 'disengage')), ' lets go'] : ['Hold ', K(keyFor(input, 'guard')), ' to defend harder']));
   } };
 }

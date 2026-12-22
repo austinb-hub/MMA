@@ -11,14 +11,14 @@ import type { InputManager } from '../input';
 import type { HintLevel } from '../app/settings';
 import { h, live, styler, toggler } from './dom';
 import { comboKeys, hintRows, keyFor, keys, standingRows, type AvailableMove } from './hints';
-import { conditionNote, silhouette } from './silhouette';
+import { condition, conditionNote, type Condition, type Photograph } from './condition';
 import { cornerAdvice } from './advice';
 import { announce } from './announce';
 import { subPad } from './subPad';
 import { clockText, lengthText, reachText, weightText } from './text';
 import { JUDGE_NAMES } from './officials';
 
-export interface HudOptions { input: InputManager; units: 'metric' | 'imperial'; /** Asked every time, so the pause menu takes effect at once. */ hints: () => HintLevel; moves: (s: MatchState, who: number) => AvailableMove[]; tags?: [string, string]; online: boolean; practice?: boolean }
+export interface HudOptions { input: InputManager; units: 'metric' | 'imperial'; /** Asked every time, so the pause menu takes effect at once. */ hints: () => HintLevel; moves: (s: MatchState, who: number) => AvailableMove[]; tags?: [string, string]; online: boolean; practice?: boolean; /** Asks the renderer for a picture of a fighter. */ photograph?: Photograph }
 const REF_SAYS: Partial<Record<RefSignal, string>> = {
   [RefSignal.Fight]: 'Fight', [RefSignal.Stop]: 'Stop', [RefSignal.StandUp]: 'Stand up', [RefSignal.Separate]: 'Break', [RefSignal.WaveOff]: 'It is over', [RefSignal.Work]: 'Work', [RefSignal.FightBack]: 'Show me something',
 };
@@ -29,7 +29,7 @@ const BREAK_WARNING = 8;
 export class Hud {
   readonly el: HTMLElement;
   private readonly me: 0 | 1;
-  private readonly sides: { stamina: (v: string) => void; lost: (v: string) => void; low: (on: boolean) => void; note: (t: string) => void; soft: (on: boolean) => void; sil: ReturnType<typeof silhouette>; noteHeld: number }[] = [];
+  private readonly sides: { stamina: (v: string) => void; lost: (v: string) => void; low: (on: boolean) => void; note: (t: string) => void; soft: (on: boolean) => void; cond: Condition; noteAt: number }[] = [];
   private readonly clock: (t: string) => void; private readonly round: (t: string) => void; private readonly late: (on: boolean) => void;
   private readonly bugHidden: (on: boolean) => void;
   private readonly ref = h('p', { class: 'refsays', role: 'status' }); private refT = 0;
@@ -48,9 +48,9 @@ export class Hud {
     const clock = h('span', { class: 'clock num' }), round = h('span', { class: 'roundno' }), mid = h('div', { class: 'mid' }, clock, round);
     this.clock = live(clock); this.round = live(round); this.late = toggler(mid, 'late');
     const cards = order.map((i, k) => {
-      const f = ROSTER[session.config.fighters[i]], fill = h('i'), lost = h('b'), bar = h('div', { class: 'wind', role: 'img', 'aria-label': `${f.last} stamina` }, fill, lost), note = h('p', { class: 'cond' }), sil = silhouette();
-      this.sides[i] = { stamina: styler(fill, 'width'), lost: styler(lost, 'width'), low: toggler(bar, 'low'), note: live(note), soft: toggler(note, 'soft'), sil, noteHeld: 0 };
-      return h('div', { class: `man ${i ? 'red' : 'blue'} ${k ? 'right' : 'left'}` }, h('div', { class: 'figure' }, sil.el),
+      const f = ROSTER[session.config.fighters[i]], fill = h('i'), lost = h('b'), bar = h('div', { class: 'wind', role: 'img', 'aria-label': `${f.last} stamina` }, fill, lost), note = h('p', { class: 'cond' }), cond = condition(i as 0 | 1, this.o.photograph);
+      this.sides[i] = { stamina: styler(fill, 'width'), lost: styler(lost, 'width'), low: toggler(bar, 'low'), note: live(note), soft: toggler(note, 'soft'), cond, noteAt: -1 };
+      return h('div', { class: `man ${i ? 'red' : 'blue'} ${k ? 'right' : 'left'}` }, h('div', { class: 'figure' }, cond.el),
         h('div', { class: 'info' }, h('p', { class: 'name' }, f.last, this.o.tags && h('small', {}, this.o.tags[i])), bar, note));
     });
     const bug = h('div', { class: 'bug' }, cards[0], mid, cards[1]);
@@ -64,12 +64,15 @@ export class Hud {
     this.bugHidden(!(live_ || (s.phase === MatchPhase.Intro && s.phaseT > INTRO.marks)));
     this.clock(this.o.practice ? 'Gym' : clockText(s.clock)); this.round(this.o.practice ? 'No clock' : `Round ${s.round} of ${s.rounds}`);
     this.late(s.phase === MatchPhase.Fighting && !this.o.practice && s.clock <= secs(10));
-    s.fighters.forEach((f, i) => {
-      const u = this.sides[i];
+    // His own bar answers at once. Everything about the other man, and every wound, waits for the server, so that nothing is shown and then taken back.
+    const sure = this.session.view().conf ?? s;
+    sure.fighters.forEach((c, i) => {
+      const u = this.sides[i], f = i === this.me ? s.fighters[i] : c;
       const have = Math.round(f.stamina * 100);
-      u.stamina(`${have}%`); u.lost(`${100 - Math.round(f.staminaMax * 100)}%`); u.low(f.stamina < 0.25); u.sil.update(f);
+      u.stamina(`${have}%`); u.lost(`${100 - Math.round(f.staminaMax * 100)}%`); u.low(f.stamina < 0.25); u.cond.update(c, s.fighters[i], sure.tick, dt);
       // With nothing to report the line names the bar above it, which is how a newcomer learns what it is.
-      if ((u.noteHeld -= dt) <= 0) { const n = conditionNote(f, f.stance === Stance.Orthodox); u.note(n || `Stamina ${have}%`); u.soft(!n); u.noteHeld = 0.8; }
+      // It changes on the beat of the fight's clock, so both players read the same words at the same moment.
+      const beat = Math.floor(sure.tick / 48), n = beat === u.noteAt ? this.notes[i] : (this.notes[i] = conditionNote(c, c.stance === Stance.Orthodox)); u.noteAt = beat; u.note(n || `Stamina ${have}%`); u.soft(!n);
     });
     this.refSays(events, dt);
     this.breakSoon(s);
@@ -80,6 +83,8 @@ export class Hud {
     this.ready(s);
     this.connection();
   }
+
+  private readonly notes = ['', ''];
 
   private refSays(events: SimEvent[], dt: number): void {
     for (const e of events) if (e.type === 'ref') { const t = REF_SAYS[e.signal as RefSignal]; if (t) { this.ref.textContent = t; this.refT = 1.6; } }
@@ -105,8 +110,7 @@ export class Hud {
     const dev = this.o.input.device, key = `${dev}|${held}|${rows.map((r) => `${r.label}${Math.round(r.chance * 5)}${r.urgent}${r.later}`).join('|')}`;
     if (key === this.hintKey) return; this.hintKey = key;
     this.hintBox.classList.toggle('standing', !held);
-    this.hintBox.replaceChildren(...(held && rows.length ? [h('p', { class: 'hinthead' }, h('span', {}, 'You can'), h('span', {}, 'Odds'))] : []),
-      ...rows.map((r) => h('div', { class: `hint ${r.urgent ? 'urgent' : ''} ${r.later ? 'later' : ''}` }, keys(comboKeys(this.o.input, r.bits, r.mx, r.mz)), h('span', {}, r.label, r.hold && h('small', {}, 'hold')),
+    this.hintBox.replaceChildren(...rows.map((r) => h('div', { class: `hint ${r.urgent ? 'urgent' : ''} ${r.later ? 'later' : ''}` }, keys(comboKeys(this.o.input, r.bits, r.mx, r.mz)), h('span', {}, r.label, r.hold && h('small', {}, 'hold')),
         r.chance >= 0 && h('span', { class: 'odds', role: 'img', 'aria-label': `${Math.round(r.chance * 100)} percent`, style: `--p:${Math.round(r.chance * 100)}%` }))));
   }
   private alarm = false;

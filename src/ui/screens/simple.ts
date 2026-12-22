@@ -58,6 +58,7 @@ export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => vo
       h('dt', {}, 'Volume'), h('dd', {}, slider('Volume', s.master, (v) => change({ master: v }))),
       h('dt', {}, 'Crowd'), h('dd', {}, slider('Crowd', s.crowd, (v) => change({ crowd: v }))),
       h('dt', {}, 'Camera and menu motion'), h('dd', {}, pick('Camera and menu motion', [['system', 'Follow my device'], ['reduced', 'Reduced'], ['full', 'Full']] as const, s.motion, (v) => change({ motion: v }))),
+      h('dt', {}, 'Blood'), h('dd', { class: 'stack' }, pick('Blood', [['full', 'Full'], ['reduced', 'Reduced'], ['off', 'None']] as const, s.blood, (v) => change({ blood: v })), h('p', { class: 'soft' }, 'Bruises, swelling and cuts stay, because they tell you how a fighter is doing.')),
       h('dt', {}, 'Control hints in fights'), h('dd', {}, pick('Control hints in fights', [['all', 'Always'], ['grappling', 'Only when tied up'], ['off', 'Never']] as const, s.hints, (v) => change({ hints: v }))),
       h('dt', {}, 'Measurements'), h('dd', {}, pick('Measurements', [['metric', 'Centimetres and kilos'], ['imperial', 'Feet and pounds']] as const, s.units, (v) => change({ units: v }))))) };
 }
