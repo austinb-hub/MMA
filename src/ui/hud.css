@@ -1,0 +1,69 @@
+/* Broadcast graphics: strips of athletic tape laid over the picture. Solid, so they read over any action. */
+.fight { position: absolute; inset: 0; background: #59636b; }
+.fight canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; font-size: 1rem; }
+.hud kbd { background: var(--ink); color: var(--chalk); border-color: #0c1320; }
+
+.bug { position: absolute; left: 50%; bottom: 1.5rem; transform: translateX(-50%); width: 47rem; display: grid; grid-template-columns: 1fr 8rem 1fr; height: 4.3rem; background: var(--chalk); transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.bug.away { transform: translate(-50%, 8rem); }
+.bug .mid { background: var(--ink); color: var(--chalk); display: grid; align-content: center; justify-items: center; }
+.bug .mid.late { background: var(--tape); color: var(--ink); }
+.bug .clock { font-size: 2.15rem; font-weight: 800; font-stretch: 100%; line-height: 1; letter-spacing: -0.02em; }
+.bug .roundno { font-size: 0.82rem; font-weight: 560; margin-top: 0.15rem; }
+.man { position: relative; display: flex; border-top: 0.4rem solid var(--blue); min-width: 0; } .man.red { border-color: var(--red); }
+.man.right { flex-direction: row-reverse; text-align: right; }
+.man .sil { position: relative; height: 6rem; width: 3.1rem; flex: none; margin: -2rem 0.45rem 0; filter: drop-shadow(0 0 0.1rem var(--chalk)); align-self: flex-end; bottom: 0.15rem; }
+.man .info { flex: 1; min-width: 0; padding: 0.42rem 0.3rem 0; }
+.man.left .info { padding-right: 0.9rem; } .man.right .info { padding-left: 0.9rem; }
+.man .name { font-weight: 820; font-stretch: 112%; font-size: 1.24rem; line-height: 1; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 0.08em; }
+.man .name small { font-size: 0.8rem; font-weight: 500; font-stretch: 100%; letter-spacing: 0; margin: 0 0.5rem; color: var(--ink-soft); }
+/* Wind: what is in the tank now, and a post marking how much he can still get back. */
+.wind { position: relative; height: 0.5rem; margin: 0.34rem 0 0.28rem; background: var(--canvas-worn); display: flex; }
+.man.right .wind { transform: scaleX(-1); }
+.wind i { background: var(--ink); height: 100%; } .wind b { position: absolute; top: -0.16rem; bottom: -0.16rem; width: 0.16rem; margin-left: -0.16rem; background: var(--ink); }
+.cond { font-size: 0.86rem; font-weight: 560; line-height: 1.1; min-height: 1.1em; white-space: nowrap; }
+
+.refsays { position: absolute; top: 9%; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--chalk); font-weight: 700; font-size: 1.3rem; padding: 0.4rem 1.1rem 0.46rem; opacity: 0; transition: opacity 0.12s; } .refsays.on { opacity: 1; }
+.net { position: absolute; right: 1.5rem; top: 1.2rem; background: var(--chalk); font-size: 0.84rem; font-weight: 560; padding: 0.16rem 0.55rem; } .net:empty { display: none; } .net.bad { background: var(--red); color: #fff; }
+.prompt { position: absolute; right: 1.5rem; bottom: 1.5rem; background: var(--chalk); padding: 0.5rem 0.9rem; font-weight: 560; visibility: hidden; } .prompt.on { visibility: visible; }
+
+.hints { position: absolute; left: 1.5rem; bottom: 7.6rem; display: grid; gap: 0.22rem; justify-items: start; }
+.hint { display: grid; grid-template-columns: minmax(5.6rem, auto) auto 2.8rem; align-items: center; gap: 0.7rem; background: var(--chalk); padding: 0.26rem 0.6rem 0.26rem 0.35rem; font-weight: 580; font-size: 0.95rem; }
+.hint.urgent { background: var(--ink); color: var(--chalk); } .hint.urgent kbd { background: var(--chalk); color: var(--ink); }
+.keys { white-space: nowrap; } .plus { margin: 0 0.18rem; opacity: 0.6; }
+.odds { height: 0.42rem; background: linear-gradient(90deg, var(--tape) var(--p), var(--canvas-worn) 0); }
+
+.subpad { position: absolute; right: 1.5rem; bottom: 7.6rem; width: 15rem; background: var(--chalk); padding: 0.8rem 0.9rem; }
+.subpad header { margin-bottom: 0.55rem; } .subpad h3 { font-size: 1.2rem; }
+.subpad .grid { position: relative; height: 11.4rem; background: linear-gradient(var(--ink-soft), var(--ink-soft)) 50% 50% / 0.06rem 100% no-repeat, linear-gradient(var(--ink-soft), var(--ink-soft)) 50% 50% / 100% 0.06rem no-repeat, var(--canvas-lit); overflow: hidden; }
+.subpad.danger .grid { box-shadow: inset 0 0 0 0.3rem var(--red); }
+.subpad .atk, .subpad .def { position: absolute; transform: translate(-50%, -50%); }
+.subpad .atk { width: 1.25rem; height: 1.25rem; } .subpad .def { width: 3rem; height: 3rem; border: 0.42rem solid; border-radius: 50%; }
+.subpad .atk.blue { background: var(--blue); } .subpad .atk.red { background: var(--red); } .subpad .def.blue { border-color: var(--blue); } .subpad .def.red { border-color: var(--red); }
+.gauge { display: grid; grid-template-columns: 3.6rem 1fr; align-items: center; font-size: 0.86rem; font-weight: 600; margin-top: 0.4rem; } .gauge div { height: 0.62rem; background: var(--canvas-worn); } .gauge i { display: block; height: 100%; background: var(--ink); } .gauge .esc i { background: var(--tape); box-shadow: inset 0 0 0 0.09rem var(--ink); }
+.subpad .tell { font-size: 0.86rem; margin-top: 0.6rem; line-height: 1.4; }
+
+/* Lower third: a strip of tape torn off by hand. */
+.third { position: absolute; bottom: 4rem; left: 3rem; width: 33rem; background: var(--chalk); padding: 1.1rem 2.4rem 1.2rem 1.6rem; border-left: 1rem solid var(--ink); visibility: hidden;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.7rem) 12%, calc(100% - 0.15rem) 25%, calc(100% - 0.8rem) 38%, calc(100% - 0.1rem) 52%, calc(100% - 0.65rem) 64%, 100% 78%, calc(100% - 0.75rem) 90%, calc(100% - 0.2rem) 100%, 0 100%); }
+.third.on { visibility: visible; animation: lay 0.42s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.third.blue { border-color: var(--blue); } .third.red { border-color: var(--red); }
+.third h2 { font-size: 2.9rem; margin: 0.12rem 0 0.35rem; } .third h2 small { display: block; font-size: 1.2rem; font-weight: 560; font-stretch: 100%; letter-spacing: 0; line-height: 1.2; }
+.third p { font-size: 1.05rem; white-space: pre-wrap; } .third .kicker { font-weight: 640; font-size: 1.15rem; }
+.cardline { display: flex; justify-content: space-between; border-top: 0.06rem solid var(--ink-soft); padding: 0.28rem 0; } .cardline strong { font-size: 1.3rem; font-weight: 820; }
+@keyframes lay { from { clip-path: polygon(0 0, 0 0, 0 12%, 0 25%, 0 38%, 0 52%, 0 64%, 0 78%, 0 90%, 0 100%, 0 100%); } }
+
+.breakpanel { position: absolute; left: 3rem; right: 3rem; bottom: 4.6rem; background: var(--chalk); display: grid; grid-template-columns: 13rem 1fr 21rem; gap: 2.4rem; padding: 1.4rem 1.8rem; align-items: start; }
+.breakpanel h2 { font-size: 1.9rem; margin-bottom: 0.7rem; } .breakpanel header strong { font-size: 1.4rem; display: block; }
+.breakpanel .advice h3 { font-size: 1.1rem; margin-bottom: 0.4rem; } .breakpanel .advice p { margin-bottom: 0.55rem; font-weight: 540; } .breakpanel .advice .soft { font-size: 0.86rem; font-weight: 400; margin: 0.9rem 0 0; }
+.linkdown { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); width: 34rem; background: var(--ink); color: var(--chalk); padding: 1.6rem 1.9rem; } .linkdown h2 { font-size: 1.7rem; margin-bottom: 0.5rem; }
+
+.overlay { position: absolute; inset: 0; background: rgb(24 35 52 / 0.72); display: grid; align-content: center; justify-items: start; padding-left: 8rem; }
+.overlay .box { background: var(--canvas); padding: 2rem 2.2rem; width: 27rem; } .overlay h1 { font-size: 2.2rem; margin-bottom: 1.2rem; }
+.lesson { position: absolute; left: 1.5rem; top: 1.5rem; width: 25rem; background: var(--chalk); padding: 1.1rem 1.3rem 1.2rem; } .lesson h2 { font-size: 1.5rem; margin-bottom: 0.5rem; } .lesson ol { list-style: none; padding: 0; display: grid; gap: 0.4rem; margin-top: 0.7rem; }
+.lesson li { display: grid; grid-template-columns: 1.5rem 1fr auto; align-items: baseline; gap: 0.4rem; } .lesson li::before { content: ''; width: 0.95rem; height: 0.95rem; box-shadow: inset 0 0 0 0.12rem var(--ink); align-self: center; } .lesson li.done::before { background: var(--tape); } .lesson li.now { font-weight: 680; } .lesson li.done { color: var(--ink-soft); }
+
+@media (prefers-reduced-motion: reduce) { .bug, .refsays, .loading .pull { transition: none; } .third.on { animation: none; } }
+.calm .bug, .calm .refsays, .calm .loading .pull { transition: none; } .calm .third.on { animation: none; }
+/* Narrow windows: the strip gives way before the text does. */
+@media (max-aspect-ratio: 4/3) { .bug { width: 94vw; } .third { width: 80vw; } .breakpanel { grid-template-columns: 1fr 1fr; } .breakpanel header { grid-column: 1 / -1; } }

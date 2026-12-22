@@ -10,7 +10,7 @@ import { TICK_RATE } from '../../shared/constants';
 import { rand } from '../../shared/rng';
 
 /** Stats copied at the start of each round, so a round is judged on its own. */
-const MARKED = ['damage', 'knockdowns', 'sigLanded', 'tdLanded', 'subAttempts', 'controlTicks', 'aggression', 'thrown'] as const;
+const MARKED = ['damage', 'knockdowns', 'sigLanded', 'tdLanded', 'subAttempts', 'controlTicks', 'aggression', 'thrown', 'landed', 'tdAttempts', 'headLanded', 'bodyLanded', 'legLanded'] as const;
 type Marked = (typeof MARKED)[number];
 export const MARKS = MARKED.length;
 

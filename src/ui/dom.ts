@@ -1,0 +1,29 @@
+type Child = Node | string | number | null | undefined | false | Child[];
+type Props = { class?: string; style?: string; data?: Record<string, string | number>; on?: { [K in keyof HTMLElementEventMap]?: (e: HTMLElementEventMap[K]) => void } } & Record<string, unknown>;
+
+const add = (el: Element, c: Child): void => {
+  if (Array.isArray(c)) c.forEach((x) => add(el, x));
+  else if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : String(c));
+};
+const assign = (el: HTMLElement | SVGElement, p: Props): void => {
+  for (const [k, v] of Object.entries(p)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'on') for (const [ev, f] of Object.entries(v as object)) el.addEventListener(ev, f as EventListener);
+    else if (k === 'data') for (const [d, x] of Object.entries(v as Record<string, string>)) (el as HTMLElement).dataset[d] = String(x);
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+};
+/** Build an element. Text always goes in as text, never as HTML: opponents choose their own names. */
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag); assign(el, props); add(el, kids); return el;
+}
+export function svg<K extends keyof SVGElementTagNameMap>(tag: K, props: Props = {}, ...kids: Child[]): SVGElementTagNameMap[K] {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag); assign(el, props); add(el, kids); return el;
+}
+export const button = (label: Child, click: () => void, props: Props = {}): HTMLButtonElement =>
+  h('button', { type: 'button', ...props, class: `btn ${props.class ?? ''}`, on: { click } }, label);
+
+/** Writes only when the value changed: the HUD runs every frame and must not touch layout for nothing. */
+export function live(el: Element): (t: string) => void { let last: string | null = null; return (t) => { if (t !== last) { last = t; el.textContent = t; } }; }
+export function toggler(el: Element, cls: string): (on: boolean) => void { let last: boolean | null = null; return (on) => { if (on !== last) { last = on; el.classList.toggle(cls, on); } }; }
+export function styler(el: HTMLElement | SVGElement, prop: string): (v: string) => void { let last = ''; return (v) => { if (v !== last) { last = v; el.style.setProperty(prop, v); } }; }

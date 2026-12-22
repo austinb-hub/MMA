@@ -16,7 +16,7 @@ import { isGround, signal, stepReferee } from './referee';
 import { CORNER_Z, MARK_Z, TOUCH_Z, placeAt, settle, walkBoth } from './staging';
 import { BREAK, DECISION, INTRO, SKIP_AFTER, STOPPED_TICKS } from './timing';
 import { legGone, recoverBetweenRounds } from '../combat';
-import { standUp } from './handoff';
+import { forceStandUp, refView } from '../grapple';
 
 export { BREAK, DECISION, INTRO, STOPPED_TICKS, introBeat, type IntroBeat } from './timing';
 export { decide, effective, roundWork, scoreRound, totals, JUDGE_EYES } from './judges';
@@ -138,14 +138,14 @@ function stepFighting(s: MatchState, emit: Emit): void {
   // --- nobody is paid to lie there
   if (g.pos !== 0 && g.sub.id === 0 && r.stopIn === 0) {
     r.idle = 0;
-    const ground = isGround(g.pos), warnAt = secs(ground ? 12 : 9), actAt = secs(ground ? 20 : 15);
+    const ground = isGround(g.pos), view = refView(s), warnAt = secs(ground ? 12 : 9);
     if (g.stall < warnAt / 2) r.warned = 0;
-    if (g.stall >= warnAt && !r.warned) {
+    if (g.stall >= warnAt && !r.warned && !view.busy) {
       r.warned = 1; signal(s, RefSignal.Work); emit({ type: 'ref', tick: s.tick, signal: RefSignal.Work });
-    } else if (g.stall >= actAt) {
+    } else if (view.standUp || view.separate) {
       const k = ground ? RefSignal.StandUp : RefSignal.Separate;
       r.warned = 0; signal(s, k); emit({ type: 'ref', tick: s.tick, signal: k });
-      standUp(s, emit);
+      forceStandUp(s, emit);
     }
   } else if (g.pos === 0) {
     r.warned = 0;
@@ -159,7 +159,7 @@ function stepFighting(s: MatchState, emit: Emit): void {
   s.clock = 0;
   emit({ type: 'bell', tick: s.tick, kind: 'end' });
   judgeRound(s);
-  if (g.pos !== 0) standUp(s, emit);
+  if (g.pos !== 0) forceStandUp(s, emit);
   for (const f of s.fighters) settle(f, Mode.Walkout);
   r.stopIn = 0; r.worry[0] = r.worry[1] = 0; s.intelligentDefense = 0;
   signal(s, RefSignal.Stop);
