@@ -56,14 +56,14 @@ function tipOf(o: Vec, b: Blow, S0: BodySolver, s: number): Vec {
 }
 /** A place on the other man: a volume and how far along it. */
 interface Spot { cap: string; u: number }
-const PLACES: Record<number, Spot[]> = { [Zone.Head]: [{ cap: 'head', u: 0.5 }], [Zone.Body]: ['belly', 'chest', 'pelvis'].flatMap((cap) => [0.1, 0.35, 0.65, 0.9].map((u) => ({ cap, u }))), [Zone.Legs]: ['thighL', 'thighR'].flatMap((cap) => [0.3, 0.45, 0.6, 0.75].map((u) => ({ cap, u }))) };
+const PLACES: Record<number, Spot[]> = { [Zone.Head]: [{ cap: 'head', u: 0.5 }], [Zone.Body]: ['belly', 'chest', 'pelvis', 'shoulders'].flatMap((cap) => [0.1, 0.35, 0.65, 0.9].map((u) => ({ cap, u }))), [Zone.Legs]: ['thighL', 'thighR'].flatMap((cap) => [0.3, 0.45, 0.6, 0.75].map((u) => ({ cap, u }))) };
 /** Skin at a place, on the side that faces the striker (and `side`, if the technique comes from one). */
 function skinAt(o: Vec, opp: BodySolver, at: Spot, from: Vec, r: number, side?: Vec): Vec {
   const pick = opp.caps.by[at.cap]; vlerp(o, pick.a, pick.b, at.u); vsub(N, from, o); norm(N); if (side) vadd(N, N, side); vsub(C, pick.b, pick.a); if (at.cap !== 'head') { norm(C); perp(N, C); } norm(N); return vmad(o, o, N, pick.r + r - 0.01);
 }
 /** Fists go for the ribs or the near thigh. An elbow or a knee lands exactly one upper arm or thigh from its joint, so it goes for the place that is that far away. */
 function choose(opp: BodySolver, zone: number, from: Vec, r: number, joint: number, side?: Vec): Spot {
-  let best = PLACES[zone][0], low = 9; for (const q of PLACES[zone]) { const d = len(vsub(A, skinAt(A, opp, q, from, r, side), from)), k = (joint ? Math.abs(d - joint) : d) + (q.cap === 'pelvis' ? 0.05 : 0); if (k < low) { low = k; best = q; } } return best;
+  let best = PLACES[zone][0], low = 9; for (const q of PLACES[zone]) { const d = len(vsub(A, skinAt(A, opp, q, from, r, side), from)), k = (joint ? Math.abs(d - joint) : d) + (q.cap === 'pelvis' ? 0.05 : q.cap === 'shoulders' ? 0.12 : 0); if (k < low) { low = k; best = q; } } return best;
 }
 /** Where a limb that has been hitting is on its way back from, in his chest or hip frame. */
 interface Trail { w: number; p: Vec; from: Vec; strike: number; t: number; at: Spot; /** the solver's memory of it at the end of last frame */ mem: { at: Vec; palm: Quat; known: boolean } }
@@ -98,7 +98,7 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
   for (let it = 0; it < (c > 0.6 ? 6 : 3); it++) {
     spot(); vsub(D, T, root); const far = norm(D);
     // what cannot be reached with the limb is reached with the body
-    const span = b.tip === 'elbow' || b.tip === 'knee' ? l.a : L * 0.97 + (leg ? 0 : 0.08 * R.k), least = b.fold ? span : L * 0.52, near = Math.max(-0.24 - lean, Math.min((b.fold ? 0.4 : 0.28) - lean, far > span ? far - span : far < least ? far - least : 0)); // too close to hit is made room for
+    const span = b.tip === 'elbow' || b.tip === 'knee' ? l.a : L * 0.97 + (leg ? 0 : 0.08 * R.k), least = b.fold ? span : L * 0.52, near = Math.max(-0.24 - lean, Math.min((b.fold ? (leg && floor ? 0.62 : 0.4) : 0.28) - lean, far > span ? far - span : far < least ? far - least : 0)); // too close to hit is made room for
     if (Math.abs(near) > 0.004) { const m = near * c * 0.8; lean += m; vmad(g.pelvis, g.pelvis, D, m * (leg ? 1 : 0.5)); if (floor && g.pelvis[1] < 0.12) g.pelvis[1] = 0.12; if (!leg) { vset(A, 0, 1, 0); qrot(A, g.chestQ, A); cross(C, A, D); if (norm(C) > 0.2) { qaxis(Q, C[0], C[1], C[2], Math.max(-0.12, Math.min(0.22, m * 1.6))); qmul(g.chestQ, Q, g.chestQ); } } S0.trunk(g); clear(); vsub(D, T, root); norm(D); }
     // where hand or foot must be so that the striking surface is there
     if (b.fold) { place(F, b.fold); if (leg && floor) { const high = smooth(0.2, 0.42, root[1]); place(F, [1 - 0.75 * high, 0, 0]); F[1] = -high; } /* on the canvas the shin hangs to the mat from high hips and lies out flat from low ones */ norm(F); perp(F, D); norm(F); vmad(A, root, D, l.a); const bend = b.bend ?? 0.3; vmad(A, A, D, -l.b * bend); vmad(A, A, F, l.b * Math.sqrt(1 - bend * bend)); vcopy(U, D); if (leg) vset(hand, 0, 0, 0); else { P.point(hand, l.end, R.palmPoint[s]); vsub(hand, hand, end); } vadd(A, A, hand); }

@@ -8,7 +8,12 @@ import { type Quat, type Vec, clampN, cross, len, q4, qbasis, qconj, qcopy, qexp
 import { Offset, absorb } from '../inertia';
 
 /** How fast a limb may carry on through a seam, rad/s. Little: past the seam it is another man it would carry on into. */ const COAST = 4;
-const F: Quat = q4(), Q: Quat = q4(), V = v3(), X = v3(), Y = v3(), D = v3(), J = v3();
+const F: Quat = q4(), Q: Quat = q4(), R: Quat = q4(), V = v3(), X = v3(), Y = v3(), D = v3(), J = v3();
+/**
+ * V = how far a target has turned from `was` to `now`, measured so that taking it off the offset `x` leaves exactly what was on the screen.
+ * Turns do not add up like distances: with an offset of half a turn the plain difference would put the limb on another side.
+ */
+const moved = (x: Vec, was: Quat, now: Quat): void => { qexp(R, x); qmul(R, R, was); qconj(Q, now); qmul(Q, R, Q); if (Q[3] < 0) for (let k = 0; k < 4; k++) Q[k] *= -1; qlog(V, Q); for (let k = 0; k < 3; k++) V[k] = x[k] - V[k]; };
 export class HeldLimb {
   /** As in LimbSeam. In: where the solver put it, seen from `root` in the same axes. Out: the same with jumps smoothed. */ readonly end = v3(); readonly knee = v3(); readonly turn = q4(); busy = false;
   private readonly of = new Offset(); private readonly or = new Offset(); private readonly ot = new Offset(); private readonly wf = q4(); private readonly wt = q4(); private wr = 0; private known = false;
@@ -19,9 +24,9 @@ export class HeldLimb {
   /** `down`: how far below the root the canvas is for this end, or null where it does not matter. */
   update(w: number, dt: number, cue: boolean, free: boolean, planted: boolean, down: number | null): void {
     const r = this.frame(), M = this.most; if (!r) return; if (!this.known) { this.clear(); this.known = true; this.keep(r); return; }
-    qconj(Q, this.wf); qmul(Q, F, Q); if (Q[3] < 0) for (let k = 0; k < 4; k++) Q[k] *= -1; qlog(V, Q); absorb(this.of, V, w, dt, cue, free ? 1e9 : M[0] * dt * dt + 0.015, COAST);
+    moved(this.of.x, this.wf, F); absorb(this.of, V, w, dt, cue, free ? 1e9 : M[0] * dt * dt + 0.015, COAST);
     vset(V, r - this.wr, 0, 0); absorb(this.or, V, w, dt, cue, free ? 1e9 : M[1] * dt * dt + 0.004, 5);
-    qconj(Q, this.wt); qmul(Q, this.turn, Q); if (Q[3] < 0) for (let k = 0; k < 4; k++) Q[k] *= -1; qlog(V, Q); absorb(this.ot, V, w, dt, cue, M[2] * dt * dt + 0.015, 18); this.keep(r);
+    moved(this.ot.x, this.wt, this.turn); absorb(this.ot, V, w, dt, cue, M[2] * dt * dt + 0.015, 18); this.keep(r);
     if (planted && !cue && len(this.of.x) < 0.03) for (const o of [this.of, this.or]) for (let k = 0; k < 3; k++) { o.x[k] *= 0.6; o.v[k] *= 0.6; }
     this.busy = len(this.of.x) > 2e-3 || Math.abs(this.or.x[0]) > 1e-3 || len(this.ot.x) > 2e-3; if (!this.busy) return;
     const far = Math.max(r * 0.5, r + this.or.x[0]), a = len(this.of.x); vcopy(V, this.of.x); if (a > 2.8) for (let k = 0; k < 3; k++) V[k] *= 2.8 / a; vcopy(X, this.end); qexp(Q, V); qrot(this.knee, Q, vcopy(Y, this.knee)); qrot(D, Q, D); for (let k = 0; k < 3; k++) this.end[k] = D[k] * far;

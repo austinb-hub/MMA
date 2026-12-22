@@ -2,10 +2,10 @@
  * Paired poses: PairPose data (anim/grapple/poses) -> goals for both bodies, with grips that stay on the
  * other body. Frame: see grapple/poseSpec.ts. Pure TypeScript, runs in Node.
  */
-import { type Quat, type Vec, cross, len, norm, perp, q4, qbasis, qconj, qcopy, qlook, qmul, qrot, qrotInv, qset, qslerp, smooth, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
+import { type Quat, type Vec, cross, len, norm, perp, q4, qbasis, qconj, qcopy, qexp, qlog, qlook, qmul, qrot, qrel, qrotInv, qset, qslerp, smooth, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
 import type { BodyPose, LimbGoal, PairPose, V3 } from './grapple/poseSpec';
 import { CURL, FL, Goals, L_QW, THUMB, lo } from './goals';
-import { BodySolver, type CapsuleSet } from './solver';
+import { BodySolver, type CapsuleSet, LIMITS } from './solver';
 import { closest, segSeg } from './collide';
 import type { Rig } from '../body/rig';
 import { Press } from './grapple/press';
@@ -155,7 +155,7 @@ export class PairPlayer {
     for (let i = 0; i < 2; i++) { toWorld(a.by[i].g, fa, this.wa[i].g); this.wa[i].hold = a.by[i].hold; toWorld(b.by[i].g, fb, this.wb[i].g); this.wb[i].hold = b.by[i].hold; }
     this.press.between(a.sides ?? null, b.sides ?? null, u); this.start(fa, fb, u);
   }
-  private start(fa: Frame, fb: Frame, u: number): void { this.fa = fa; this.fb = fb; this.u = u; for (let i = 0; i < 2; i++) { const o = this.out[i], a = this.wa[i].g, b = this.wb[i].g; o.blend(a, b, u); if (u > 0 && u < 1) for (let l = 0; l < 4; l++) turnPole(o.pole[l], a, b, o, l, u); } }
+  private start(fa: Frame, fb: Frame, u: number): void { this.fa = fa; this.fb = fb; this.u = u; for (let i = 0; i < 2; i++) { const o = this.out[i], a = this.wa[i].g, b = this.wb[i].g; o.blend(a, b, u); spine(o, a, b, u); if (u > 0 && u < 1) for (let l = 0; l < 4; l++) turnPole(o.pole[l], a, b, o, l, u); } }
   /** Coming together or letting go: one end of the blend is the standing layer (world goals), the other a pair key. */
   mixStanding(stand: [Goals, Goals], b: PairKeyGoals, fb: Frame, u: number): void {
     for (let i = 0; i < 2; i++) { this.wa[i].g.copy(stand[i]); this.wa[i].hold = RAW; toWorld(b.by[i].g, fb, this.wb[i].g); this.wb[i].hold = b.by[i].hold; } this.press.between(null, b.sides ?? null, u); this.start(fb, fb, u);
@@ -180,11 +180,11 @@ export class PairPlayer {
   feet: (((g: Goals) => void) | null)[][] | null = null;
   /**
    * From grip a to grip b. Straight, unless the straight line would drag the hand or foot close past its own shoulder or
-   * hip, where a limb would have to whip round: then it goes round at arm's length.
+   * hip, where a limb would have to whip round: then it goes round at full length (`front` = by which way).
    */
-  private arc(o: Vec, a: Vec, b: Vec, root: Vec, u: number): void {
+  private arc(o: Vec, a: Vec, b: Vec, root: Vec, front: Vec, u: number): void {
     vsub(A, a, root); vsub(B, b, root); const la = len(A), lb = len(B); vsub(C, B, A); const cc = C[0] * C[0] + C[1] * C[1] + C[2] * C[2], t = cc > 1e-8 ? Math.max(0, Math.min(1, -(A[0] * C[0] + A[1] * C[1] + A[2] * C[2]) / cc)) : 0; vmad(D, A, C, t); const w = 1 - smooth(0.45, 0.8, len(D) / Math.max(1e-4, Math.min(la, lb))); for (let k = 0; k < 3; k++) o[k] = a[k] + (b[k] - a[k]) * u; if (w <= 0 || la < 1e-3 || lb < 1e-3) return;
-    vmul(A, A, 1 / la); vmul(B, B, 1 / lb); const c = Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2])), th = Math.acos(c); if (th < 0.02) return; vcopy(C, B); if (perp(C, A) < 0.02) { vset(C, 0, 1, 0); perp(C, A); } const L = la + (lb - la) * u, cs = Math.cos(th * u) * L, sn = Math.sin(th * u) * L; for (let k = 0; k < 3; k++) o[k] += (root[k] + A[k] * cs + C[k] * sn - o[k]) * w; if (o[1] < 0.06) o[1] = 0.06;
+    vmul(A, A, 1 / la); vmul(B, B, 1 / lb); between(C, A, B, front, u); const L = la + (lb - la) * u; for (let k = 0; k < 3; k++) o[k] += (root[k] + C[k] * L - o[k]) * w; if (o[1] < 0.06) o[1] = 0.06;
   }
   private aim(i: number): void {
     const me = this.s[i], opp = this.s[1 - i], g = this.out[i], u = this.u;
@@ -194,7 +194,7 @@ export class PairPlayer {
       else if (u >= 1) { w = holdTarget(hb, l, this.wb[i].g, me, opp, this.fb.yaw); vcopy(g.pos[l], HP); qcopy(g.q[l], HQ4); }
       else {
         const wa = holdTarget(ha, l, this.wa[i].g, me, opp, this.fa.yaw); vcopy(KP, HP); qcopy(KQ, HQ4); const wb = holdTarget(hb, l, this.wb[i].g, me, opp, this.fb.yaw);
-        this.arc(g.pos[l], KP, HP, me.pose.P[l < 2 ? me.rig.arm[l & 1].root : me.rig.leg[l & 1].root], u); if (!wa) qcopy(KQ, HQ4); else if (!wb) qcopy(HQ4, KQ); qslerp(g.q[l], KQ, HQ4, u); w = wa + (wb - wa) * u;
+        this.arc(g.pos[l], KP, HP, me.pose.P[l < 2 ? me.rig.arm[l & 1].root : me.rig.leg[l & 1].root], ahead(E3, l, l < 2 ? g.chestQ : g.pelvisQ), u); if (!wa) qcopy(KQ, HQ4); else if (!wb) qcopy(HQ4, KQ); qslerp(g.q[l], KQ, HQ4, u); w = wa + (wb - wa) * u;
       }
       g.d[lo(l) + L_QW] = w;
     }
@@ -202,6 +202,17 @@ export class PairPlayer {
 }
 /** How firmly a limb stays where the pose puts it when bodies push: a post or a grip a good deal, a limb in the air hardly. */
 const firmness = (h: Hold, l: number, p: Vec): number => (h.raw ? 0.3 : h.who ? 0.85 : h.planted || p[1] < 0.11 ? 0.75 : 0.25);
+/**
+ * Chest and head between two poses: the chest turns with the hips and the head with the chest, each end no further than a spine or a neck
+ * goes. Blended in the world a man who turns about could be more than half a turn from his own hips on the way, and a joint stopped at its
+ * limit then goes from one side to the other at once.
+ */
+function spine(o: Goals, a: Goals, b: Goals, u: number): void {
+  hang(o.chestQ, o.pelvisQ, a.pelvisQ, a.chestQ, b.pelvisQ, b.chestQ, u, 1.5); hang(o.headQ, o.chestQ, a.chestQ, a.headQ, b.chestQ, b.headQ, u, LIMITS.neck);
+}
+function hang(o: Quat, on: Quat, a0: Quat, a1: Quat, b0: Quat, b1: Quat, u: number, most: number): void {
+  const rel = (q: Quat, x: Quat, y: Quat): void => { qrel(q, x, y); qlog(A, q); const n = len(A); if (n > most) { vmul(A, A, most / n); qexp(q, A); } }; rel(Q1, a0, a1); rel(Q2, b0, b1); qslerp(Q1, Q1, Q2, u); qmul(o, on, Q1);
+}
 /**
  * A hand cannot be at its own shoulder nor a foot at its own hip: closer than a folded limb it slides past on the front of the body.
  * Going through the joint is what makes an arm whip round. `least` as shares of the limb's length.
@@ -216,15 +227,23 @@ function roomy(g: Goals, S: BodySolver): void {
     if (arm) vset(PB, 0.25 * e, -0.3, 0.92); else vset(PB, 0.15 * e, -0.6, 0.78); qrot(PB, q, PB); norm(PB); const c = PA[0] * PB[0] + PA[1] * PB[1] + PA[2] * PB[2]; vmad(g.pos[l], g.pos[l], PB, -c + Math.sqrt(Math.max(0, m * m - r2 + c * c)));
   }
 }
-const PA = v3(), PB = v3(), PC = v3();
+const PA = v3(), PB = v3(), PC = v3(), PD = v3();
+/**
+ * A direction between two others, both unit. The further apart they are the more it goes by way of `via`: between opposites every way
+ * round is as short as the next, and the shortest would be another one each frame, as the bodies under it move.
+ */
+function between(o: Vec, a: Vec, b: Vec, via: Vec, u: number): Vec {
+  const c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2], w = smooth(0.3, -0.7, c) * 4 * u * (1 - u); for (let i = 0; i < 3; i++) o[i] = a[i] * (1 - u) + b[i] * u + via[i] * w; if (norm(o) < 1e-3) vcopy(o, via); return o;
+}
+/** The way round for a hand, seen from its shoulder: in front of him; for a foot, seen from its hip: a leg let down straight. */
+function ahead(o: Vec, l: number, q: Quat): Vec { const e = l & 1 ? -1 : 1; if (l < 2) vset(PC, 0.35 * e, -0.35, 0.87); else vset(PC, 0.3 * e, -0.9, 0.31); return qrot(o, q, PC); }
 /**
  * Which way an elbow or knee points between two poses: turned with the ribcage or the hips from the one to the other, never blended
  * through nothing. Half a turn apart it goes the way joints go: elbows down and out, knees forward.
  */
 function turnPole(o: Vec, a: Goals, b: Goals, now: Goals, l: number, u: number): void {
   const arm = l < 2, e = l & 1 ? -1 : 1; qrotInv(PA, arm ? a.chestQ : a.pelvisQ, a.pole[l]); qrotInv(PB, arm ? b.chestQ : b.pelvisQ, b.pole[l]); if (norm(PA) < 1e-4 || norm(PB) < 1e-4) return;
-  const c = Math.max(-1, Math.min(1, PA[0] * PB[0] + PA[1] * PB[1] + PA[2] * PB[2])), w = smooth(-0.3, -0.9, c) * 4 * u * (1 - u); if (arm) vset(PC, 0.7 * e, -0.7, 0.1); else vset(PC, 0.35 * e, 0, 0.95);
-  const th = Math.acos(c), sn = Math.sin(th), ka = sn > 0.05 ? Math.sin((1 - u) * th) / sn : 1 - u, kb = sn > 0.05 ? Math.sin(u * th) / sn : u; for (let i = 0; i < 3; i++) PA[i] = PA[i] * ka + PB[i] * kb; if (norm(PA) < 1e-3) vcopy(PA, PC); for (let i = 0; i < 3; i++) PA[i] += (PC[i] - PA[i]) * w; norm(PA); qrot(o, arm ? now.chestQ : now.pelvisQ, PA);
+  if (arm) vset(PC, 0.7 * e, -0.7, 0.1); else vset(PC, 0.35 * e, 0, 0.95); norm(PC); between(PD, PA, PB, PC, u); qrot(o, arm ? now.chestQ : now.pelvisQ, PD);
 }
 const KP = v3(), KQ = q4();
 const RAW: Hold[] = [0, 1, 2, 3].map(() => ({ who: 0, anchor: '', off: v3(), hasOff: false, dir: null, planted: false, raw: true }));
