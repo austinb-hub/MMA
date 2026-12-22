@@ -24,7 +24,7 @@ class Bot {
     this.ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers: { 'x-forwarded-for': ip } });
     this.ws.on('open', () => this.say({ k: 'hello', v: PROTOCOL, sim }));
     this.ws.on('message', (d: Buffer, bin: boolean) => {
-      if (!bin) { const m = JSON.parse(d.toString()) as S2C; if (m.k === 'view') { this.code = m.view.code; this.stage = m.view.stage; } else if (m.k === 'match') { this.tag = m.tag; this.ack = 0; this.sent = 0; this.history = []; } return; }
+      if (!bin) { const m = JSON.parse(d.toString()) as S2C; if (m.k === 'error') { console.log(`refused: ${m.code}. Was the server built from this source?`); process.exit(1); } if (m.k === 'view') { this.code = m.view.code; this.stage = m.view.stage; } else if (m.k === 'match') { this.tag = m.tag; this.ack = 0; this.sent = 0; this.history = []; } return; }
       const r = new ByteReader(new Uint8Array(d)); if (r.u8() !== Pkt.Ticks) return;
       const p = decodeTicks(r), now = performance.now();
       if (this.heard && !p.loading && !p.paused) gaps.push(now - this.heard); this.heard = now;
