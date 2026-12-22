@@ -27,7 +27,7 @@ export class Operator {
     this.vYaw = Math.max(-1.7, Math.min(1.7, this.vYaw + (push * 9 - 5.2 * this.vYaw) * dt)); if (this.first) { this.yaw = goal; this.vYaw = 0; } this.yaw = wrap(this.yaw + this.vYaw * dt);
     // graphics cover the top 9% and bottom 16%, so the subject fills the middle three quarters
     const tan = Math.tan((15 * Math.PI) / 180), top = Math.max(a.top, b.top); let yaw = this.yaw, fov = 30, x = cx, z = cz, d = Math.max((sep + 1.25) / (2 * tan * cam.aspect * 0.8), (top + 0.35) / (2 * tan * 0.72));
-    d = Math.max(ground > 0.5 ? 4.1 : 5, Math.min(9.5, d)); let h = 1.75 + 0.125 * (d - 5) + ground * 0.25, ty = Math.max(0.5, top * 0.52 + 0.04);
+    d = Math.max(ground > 0.5 ? 3.9 : 4.7, Math.min(9.5, d)); let h = 1.75 + 0.125 * (d - 5) + ground * 0.25, ty = Math.max(0.5, top * 0.52 + 0.04);
     if (this.mode === 'intro' || st.phase === MatchPhase.Intro) {
       const beat = introBeat(st.phaseT); if (beat !== this.lastBeat && (beat === 'blue' || beat === 'red' || beat === 'centre')) this.first = true; this.lastBeat = beat;
       if (beat === 'blue' || beat === 'red') { const i = beat === 'blue' ? 0 : 1, s = S[i], u = Math.min(1, (st.phaseT - (i ? INTRO.red : INTRO.blue)) / 300); yaw = s.yaw + Math.PI + (0.5 - u * 0.8) * (i ? -1 : 1); x = s.x; z = s.z; fov = 26 - 5 * u; d = 3.6 - 1.5 * u; h = s.top - 0.25 + 0.1 * u; ty = s.top - 0.35 + 0.12 * u; }

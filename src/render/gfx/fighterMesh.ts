@@ -84,14 +84,14 @@ export class FighterMesh {
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07, metalness: 0 });
     patch(m, this.u, { pars: 'varying vec2 vEye; varying float vSide;', bind: 'vEye = uv; vSide = step(0., position.x);' }, (s) => s
       .replace('#include <common>', '#include <common>\nvarying vec2 vEye; varying float vSide; uniform vec3 uIris; uniform vec2 uLid; float hsh(float n){ return fract(sin(n) * 43758.5453); }')
-      .replace('#include <map_fragment>', /* glsl */`float r = length(vEye), a = atan(vEye.y, vEye.x); float fib = .75 + .5 * hsh(floor(a * 26.)) * smoothstep(.12, .4, r) ; vec3 iris = uIris * fib * mix(1.35, .55, smoothstep(.2, .46, r)); iris = mix(iris, uIris * vec3(1.5, 1.2, .8), .35 * smoothstep(.27, .17, r));
+      .replace('#include <map_fragment>', /* glsl */`float r = length(vEye), a = atan(vEye.y, vEye.x); float fib = .75 + .5 * hsh(floor(a * 26.)) * smoothstep(.12, .4, r) ; vec3 iris = uIris * fib * mix(1.35, .32, smoothstep(.24, .47, r)); iris = mix(iris, uIris * vec3(1.5, 1.2, .8), .35 * smoothstep(.27, .17, r));
         vec3 white = mix(vec3(.80, .765, .73), vec3(.72, .50, .45), smoothstep(.62, 1.15, r)); white = mix(white, vec3(.70, .30, .27), .28 * step(.86, hsh(floor(a * 31.) + 3.)) * smoothstep(.55, .9, r));
         vec3 c = mix(iris, white, smoothstep(.455, .50, r)); c = mix(c, vec3(.012), smoothstep(.185, .165, r)); c *= mix(.45, 1., smoothstep(.40, .47, abs(r - .47) + .40));
-        float lid = smoothstep(.62, .18, vEye.y + .10); c *= mix(.38, 1., lid) * mix(1., .7, smoothstep(.5, 1.1, abs(vEye.x))); diffuseColor.rgb = c;`), 'dq-eyes');
+        float lid = smoothstep(.55, .02, vEye.y); c *= mix(.22, 1., lid) * mix(1., .7, smoothstep(.5, 1.1, abs(vEye.x))); diffuseColor.rgb = c;`), 'dq-eyes');
     this.add(this.a.eyes, m, false);
   }
   private hair(g: THREE.InstancedBufferGeometry): THREE.Mesh {
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, side: THREE.DoubleSide });
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, side: THREE.DoubleSide, alphaToCoverage: true });
     patch(m, this.u, { pars: 'attribute vec4 hairLen; attribute float layer; varying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin;', bind: /* glsl */`vSkin = hairLen.zw; vLayer = layer; vLen = hairLen.x; vH = vec3(uv, hairLen.y); float hk = hairLen.y;
         vec3 comb = hk < .5 ? vec3(0., -.2, .1) : hk < 1.5 ? vec3(.12, .05, .55) : hk < 2.5 ? vec3(0., -.12, 0.) : hk < 3.5 ? vec3(0.) : hk < 4.5 ? vec3(0., .25, -.9) : vec3(0., -.75, .05); vec3 dir = normalize(bindN + comb * layer * (hk > 4.5 ? .8 : 1.)); transformed += dir * hairLen.x * layer + bindN * .0006;` }, (s) => s
       .replace('#include <common>', '#include <common>\nvarying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin; uniform vec3 uHair; uniform sampler2D uStrand, uMask;')
@@ -99,8 +99,8 @@ export class FighterMesh {
         if (hk < .5) p *= 38.; else if (hk < 1.5) { p = p * vec2(22., 17.) + vec2(.02, -.25) * vLayer; } else if (hk < 2.5) { float w = vLayer * 7. + p.x * 130.; p = p * 13. + vec2(sin(w), cos(w + p.y * 90.)) * .045 * vLayer; }
         else if (hk < 3.5) { float row = abs(fract(p.x / .0165) - .5) * 2.; float br = .75 + .25 * sin(p.y * 900. + step(.5, fract(p.x / .033)) * 3.14); need = vLayer / max(.02, (1. - smoothstep(.55, .95, row)) * br); shade = .55 + .6 * br * (1. - row); p *= 30.; }
         else if (hk < 4.5) { p *= vec2(34., 7.); } else { float w = vLayer * 4. + p.y * 160.; p = p * 24. + vec2(sin(w), cos(w)) * .05 * vLayer; }
-        vec4 st = texture2D(uStrand, p); float dens = texture2D(uMask, vSkin).b; if (dens < .30 + .45 * st.g * (1. - .5 * vLayer) || vLen < .0008 || st.r < need * .93 + .02 + .5 * (1. - smoothstep(.35, .95, dens))) discard;
-        diffuseColor.rgb = (uHair + .012) * (.5 + .9 * vLayer) * (.75 + .5 * st.g) * shade;`)
+        vec4 st = texture2D(uStrand, p); float dens = texture2D(uMask, vSkin).b; float thin = 1. - smoothstep(.25, .97, dens), sel = st.r - (need * .93 + .02 + .75 * thin * (.35 + st.g)); if (vLen < .0008 || dens < .12) discard; diffuseColor.a = clamp(sel / max(fwidth(sel), .001) + .5, 0., 1.); if (diffuseColor.a < .05) discard;
+        diffuseColor.rgb = (uHair + .02) * (.45 + 1.1 * vLayer) * (.75 + .5 * st.g) * shade;`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .35 + .65 * vLayer; reflectedLight.directDiffuse *= .4 + .6 * vLayer; reflectedLight.directSpecular *= .25 + .5 * vLayer; reflectedLight.indirectSpecular *= .3;'), 'dq-hair');
     const o = this.add(g, m, false); return o;
   }

@@ -35,7 +35,7 @@ export class Feet {
   /** Let go of a foot (kick, knee, check) from wherever it is now, and later put it back down. */
   hold(i: number, on: boolean, ball?: Vec, yaw?: number): void {
     const f = this.f[i]; if (on) { f.held = true; f.down = false; if (ball) { f.x = ball[0]; f.y = Math.max(0, ball[1]); f.z = ball[2]; if (yaw !== undefined) f.yaw = yaw; } }
-    else if (f.held) { f.held = false; f.down = false; f.t = 0; f.fx = f.x; f.fz = f.z; f.fyaw = f.yaw; f.gx = NaN; f.dur = 0.16 + Math.min(0.14, f.y * 0.2); f.lift = f.y; }
+    else if (f.held) { f.held = false; f.down = false; f.t = 0; f.fx = f.x; f.fz = f.z; f.fyaw = f.yaw; f.gx = NaN; f.dur = 0.13 + Math.min(0.12, f.y * 0.16); f.lift = f.y; }
   }
   /**
    * vx, vz, yawV: root velocity. hurry: 0 calm .. 1 burst. heavy: 0 fresh .. 1 dragging feet. lameL/R: 0..1 leg damage.

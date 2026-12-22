@@ -7,7 +7,7 @@
  */
 import { type Quat, type Vec, clampN, cross, dot, len, norm, perp, q4, qaxis, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qslerp, smooth, twistAngle, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
 import { type LimbDef, Rig } from '../body/rig';
-import { CLAV, CURL, type Goals, HUNCH, JAW, L_QW, THUMB, TOE, lo } from './goals';
+import { CLAV, CURL, Goals, HUNCH, JAW, L_QW, THUMB, TOE, lo } from './goals';
 import { closest, segSeg } from './collide';
 
 const DEG = Math.PI / 180;
@@ -64,6 +64,7 @@ export class BodySolver {
   solve(g: Goals, opp?: CapsuleSet): void { this.trunk(g); this.limbs(g, opp); }
 
   trunk(g: Goals): void {
+    this.lastG = g;
     const P = this.pose, W = P.W, id = this.ids, hips = id.hips;
     vcopy(P.P[hips], g.pelvis); qcopy(W[hips], g.pelvisQ);
     // rotation the spine has to make up, split into bend and twist so each can be limited like a spine
@@ -103,6 +104,10 @@ export class BodySolver {
     this.caps.update();
   }
 
+  /** A hand above the shoulder cannot be behind the back: nobody's elbow folds that way in a fight. */
+  private inFront(t: Vec, s: number): void {
+    const u = this.ids.upper, W = this.pose.W[u]; vsub(V1, t, this.pose.P[this.rig.arm[s].root]); qconj(QA, W); qrot(V1, QA, V1); const up = smooth(-0.06, 0.1, V1[1]), z = -0.06; if (up > 0 && V1[2] < z) { V1[2] += (z - V1[2]) * up; qrot(V1, W, V1); vadd(t, this.pose.P[this.rig.arm[s].root], V1); }
+  }
   /** Hands go round the body's own trunk, never through it. */
   private clear(t: Vec, r: number): void {
     for (const c of this.caps.torso) {
@@ -170,7 +175,7 @@ export class BodySolver {
       if (it === 0) { if (qw > 0) qcopy(Wh, g.q[s]); else { vcopy(T, g.pos[s]); this.two(l, T, pole, LIMITS.elbowMin, s); qcopy(Wh, P.W[l.mid]); } }
       // the goal is the palm, the chain ends at the wrist
       qrot(V4, Wh, rig.palmPoint[s]); vsub(T, g.pos[s], V4);
-      if (T[1] < 0.045) T[1] = 0.045;
+      if (T[1] < 0.045) T[1] = 0.045; this.inFront(T, s);
       this.clear(T, 0.03);
       this.miss[s] = this.two(l, T, pole, LIMITS.elbowMin, s); this.wristLimit(g, s, qw, Wh);
       if (it < 3) this.swivel(l, pole, R['uarm' + n].r, R['farm' + n].r, [this.caps.torso, opp?.torso, opp?.arms, opp?.legs], 'neck', 0.05);
@@ -178,8 +183,19 @@ export class BodySolver {
     this.shoulder(l, T, s); if (qw > 0) this.wristLimit(g, s, qw, Wh); else qcopy(Wh, P.W[l.mid]);
     this.dressArm(g, s);
   }
+  /** Last resort after a seam: lift the body off the canvas and re-hang any limb that is still under it. */
+  aboveCanvas(): void {
+    this.caps.update(); let up = 0; for (const c of this.caps.torso) { const y = c.r * 0.9 - 0.012 - Math.min(c.a[1], c.b[1]); if (y > up) up = y; } if (up > 0) for (const p of this.pose.P) p[1] += up;
+    for (let limb = 0; limb < 4; limb++) {
+      const s = limb & 1, leg = limb > 1, l = leg ? this.rig.leg[s] : this.rig.arm[s], P = this.pose, M = P.P[l.mid], E = P.P[l.end], r = leg ? 0.055 : 0.04; if (M[1] >= r && E[1] >= r) continue;
+      vcopy(V5, E); if (V5[1] < r) V5[1] = r; vcopy(VP, M); if (VP[1] < r) VP[1] = r; vsub(VP, VP, P.P[l.root]); if (leg) { this.two(l, V5, VP, LIMITS.kneeMin, limb); this.dressLeg(DUMMY, s); } else { qrel(QD, P.W[l.mid], P.W[l.end]); this.two(l, V5, VP, LIMITS.elbowMin, limb); qmul(this.handQ[s], P.W[l.mid], QD); this.dressArm(this.lastG, s); }
+    }
+  }
+  private lastG: Goals = DUMMY;
+  /** Degrees of arm raise past which roll about its own axis stops meaning anything (the rest pose hangs down). */
+  private raised(s: number): number { const l = this.rig.arm[s]; vsub(V3, this.pose.P[l.mid], this.pose.P[l.root]); norm(V3); qconj(QA, this.pose.W[this.ids[s ? 'clavR' : 'clavL']]); qrot(V3, QA, V3); return Math.acos(clampN(dot(V3, l.dUp), -1, 1)); }
   /** How far the upper arm is rolled about its own axis from rest, relative to the shoulder blade. */
-  roll(s: number): number { const l = this.rig.arm[s]; qrel(QA, this.pose.W[this.ids[s ? 'clavR' : 'clavL']], this.pose.W[l.root]); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1; return twistAngle(QA, l.dUp); }
+  roll(s: number): number { if (this.raised(s) > 1.9) return 0; const l = this.rig.arm[s]; qrel(QA, this.pose.W[this.ids[s ? 'clavR' : 'clavL']], this.pose.W[l.root]); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1; return twistAngle(QA, l.dUp); }
   /** A shoulder rolls about a right angle each way and no further; past that the elbow has to come round. */
   private shoulder(l: LimbDef, T: Vec, s: number): void {
     const P = this.pose;
@@ -234,6 +250,7 @@ export class BodySolver {
       this.miss[limb] = this.two(l, T, pole, LIMITS.kneeMin, limb); this.ankleLimit(g, s, qw, Wf); if (!this.plant[s] || qw <= 0) this.sole(s, Wf, T); else { const r = rig.rest, a = foot * 3, b = toe * 3; vset(T4, r[b] - r[a], r[b + 1] - r[a + 1], r[b + 2] - r[a + 2]); qrot(T3, g.q[limb], T4); vadd(T, g.pos[limb], T3); qrot(T3, Wf, T4); vsub(T, T, T3); }
       if (it < 2) this.swivel(l, pole, R['thigh' + n].r, R['shin' + n].r, [opp?.torso, opp?.legs, opp?.arms, this.otherLeg(s)], '', 0.06);
     }
+    if (qw > 0 && this.plant[s]) this.miss[limb] = this.two(l, T, pole, LIMITS.kneeMin, limb); // the ball stays; whatever the ankle could not give, the heel takes up
     this.dressLeg(g, s);
   }
   private dressLeg(g: Goals, s: number): void {
@@ -265,4 +282,5 @@ export class BodySolver {
     qexp(QA, T1); qmul(QA, F, QA); if (qw < 1) qslerp(out, QD, QA, qw); else qcopy(out, QA);
   }
 }
+const DUMMY = new Goals();
 const V1 = v3(), V2 = v3(), V3 = v3(), V4 = v3(), V5 = v3(), VP = v3(), VQ = v3();

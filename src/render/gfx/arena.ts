@@ -37,6 +37,18 @@ function linkTexture(): THREE.CanvasTexture {
   wire(13, 'rgb(20,20,22)', 0); wire(5, 'rgb(74,76,82)', -2); const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
+/** Eight blurred spectators: four sitting still, four with their arms up. R = skin, G = light, A = shape. */
+function crowdTexture(): THREE.CanvasTexture {
+  const W = 128, H = 160, c = canvas(W * 8, H), r = rng(21); c.filter = 'blur(2.6px)';
+  for (let i = 0; i < 8; i++) {
+    const x = i * W + W / 2, up = i >= 4, lean = (r() - 0.5) * 8, sh = 27 + r() * 7, hy = 48 + r() * 6; c.save(); c.beginPath(); c.rect(i * W + 2, 0, W - 4, H); c.clip();
+    const g = c.createLinearGradient(0, hy, 0, H); g.addColorStop(0, 'rgb(0,235,0)'); g.addColorStop(0.5, 'rgb(0,130,0)'); g.addColorStop(1, 'rgb(0,30,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(x - sh - 4, H); c.quadraticCurveTo(x - sh - 5, hy + 26, x - 11, hy + 17); c.lineTo(x + 11, hy + 17); c.quadraticCurveTo(x + sh + 5, hy + 26, x + sh + 4, H); c.fill();
+    if (up) { c.lineCap = 'round'; for (const e of [-1, 1]) { c.strokeStyle = 'rgb(0,170,0)'; c.lineWidth = 11; c.beginPath(); c.moveTo(x + e * (sh - 3), hy + 32); c.lineTo(x + e * (sh + 11 + r() * 5), hy + 4); c.stroke(); c.strokeStyle = 'rgb(255,200,0)'; c.lineWidth = 8; c.beginPath(); c.moveTo(x + e * (sh + 12), hy + 2); c.lineTo(x + e * (sh + 4 + r() * 8), 14 + r() * 10); c.stroke(); } }
+    c.fillStyle = 'rgb(255,175,0)'; c.beginPath(); c.ellipse(x + lean * 0.4, hy, 10.5, 14, 0, 0, 6.3); c.fill(); c.fillStyle = 'rgb(255,255,0)'; c.beginPath(); c.ellipse(x + lean * 0.4, hy - 3, 6, 7, 0, 0, 6.3); c.fill(); if (r() < 0.75) { c.fillStyle = 'rgb(40,40,0)'; c.beginPath(); c.ellipse(x + lean * 0.4, hy - 8, 11, 8.5, 0, 3.14, 6.29); c.fill(); } c.restore();
+  }
+  return tex(c, false);
+}
+
 export class Arena {
   readonly group = new THREE.Group(); readonly key: THREE.SpotLight; readonly env: THREE.Texture;
   private readonly fences: { mat: THREE.MeshStandardMaterial; pads: THREE.MeshStandardMaterial }[] = []; private readonly fades: number[] = new Array(8).fill(1);
@@ -76,18 +88,22 @@ export class Arena {
     }
     // ---- hall and crowd
     const hall = new THREE.Mesh(keep(new THREE.CircleGeometry(40, 40)), keep(new THREE.MeshStandardMaterial({ color: 0x08090b, roughness: 0.9 }))); hall.rotation.x = -Math.PI / 2; hall.position.y = -FLOOR_DROP; G.add(hall);
-    const body = new THREE.SphereGeometry(0.2, 7, 5); body.scale(1.05, 1.25, 0.62); body.translate(0, 0.66, 0); const head = new THREE.SphereGeometry(0.105, 7, 6); head.scale(0.9, 1.15, 1); head.translate(0, 1.08, 0.02);
-    const cm = keep(new THREE.MeshLambertMaterial({ color: 0xffffff }));
-    cm.onBeforeCompile = (s) => { s.uniforms.uT = this.time; s.uniforms.uEx = this.excite; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT, uEx;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat ph = instanceMatrix[3].x * 7.3 + instanceMatrix[3].z * 3.1; transformed.x += .02 * sin(uT * .9 + ph) * position.y; transformed.y += uEx * (.05 + .14 * fract(ph)) * abs(sin(uT * (5. + 2. * fract(ph * 1.7)) + ph));'); };
-    const N = 1500, rr = rng(9), M = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), V = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color(); this.crowd = new THREE.InstancedMesh(keep(mergeGeometries([body, head])), cm, N); let n = 0;
-    for (let row = 0; row < 14 && n < N; row++) {
-      const R = 8.6 + row * 0.92 + (row > 3 ? 0.9 : 0), y = -FLOOR_DROP - 0.1 + Math.max(0, row - 2) * 0.34, cnt = Math.floor((6.283 * R) / 0.62);
+    // Out of focus on purpose: soft painted people on cards, back rows drawn first. One draw call.
+    const at = keep(crowdTexture()), card = keep(new THREE.PlaneGeometry(0.95, 1.18)); card.translate(0, 0.59, 0);
+    const cm = keep(new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uMap: { value: at }, uT: this.time, uEx: this.excite },
+      vertexShader: `attribute vec4 who; uniform float uT, uEx; varying vec2 vU; varying vec4 vW; varying float vD; void main(){ float ph = who.y * 6.283; vec3 p = position; p.x += .02 * sin(uT * .8 + ph) * p.y; p.y += uEx * (.04 + .12 * who.y) * abs(sin(uT * (4.5 + 2.5 * who.z) + ph)); vU = vec2((uv.x + mod(floor(who.x + step(1.4, uEx + who.y) * 4.), 8.)) / 8., uv.y); vW = who; vec4 m = modelViewMatrix * instanceMatrix * vec4(p, 1.); vD = -m.z; gl_Position = projectionMatrix * m; }`,
+      fragmentShader: `uniform sampler2D uMap; varying vec2 vU; varying vec4 vW; varying float vD; void main(){ vec4 t = texture2D(uMap, vU); if (t.a < .02) discard; vec3 cloth = .5 + .5 * cos(6.283 * (vW.z + vec3(0., .33, .62))); cloth = mix(vec3(.35), cloth, .35) * (.25 + .75 * vW.w); vec3 skin = mix(vec3(.36, .23, .17), vec3(.78, .56, .45), vW.y); vec3 c = mix(cloth, skin, t.r) * t.g; float far = smoothstep(26., 8., vD); gl_FragColor = vec4(c * (.012 + .075 * far * far), t.a); }`,
+    }));
+    const N = 1500, rr = rng(9), M = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), V = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), who = new Float32Array(N * 4); this.crowd = new THREE.InstancedMesh(card, cm, N); let n = 0;
+    for (let row = 12; row >= 0; row--) {
+      const R = 8.4 + row * 0.95 + (row > 3 ? 0.9 : 0), y = -FLOOR_DROP - 0.12 + Math.max(0, row - 1) * 0.36, cnt = Math.floor((6.283 * R) / 0.56);
       for (let i = 0; i < cnt && n < N; i++) {
-        if (rr() < 0.1) continue; const a = ((i + (row % 2) * 0.5) / cnt) * 6.283 + (rr() - 0.5) * 0.02; if (Math.abs(((a / (Math.PI / 2)) % 1) - 0.5) < 0.035 && row > 1) continue; // aisles
-        V.set(Math.sin(a) * R, y + (rr() - 0.5) * 0.12, Math.cos(a) * R); q.setFromAxisAngle(Y, a + Math.PI + (rr() - 0.5) * 0.4); const s = 0.92 + rr() * 0.2; S.set(s, s, s); this.crowd.setMatrixAt(n, M.compose(V, q, S)); const b = 0.02 + 0.07 * rr() * rr(); col.setHSL(rr() * 0.1 + (rr() > 0.75 ? 0.55 : 0), 0.18, b); this.crowd.setColorAt(n, col); n++;
+        if (rr() < 0.08) continue; const a = ((i + (row % 2) * 0.5) / cnt) * 6.283 + (rr() - 0.5) * 0.02; if (Math.abs(((a / (Math.PI / 2)) % 1) - 0.5) < 0.03 && row > 0) continue; // aisles
+        V.set(Math.sin(a) * R, y + (rr() - 0.5) * 0.12, Math.cos(a) * R); q.setFromAxisAngle(Y, a + Math.PI); const k = 0.95 + rr() * 0.2; S.set(k, k, k); this.crowd.setMatrixAt(n, M.compose(V, q, S)); who.set([Math.floor(rr() * 4), rr(), rr(), rr()], n * 4); n++;
       }
     }
-    this.crowd.count = n; this.crowd.frustumCulled = false; G.add(this.crowd);
+    card.setAttribute('who', new THREE.InstancedBufferAttribute(who, 4)); this.crowd.count = n; this.crowd.frustumCulled = false; this.crowd.renderOrder = -1; G.add(this.crowd);
     // ---- corner stools
     { const seat = new THREE.CylinderGeometry(0.19, 0.17, 0.07, 20), leg = new THREE.CylinderGeometry(0.05, 0.16, 0.36, 12); seat.translate(0, 0.385, 0); leg.translate(0, 0.18, 0); const g = keep(mergeGeometries([seat, leg])); this.stool = [0x16305e, 0x6b1218].map((c) => { const q = new THREE.Mesh(g, keep(new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }))); q.castShadow = q.receiveShadow = true; q.visible = false; G.add(q); return q; }); }
     // ---- rig overhead
@@ -96,9 +112,9 @@ export class Arena {
     const bg: THREE.BufferGeometry[] = []; for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283 + 0.2, b = new THREE.CylinderGeometry(0.16, 1.5, 6.4, 14, 1, true); b.translate(0, -3.2, 0); b.rotateX(-0.42); b.rotateY(a); b.translate(Math.sin(a) * 4.5, 6.4, Math.cos(a) * 4.5); bg.push(b); }
     const bm = keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: 'varying vec3 vN, vV; varying float vY; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -m.xyz; vY = position.y; gl_Position = projectionMatrix * m; }', fragmentShader: 'varying vec3 vN, vV; varying float vY; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(1., .97, .9) * pow(f, 3.) * smoothstep(.4, 6.4, vY) * .022, 1.); }' })); this.beams = new THREE.Mesh(keep(mergeGeometries(bg)), bm); this.beams.renderOrder = 8; G.add(this.beams);
     // ---- light
-    const key = (this.key = new THREE.SpotLight(0xfff4e4, 330, 0, 0.72, 0.5, 2)); key.position.set(-1.7, 8.6, -1.1); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 4; key.shadow.camera.far = 11; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.018; key.shadow.radius = 4; G.add(key, key.target);
-    const rim = new THREE.DirectionalLight(0xcfe0ff, 1.05); rim.position.set(5, 5.5, 2.5); const rim2 = new THREE.DirectionalLight(0xffe6cc, 0.7); rim2.position.set(-4, 4, -5); G.add(rim, rim2, new THREE.HemisphereLight(0xdfe4ee, 0x8a8378, 0.55));
-    this.env = keep(environment(r)); scene.environment = this.env; scene.environmentIntensity = 0.62; scene.add(G);
+    const key = (this.key = new THREE.SpotLight(0xfff4e4, 380, 0, 0.72, 0.5, 2)); key.position.set(-1.7, 8.6, -1.1); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 4; key.shadow.camera.far = 11; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.018; key.shadow.radius = 4; G.add(key, key.target);
+    const rim = new THREE.DirectionalLight(0xcfe0ff, 1.05); rim.position.set(5, 5.5, 2.5); const rim2 = new THREE.DirectionalLight(0xffe6cc, 0.7); rim2.position.set(-4, 4, -5); G.add(rim, rim2, new THREE.HemisphereLight(0xdfe4ee, 0x8a8378, 0.38));
+    this.env = keep(environment(r)); scene.environment = this.env; scene.environmentIntensity = 0.5; scene.add(G);
   }
   /** Corner stools come out while a man is resting. */
   stools(s: MatchState): void { const on = s.phase === MatchPhase.RoundBreak && s.phaseT > 150 && s.phaseT < BREAK.walkOut - 40; for (let i = 0; i < 2; i++) { const q = this.stool[i], f = s.fighters[i]; q.visible = on && Math.hypot(f.vx, f.vz) < 0.05; if (q.visible) q.position.set(f.x, 0, f.z); } }
@@ -115,7 +131,7 @@ export class Arena {
     this.time.value += dt; this.excite.value += (excitement - this.excite.value) * Math.min(1, dt * 3); this.stainWait -= dt; if (this.stainDirty && this.stainWait < 0) { this.stainTex.needsUpdate = true; this.stainDirty = false; this.stainWait = 0.4; }
     const h = Math.min(dt, 0.03); for (let i = 0; i < 4; i++) { const q = this.hits.value[i]; this.vel[i] += (-190 * q.w - 11 * this.vel[i]) * h; q.w += this.vel[i] * h; }
     this.key.target.position.set(fx * 0.7, 0, fz * 0.7);
-    for (let k = 0; k < 8; k++) { const d = cam.x * CAGE_NORMALS_X[k] + cam.z * CAGE_NORMALS_Z[k], f = (this.fades[k] += ((d > CAGE_APOTHEM - 0.1 ? 0 : 1) - this.fades[k]) * Math.min(1, dt * 6)), F = this.fences[k]; F.mat.opacity = 0.07 + 0.93 * f; F.pads.transparent = f < 0.98; F.pads.opacity = f; F.pads.visible = f > 0.02; F.pads.depthWrite = f > 0.6; }
+    for (let k = 0; k < 8; k++) { const d = cam.x * CAGE_NORMALS_X[k] + cam.z * CAGE_NORMALS_Z[k], f = (this.fades[k] += ((d > CAGE_APOTHEM - 0.1 ? 0 : 1) - this.fades[k]) * Math.min(1, dt * 6)), F = this.fences[k]; F.mat.opacity = f; F.mat.visible = f > 0.02; F.pads.transparent = f < 0.98; F.pads.opacity = f; F.pads.visible = f > 0.02; F.pads.depthWrite = f > 0.6; }
   }
   setQuality(shadow: number, crowd: boolean, beams: boolean): void { const s = this.key.shadow; if (s.mapSize.x !== shadow) { s.mapSize.set(shadow, shadow); s.map?.dispose(); s.map = null; } this.crowd.count = Math.min(this.crowd.instanceMatrix.count, crowd ? 1500 : 700); this.beams.visible = beams; }
   dispose(): void { for (const d of this.junk) d.dispose(); this.crowd.dispose(); this.key.dispose(); }

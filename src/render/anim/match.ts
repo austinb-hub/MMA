@@ -35,6 +35,8 @@ export class MatchAnim {
     }
     const mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2, h = 1.28 * (this.f[0].rig.k + this.f[1].rig.k) / 2; for (let i = 0; i < 2; i++) { const f = s.fighters[i], d = Math.hypot(f.x - mx, f.z - mz) || 1; vset(this.f[i].touchAt, mx + ((f.x - mx) / d) * 0.055, h, mz + ((f.z - mz) / d) * 0.055); }
   }
+  /** Solve a few pair poses ahead of time. */
+  warm(n: number): void { for (let i = 0; i < n; i++) this.pair.prepare(); }
   pose(i: number): Pose { return this.f[i].pose; }
   update(p: MatchState, c: MatchState, alpha: number, dt: number): void {
     for (let i = 0; i < 2; i++) fillView(this.v[i], p, c, i, alpha);
@@ -42,7 +44,7 @@ export class MatchAnim {
     for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.v[i]; if (!this.started) vset(this.head[i], w.x, 1.6 * f.rig.k, w.z); else f.headCentre(this.head[i], f.pose); }
     this.stage(c); for (let i = 0; i < 2; i++) if (cut[i]) this.f[i].solver.forget(); else this.f[i].solver.begin(dt);
     const held = GrappleLayer.active(c) && this.pair.update(p, c, alpha, dt, this.v, (i) => this.f[i].update(this.v[i], dt, undefined, this.head[1 - i], cut[i]));
-    if (held) for (let i = 0; i < 2; i++) { this.f[i].grounded = true; this.f[i].finish(this.v[i], dt, 8 * 4096, 0); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
+    if (held) for (let i = 0; i < 2; i++) { this.f[i].grounded = true; const g = c.grapple; this.f[i].finish(this.v[i], dt, 8 * 4096 + g.pos * 1024 + g.move * 8 + g.top * 2 + g.side + (g.sub.id * 16 + g.sub.stage) * 65536 * 4, 0); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
     else { this.pair.rest(); if (++this.n % 4 === 0) this.pair.prepare(); }
     if (!held) for (let i = 0; i < 2; i++) { this.f[i].frame(this.v[i], dt, this.started ? this.f[1 - i].solver.caps : undefined, this.head[1 - i], cut[i]); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
     this.started = true; if (this.liftBy !== -1) { const f = this.f[this.liftBy], p2 = f.pose, q = p2.P[p2.rig.id[f.mood.lifted ? 'handR' : 'handL']]; vset(this.lifted, q[0], q[1] - 0.05, q[2]); }

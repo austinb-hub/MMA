@@ -122,14 +122,15 @@ const ORIGIN: Frame = { x: 0, z: 0, yaw: 0 };
  * this frame, so hands stay on the wrist they hold all the way through a transition.
  */
 export class PairPlayer {
-  private readonly cache = new Map<string, PairKeyGoals>();
+  private readonly cache = new Map<PairPose, PairKeyGoals[]>();
   private readonly wa: [BodyGoals, BodyGoals] = [newBodyGoals(), newBodyGoals()]; private readonly wb: [BodyGoals, BodyGoals] = [newBodyGoals(), newBodyGoals()];
   readonly out: [Goals, Goals]; /** keys are solved on spare bodies: the live ones hold the picture on screen */ private readonly ks: [BodySolver, BodySolver];
   /** `out`: the fighters' own goal buffers, so whatever acts on a standing man (blows, breath) also acts on a held one. */
   constructor(readonly s: [BodySolver, BodySolver], out: [Goals, Goals] = [new Goals(), new Goals()]) { this.out = out; this.ks = [new BodySolver(s[0].rig), new BodySolver(s[1].rig)]; }
-  key(id: string, pose: PairPose, top: number, mirror: boolean): PairKeyGoals {
-    const k = `${id}|${top}|${mirror ? 1 : 0}`; let r = this.cache.get(k);
-    if (!r) { const t = newBodyGoals(), b = newBodyGoals(); solvePair(pose, mirror, ORIGIN, this.ks[top], this.ks[1 - top], t, b); r = { by: top === 0 ? [t, b] : [b, t] }; this.cache.set(k, r); }
+  /** Solved once per pose object, role assignment and side. `_id` is only for the caller's own readability. */
+  key(_id: string, pose: PairPose, top: number, mirror: boolean): PairKeyGoals {
+    let c = this.cache.get(pose); if (!c) this.cache.set(pose, (c = [])); const k = top * 2 + (mirror ? 1 : 0); let r = c[k];
+    if (!r) { const t = newBodyGoals(), b = newBodyGoals(); solvePair(pose, mirror, ORIGIN, this.ks[top], this.ks[1 - top], t, b); r = { by: top === 0 ? [t, b] : [b, t] }; c[k] = r; }
     return r;
   }
   /** Goals only: u = 0 at a, 1 at b. Call finish() afterwards (possibly after adding motion on top). */

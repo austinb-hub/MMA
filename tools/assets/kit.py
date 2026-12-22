@@ -143,7 +143,7 @@ def hair(L, B, J, b, n, A):
     """Scalp and beard patches with length per vertex. Drawn as shells."""
     hi = np.array(B['hi']); h = HAIR[L['hair']]; ln = np.zeros(NB); kind = np.zeros(NB); head = wsum(['head', 'neck', 'jaw']); noear = 1 - np.clip(EAR * 1.6, 0, 1)
     if h:
-        sc, az, el = scalp(b, J, hi, L['hair']); den = sm(-.02, .12, sc) * head * noear; top = sm(.25, .75, el + .22 * (az > 2) * 0); ln = den * (h['side'] + (h['top'] - h['side']) * top); kind[:] = h['kind']
+        sc, az, el = scalp(b, J, hi, L['hair']); den = sm(-.06, .1, sc) * head * noear; top = sm(.25, .75, el + .22 * (az > 2) * 0); ln = den * (h['side'] + (h['top'] - h['side']) * top); kind[:] = h['kind']
         if L['hair'] == 'mohawk': strip = sm(.036, .024, np.abs(b[:, 0])) * den * (el > -.3); ln = np.maximum(den * h['side'], strip * h['top'] * np.interp(az, [0, 1.5, 3.1], [.95, 1, .55]))
         if L['hair'] == 'short': ln *= np.interp(az, [0, .6, 1.4, 3.1], [1.0, .95, .8, .75])
     bl = BEARD[L['beard']]

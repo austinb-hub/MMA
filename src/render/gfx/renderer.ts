@@ -37,7 +37,7 @@ class Renderer implements MatchRenderer {
     let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((x) => { onProgress?.(++done / 5); return x; });
     const S = await step(loadShared()), [A, refA] = await Promise.all([Promise.all(f.map((i) => step(loadFighter(rosterId(i))))), step(loadFighter(REFEREE))]); if (this.dead) return;
     this.arena ??= new Arena(this.gl, this.scene); this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
-    this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); return m; });
+    this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); return m; });
     if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, S.detail, this.strands, LEVELS[this.q].layers); this.scene.add(this.refMesh.group); }
     this.sweat.fill(0); this.setQuality(this.q); this.op.cut(); onProgress?.(1);
   }
