@@ -64,10 +64,10 @@ export class Hud {
     this.bugHidden(!(live_ || (s.phase === MatchPhase.Intro && s.phaseT > INTRO.marks)));
     this.clock(this.o.practice ? 'Gym' : clockText(s.clock)); this.round(this.o.practice ? 'No clock' : `Round ${s.round} of ${s.rounds}`);
     this.late(s.phase === MatchPhase.Fighting && !this.o.practice && s.clock <= secs(10));
-    // His own bar answers at once. Everything about the other man, and every wound, waits for the server, so that nothing is shown and then taken back.
+    // The bars run with the picture. Wounds and words wait for the server, so that nothing is shown and then taken back.
     const sure = this.session.view().conf ?? s;
     sure.fighters.forEach((c, i) => {
-      const u = this.sides[i], f = i === this.me ? s.fighters[i] : c;
+      const u = this.sides[i], f = s.fighters[i];
       const have = Math.round(f.stamina * 100);
       u.stamina(`${have}%`); u.lost(`${100 - Math.round(f.staminaMax * 100)}%`); u.low(f.stamina < 0.25); u.cond.update(c, sure.tick, dt);
       // With nothing to report the line names the bar above it, which is how a newcomer learns what it is.
