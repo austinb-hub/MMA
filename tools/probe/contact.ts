@@ -3,7 +3,7 @@
  *   tip   distance from the drawn striking surface to the point where the simulation says it landed
  *   gap   distance from that point to the nearest drawn surface of the man who was hit (negative = inside him)
  *   air   distance from the drawn striking surface to the nearest drawn surface of the man who was hit: what the eye sees
- *   npx tsx tools/probe/contact.ts [--n 2] [--worst 12]
+ *   npx tsx tools/probe/contact.ts [--n 2] [--worst 12] [--where standing]
  */
 import { createMatch, stepMatch } from '../../src/sim';
 import { createCpu } from '../../src/sim/ai';
@@ -28,7 +28,7 @@ for (let w = 0; w < 2; w++) for (let i = 0; i < 4; i++) for (let n = 0; n < N; n
       const f = an.f[e.who], sd = STRIKES[e.strike], sp = (s.grapple.pos ? PAIR_SPECS[e.strike as StrikeId] : undefined) ?? SPECS[e.strike as StrikeId]; if (!sp) continue;
       const st = s.fighters[e.who].stance, lead = st === 0 ? 0 : 1, rear = sd.limb === Limb.RearHand || sd.limb === Limb.RearLeg, side = rear ? 1 - lead : lead; f.tip(tip, sp, side);
       const caps = an.f[e.victim].solver.caps; caps.update(); let gap = 9, air = 9; for (const c of caps.all) { gap = Math.min(gap, segPt([e.x, e.y, e.z], c.a, c.b) - c.r); air = Math.min(air, segPt(tip, c.a, c.b) - c.r); }
-      rows.push({ tip: Math.hypot(tip[0] - e.x, tip[1] - e.y, tip[2] - e.z), gap, air, strike: e.strike, where: s.grapple.pos ? Pos[s.grapple.pos] : 'standing', tick: s.tick, f: `${F.join()} seed ${seed}`, res: e.result });
+      rows.push({ tip: Math.hypot(tip[0] - e.x, tip[1] - e.y, tip[2] - e.z), gap, air, strike: e.strike, where: s.grapple.pos ? Pos[s.grapple.pos] : 'standing', tick: s.tick, f: `${F.join()} seed ${seed}  thrower ${e.who} t ${s.fighters[e.who].action.t}/${s.fighters[e.who].action.startup} kind ${s.fighters[e.who].action.kind} apart ${Math.hypot(s.fighters[0].x - s.fighters[1].x, s.fighters[0].z - s.fighters[1].z).toFixed(2)} victim mode ${s.fighters[e.victim].mode} act ${s.fighters[e.victim].action.kind}`, res: e.result });
     }
   }
 }
@@ -38,4 +38,4 @@ console.log('centimetres. tip: drawn weapon to sim contact point. gap: sim conta
 group('ALL', rows); group('standing', rows.filter((r) => r.where === 'standing')); group('clinch and ground', rows.filter((r) => r.where !== 'standing'));
 const by = new Map<string, Row[]>(); for (const r of rows) { const k = `${r.where === 'standing' ? '' : 'g:'}${StrikeId[r.strike]}`; (by.get(k) ?? by.set(k, []).get(k)!).push(r); }
 console.log('\nworst techniques by p90 of air:'); for (const [k, r] of [...by].filter(([, r]) => r.length >= 5).sort((x, y) => pct(y[1].map((q) => q.air), 0.9) - pct(x[1].map((q) => q.air), 0.9)).slice(0, W)) group(k, r);
-console.log('\nworst moments:'); for (const r of [...rows].sort((x, y) => y.air - x.air).slice(0, W)) console.log(`  air ${cm(r.air)} tip ${cm(r.tip)} gap ${cm(r.gap)}  ${StrikeId[r.strike]} ${HitResult[r.res]} ${r.where}  fighters ${r.f} tick ${r.tick}`);
+const only = opt('where', ''); console.log('\nworst moments:'); for (const r of rows.filter((x) => !only || x.where === only).sort((x, y) => y.air - x.air).slice(0, W)) console.log(`  air ${cm(r.air)} tip ${cm(r.tip)} gap ${cm(r.gap)}  ${StrikeId[r.strike]} ${HitResult[r.res]} ${r.where}  fighters ${r.f} tick ${r.tick}`);

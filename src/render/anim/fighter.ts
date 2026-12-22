@@ -143,6 +143,7 @@ export class FighterAnim {
     const spinStep = spin && !kick && tau > -0.72 && tau < 0.5, flying = airborne > 0.02;
     this.flying = flying; const held = kick && tau > -0.93 && tau < 0.44 ? limbSide : spinStep ? rear : checking && checkW > 0.02 && checkW < 1.1 && v.t < a.startup + a.active + a.recovery - 4 ? lead : -1;
     for (let i = 0; i < 2; i++) { const want = held === i || flying; if (want || this.feet.f[i].held) { const t = this.pose.P[this.rig.id[i ? 'toeR' : 'toeL']]; vcopy(A, t); A[1] -= this.rig.rest[this.rig.id.toeL * 3 + 1]; this.feet.hold(i, want, want ? A : undefined, want ? this.feet.f[i].yaw : undefined); } }
+    if (spec) this.stepIn(v, spec, tau, kick ? 1 - limbSide : lead, kick, limbSide); else this.stepped = false;
     this.feet.update(dt, v.x, v.z, v.yaw, v.vx, v.vz, f.yawV, spot, a.kind === ActionKind.Burst || a.kind === ActionKind.Shoot ? 1 : striking ? 0.4 : 0, heavy, this.lame, this.heel, held >= 0 || flying || (striking && tau > -0.5 && tau < 0.25));
     if (spin) this.pivot[lead] += e * this.spinAt(spin, tau);
     for (let i = 0; i < 2; i++) this.feet.place(i, this.pivot[i]);
@@ -236,6 +237,15 @@ export class FighterAnim {
     vlerp(g.pos[limb], g.pos[limb], A, cock); vlerp(g.pole[limb], g.pole[limb], B, cock); norm(g.pole[limb]); if (!kick) { g.d[CURL + s] = mix(g.d[CURL + s], 1, cock); g.d[THUMB + s] = mix(g.d[THUMB + s], 1, cock); g.d[lo(s) + L_QW] *= 1 - 0.7 * cock; }
     const rad = sd.zone === Zone.Head ? 0.085 : sd.zone === Zone.Body ? 0.12 : 0.075; vsub(N3, T, root); norm(N3); vmad(T, T, N3, -rad * k); void opp;
     if (c > 0.001) this.aim(sp, s, kick, limb, T, c, undefined, false); else { S.trunk(g); S.limbs(g, opp); } return true;
+  }
+
+  private stepped = false;
+  /** Out of range, a man steps in behind the blow: the lead foot with a punch, the standing foot with a kick. Once per strike, before the hips commit. */
+  private stepIn(v: FView, sp: StrikeSpec, tau: number, foot: number, kick: boolean, s: number): void {
+    if (tau < -0.9) { this.stepped = false; return; } if (this.stepped || tau > -0.35 || sp.spin || sp.jump) return; const R = this.rig, l = kick ? R.leg[s] : R.arm[s], dx = v.tx - v.x, dz = v.tz - v.z, far = Math.hypot(dx, dz), sd = STRIKES[v.s.action.strike], rise = Math.abs(v.ty - (kick ? R.legLen + R.ankleH : R.height * 0.81));
+    // how far the limb carries across the canvas from the hips, with the turn of the hips or shoulders behind it
+    const L = l.a + l.b + (kick ? 0.12 : 0.07) * R.k + (sd.zone === Zone.Head ? 0.085 : sd.zone === Zone.Body ? 0.12 : 0.075) * R.k, carry = Math.sqrt(Math.max(0.05, L * L - rise * rise)) * (sp.tip === 'shin' ? 0.86 : 1) + (kick ? 0.06 : 0.16) * R.k, need = far - carry; if (need < 0.03 || far < 0.3) return;
+    this.stepped = true; const m = Math.min(kick ? 0.42 : 0.3, need + 0.03), dur = Math.max(0.07, ((-0.1 - tau) * v.s.action.startup) / 60); this.feet.step(foot, (dx / far) * m, (dz / far) * m, dur);
   }
 
   /** Pelvis low enough for both planted legs, high enough not to fold them. */
@@ -360,7 +370,7 @@ export class FighterAnim {
       // outside him: straight in to the nearest skin. Inside: back out the way the blow came.
       const q = smooth(0.4, 1, d / c.r); vmul(L3, L3, q / Math.max(1e-6, d)); vmad(L3, L3, dir, -(1 - q)); norm(L3); vmad(L1, L2, L3, c.r);
     }
-    vlerp(T, T, L1, 1 - smooth(0.12, 0.3, Math.abs(best)));
+    const hit = res > 0 && res !== HitResult.Slipped; vlerp(T, T, L1, 1 - (hit ? smooth(0.3, 0.5, Math.abs(best)) : smooth(0.12, 0.3, Math.abs(best))));
   }
   private fistTurn(sp: StrikeSpec, s: number, w: number): void {
     if (w <= 0 || sp.tip !== 'fist') return; const P = this.pose, R = this.rig, l = R.arm[s], sd = s ? -1 : 1, g = this.g; vsub(D, P.P[l.end], P.P[l.mid]); if (norm(D) < 1e-6) return;
