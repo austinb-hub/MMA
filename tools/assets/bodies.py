@@ -101,6 +101,7 @@ def shape(sid, S, phys, eth, hgt, ideal, uleg, lleg, arm):
     mh.pair(v, 'stomach/stomach-tone', S['tone'])
     mh.pair(v, 'armslegs/upperlegs-height', uleg); mh.pair(v, 'armslegs/lowerlegs-height', lleg)
     for stem, k in S['build']: mh.both(v, 'armslegs', stem, k)
+    for stem, k in S.get('trunk', []): mh.pair(v, stem, k)
     for stem, k, suf in S['face']:
         if suf is None: mh.add(v, stem, k)
         else: mh.pair(v, stem, k, *suf)
@@ -131,6 +132,38 @@ def fit(sid, S, f):
     print(f'{sid:11s} H {H:.2f} leg {leg:.3f}/{legT:.3f} reach {reach:.3f}/{reachT:.3f} sliders {x.round(2)}')
     return v
 
+def neighbours():
+    q = mh.base()[2]['body'][:, :, 0]; from scipy.sparse import coo_matrix
+    a = np.concatenate([q[:, i] for i in range(4)]); b = np.concatenate([q[:, (i + 1) % 4] for i in range(4)])
+    M = coo_matrix((np.ones(len(a) * 2), (np.concatenate([a, b]), np.concatenate([b, a]))), shape=(NB, NB)).tocsr(); M.data[:] = 1
+    return M, 1 / np.asarray(M.sum(1)).ravel()
+
+def define(v, amount):
+    """Muscle definition: exaggerate the difference between the skin and a smoothed copy of itself. Hands, feet and head stay as sculpted."""
+    M, inv = neighbours(); s = v[:NB].copy()
+    for _ in range(10): s = .5 * s + .5 * (M @ s) * inv[:, None]
+    keep = np.ones(NB)
+    for n in NAMES:
+        if n.startswith(('hand', 'f1', 'f2', 'f3', 'f4', 'f5', 'foot', 'toe', 'head', 'jaw', 'eye')): keep -= WEIGHTS[:NB, ID[n]]
+    k = np.clip(keep, 0, 1)
+    for _ in range(4): k = .5 * k + .5 * (M @ k) * inv
+    d = v[:NB] - s; l = np.linalg.norm(d, axis=1); d *= np.minimum(1, .006 / np.maximum(l, 1e-9))[:, None]  # creases only, never spikes
+    v[:NB] += d * (amount * k)[:, None]; return v
+
+def round_crown(v, k=.6):
+    """Skull vault: lift the flat corners the square-head morphs leave, toward a dome that springs from the forehead line."""
+    b = v[:NB]; y1 = mh.joint(v, 'eye.L')[1] + .052; m = (b[:, 1] > y1 - .012) & (WEIGHTS[:NB, ID['head']] > .9); q = b[m]; band = q[np.abs(q[:, 1] - y1) < .012]
+    zc = (band[:, 2].max() + band[:, 2].min()) / 2; a, c = np.abs(band[:, 0]).max() * 1.02, np.ptp(band[:, 2]) / 2 * 1.02; H = b[:, 1].max() - y1
+    r = np.sqrt(np.clip(1 - (q[:, 0] / a) ** 2 - ((q[:, 2] - zc) / c) ** 2, 0, 1)); dome = y1 + (H + .004) * r ** .92; w = k * np.clip((q[:, 1] - y1 + .012) / .03, 0, 1)
+    b[m, 1] = q[:, 1] * (1 - w) + np.minimum(dome, q[:, 1] + .02) * w; return v
+
+def traps(v, k):
+    """Trained upper trapezius: fills the angle between neck and shoulder, which MakeHuman leaves hollow even at full muscle."""
+    b = v[:NB]; n = mh.vnormals(b, mh.base()[2]['body'][:, :, 0]); nk, sh = mh.joint(v, 'neck01'), mh.joint(v, 'upperarm01.L')
+    for e in (1, -1):
+        c = np.array([e * sh[0] * .40, nk[1] * .42 + sh[1] * .58 + .035, nk[2] - .03]); d = (b - c) / [.062, .042, .045]; v[:NB] = b = b + n * (k * np.exp(-(d ** 2).sum(1)))[:, None]
+    return v
+
 def cauliflower(v, k, seed):
     """Swollen, blurred ear: pull the outer ear toward its own low-frequency shape and push it outward in lumps."""
     if k < .1: return v
@@ -146,7 +179,7 @@ def cauliflower(v, k, seed):
         for _ in range(7):
             o = p[rng.integers(len(idx))]; lump += np.exp(-((p - o) ** 2).sum(1) / .009 ** 2) * rng.uniform(.4, 1)
         nrm = mh.vnormals(v, q)[idx]
-        v[idx] = p + free * amount * ((sm - p) * .75 + nrm * (.0012 + .0022 * lump[:, None]))
+        v[idx] = p + free * amount * ((sm - p) * .95 + nrm * (.0016 + .0036 * lump[:, None]))
     return v
 
 def anchors(v, J, W):
@@ -169,7 +202,7 @@ def anchors(v, J, W):
         el, wr, kn, an = P('farm' + s), P('hand' + s), P('shin' + s), P('foot' + s); sh, hp = P('uarm' + s), P('thigh' + s)
         put('shoulder' + s, 'clav' + s, hit(['delt' + s, 'uarm' + s, 'clav' + s], sh, [e * .7, .7, 0], .03)); put('armpit' + s, 'upper', sh + [-e * .045, -.10, 0])
         put('bicep' + s, 'uarm' + s, hit(['uarm' + s, 'uarmT' + s], mid(sh, el, .55), [0, 0, 1], .025)); put('elbow' + s, 'uarm' + s, hit(['farm' + s, 'uarmT' + s], el, (el - sh) + (el - wr), .025))
-        put('wrist' + s, 'farm' + s, wr); kd = mid(P('f31' + s), P('f41' + s)); fd = kd - wr; pn = np.cross(P('f21' + s) - P('f51' + s), fd) * e; pn /= np.linalg.norm(pn)
+        put('wrist' + s, 'farm' + s, wr); kd = mid(P('f31' + s), P('f41' + s)); fd = kd - wr; pn = np.cross(fd, P('f21' + s) - P('f51' + s)) * e; pn /= np.linalg.norm(pn)
         put('hand' + s, 'hand' + s, hit(['hand' + s, 'f31' + s, 'f41' + s], mid(wr, kd, .72), pn, .02))
         put('hip' + s, 'hips', hit(['hips', 'glute' + s, 'thigh' + s], hp + [0, .03, 0], [e, 0, 0], .03)); put('thigh' + s, 'thigh' + s, hit(['thigh' + s], mid(hp, kn, .5), [0, 0, 1], .03))
         put('knee' + s, 'shin' + s, hit(['thigh' + s, 'shin' + s], kn, [0, 0, 1], .03)); put('kneeBack' + s, 'thigh' + s, hit(['thigh' + s, 'shin' + s], kn, [0, 0, -1], .03))
@@ -201,6 +234,42 @@ def capsules(v, J, W):
         out.append(['foot' + s, ID['foot' + s], 0, -.038, -.02, *(P('toe' + s) + [0, .012, 0] - P('foot' + s)).round(4).tolist(), .036])
     return out
 
+SPOTS = ['LeftEye', 'RightEye', 'Nose', 'Mouth', 'LeftCheek', 'RightCheek', 'Forehead', 'LeftEar', 'RightEar', 'LeftRibs', 'RightRibs', 'Liver', 'Solar', 'LeftThigh', 'RightThigh', 'LeftCalf', 'RightCalf', 'LeftForearm', 'RightForearm']
+def spots(v, J, eye, quads, inv, uv):
+    """Where each damage Spot is: bind position, atlas uv, and how the atlas moves per metre going down and going sideways (for drips and decal size)."""
+    b = v[:NB]; n = mh.vnormals(b, quads); P = lambda x: J[ID[x]]; r = eye['L']['r']; out = []
+    mo = mh.joint(v, 'jaw', 'tail'); nz = np.abs(b[:, 0]) < .012; nose = b[nz & (np.abs(b[:, 1] - (P('eyeL')[1] - .038)) < .012)]; nose = nose[np.argmax(nose[:, 2])]
+    for s in SPOTS:
+        e = -1 if s.startswith('Right') else 1; S = 'R' if e < 0 else 'L'
+        if s.endswith('Eye'): p, d = P('eye' + S) + [e * .006, r * 1.35, .012], [0, 0, 1]
+        elif s == 'Nose': p, d = nose + [0, .012, 0], [0, 0, 1]
+        elif s == 'Mouth': p, d = np.array([.012, nose[1] - .034, nose[2] - .015]), [0, 0, 1]
+        elif s.endswith('Cheek'): p, d = P('eye' + S) + [e * .016, -.034, 0], [e * .4, 0, 1]
+        elif s == 'Forehead': p, d = np.array([.018, P('eyeL')[1] + .05, nose[2] - .02]), [0, 0, 1]
+        elif s.endswith('Ear'): p, d = P('head') + [e * .09, .065, .02], [e, 0, 0]
+        elif s.endswith('Ribs'): p, d = P('chest') + [e * .14, .07, .08], [e, 0, .4]
+        elif s == 'Liver': p, d = P('spine3') + [-.09, .03, .15], [-.4, 0, 1]
+        elif s == 'Solar': p, d = P('chest') + [0, .03, .2], [0, 0, 1]
+        elif s.endswith('Thigh'): p, d = P('thigh' + S) * .5 + P('shin' + S) * .5 + [e * .07, 0, .03], [e, 0, .3]
+        elif s.endswith('Calf'): p, d = P('shin' + S) * .62 + P('foot' + S) * .38 + [e * .05, 0, 0], [e, 0, 0]
+        else: p, d = P('farm' + S) * .55 + P('hand' + S) * .45 + [e * .03, .03, 0], [e, .4, 0]
+        d = np.array(d, float) / np.linalg.norm(d); c = np.linalg.norm(b - p, axis=1) + .05 * (n @ d < .2); i = int(np.argmin(c)); f, k = [int(x[0]) for x in np.nonzero(quads == i)]; ids, u = quads[f], uv[inv[f]]
+        # atlas gradient on this face: solve uv = G * (position in the tangent plane)
+        dn = np.array([0, -1., 0]); dn -= n[i] * (dn @ n[i]); dn = dn / max(np.linalg.norm(dn), 1e-6); sd = np.cross(dn, n[i]); A = np.stack([(b[ids] - b[i]) @ dn, (b[ids] - b[i]) @ sd], 1); G = np.linalg.lstsq(A, u - u[k], rcond=None)[0]
+        out.append(dict(p=b[i].round(4).tolist(), n=n[i].round(3).tolist(), uv=u[k].round(5).tolist(), dn=G[0].round(4).tolist(), sd=G[1].round(4).tolist()))
+    return out
+
+FACE = [('caucasian/eye-left-closure', 0), ('caucasian/eye-right-closure', 0), ('caucasian/eyebrows-left-down', 1), ('caucasian/eyebrows-right-down', 1), ('caucasian/nose-compression', 1), ('caucasian/mouth-retraction', 2), ('caucasian/mouth-part-later', 2)]
+def expressions(sc):
+    """Three shared face morphs (lids closed, brows down, lips drawn back over the guard) as int8 offsets of 25 mm full scale."""
+    out = np.zeros((3, NB, 3))
+    for t, k in FACE: i, d = mh.target('expression/units/' + t); m = i < NB; np.add.at(out[k], i[m], d[m] * sc)
+    return np.clip(out / .025 * 127, -127, 127).round().astype(np.int8)
+
+def mass(v):
+    """Kilograms from the enclosed volume at 1.03 kg per litre: keeps the shapes honest against the roster."""
+    b = v[:NB]; q = mh.base()[2]['body'][:, :, 0]; t = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); return float((b[t[:, 0]] * np.cross(b[t[:, 1]], b[t[:, 2]])).sum() / 6 * 1030)
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     _, vt, F = mh.base(); quads = F['body']
@@ -209,22 +278,22 @@ def main():
     pos_of = key[:, 0]; uv = vt[key[:, 1]].copy(); uv[:, 1] = 1 - uv[:, 1]
     W = WEIGHTS; wi, ww = top4(W)
     R = roster(); index = np.concatenate([inv[:, [0, 1, 2]], inv[:, [0, 2, 3]]], 1).reshape(-1, 3)
-    teeth = np.concatenate([F['helper-upper-teeth'], F['helper-lower-teeth']])[:, :, 0]; tk, tinv = np.unique(teeth, return_inverse=True); tinv = tinv.reshape(-1, 4)
     meta = dict(bones=[dict(name=n, parent=-1 if p is None else ID[p]) for n, p, _ in RIG], verts=len(key), tris=len(index), positions=NB,
-                teeth=dict(verts=len(tk), upper=int(sum(t < 1e9 for t in tk) // 2), index=np.concatenate([tinv[:, [0, 1, 2]], tinv[:, [0, 2, 3]]], 1).reshape(-1).tolist()), bodies={})
+                bodies={})
     with open(f'{OUT}/shared.bin', 'wb') as fh:
         fh.write(index.astype(np.uint16).tobytes()); fh.write(pos_of.astype(np.uint16).tobytes())
         fh.write((uv * 65535).round().astype(np.uint16).tobytes()); fh.write(wi[pos_of].tobytes()); fh.write(ww[pos_of].tobytes())
     np.savez('/tmp/cagework_shared.npz', quads=quads, inv=inv, pos_of=pos_of, uv=uv, W=W)
     for sid, S in SHAPES.items():
-        f = R.get(sid); v = fit(sid, S, f)
+        f = R.get(sid); v = fit(sid, S, f); v = traps(round_crown(v), S.get('traps', .010 + .010 * max(0, S['neck']))); v = define(v, S.get('define', .55) * (1.25 - (f['p']['fat'] if f else .5) * 1.6))
         if f: v = cauliflower(v, f['l']['cauliflowerEars'], sum(map(ord, sid)))
+        print(f'            mass {mass(v):.0f} kg, roster {f["p"]["massKg"] if f else 0}')
         J = joints(v); b = v[:NB]; lo, hi = b.min(0), b.max(0)
         with open(f'{OUT}/{sid}.bin', 'wb') as fh:
             fh.write(((b - lo) / (hi - lo) * 65535).round().astype(np.uint16).tobytes())
-            fh.write(v[tk].astype(np.float32).tobytes())
+            fh.write(expressions((b[:, 1].max() - b[:, 1].min()) / 17.4).transpose(1, 0, 2).tobytes())
         eye = {s: dict(c=mh.joint(v, f'eye.{s}').round(5).tolist(), r=round(float(np.ptp(v[np.unique(F[f'helper-{s.lower()}-eye'][:, :, 0]), 0]) / 2), 5)) for s in 'LR'}
-        meta['bodies'][sid] = dict(lo=lo.round(6).tolist(), hi=hi.round(6).tolist(), joints=J.round(5).tolist(), eye=eye, anchors=anchors(v, J, W), capsules=capsules(v, J, W),
+        meta['bodies'][sid] = dict(lo=lo.round(6).tolist(), hi=hi.round(6).tolist(), joints=J.round(5).tolist(), eye=eye, anchors=anchors(v, J, W), spots=spots(v, J, eye, quads[:, :, 0], inv, uv), capsules=capsules(v, J, W),
                                    tip={s: mh.joint(v, f'finger3-3.{s}', 'tail').round(5).tolist() for s in 'LR'}, toeTip={s: mh.joint(v, f'toe1-2.{s}', 'tail').round(5).tolist() for s in 'LR'})
         np.save(f'/tmp/cagework_{sid}.npy', v)
     json.dump(meta, open(f'{OUT}/bodies.json', 'w'), separators=(',', ':'))

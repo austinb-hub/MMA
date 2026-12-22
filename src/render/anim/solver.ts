@@ -51,6 +51,8 @@ export class BodySolver {
   private readonly wrist = [v3(), v3()]; private readonly handQ = [q4(), q4()];
   /** Metres by which each limb goal could not be reached last solve (HL, HR, FL, FR). */
   readonly miss = new Float64Array(4);
+  /** Feet standing on the canvas: if the ankle cannot turn as far as asked, the heel moves, never the ball. */
+  readonly plant = [false, false];
   /** 0..1: how strongly elbows and knees avoid bodies. */
   avoid = 1;
   private readonly spine: number[]; private readonly ids: Record<string, number>;
@@ -100,6 +102,12 @@ export class BodySolver {
     this.caps.update();
   }
 
+  /** Hands go round the body's own trunk, never through it. */
+  private clear(t: Vec, r: number): void {
+    for (const c of this.caps.torso) {
+      if (c.name === 'neck' || c.name === 'shoulders') continue; vsub(V1, c.b, c.a); vsub(V2, t, c.a); const l = dot(V1, V1), u = l > 1e-9 ? clampN(dot(V2, V1) / l, 0, 1) : 0; vmad(V3, c.a, V1, u); vsub(V3, t, V3); const d = len(V3), m = c.r + r; if (d < m && d > 1e-4) vmad(t, t, V3, ((m - d) / d) * this.avoid);
+    }
+  }
   /** Shared two-bone solve. Writes mid joint, end joint and both segment rotations; returns the reach error. */
   private two(l: LimbDef, target: Vec, pole: Vec, min: number): number {
     const P = this.pose, S = P.P[l.root], D = T1; vsub(D, target, S); const want = norm(D), max = (l.a + l.b) * 0.9985;
@@ -126,7 +134,7 @@ export class BodySolver {
     if (floor > 0 && M[1] < floor) { push[1] += floor - M[1]; n++; }
     if (!n) return;
     vsub(V2, E, S); norm(V2); vsub(V3, M, S); const along = dot(V3, V2); vmad(V3, V3, V2, -along); const h = len(V3); if (h < 1e-3) return;
-    vmad(push, push, V2, -dot(push, V2)); const m = len(push); if (m > 0.2) vmul(push, push, 0.2 / m);
+    vmad(push, push, V2, -dot(push, V2)); const m = len(push); const cap = Math.min(0.2, h * 0.9); if (m > cap) vmul(push, push, cap / m); // a nearly straight limb must not flip over
     vmad(V3, V3, push, this.avoid); if (norm(V3) > 1e-4) vcopy(pole, V3);
   }
 
@@ -138,6 +146,7 @@ export class BodySolver {
       // the goal is the palm, the chain ends at the wrist
       qrot(V4, Wh, rig.palmPoint[s]); vsub(T, g.pos[s], V4);
       if (T[1] < 0.045) T[1] = 0.045;
+      this.clear(T, 0.03);
       this.miss[s] = this.two(l, T, pole, LIMITS.elbowMin); this.wristLimit(g, s, qw, Wh);
       if (it < 3) this.swivel(l, pole, R['uarm' + n].r, R['farm' + n].r, [this.caps.torso, opp?.torso, opp?.arms, opp?.legs], 'neck', 0.05);
     }
@@ -180,8 +189,8 @@ export class BodySolver {
     const P = this.pose, W = P.W, rig = this.rig, id = this.ids, n = s ? 'R' : 'L', limb = 2 + s, l = rig.leg[s], foot = l.end, toe = id['toe' + n], qw = g.d[lo(limb) + L_QW], T = V5, pole = VP;
     P.fk(l.root); vcopy(pole, g.pole[limb]); vcopy(T, g.pos[limb]); const Wf = W[foot], R = this.caps.by;
     if (qw > 0) { qcopy(Wf, g.q[limb]); this.sole(s, Wf, T); }
-    for (let it = 0; it < 3; it++) {
-      this.miss[limb] = this.two(l, T, pole, LIMITS.kneeMin); this.ankleLimit(g, s, qw, Wf); if (qw <= 0) this.sole(s, Wf, T);
+    for (let it = 0; it < 4; it++) {
+      this.miss[limb] = this.two(l, T, pole, LIMITS.kneeMin); this.ankleLimit(g, s, qw, Wf); if (qw <= 0) this.sole(s, Wf, T); else if (this.plant[s]) { const r = rig.rest, a = foot * 3, b = toe * 3; vset(T4, r[b] - r[a], r[b + 1] - r[a + 1], r[b + 2] - r[a + 2]); qrot(T3, g.q[limb], T4); vadd(T, g.pos[limb], T3); qrot(T3, Wf, T4); vsub(T, T, T3); }
       if (it < 2) this.swivel(l, pole, R['thigh' + n].r, R['shin' + n].r, [opp?.torso, opp?.legs, opp?.arms, this.otherLeg(s)], '', 0.06);
     }
     P.fk(l.mid);

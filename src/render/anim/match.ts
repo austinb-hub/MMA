@@ -18,14 +18,14 @@ export function fillView(o: FView, p: MatchState, c: MatchState, i: number, al: 
 }
 export class MatchAnim {
   readonly f: [FighterAnim, FighterAnim]; readonly v: [FView, FView] = [newView(), newView()];
-  private readonly head: [Vec, Vec] = [v3(), v3()]; private readonly lx = [0, 0]; private readonly lz = [0, 0]; private started = false;
+  readonly head: [Vec, Vec] = [v3(), v3()]; private readonly lx = [0, 0]; private readonly lz = [0, 0]; private started = false;
   constructor(rigs: [Rig, Rig], readonly roster: [number, number], lib: ClipLibrary) { this.f = [new FighterAnim(rigs[0], roster[0], lib), new FighterAnim(rigs[1], roster[1], lib)]; }
   pose(i: number): Pose { return this.f[i].pose; }
   update(p: MatchState, c: MatchState, alpha: number, dt: number): void {
     for (let i = 0; i < 2; i++) fillView(this.v[i], p, c, i, alpha);
     const cut = [0, 1].map((i) => !this.started || Math.hypot(this.v[i].x - this.lx[i], this.v[i].z - this.lz[i]) > 0.5);
     for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.v[i]; if (!this.started) vset(this.head[i], w.x, 1.6 * f.rig.k, w.z); else f.headCentre(this.head[i], f.pose); }
-    for (let i = 0; i < 2; i++) { this.f[i].update(this.v[i], dt, this.started ? this.f[1 - i].solver.caps : undefined, this.head[1 - i], cut[i]); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
+    for (let i = 0; i < 2; i++) { this.f[i].frame(this.v[i], dt, this.started ? this.f[1 - i].solver.caps : undefined, this.head[1 - i], cut[i]); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
     this.started = true; void ActionKind;
   }
 }

@@ -1,0 +1,73 @@
+/**
+ * Falling bodies. Sixteen masses joined by bone lengths, Verlet-integrated, colliding with canvas, fence and the
+ * other man, with muscle tone that ranges from "switched off" to "putting his hands down". The sim decides where
+ * the hips finish; physics decides how he gets there. Output is goals, so the usual solver dresses it.
+ */
+import { CAGE_APOTHEM } from '../../shared/constants';
+import { CAGE_NORMALS_X, CAGE_NORMALS_Z } from '../../sim/cage';
+import { type Vec, cross, len, norm, perp, q4, qbasis, qlook, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
+import type { Rig } from '../body/rig';
+import { CURL, type Goals, HUNCH, JAW, L_QW, LID, THUMB, lo } from './goals';
+import type { CapsuleSet, Pose } from './solver';
+
+const enum P { HL, HR, SP, UP, HD, SL, SR, EL, ER, WL, WR, KL, KR, AL, AR, TL, TR, N }
+const MASS = [9, 9, 12, 10, 5, 3, 3, 2, 2, 1.4, 1.4, 6, 6, 3, 3, 0.8, 0.8], RAD = [0.115, 0.115, 0.12, 0.115, 0.1, 0.07, 0.07, 0.05, 0.05, 0.045, 0.045, 0.062, 0.062, 0.05, 0.05, 0.03, 0.03];
+const LINKS: [P, P, number][] = [[P.HL, P.HR, 1], [P.HL, P.SP, 1], [P.HR, P.SP, 1], [P.SP, P.UP, 1], [P.UP, P.SL, 1], [P.UP, P.SR, 1], [P.SL, P.SR, 1], [P.SP, P.SL, 0.9], [P.SP, P.SR, 0.9], [P.HL, P.UP, 0.25], [P.HR, P.UP, 0.25], [P.UP, P.HD, 1], [P.SL, P.HD, 0.3], [P.SR, P.HD, 0.3], [P.SL, P.EL, 1], [P.SR, P.ER, 1], [P.EL, P.WL, 1], [P.ER, P.WR, 1], [P.HL, P.KL, 1], [P.HR, P.KR, 1], [P.KL, P.AL, 1], [P.KR, P.AR, 1], [P.AL, P.TL, 1], [P.AR, P.TR, 1], [P.KL, P.TL, 0.35], [P.KR, P.TR, 0.35]];
+const A = v3(), B = v3(), C = v3(), D = v3(), X = v3(), Y = v3(), Z = v3();
+
+export class Ragdoll {
+  readonly x: Vec[] = Array.from({ length: P.N }, () => v3()); private readonly o: Vec[] = Array.from({ length: P.N }, () => v3()); private readonly rest: number[] = []; private readonly aim: Vec[] = Array.from({ length: P.N }, () => v3()); private acc = 0;
+  /** Hardest contact with the canvas this frame, m/s, for the camera and mat. */ thud = 0;
+  constructor(private readonly rig: Rig) {}
+  private bones(): string[] { return ['thighL', 'thighR', 'spine3', 'upper', 'head', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'shinL', 'shinR', 'footL', 'footR', 'toeL', 'toeR']; }
+  private read(p: Pose, out: Vec[]): void { this.bones().forEach((n, i) => vcopy(out[i], p.P[p.rig.id[n]])); vset(A, 0, 0.09 * this.rig.k, 0.05 * this.rig.k); p.point(out[P.HD], p.rig.id.head, A); }
+  /** Start from the pose on screen. `prev` = pose one frame earlier (for the speed he already had); push = the blow, m/s at the head. */
+  start(p: Pose, prev: Pose, dt: number, push: Vec, atHead: number): void {
+    this.read(p, this.x); this.read(prev, this.o); const h = 1 / 120, k = h / Math.max(1e-3, dt);
+    for (let i = 0; i < P.N; i++) { vsub(A, this.x[i], this.o[i]); const l = len(A); if (l > 0.12) vmul(A, A, 0.12 / l); vmad(this.o[i], this.x[i], A, -k); const w = i === P.HD ? 1 : i === P.UP || i === P.SL || i === P.SR ? 0.6 : i <= P.SP ? 0.25 : 0.35; vmad(this.o[i], this.o[i], push, -h * (atHead ? w : i <= P.UP ? 0.7 : 0.4)); }
+    this.rest.length = 0; for (const [a, b] of LINKS) { vsub(A, this.x[a], this.x[b]); this.rest.push(len(A)); } this.acc = 0;
+  }
+  /** tone 0..1 pulls every mass toward the target pose; hips get their own, so he lands where the sim says he is. */
+  step(dt: number, target: Pose, tone: number, hipTone: number, opp: CapsuleSet | undefined): void {
+    this.read(target, this.aim); this.thud = 0; this.acc = Math.min(this.acc + dt, 0.05); const h = 1 / 120;
+    while (this.acc >= h) {
+      this.acc -= h;
+      for (let i = 0; i < P.N; i++) {
+        const x = this.x[i], o = this.o[i], t = i <= P.HR ? hipTone : i === P.SP || i === P.UP ? Math.max(tone, hipTone * 0.5) : tone; vsub(A, x, o); vmul(A, A, 0.994); A[1] -= 9.81 * h * h; vsub(B, this.aim[i], x); const pull = 150 * t * h * h; vmad(A, A, B, pull); if (t > 0) vmul(A, A, 1 - 0.05 * t); vcopy(o, x); vadd(x, x, A);
+      }
+      for (let it = 0; it < 6; it++) {
+        for (let l = 0; l < LINKS.length; l++) {
+          const [a, b, s] = LINKS[l], p = this.x[a], q = this.x[b]; vsub(A, q, p); const d = len(A) || 1e-6, soft = s < 0.5 ? (Math.abs(d - this.rest[l]) < this.rest[l] * 0.14 ? 0 : s) : s, e = ((d - this.rest[l]) / d) * soft, wa = 1 / MASS[a], wb = 1 / MASS[b], w = 1 / (wa + wb); vmad(p, p, A, e * wa * w); vmad(q, q, A, -e * wb * w);
+        }
+        this.hinge(P.HL, P.KL, P.AL, 1); this.hinge(P.HR, P.KR, P.AR, 1); this.hinge(P.SL, P.EL, P.WL, -1); this.hinge(P.SR, P.ER, P.WR, -1); this.apart(P.KL, P.KR, 0.13); this.apart(P.AL, P.AR, 0.11); this.apart(P.WL, P.SP, 0.16); this.apart(P.WR, P.SP, 0.16); this.apart(P.HD, P.SP, 0.34); this.collide(opp);
+      }
+    }
+  }
+  private apart(a: P, b: P, m: number): void { m *= this.rig.k; const p = this.x[a], q = this.x[b]; vsub(A, q, p); const d = len(A); if (d >= m || d < 1e-5) return; const e = (d - m) / d, wa = 1 / MASS[a], wb = 1 / MASS[b], w = 1 / (wa + wb); vmad(p, p, A, e * wa * w); vmad(q, q, A, -e * wb * w); }
+  /** Knees fold back, elbows fold forward: push the middle joint across if it is on the wrong side of the body's front. */
+  private hinge(a: P, m: P, e: P, s: number): void {
+    vsub(X, this.x[P.SL], this.x[P.SR]); if (s > 0) vsub(X, this.x[P.HL], this.x[P.HR]); vsub(Y, this.x[P.UP], this.x[P.SP]); if (s > 0) { vlerp(Y, this.x[P.HL], this.x[P.HR], 0.5); vsub(Y, this.x[P.SP], Y); } cross(Z, X, Y); if (norm(Z) < 1e-6) return;
+    vsub(B, this.x[e], this.x[a]); const L = norm(B); if (L < 1e-4) return; vcopy(C, Z); vmul(C, C, s); if (perp(C, B) < 0.15) return; vsub(D, this.x[m], this.x[a]); const f = C[0] * D[0] + C[1] * D[1] + C[2] * D[2]; if (f >= 0.004) return; const q = (0.004 - f) * 0.5; vmad(this.x[m], this.x[m], C, q); vmad(this.x[a], this.x[a], C, -q * 0.4); vmad(this.x[e], this.x[e], C, -q * 0.4);
+  }
+  private collide(opp: CapsuleSet | undefined): void {
+    const k = this.rig.k;
+    for (let i = 0; i < P.N; i++) {
+      const x = this.x[i], o = this.o[i], r = RAD[i] * k;
+      if (x[1] < r) { const vy = (o[1] - x[1]) * 120; if (vy > this.thud) this.thud = vy; x[1] = r; const f = 0.32; o[0] += (x[0] - o[0]) * f; o[2] += (x[2] - o[2]) * f; o[1] = x[1] - (o[1] - x[1]) * -0.12; }
+      for (let s = 0; s < 8; s++) { const d = x[0] * CAGE_NORMALS_X[s] + x[2] * CAGE_NORMALS_Z[s] - (CAGE_APOTHEM - r); if (d > 0 && x[1] < 1.8) { x[0] -= CAGE_NORMALS_X[s] * d; x[2] -= CAGE_NORMALS_Z[s] * d; } }
+      if (opp) for (const c of [...opp.torso, ...opp.legs]) { vsub(A, c.b, c.a); vsub(B, x, c.a); const t = Math.max(0, Math.min(1, (A[0] * B[0] + A[1] * B[1] + A[2] * B[2]) / Math.max(1e-6, A[0] * A[0] + A[1] * A[1] + A[2] * A[2]))); vmad(C, c.a, A, t); vsub(C, x, C); const d = len(C), m = c.r + r * 0.8; if (d < m && d > 1e-4) vmad(x, x, C, ((m - d) / d) * 0.5); }
+    }
+  }
+  /** Masses -> goals. */
+  goals(g: Goals, limp: number): void {
+    const x = this.x, r = this.rig; vlerp(g.pelvis, x[P.HL], x[P.HR], 0.5); vsub(X, x[P.HL], x[P.HR]); norm(X); vsub(Y, x[P.SP], g.pelvis); perp(Y, X); cross(Z, X, Y); qbasis(g.pelvisQ, X, Y, Z);
+    vsub(X, x[P.SL], x[P.SR]); norm(X); vsub(Y, x[P.UP], x[P.SP]); perp(Y, X); cross(Z, X, Y); qbasis(g.chestQ, X, Y, Z);
+    vsub(Y, x[P.HD], x[P.UP]); norm(Y); vcopy(A, Z); vmad(A, A, X, 0.45 * limp); perp(A, Y); qlook(g.headQ, A, Y);
+    for (let s = 0; s < 2; s++) {
+      const sh = x[P.SL + s], el = x[P.EL + s], w = x[P.WL + s], hp = x[P.HL + s], kn = x[P.KL + s], an = x[P.AL + s], to = x[P.TL + s]; vcopy(g.pos[s], w); vsub(A, w, sh); norm(A); vsub(B, el, sh); perp(B, A); vcopy(g.pole[s], B); g.d[lo(s) + L_QW] = 0;
+      vsub(A, w, el); norm(A); vmad(g.pos[s], g.pos[s], A, 0.07 * r.k); vcopy(g.pos[2 + s], an); vsub(A, an, hp); norm(A); vsub(B, kn, hp); perp(B, A); vcopy(g.pole[2 + s], B); vsub(A, to, an); norm(A); vsub(B, kn, an); norm(B); qlook(TQ, A, B); g.q[2 + s].set(TQ); g.d[lo(2 + s) + L_QW] = 0.8; g.d[CURL + s] = 0.38; g.d[THUMB + s] = 0.25;
+    }
+    g.d[HUNCH] = 0.05; g.d[JAW] = 0.35 * limp; g.d[LID] = limp;
+  }
+}
+const TQ = q4();

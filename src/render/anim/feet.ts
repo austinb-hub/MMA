@@ -26,7 +26,7 @@ export class Feet {
   /** Where foot i belongs for a root at (x,z,yaw). */
   private home(i: number, x: number, z: number, yaw: number, s: StanceSpot, o: Vec): number {
     const lead = i === s.lead, e = i ? -1 : 1, fw = lead ? s.fwdLead : s.fwdRear, side = s.side * e, sn = Math.sin(yaw), cs = Math.cos(yaw);
-    o[0] = x + sn * fw + cs * side; o[2] = z + cs * fw - sn * side; return yaw + (lead ? s.toeLead : s.toeRear) * (s.lead ? 1 : -1);
+    o[0] = x + sn * fw + cs * side; o[2] = z + cs * fw - sn * side; return yaw + (lead ? s.toeLead : s.toeRear) * (s.lead ? -1 : 1);
   }
   snap(x: number, z: number, yaw: number, s: StanceSpot): void { for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.home(i, x, z, yaw, s, OFF); f.x = OFF[0]; f.z = OFF[2]; f.yaw = w; f.down = true; f.held = false; f.y = 0; f.t = 0; f.since = 9; } }
   /** Let go of a foot (kick, knee, check) from wherever it is now, and later put it back down. */
@@ -40,7 +40,6 @@ export class Feet {
    */
   update(dt: number, x: number, z: number, yaw: number, vx: number, vz: number, yawV: number, s: StanceSpot, hurry: number, heavy: number, lame: readonly number[], heel: readonly number[], locked: boolean): void {
     const sp = Math.sqrt(vx * vx + vz * vz), k = this.rig.k;
-    let swinging = 0; for (const f of this.f) if (!f.down && !f.held) swinging++;
     for (let i = 0; i < 2; i++) {
       const f = this.f[i]; f.since += dt; if (f.held || f.down) continue;
       f.t += dt; const u = sat(f.t / f.dur), left = Math.max(0, f.dur - f.t);
@@ -51,6 +50,8 @@ export class Feet {
       f.y = f.lift > 0.12 ? f.lift * (1 - e) : Math.sin(Math.PI * u) * f.lift;
       if (u >= 1) { f.down = true; f.y = 0; f.t = 0; f.since = 0; }
     }
+    // a body thrown forward drags the feet off the canvas whether they were ready or not
+    if (!locked || hurry > 0.9) for (let i = 0; i < 2; i++) { const f = this.f[i]; if (!f.down || f.held) continue; this.home(i, x, z, yaw, s, OFF); if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > 0.34 * k) this.lift(i, 0.13, 0.05 * k); }
     // who steps next
     if (!locked) {
       let best = -1, score = 0; const fast = sp > 0.9 || hurry > 0.5;
@@ -66,14 +67,12 @@ export class Feet {
         const sc = Math.max(err, along) / need + ye / 0.55 + lead * 6; if ((err > need || ye > 0.5) && sc > score) { score = sc; best = i; }
       }
       if (best >= 0) {
-        const f = this.f[best]; f.down = false; f.t = 0; f.fx = f.x; f.fz = f.z; f.fyaw = f.yaw; f.gx = NaN;
-        f.dur = Math.max(0.115, 0.215 - 0.045 * Math.min(2, sp) - 0.04 * hurry + 0.05 * heavy) * (1 + 0.25 * lame[best]) * (0.92 + 0.08 * k) + (sp < 0.12 ? 0.05 : 0);
-        f.lift = (0.03 + 0.016 * Math.min(1.5, sp)) * k * (1 - 0.55 * heavy) * (1 - 0.4 * lame[best]);
+        this.lift(best, Math.max(0.115, 0.215 - 0.045 * Math.min(2, sp) - 0.04 * hurry + 0.05 * heavy) * (1 + 0.25 * lame[best]) * (0.92 + 0.08 * k) + (sp < 0.12 ? 0.05 : 0), (0.03 + 0.016 * Math.min(1.5, sp)) * k * (1 - 0.55 * heavy) * (1 - 0.4 * lame[best]));
       }
     }
-    void swinging;
     for (let i = 0; i < 2; i++) { const f = this.f[i], want = f.held ? 0.3 : f.down ? heel[i] : Math.max(0.35 * Math.sin(Math.PI * sat(f.t / f.dur)), heel[i] * 0.5); f.heel += (want - f.heel) * Math.min(1, dt * 22); this.place(i); }
   }
+  private lift(i: number, dur: number, h: number): void { const f = this.f[i]; f.down = false; f.t = 0; f.fx = f.x; f.fz = f.z; f.fyaw = f.yaw; f.gx = NaN; f.dur = dur; f.lift = h; }
   /** Ankle position and foot rotation from the ball, heel lift and pivot. */
   place(i: number, pivot = 0): void {
     const f = this.f[i], r = this.rig, a = r.leg[i].end * 3, t = r.id[i ? 'toeR' : 'toeL'] * 3, R = r.rest, ballY = R[t + 1];

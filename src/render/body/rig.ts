@@ -7,11 +7,11 @@ import { type Quat, type Vec, cross, dist, norm, perp, q4, qbasis, v3, vcopy, vs
 
 export interface RawBody {
   lo: number[]; hi: number[]; joints: number[][]; eye: Record<'L' | 'R', { c: number[]; r: number }>;
-  anchors: Record<string, number[]>; capsules: [string, number, ...number[]][]; tip: Record<'L' | 'R', number[]>; toeTip: Record<'L' | 'R', number[]>;
+  anchors: Record<string, number[]>; capsules: [string, number, ...number[]][]; tip: Record<'L' | 'R', number[]>; spots: { p: number[]; n: number[]; uv: number[]; dn: number[]; sd: number[] }[]; toeTip: Record<'L' | 'R', number[]>;
 }
 export interface RawBodies {
   bones: { name: string; parent: number }[]; verts: number; tris: number; positions: number;
-  teeth: { verts: number; upper: number; index: number[] }; bodies: Record<string, RawBody>;
+  bodies: Record<string, RawBody>;
 }
 export interface Capsule { name: string; bone: number; a: Vec; b: Vec; r: number }
 export interface LimbDef {
@@ -49,7 +49,7 @@ export class Rig {
       vcopy(fd, kd); norm(fd);
       // knuckle line, thumb side positive on the left hand; right hand is its mirror image so the cross product flips
       const across = v3(); vsub(across, J('f21' + s), J('f51' + s)); perp(across, fd);
-      if (s === 'L') cross(pn, across, fd); else cross(pn, fd, across);
+      if (s === 'L') cross(pn, fd, across); else cross(pn, across, fd);
       const back = v3(-pn[0], -pn[1], -pn[2]), x = v3(); cross(x, back, fd);
       this.palm.push(pn); this.fingerDir.push(fd); this.knuckle.push(kd); this.handFrame.push(qbasis(q4(), x, back, fd));
       const pp = v3(); vcopy(pp, body.anchors['hand' + s].slice(1)); this.palmPoint.push(pp);

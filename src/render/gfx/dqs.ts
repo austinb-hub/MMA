@@ -1,0 +1,49 @@
+/**
+ * Dual-quaternion skinning for any three.js material. Linear blending collapses deep elbows, knees and rolled
+ * forearms, and those are most of what a fighter does. Two texels per bone instead of four, so it is also cheaper.
+ */
+import * as THREE from 'three';
+import type { Pose } from '../anim/solver';
+
+export class BoneTexture {
+  readonly tex: THREE.DataTexture; private readonly d: Float32Array;
+  constructor(n: number) { this.d = new Float32Array(n * 8); for (let i = 0; i < n; i++) this.d[i * 8 + 3] = 1; this.tex = new THREE.DataTexture(this.d, n * 2, 1, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true; }
+  update(p: Pose): void {
+    const d = this.d, R = p.rig.rest, w = p.w, t = p.p;
+    for (let i = 0, n = p.rig.n; i < n; i++) {
+      const a = i * 4, b = i * 3, qx = w[a], qy = w[a + 1], qz = w[a + 2], qw = w[a + 3], x = R[b], y = R[b + 1], z = R[b + 2], ax = 2 * (qy * z - qz * y), ay = 2 * (qz * x - qx * z), az = 2 * (qx * y - qy * x);
+      const tx = t[b] - (x + qw * ax + qy * az - qz * ay), ty = t[b + 1] - (y + qw * ay + qz * ax - qx * az), tz = t[b + 2] - (z + qw * az + qx * ay - qy * ax), o = i * 8;
+      d[o] = qx; d[o + 1] = qy; d[o + 2] = qz; d[o + 3] = qw; d[o + 4] = 0.5 * (tx * qw + ty * qz - tz * qy); d[o + 5] = 0.5 * (-tx * qz + ty * qw + tz * qx); d[o + 6] = 0.5 * (tx * qy - ty * qx + tz * qw); d[o + 7] = -0.5 * (tx * qx + ty * qy + tz * qz);
+    }
+    this.tex.needsUpdate = true;
+  }
+  dispose(): void { this.tex.dispose(); }
+}
+export const DQ_PARS = /* glsl */`
+attribute vec4 skI; attribute vec4 skW; uniform highp sampler2D dqT;
+mat2x4 dqGet(float i){ int b = int(i + .5) * 2; return mat2x4(texelFetch(dqT, ivec2(b, 0), 0), texelFetch(dqT, ivec2(b + 1, 0), 0)); }
+mat2x4 dqBlend(){
+  mat2x4 a = dqGet(skI.x), r = a * skW.x; vec4 q0 = a[0];
+  if (skW.y > 0.) { a = dqGet(skI.y); r += a * (dot(a[0], q0) < 0. ? -skW.y : skW.y); }
+  if (skW.z > 0.) { a = dqGet(skI.z); r += a * (dot(a[0], q0) < 0. ? -skW.z : skW.z); }
+  if (skW.w > 0.) { a = dqGet(skI.w); r += a * (dot(a[0], q0) < 0. ? -skW.w : skW.w); }
+  return r / length(r[0]);
+}
+vec3 dqRot(vec4 q, vec3 v){ return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+vec3 dqPt(mat2x4 d, vec3 v){ return dqRot(d[0], v) + 2. * (d[0].w * d[1].xyz - d[1].w * d[0].xyz + cross(d[0].xyz, d[1].xyz)); }
+`;
+export interface SkinHooks { pars?: string; /** edits `transformed` (and may read `objectNormal`) in bind space */ bind?: string }
+/** Patch a vertex shader so it skins. Works for lit, depth and basic materials. */
+export function skinVertex(src: string, h: SkinHooks = {}): string {
+  const lit = src.includes('#include <defaultnormal_vertex>') && !src.includes('#ifdef USE_DISPLACEMENTMAP\n\n\t\t#include <beginnormal_vertex>');
+  src = src.replace('#include <common>', `#include <common>\n${DQ_PARS}\n${h.pars ?? ''}`);
+  if (lit) src = src.replace('#include <skinnormal_vertex>', 'mat2x4 dqM = dqBlend(); vec3 bindN = objectNormal; objectNormal = dqRot(dqM[0], objectNormal);');
+  else src = src.replace('#include <begin_vertex>', 'mat2x4 dqM = dqBlend(); vec3 bindN = normal;\n#include <begin_vertex>');
+  return src.replace('#include <skinning_vertex>', `${h.bind ?? ''}\ntransformed = dqPt(dqM, transformed);`);
+}
+export type Uniforms = Record<string, THREE.IUniform>;
+/** Apply hooks to a material; uniforms are shared by reference so one write reaches lit and shadow passes. */
+export function patch(m: THREE.Material, u: Uniforms, hooks: SkinHooks, frag: ((s: string) => string) | undefined, key: string): void {
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = skinVertex(s.vertexShader, hooks); if (frag) s.fragmentShader = frag(s.fragmentShader); };
+  m.customProgramCacheKey = () => key;
+}

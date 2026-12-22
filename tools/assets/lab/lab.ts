@@ -1,0 +1,33 @@
+/** Page half of tools/assets/shot.mjs: puts the real renderer in any situation the sim can reach and draws exact frames. */
+import * as THREE from 'three';
+import { createPreview, createRenderer } from '../../../src/render';
+import { createMatch, stepMatch } from '../../../src/sim';
+import { ROSTER } from '../../../src/data/roster';
+import { cloneState } from '../../../src/shared/stateCodec';
+import { Btn, type InputFrame } from '../../../src/shared/input';
+import type { MatchState, SimEvent } from '../../../src/shared/state';
+import type { MatchRenderer, Quality } from '../../../src/shared/renderer';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const W = (n: string, d: number): number => +(new URLSearchParams(location.search).get(n) ?? d);
+let cv = document.getElementById('c') as HTMLCanvasElement; const w = W('w', 960), h = W('h', 540);
+const fresh = (): HTMLCanvasElement => { const n = document.createElement('canvas'); cv.replaceWith(n); n.style.width = w + 'px'; n.style.height = h + 'px'; return (cv = n); };
+let pv: any = null, mr: (MatchRenderer & { debug: any; auto: boolean }) | null = null, s: MatchState | null = null, prev: MatchState | null = null;
+const lab = {
+  /** cam: [eye xyz, target xyz, fov] */
+  async preview(a: number | null, b: number | null, quality: Quality, cam: number[] | null, t: number, edit?: any): Promise<any> {
+    pv ??= createPreview(fresh(), { quality }); pv.resize(w, h, 1); await pv.show(0, a); await pv.show(1, b); for (const sl of pv.debug.slots) if (sl && edit) Object.assign(sl.state, edit.state ?? {}, {}), edit.spots && Object.assign(sl.state.cuts, edit.spots.cuts ?? {}), edit.spots && Object.assign(sl.state.swelling, edit.spots.swelling ?? {}), edit.spots && Object.assign(sl.state.bruises, edit.spots.bruises ?? {});
+    for (let i = 0; i < t; i++) for (const sl of pv.debug.slots) if (sl) sl.t += 0; pv.frame(t / 60); if (cam) { const c = pv.debug.cam as THREE.PerspectiveCamera; c.position.set(cam[0], cam[1], cam[2]); c.lookAt(cam[3], cam[4], cam[5]); c.fov = cam[6] ?? 24; c.updateProjectionMatrix(); pv.debug.gl.render(pv.debug.scene, c); } return pv.debug.gl.info.render;
+  },
+  async match(f: [number, number], quality: Quality, o: any = {}): Promise<void> {
+    mr?.dispose(); mr = createRenderer(fresh(), { quality }) as any; mr!.auto = false; mr!.resize(w, h, 1); await mr!.load(f); s = createMatch({ seed: o.seed ?? 7, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: 3, roundSeconds: 300, ...(o.config ?? {}) }); if (o.dist) { s.fighters[0].z = -o.dist / 2; s.fighters[1].z = o.dist / 2; } prev = cloneState(s);
+  },
+  /** Run ticks with fixed inputs; animation advances every tick, the picture is drawn once at the end. inputs: [ticks, "Btn|Btn", mx, mz, "Btn", mx, mz][] */
+  run(script: any[], draw = true, local: 0 | 1 = 0): any {
+    const bits = (t: string): number => t.split('|').reduce((n, k) => n | (k ? (Btn as any)[k] ?? 0 : 0), 0), an = mr!.debug.anim; let ev: SimEvent[] = [];
+    for (const [n, b0, x0, z0, b1, x1, z1] of script) for (let i = 0; i < n; i++) { prev = cloneState(s!); const inp: [InputFrame, InputFrame] = [{ b: bits(b0 ?? ''), mx: x0 ?? 0, mz: z0 ?? 0 }, { b: bits(b1 ?? ''), mx: x1 ?? 0, mz: z1 ?? 0 }]; stepMatch(s!, inp, (e) => ev.push(e)); an.update(prev, s!, 1, 1 / 60); }
+    if (draw) mr!.frame({ prev: prev!, curr: s!, alpha: 1 }, ev, 1 / 600, local); return { calls: mr!.debug.gl.info.render.calls, tris: mr!.debug.gl.info.render.triangles, tick: s!.tick, a: s!.fighters.map((q) => [q.mode, q.action.kind, q.action.strike, q.action.t]), pos: s!.grapple.pos };
+  },
+  edit(fn: string): void { new Function('s', fn)(s); }, camera(m: any): void { mr!.setCamera(m); }, settle(n: number): void { (mr as any).skipDraw = true; for (let i = 0; i < n; i++) mr!.frame({ prev: s!, curr: s!, alpha: 1 }, [], 1 / 30, 0); (mr as any).skipDraw = false; },
+  look(cam: number[]): void { const d = mr!.debug, c = d.op.cam; c.position.set(cam[0], cam[1], cam[2]); c.up.set(0, 1, 0); c.lookAt(cam[3], cam[4], cam[5]); c.fov = cam[6] ?? 30; c.updateProjectionMatrix(); d.gl.render(d.scene, c); },
+};
+(window as any).lab = lab; (window as any).ready = true;

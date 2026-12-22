@@ -18,7 +18,7 @@ import { BLUE, RED, Sheet, meshOf, orbit, skin } from './soft';
 const argv = process.argv.slice(2), names: string[] = [], opt: Record<string, string> = {};
 for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i]; else names.push(argv[i]);
 const F = (opt.fighters ?? '0,1').split(',').map(Number) as [number, number], by = +(opt.by ?? 0), N = +(opt.frames ?? 9), views = (opt.views ?? 'side').split(','), W = +(opt.w ?? 210), H = +(opt.h ?? 250);
-const VIEW: Record<string, [number, number, number, number]> = { side: [-Math.PI / 2, 0.08, 3.9, 0.95], front: [Math.PI, 0.1, 3.3, 1], back: [0, 0.1, 3.3, 1], low: [-Math.PI / 2 - 0.5, -0.06, 3.4, 0.7], other: [Math.PI / 2, 0.08, 3.9, 0.95], three: [-0.9, 0.18, 3.6, 0.95], three2: [Math.PI + 0.8, 0.15, 3.4, 1], top: [-Math.PI / 2, 1.3, 4, 0.9], face: [Math.PI, 0.02, 1.3, 1.6] };
+const VIEW: Record<string, [number, number, number, number]> = { side: [-Math.PI / 2, 0.08, 3.9, 0.95], front: [0.25, 0.1, 3.3, 1], back: [Math.PI, 0.1, 3.3, 1], low: [-Math.PI / 2 - 0.5, -0.06, 3.4, 0.7], other: [Math.PI / 2, 0.08, 3.9, 0.95], three: [-0.9, 0.18, 3.6, 0.95], three2: [Math.PI + 0.8, 0.15, 3.4, 1], top: [-Math.PI / 2, 1.3, 4, 0.9], face: [0.3, 0.02, 1.6, 1.5] };
 export const inputFor = (id: number): number => { const e = STRIKE_MAP.find((x) => x.strike === id) ?? STRIKE_MAP.find((x) => x.close === id || x.far === id); return e ? e.button | e.mods : 0; };
 export function setup(dist: number): MatchState { const s = createMatch({ seed: 7, weightClass: ROSTER[F[0]].weightClass, fighters: F, rounds: 3, roundSeconds: 300 }); s.fighters[0].z = -dist / 2; s.fighters[1].z = dist / 2; return s; }
 const none: InputFrame = { b: 0, mx: 0, mz: 0 };
