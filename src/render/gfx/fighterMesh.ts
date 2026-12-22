@@ -41,7 +41,7 @@ export class FighterMesh {
     const P = (n: string): [number, number, number] => { const i = rig.id[n] * 3; return [rig.rest[i], rig.rest[i + 1], rig.rest[i + 2]]; }, up = P('upper'), be = P('spine3');
     this.u = {
       dqT: { value: this.bones.tex }, uMask: { value: a.masks }, uRelief: { value: a.relief }, uDetail: { value: detail }, uDamage: { value: this.paint?.tex ?? null }, uSweat: { value: 0 }, uFlush: { value: 0 }, uTime: { value: 0 },
-      uScatter: { value: new THREE.Vector3(0.17, 0.095, 0.075).multiplyScalar(0.55 + 0.75 * lum) }, uFace: { value: new THREE.Vector4() },
+      uScatter: { value: new THREE.Vector3(0.125, 0.092, 0.08).multiplyScalar(0.55 + 0.75 * lum) }, uFace: { value: new THREE.Vector4() },
       uSwell: { value: FACE_SPOTS.map((s) => new THREE.Vector4(...(rig.body.spots[s].p as [number, number, number]), 0)) }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
       uCorner: { value: corner === 0 ? lin([0.09, 0.24, 0.62]) : corner === 1 ? lin([0.66, 0.07, 0.08]) : lin([0.1, 0.1, 0.1]) }, uIris: { value: lin(IRIS[a.id] ?? [0.2, 0.12, 0.06]) }, uHair: { value: lin(look?.hairColor ?? [0.1, 0.09, 0.08]) }, uStrand: { value: strands }, uLid: { value: new THREE.Vector2() }, uBlood: { value: 0 },
     };
@@ -56,7 +56,7 @@ export class FighterMesh {
       .replace('#include <common>', `#include <common>\nuniform sampler2D uMask, uDetail, uDamage, uRelief; uniform float uSweat, uFlush; uniform vec3 uScatter; vec4 skinMask; float skinBlood; float skinPore; vec3 skinRel;`)
 
       .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
-        skinMask = texture2D(uMask, vMapUv); skinRel = texture2D(uRelief, vMapUv).xyz; skinBlood = 0.; diffuseColor.rgb *= 1. - vec3(.24, .30, .32) * skinRel.b;
+        skinMask = texture2D(uMask, vMapUv); skinRel = texture2D(uRelief, vMapUv).xyz; skinBlood = 0.; diffuseColor.rgb *= 1. - vec3(.15, .19, .20) * skinRel.b;
         diffuseColor.rgb *= mix(vec3(1.), vec3(1.03, .86, .84), uFlush * (.55 + .45 * skinMask.g) * (1. - skinMask.b)); // blood comes to the surface with work
         ${dmg ? 'vec4 dm = texture2D(uDamage, vMapUv); vec3 dc = dm.a > .002 ? dm.rgb / dm.a : vec3(0.); skinBlood = smoothstep(.45, .8, dm.a) * smoothstep(.03, .0, dc.g); diffuseColor.rgb = mix(diffuseColor.rgb, dc, dm.a);' : ''}
         diffuseColor.rgb *= 1. - .16 * uSweat * (1. - skinBlood);`)
@@ -65,7 +65,7 @@ export class FighterMesh {
         float beads = smoothstep(.62 - .3 * uSweat, .95, dt2.z * .6 + texture2D(uDetail, vMapUv * 5.).z * .5) * uSweat;
         float roughnessFactor = mix(.62, .43, skinMask.g) + .12 * (.5 - dt.z) + .12 * skinMask.b; roughnessFactor = mix(roughnessFactor, .30, uSweat * (.35 + .65 * skinMask.g) * (1. - .5 * skinMask.b)); roughnessFactor = mix(roughnessFactor, .2, beads); roughnessFactor = mix(roughnessFactor, .24, skinBlood);`)
       .replace('#include <normal_fragment_maps>', /* glsl */`{
-        vec2 fw = fwidth(vMapUv); float near = 1. - smoothstep(.004, .016, max(fw.x, fw.y) * 19.), near2 = 1. - smoothstep(.004, .016, max(fw.x, fw.y) * 47.); vec2 dn = (dt.xy - .5) * 1.1 * near + (dt2.xy - .5) * 2. * (.22 + .8 * beads) * near2 + (skinRel.xy - .502) * 1.9; vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vMapUv), s1 = dFdy(vMapUv); vec3 N = normal, q1p = cross(q1, N), q0p = cross(N, q0), T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y; float dd = max(dot(T, T), dot(B, B)); if (dd > 0.) normal = normalize((T * dn.x + B * dn.y) * inversesqrt(dd) + N); }`)
+        vec2 fw = fwidth(vMapUv); float near = 1. - smoothstep(.004, .016, max(fw.x, fw.y) * 19.), near2 = 1. - smoothstep(.004, .016, max(fw.x, fw.y) * 47.); vec2 dn = (dt.xy - .5) * 1.1 * near + (dt2.xy - .5) * 2. * (.22 + .8 * beads) * near2 + (skinRel.xy - .502) * 1.65; vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vMapUv), s1 = dFdy(vMapUv); vec3 N = normal, q1p = cross(q1, N), q0p = cross(N, q0), T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y; float dd = max(dot(T, T), dot(B, B)); if (dd > 0.) normal = normalize((T * dn.x + B * dn.y) * inversesqrt(dd) + N); }`)
       .replace('#include <aomap_fragment>', 'float ambientOcclusion = skinMask.r * skinMask.r; reflectedLight.indirectDiffuse *= mix(vec3(ambientOcclusion), vec3(1.), vec3(.22, .10, .08)); reflectedLight.indirectSpecular *= ambientOcclusion; float crease = skinMask.r * (1. - .45 * skinRel.b); reflectedLight.directDiffuse *= .45 + .55 * crease; reflectedLight.indirectDiffuse *= 1. - .4 * skinRel.b; reflectedLight.directSpecular *= .2 + .8 * crease * crease;')
       .replace('#include <lights_physical_pars_fragment>', SKIN_LIGHT)
       , dmg ? 'dq-skin' : 'dq-skin-ref');
@@ -91,7 +91,8 @@ export class FighterMesh {
     this.add(this.a.eyes, m, false);
   }
   private hair(g: THREE.InstancedBufferGeometry): THREE.Mesh {
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, alphaToCoverage: true });
+    // coverage needs fractional alpha in the shader, but that alpha must not reach the canvas or the page shines through the hair
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor });
     patch(m, this.u, { pars: 'attribute vec4 hairLen; attribute float layer; varying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin;', bind: /* glsl */`vSkin = hairLen.zw; vLayer = layer; vLen = hairLen.x; vH = vec3(uv, hairLen.y); float hk = hairLen.y;
         vec3 comb = hk < .5 ? vec3(0., -.2, .1) : hk < 1.5 ? vec3(.12, .05, .55) : hk < 2.5 ? vec3(0., -.12, 0.) : hk < 3.5 ? vec3(0.) : hk < 4.5 ? vec3(0., .25, -.9) : vec3(0., -.75, .05); vec3 dir = normalize(bindN + comb * layer * (hk > 4.5 ? .8 : 1.)); transformed += dir * hairLen.x * layer + bindN * .0006;` }, (s) => s
       .replace('#include <common>', '#include <common>\nvarying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin; uniform vec3 uHair; uniform sampler2D uStrand, uMask;')
@@ -99,9 +100,9 @@ export class FighterMesh {
         if (hk < .5) p *= 38.; else if (hk < 1.5) { p = p * vec2(22., 17.) + vec2(.02, -.25) * vLayer; } else if (hk < 2.5) { float w = vLayer * 7. + p.x * 130.; p = p * 13. + vec2(sin(w), cos(w + p.y * 90.)) * .045 * vLayer; }
         else if (hk < 3.5) { float row = abs(fract(p.x / .0165) - .5) * 2.; float br = .75 + .25 * sin(p.y * 900. + step(.5, fract(p.x / .033)) * 3.14); need = vLayer / max(.02, (1. - smoothstep(.55, .95, row)) * br); shade = .55 + .6 * br * (1. - row); p *= 30.; }
         else if (hk < 4.5) { p *= vec2(34., 7.); } else { float w = vLayer * 4. + p.y * 160.; p = p * 24. + vec2(sin(w), cos(w)) * .05 * vLayer; }
-        vec4 st = texture2D(uStrand, p); vec2 fp = fwidth(p); float lod = smoothstep(.06, .4, max(fp.x, fp.y)); st.rg = mix(st.rg, vec2(.82, .5), lod); /* from across the cage strands merge into a solid shape instead of glitter */ need = mix(need, vLayer, lod); shade = mix(shade, .8, lod); float dens = texture2D(uMask, vSkin).b; float thin = 1. - smoothstep(.25, .97, dens), sel = st.r - (need * .93 + .02 + 1.3 * thin * (.5 + .5 * st.g)); if (vLen < .0008 || dens < .12) discard; diffuseColor.a = clamp(sel / max(fwidth(sel), .001) + .1, 0., 1.); if (diffuseColor.a < .15) discard; /* sixteen layers of half-covered pixels would add up to a helmet */
-        float hl = dot(uHair, vec3(.3, .6, .1)); diffuseColor.rgb = (mix(uHair, vec3(hl), .28) * .8 + .012) * (.7 + .55 * vLayer) * (.82 + .36 * st.g) * shade;`)
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .35 + .65 * vLayer; reflectedLight.directDiffuse *= .68 + .32 * vLayer; reflectedLight.directSpecular = min(reflectedLight.directSpecular * (.06 + .1 * vLayer), diffuseColor.rgb * .8 + .004); reflectedLight.indirectSpecular *= .3;'), 'dq-hair');
+        vec4 st = texture2D(uStrand, p); vec2 fp = fwidth(p); float lod = smoothstep(.014, .055, max(fp.x, fp.y)), clump = texture2D(uStrand, p * .21 + .37).r; /* a strand is 1/30 of the tile: once it is a pixel wide, strands merge into one tone instead of glittering */ st.rg = mix(st.rg, vec2(.9, .5), lod); need = mix(need, vLayer, lod); shade = mix(shade, .8, smoothstep(.02, .06, max(fp.x, fp.y))); float dens = texture2D(uMask, vSkin).b; if (vLen < .0008 || dens < .1) discard; float thin = 1. - smoothstep(.2, .9, dens), sel = st.r - (need * .93 + .02 + 1.1 * thin * (.6 + .4 * st.g)); diffuseColor.a = mix(clamp(sel / max(fwidth(sel), .001) + .1, 0., 1.), smoothstep(-.12, .45, sel), lod) * mix(.42, 1., smoothstep(.0035, .0085, vLen)); /* clipped sides let the scalp through */ if (diffuseColor.a < .12) discard; /* sixteen layers of half-covered pixels would add up to a helmet */
+        float hl = dot(uHair, vec3(.3, .6, .1)); diffuseColor.rgb = (mix(uHair, vec3(hl), .38) * .72 + .009) * (.66 + .5 * vLayer) * (.74 + .52 * st.g) * (.72 + .5 * clump) * shade;`)
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .6 + .4 * vLayer; reflectedLight.directDiffuse *= .84 + .16 * vLayer; reflectedLight.directSpecular = min(reflectedLight.directSpecular * (.08 + .14 * vLayer) * (.4 + 1.2 * st.g), diffuseColor.rgb * .9 + .006); reflectedLight.indirectSpecular *= .3;'), 'dq-hair');
     const o = this.add(g, m, false); return o;
   }
   setLayers(n: number): void { if (!this.hairGeo) return; const l = new Float32Array(n); for (let i = 0; i < n; i++) l[i] = (i + 0.5) / n; this.hairGeo.setAttribute('layer', new THREE.InstancedBufferAttribute(l, 1)); this.hairGeo.instanceCount = n; if (this.hairMesh) this.hairMesh.visible = n > 0; }

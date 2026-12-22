@@ -163,8 +163,9 @@ export class Standing {
     if (sc < minReach(beat) * 0.85) { out.mx = -110; return out; }
     out.mx = 60;
     if (this.feint === 2) { this.feint = 0; out.b = Btn.Burst; out.mx = 0; out.mz = 0; this.planAt = now; return out; }
+    // A strike pressed inside a burst step comes out as its flying or spinning version, so wait the step out.
     // Presses are remembered for about 13 ticks, so ask a little early rather than exactly on time.
-    const ready = a.kind === ActionKind.None || (a.kind === ActionKind.Strike && a.phase === Phase.Recovery) || a.kind === ActionKind.Burst || a.kind === ActionKind.Parry;
+    const ready = a.kind === ActionKind.None || (a.kind === ActionKind.Strike && a.phase === Phase.Recovery) || (a.kind === ActionKind.Burst && a.t > 13) || a.kind === ActionKind.Parry;
     if (!ready || this.sent) return out;
     if (isEntry(beat)) {
       if ((me.prevButtons & (Btn.Grapple | Btn.Sub)) !== 0) return out;

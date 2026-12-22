@@ -59,6 +59,8 @@ class Renderer implements MatchRenderer {
     this.ref!.update(prev, curr, alpha, dt, an.head, an.liftBy >= 0 ? an.lifted : null); A.stools(curr); this.refMesh!.update(this.ref!.solver.pose, dt, null, { sweat: 0.1, flush: 0.1 }, { jaw: 0, lids: 0, effort: 0, pain: 0 });
     this.excite = Math.max(0, this.excite - dt * 0.35); this.op.update(dt, this.sub, local, curr, ground);
     A.update(dt, this.op.cam.position, (this.sub[0].x + this.sub[1].x) / 2, (this.sub[0].z + this.sub[1].z) / 2, this.excite + (curr.phase === MatchPhase.Stopped ? 0.8 : 0));
+    // close shots are framed for one man: the referee is not allowed to stand between him and the lens
+    { const c = this.op.cam.position, r = this.ref!.solver.pose.P[this.refMesh!.a.rig.id.hips], q = this.sub[local]; this.refMesh!.group.visible = this.op.mode === 'broadcast' || this.op.mode === 'overhead' || Math.hypot(r[0] - c.x, r[2] - c.z) > Math.hypot(q.x - c.x, q.z - c.z) * 0.8; }
     if (!this.skipDraw) this.gl.render(this.scene, this.op.cam); this.governor(dt);
   }
   // ------------------------------------------------------------------ replays

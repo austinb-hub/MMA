@@ -181,7 +181,7 @@ input[type='range']::-moz-range-thumb { width: 0.7rem; height: 1.8rem; backgroun
 .verdict p { font-size: 1.3rem; font-weight: 620; }
 .results .stats { margin: 1.1rem 0 0 var(--pad); width: calc(100% - var(--pad)); } .results .aside { margin: 1.2rem var(--pad) 0 0; display: flex; flex-direction: column; gap: 1.2rem; }
 .results .stats th, .results .stats td { padding-block: 0.27rem; }
-.results > .foot { position: fixed; }
+.results > .foot { position: fixed; left: 0; right: 0; bottom: 0; padding: 0.8rem var(--pad) 1.1rem; background: var(--canvas); box-shadow: 0 -0.09rem var(--ink-soft); align-items: center; }
 .wear { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; } .wear figure { display: flex; gap: 0.9rem; align-items: center; border-top: 0.4rem solid var(--blue); padding-top: 0.7rem; } .wear .red { border-color: var(--red); }
 .wear .sil { height: 7.4rem; width: 3.9rem; flex: none; } .wear figcaption strong { display: block; font-weight: 800; font-stretch: 112%; } .cards ~ .wear .sil { height: 5.6rem; }
 .stats th, .stats td { padding: 0.36rem 0.4rem; border-bottom: 0.06rem solid var(--ink-soft); font-size: 0.98rem; }

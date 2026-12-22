@@ -19,11 +19,11 @@ Tests: `tests/unit/ai.test.ts`.
 ## Measured (21 Dec, level 2 against level 2, `npx tsx tools/balance.ts --ai --n=12`, 144 fights a division)
 | | Lightweight | Heavyweight |
 |---|---|---|
-| Time grappling | 37% | 42% |
-| Landed per fighter-minute, accuracy | 7.7, 51% | 6.2, 56% |
-| Finishes (KO or TKO, submission) | 62%, 13% | 28%, 28% |
-| Win rates | Quintanal 78, Varnhagen 56, Achterberg 40, Valadão 25 | Rawhiti-Cole 68, Kobakhia 68, Vaskelis 36, Obiora-Lund 25 |
+| Time grappling | 37% | 44% |
+| Landed per fighter-minute, accuracy | 7.5, 51% | 6.3, 55% |
+| Finishes (KO or TKO, submission) | 61%, 13% | 21%, 33% |
+| Win rates | Quintanal 72, Varnhagen 54, Achterberg 44, Valadão 25 | Rawhiti-Cole 69, Kobakhia 69, Vaskelis 36, Obiora-Lund 21 |
 
-Same body on both sides, three 3-minute rounds: champion beats sparring 46 of 48. An earlier build of the same day gave contender over regional 38 of 48 and regional over sparring 39 of 48.
+Same body on both sides, three 3-minute rounds: champion beats sparring 47 of 48 and contender 29 of 48; contender beats regional 36 of 48; regional beats sparring 40 of 48.
 
 Known gaps: Valadão and Obiora-Lund win too rarely and Quintanal too often against the goal of 38 to 62% each; output is still above the goal of 3 to 6 landed a minute at lightweight; checks, parries and catches together are about 2 to 3% of contacts.

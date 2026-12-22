@@ -5,7 +5,7 @@ import { MatchPhase, Mode, RefSignal, Stance, SubStage } from '../shared/ids';
 import { secs } from '../shared/constants';
 import { Btn } from '../shared/input';
 import { ROSTER } from '../data/roster';
-import { DECISION, INTRO, READY_BUTTONS, introBeat, roundWork, totals } from '../sim/match';
+import { BREAK, DECISION, INTRO, READY_BUTTONS, introBeat, roundWork, totals } from '../sim/match';
 import type { InputManager } from '../input';
 import { h, live, styler, toggler } from './dom';
 import { comboKeys, hintRows, keyFor, keys, type AvailableMove } from './hints';
@@ -115,7 +115,8 @@ export class Hud {
   }
 
   private between(s: MatchState): void {
-    const key = s.phase === MatchPhase.RoundBreak ? `b${s.round}` : '';
+    // Cleared as they walk out, so the start of the round is not hidden behind the last one's numbers.
+    const key = s.phase === MatchPhase.RoundBreak && s.phaseT < BREAK.walkOut ? `b${s.round}` : '';
     if (key !== this.panelKey) {
       this.panelKey = key; this.panel.hidden = !key;
       if (key) {
@@ -134,7 +135,7 @@ export class Hud {
   private breakClock: (t: string) => void = () => {};
 
   private ready(s: MatchState): void {
-    const canSkip = (s.phase === MatchPhase.Intro && s.phaseT < INTRO.marks) || (s.phase === MatchPhase.RoundBreak && s.phaseT < secs(54)) || (s.phase === MatchPhase.Decision && s.phaseT < DECISION.reveal) || (s.phase === MatchPhase.Stopped && s.phaseT > secs(3));
+    const canSkip = (s.phase === MatchPhase.Intro && s.phaseT < INTRO.marks) || (s.phase === MatchPhase.RoundBreak && s.phaseT < BREAK.walkOut) || (s.phase === MatchPhase.Decision && s.phaseT < DECISION.reveal) || (s.phase === MatchPhase.Stopped && s.phaseT > secs(3));
     const mine = (s.readyMask >> this.me) & 1, theirs = (s.readyMask >> (1 - this.me)) & 1;
     const key = !canSkip || s.phaseT < secs(1.5) ? '' : `${mine}${theirs}${this.o.input.device}`;
     if (key === this.promptKey) return; this.promptKey = key;

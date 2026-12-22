@@ -53,7 +53,7 @@ export class Arena {
   readonly group = new THREE.Group(); readonly key: THREE.SpotLight; readonly env: THREE.Texture;
   private readonly fences: { mat: THREE.MeshStandardMaterial; pads: THREE.MeshStandardMaterial }[] = []; private readonly fades: number[] = new Array(8).fill(1);
   private readonly hits = { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -9, 0, 0)) }; private next = 0; private readonly vel = [0, 0, 0, 0];
-  private readonly fill = new THREE.DirectionalLight(0xe9eeff, 0.55); private readonly time = { value: 0 }; private readonly excite = { value: 0 };
+  private readonly fill = new THREE.DirectionalLight(0xf2f0f4, 0.8); private readonly time = { value: 0 }; private readonly excite = { value: 0 };
   private readonly stain: CanvasRenderingContext2D; private readonly stainTex: THREE.CanvasTexture; private stainDirty = false; private stainWait = 0;
   private readonly crowd: THREE.InstancedMesh; private readonly beams: THREE.Mesh; private readonly stool: THREE.Mesh[]; private readonly junk: { dispose(): void }[] = [];
 
@@ -115,7 +115,7 @@ export class Arena {
     const bg: THREE.BufferGeometry[] = []; for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283 + 0.2, b = new THREE.CylinderGeometry(0.16, 1.5, 6.4, 14, 1, true); b.translate(0, -3.2, 0); b.rotateX(-0.42); b.rotateY(a); b.translate(Math.sin(a) * 4.5, 6.4, Math.cos(a) * 4.5); bg.push(b); }
     const bm = keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: 'varying vec3 vN, vV; varying float vY; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -m.xyz; vY = position.y; gl_Position = projectionMatrix * m; }', fragmentShader: 'varying vec3 vN, vV; varying float vY; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(1., .97, .9) * pow(f, 3.) * smoothstep(.4, 6.4, vY) * .022, 1.); }' })); this.beams = new THREE.Mesh(keep(mergeGeometries(bg)), bm); this.beams.renderOrder = 8; G.add(this.beams);
     // ---- light
-    const key = (this.key = new THREE.SpotLight(0xfff2e0, 470, 0, 0.72, 0.5, 2)); key.position.set(-1.7, 8.6, -1.1); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 4; key.shadow.camera.far = 11; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.018; key.shadow.radius = 4; G.add(key, key.target);
+    const key = (this.key = new THREE.SpotLight(0xfff2e0, 470, 0, 0.72, 0.5, 2)); key.position.set(-1.7, 8.6, -1.1); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 4; key.shadow.camera.far = 11; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.018; key.shadow.radius = 2.6; G.add(key, key.target);
     const rim = new THREE.DirectionalLight(0xc4d8ff, 1.5); rim.position.set(5, 5.5, 2.5); const rim2 = new THREE.DirectionalLight(0xffe0c0, 0.75); rim2.position.set(-4, 4, -5); G.add(this.fill, this.fill.target, rim, rim2, new THREE.HemisphereLight(0xdfe4ee, 0x6f6a62, 0.2));
     this.env = keep(environment(r)); scene.environment = this.env; scene.environmentIntensity = 0.3; scene.add(G);
   }
