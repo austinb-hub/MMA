@@ -72,6 +72,10 @@ def even(W, v, quads, it=26, wide=.20):
     q = quads[:, :, 0]; e = np.concatenate([q[:, [i, (i + 1) % 4]] for i in range(4)]); e = np.unique(np.sort(e, 1), axis=0); e = np.concatenate([e, e[:, ::-1]]); n = np.bincount(e[:, 0], minlength=NB); b = v[:NB]; m = np.zeros(NB); size = np.ptp(b[:, 1]) / 1.8  # the base mesh is in decimetres
     for s in 'LR': sh, cl = mh.joint(v, f'upperarm01.{s}'), mh.joint(v, f'clavicle.{s}'); d = cl - sh; t = np.clip((b - sh) @ d / (d @ d), 0, 1); r = np.linalg.norm(b - sh - t[:, None] * d, axis=1); m = np.maximum(m, np.clip((wide - r / size) / .07, 0, 1))
     m *= 1 - W[:NB][:, [ID[x] for x in ('head', 'jaw')]].sum(1); o = W.copy(); X = W[:NB].copy()
+    # below the armpit the flank belongs to the trunk: left tied to the arm it is lifted into a wing when the arm goes up
+    for s in 'LR':
+        sh, el = mh.joint(v, f'upperarm01.{s}'), mh.joint(v, f'lowerarm01.{s}'); d = el - sh; t = np.clip((b - sh) @ d / (d @ d), 0, 1); r = np.linalg.norm(b - sh - t[:, None] * d, axis=1) / size; low = np.clip((sh[1] - b[:, 1]) / size / .06, 0, 1); q = np.clip((r - .070) / .035, 0, 1); q = q * q * (3 - 2 * q) * low
+        arm = [ID[x + s] for x in ('uarm', 'uarmT', 'delt')]; gone = (X[:, arm] * q[:, None]).sum(1); X[:, arm] *= 1 - q[:, None]; core = [ID[x] for x in ('chest', 'upper')]; k = X[:, core] + 1e-3; X[:, core] += gone[:, None] * k / k.sum(1, keepdims=True)
     for _ in range(it): a = np.zeros_like(X); np.add.at(a, e[:, 0], X[e[:, 1]]); X = X * (1 - .6 * m[:, None]) + (a / np.maximum(n, 1)[:, None]) * .6 * m[:, None]
     o[:NB] = X / X.sum(1, keepdims=True); return o
 

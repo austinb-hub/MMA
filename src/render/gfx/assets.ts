@@ -72,7 +72,7 @@ const big = new THREE.Sphere(new THREE.Vector3(), 50);
 export function loadFighter(id: string): Promise<FighterAssets> {
   let p = cache.get(id); if (p) return p;
   p = (async () => {
-    const S = await loadShared(), [b, k, albedo, masks, relief, kitMap] = await Promise.all([bin(`bodies/${id}.bin`), bin(`kit/${id}.bin`), texture(`skin/${id}_a.webp`, true), texture(`skin/${id}_m.webp`, false), texture(`skin/${id}_n.webp`, false), texture(`kit/${id}_k.webp`, true)]);
+    const [S, b, k, albedo, masks, relief, kitMap] = await Promise.all([loadShared(), bin(`bodies/${id}.bin`), bin(`kit/${id}.bin`), texture(`skin/${id}_a.webp`, true), texture(`skin/${id}_m.webp`, false), texture(`skin/${id}_n.webp`, false), texture(`kit/${id}_k.webp`, true)]);
     const rb = S.raw.bodies[id], V = S.raw.verts, NP = S.raw.positions, r = new Reader(b), q = r.u16(NP * 3), ex = r.i8(NP * 18), pos = new Float32Array(V * 3), face = [0, 1, 2, 3, 4, 5].map(() => new Int8Array(V * 4));
     for (let i = 0; i < V; i++) { const s = S.of[i]; for (let c = 0; c < 3; c++) { pos[i * 3 + c] = rb.lo[c] + (q[s * 3 + c] / 65535) * (rb.hi[c] - rb.lo[c]); for (let e = 0; e < 6; e++) face[e][i * 4 + c] = ex[s * 18 + e * 3 + c]; } }
     const M = S.kit[id], R = new Reader(k), kv = R.f32(M.kv * 3), kuv = R.f32(M.kv * 2), kbi = R.u8(M.kv * 4), kbw = R.u8(M.kv * 4), km = R.u8(M.kv * 4), kt = R.u32(M.kt * 3), ev = R.f32(M.ev * 3), euv = R.f32(M.ev * 2), et = R.u32(M.et * 3), es = R.u32(M.ev);

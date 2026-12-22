@@ -8,6 +8,7 @@ import { CAGE_APOTHEM, CAGE_SIDES } from '../../shared/constants';
 import { MatchPhase } from '../../shared/ids';
 import type { MatchState } from '../../shared/state';
 import { BREAK } from '../../sim/match/timing';
+import { uploadSlot } from './damage';
 import { CAGE_NORMALS_X, CAGE_NORMALS_Z } from '../../sim/cage';
 
 export const FENCE_H = 1.78, FLOOR_DROP = 1.25;
@@ -121,6 +122,8 @@ export class Arena {
     const rim = new THREE.DirectionalLight(0xc4d8ff, 1.5); rim.position.set(5, 5.5, 2.5); const rim2 = new THREE.DirectionalLight(0xffe0c0, 0.75); rim2.position.set(-4, 4, -5); G.add(this.fill, this.fill.target, rim, rim2, new THREE.HemisphereLight(0xdfe4ee, 0x6f6a62, 0.2));
     this.env = keep(environment(r)); scene.environment = this.env; scene.environmentIntensity = 0.3; scene.add(G);
   }
+  /** Everything that is sometimes hidden, shown for the pre-warm; `false` puts it away again. */
+  warm(on: boolean): void { for (const q of this.stool) q.visible = on; }
   /** Corner stools come out while a man is resting. */
   stools(s: MatchState): void { const on = s.phase === MatchPhase.RoundBreak && s.phaseT > 150 && s.phaseT < BREAK.walkOut - 40; for (let i = 0; i < 2; i++) { const q = this.stool[i], f = s.fighters[i]; q.visible = on && Math.hypot(f.vx, f.vz) < 0.05; if (q.visible) q.position.set(f.x, 0, f.z); } }
   /** Somebody hit the fence at a world point. */
@@ -133,7 +136,7 @@ export class Arena {
   }
   /** Fades panels that stand between the lens and the fight. */
   update(dt: number, cam: THREE.Vector3, fx: number, fz: number, excitement: number): void {
-    this.time.value += dt; this.excite.value += (excitement - this.excite.value) * Math.min(1, dt * 3); this.stainWait -= dt; if (this.stainDirty && this.stainWait < 0) { this.stainTex.needsUpdate = true; this.stainDirty = false; this.stainWait = 0.4; }
+    this.time.value += dt; this.excite.value += (excitement - this.excite.value) * Math.min(1, dt * 3); this.stainWait -= dt; if (this.stainDirty && this.stainWait < 0 && uploadSlot()) { this.stainTex.needsUpdate = true; this.stainDirty = false; this.stainWait = 0.4; }
     const h = Math.min(dt, 0.03); for (let i = 0; i < 4; i++) { const q = this.hits.value[i]; this.vel[i] += (-190 * q.w - 11 * this.vel[i]) * h; q.w += this.vel[i] * h; }
     this.key.target.position.set(fx * 0.7, 0, fz * 0.7); this.fill.position.set(cam.x, 1.2, cam.z); this.fill.target.position.set(fx, 1.2, fz); // faces are lit from the camera side so eyes read under an overhead key
     for (let k = 0; k < 8; k++) { const d = cam.x * CAGE_NORMALS_X[k] + cam.z * CAGE_NORMALS_Z[k], f = (this.fades[k] += ((d > CAGE_APOTHEM - 0.1 ? 0 : 1) - this.fades[k]) * Math.min(1, dt * 6)), F = this.fences[k]; F.mat.opacity = f; F.mat.visible = f > 0.02; F.pads.opacity = f; F.pads.visible = f > 0.02; F.pads.depthWrite = f > 0.6; }

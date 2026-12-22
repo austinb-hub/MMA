@@ -46,7 +46,14 @@ class Renderer implements MatchRenderer {
     this.arena ??= new Arena(this.gl, this.scene); this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
     this.pair = f; this.clips = S.clips; this.again = null; this.tape.fill(null); this.taped = this.ended = -1; this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); return m; });
     if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, S.detail, this.strands, LEVELS[this.q].layers); this.scene.add(this.refMesh.group); } this.anim.others = [this.ref!.solver.caps];
-    this.sweat.fill(0); this.setQuality(this.q); this.op.cut(); onProgress?.(1);
+    this.sweat.fill(0); this.setQuality(this.q); await this.prewarm(); if (this.dead) return; this.op.cut(); onProgress?.(1);
+  }
+  /** Compile every shader and send every texture before the first picture, the ones that only appear later included: a referee fading, a stool, a fence giving way. */
+  private async prewarm(): Promise<void> {
+    const g = this.gl, A = this.arena!, r = this.refMesh!; r.fade = 0.5; A.warm(true); this.op.cam.position.set(0, 1.5, -5); this.op.cam.lookAt(0, 1, 0); this.op.cam.updateMatrixWorld();
+    await Promise.race([g.compileAsync(this.scene, this.op.cam).catch(() => undefined), new Promise((ok) => setTimeout(ok, 8000))]); if (this.dead) return;
+    // compiling does not cover shadow passes or uploads: one picture the size of a stamp does
+    g.setScissorTest(true); g.setScissor(0, 0, 4, 4); g.setViewport(0, 0, 4, 4); g.render(this.scene, this.op.cam); g.setScissorTest(false); g.setViewport(0, 0, this.w, this.h); r.fade = 1; A.warm(false);
   }
   frame(view: { prev: MatchState; curr: MatchState; alpha: number }, events: SimEvent[], dt: number, local: 0 | 1): void {
     const A = this.arena; if (!this.anim || !A) return; this.onEvents(events, view.curr); this.record(view.curr); const again = this.replayView(dt), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;

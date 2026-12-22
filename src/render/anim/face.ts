@@ -36,7 +36,7 @@ export class Face {
     // blinks come every few seconds, more often when tired, and always when something lands on the head
     this.next -= dt * (1 + tired + (f && f.body.stun > 0.2 ? 0.8 : 0)); if (this.next < 0) { this.blink = 0.17; this.next = this.rnd() < 0.15 ? 0.3 : 1.5 + 4 * this.rnd(); } this.blink = Math.max(0, this.blink - dt);
     let shut = this.blink > 0 ? Math.sin(Math.PI * Math.pow(this.blink / 0.17, 0.7)) : 0; if (f && !out && f.react.region === Region.Head && f.react.mag > 0) shut = Math.max(shut, smooth(-1, 1, reactT) * (1 - smooth(5, 13, reactT)) * Math.min(1, 0.5 + f.react.mag)); shut = Math.max(shut, smooth(0.55, 1, hurt) * 0.75);
-    this.low = e(this.low, out ? 0.86 : 0.13 + 0.17 * tired + 0.3 * dazed + 0.16 * strain, out ? 6 : 7);
+    this.low = e(this.low, out ? 0.86 : 0.2 + 0.15 * tired + 0.3 * dazed + 0.16 * strain, out ? 6 : 7);
 
     // The eyes. A fighter looks at the chest and shoulders in front of him, glances at the hips and the face, and never quite holds still.
     this.dart -= dt; if (this.dart < 0) { this.dart = 0.35 + 1.3 * this.rnd() * this.rnd(); const glance = this.rnd(); this.dx = (this.rnd() - 0.5) * 0.09; this.dy = (glance < 0.2 ? 0.2 : glance < 0.75 ? 0.07 : 0) + (this.rnd() - 0.5) * 0.05; }

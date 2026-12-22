@@ -12,19 +12,21 @@ const SIZE = 1024;
 const rnd = (n: number): number => { let t = Math.imul(n + 0x9e3779b9, 0x85ebca6b); t ^= t >>> 13; t = Math.imul(t, 0xc2b2ae35); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
 /** Radius of the blotch in metres. */
 const RADIUS: Partial<Record<Spot, number>> = { [Spot.LeftEye]: 0.024, [Spot.RightEye]: 0.024, [Spot.Nose]: 0.016, [Spot.Mouth]: 0.018, [Spot.LeftCheek]: 0.026, [Spot.RightCheek]: 0.026, [Spot.Forehead]: 0.03, [Spot.LeftEar]: 0.028, [Spot.RightEar]: 0.028, [Spot.LeftThigh]: 0.085, [Spot.RightThigh]: 0.085, [Spot.LeftCalf]: 0.06, [Spot.RightCalf]: 0.06, [Spot.LeftForearm]: 0.05, [Spot.RightForearm]: 0.05 };
+/** One painted texture may go to the card per frame, whoever painted it: each costs milliseconds. True = go ahead. */
+let free = 0;
+export const uploadSlot = (): boolean => { const t = performance.now(); if (t < free) return false; free = t + 20; return true; };
 export class DamagePaint {
   readonly tex: THREE.CanvasTexture; private readonly c: CanvasRenderingContext2D; private key = '';
   constructor(private readonly body: RawBody, private readonly lum: number) {
     const cv = document.createElement('canvas'); cv.width = cv.height = SIZE; this.c = cv.getContext('2d')!; this.tex = new THREE.CanvasTexture(cv); this.tex.flipY = false; this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 2; this.tex.premultiplyAlpha = true;
   }
   dispose(): void { this.tex.dispose(); }
-  /** Seconds until this texture may be sent to the card again, and until any may: an upload costs milliseconds, two in one frame are a hitch. */
-  private wait = 0; private static busy = 0;
+  /** Seconds until this texture may be sent to the card again. */ private wait = 0;
   update(f: FighterState, dt: number): void {
-    this.wait -= dt; if (this.wait > 0 || DamagePaint.busy > performance.now()) return;
+    this.wait -= dt; if (this.wait > 0) return;
     // steps of 1/14 are below what the eye picks up between frames
     let k = `${Math.round(f.body.bleed * 6)}`; for (let i = 0; i < Spot.COUNT; i++) k += `,${Math.round(f.cuts[i] * 14)}.${Math.round(f.bruises[i] * 14)}.${Math.round(f.swelling[i] * 7)}`;
-    if (k === this.key) return; this.key = k; this.wait = 0.25; DamagePaint.busy = performance.now() + 20; const c = this.c; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, SIZE, SIZE);
+    if (k === this.key || !uploadSlot()) return; this.key = k; this.wait = 0.25; const c = this.c; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, SIZE, SIZE);
     for (let i = 0; i < Spot.COUNT; i++) this.bruise(i, f.bruises[i], f.swelling[i]);
     for (let i = 0; i < Spot.COUNT; i++) if (f.cuts[i] > 0.02) this.cut(i, f.cuts[i], f.body.bleed);
     this.tex.needsUpdate = true;
