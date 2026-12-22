@@ -16,6 +16,8 @@ import { MOVES, MOVES_AT, POSES, POSES_UP, SUBS, SUBS_AT, clipFor } from './pose
 
 const lerpF = (a: Frame, b: Frame, t: number, o: Frame): Frame => { o.x = a.x + (b.x - a.x) * t; o.z = a.z + (b.z - a.z) * t; const d = b.yaw - a.yaw; o.yaw = a.yaw + (d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * t; return o; };
 const EASE = { linear: (t: number) => t, smooth: (t: number) => t * t * (3 - 2 * t), in: (t: number) => t * t, out: (t: number) => t * (2 - t) };
+/** From 0 to 1 with a given speed at each end. Keys in the middle of a move are places a body passes through, not places it stops. */
+const through = (t: number, m0: number, m1: number): number => { const q = t * t, c = q * t; return (c - 2 * q + t) * m0 + 3 * q - 2 * c + (c - q) * m1; };
 const copy = (f: Frame): Frame => ({ x: f.x, z: f.z, yaw: f.yaw });
 const X = v3(), Q: Quat = q4(), Q2: Quat = q4(), B = v3();
 
@@ -48,7 +50,7 @@ export class GrappleLayer {
     } else if (moving) {
       for (const f of this.f) f.lying = false;
       const to = this.base(g.to, g.toTop, g.toSide) ?? from, role = g.mover === g.top ? 0 : 1, clip = clipFor(g.pos, g.move, role), K = clip?.keys ?? [];
-      let i = 0; while (i < K.length && p > K[i].t) i++; const ta = i ? K[i - 1].t : 0, tb = i < K.length ? K[i].t : 1, ka = i ? pp.key('', K[i - 1].pose, g.top, g.side === 1) : from, kb = i < K.length ? pp.key('', K[i].pose, g.top, g.side === 1) : to, u = EASE[(i < K.length ? K[i].ease : undefined) ?? 'smooth'](sat((p - ta) / Math.max(1e-4, tb - ta)));
+      let i = 0; while (i < K.length && p > K[i].t) i++; const ta = i ? K[i - 1].t : 0, tb = i < K.length ? K[i].t : 1, m = g.toSide === 1 /* the whole movement goes to the side he chose, not to the old side and then across */, ka = i ? pp.key('', K[i - 1].pose, g.top, m) : from, kb = i < K.length ? pp.key('', K[i].pose, g.top, m) : to, t = sat((p - ta) / Math.max(1e-4, tb - ta)), ease = i < K.length ? K[i].ease : undefined, u = ease ? EASE[ease](t) : through(t, i > 0 ? 1 : 0, i < K.length ? 1 : 0);
       pp.mix(ka, this.fs, kb, i < K.length ? this.fs : this.fe, u);
     } else this.settled(curr, from);
     this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); pp.finish(moving && p > 0.5 ? g.toTop : g.top);

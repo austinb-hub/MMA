@@ -39,7 +39,7 @@ const guilTop = (p: P): Three => {
 /** The one being driven into takes the neck: upright, hips in, elbow high. */
 const guilFeet = (p: P): Three => {
   const t = pos(p), a = t.bottom.pelvis.at, tp = t.top.pelvis.at, low = tp[1] < 0.6;
-  const under: Edit = { p: [[tp[0] - (low ? 0 : 0.03), tp[1] - (low ? 0 : 0.06), tp[2] - (low ? 0.16 : 0.27)], [0, -0.7, 1], [0, 0.8, 0.8]], c: [[0, -1, 0.55], [0, 0.45, 1]], look: [0.1, -0.6, 1], hu: [0, 0.7, 0.8] };
+  const under: Edit = { p: [[tp[0] - (low ? 0 : 0.03), tp[1] - (low ? 0 : 0.06), tp[2] - (low ? 0.16 : p === P.FenceClinch ? 0.33 : 0.27)], [0, -0.7, 1], [0, 0.8, 0.8]], c: [[0, -1, 0.55], [0, 0.45, 1]], look: [0.1, -0.6, 1], hu: [0, 0.7, 0.8] };
   const arms: Edit = { hR: L(opp('chin', 0, -0.03, 0.01), [0.8, -0.4, 0.2], 'hook'), hL: L(own('wristR', 0, 0, 0.01), [-0.8, -0.4, 0.2], 'clasp') };
   return at3(p, [{ ...under }, { ...arms, hL: L(opp('upperBack'), [-0.8, 0, 0], 'cup') }], [{ ...under, hL: L(opp('wristR'), [0.7, -0.5, 0], 'cup') }, arms],
     [{ ...under, hL: L(opp('wristR'), [0.7, -0.5, 0], 'cup') }, { ...arms, p: [[a[0], a[1], a[2] - 0.05], [0, 0.25, -1], [0, 1, 0.25]], c: [[0, 0.1, -1], [-0.1, 1, 0.25]], look: [0, 0.3, -1] }]);

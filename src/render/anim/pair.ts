@@ -88,7 +88,7 @@ export function surfaceNormal(o: Vec, b: BodySolver, name: string): Vec {
 export function separate(top: BodySolver, bot: BodySolver, gt: Goals, gb: Goals, slack = 0.04): number {
   let worst = 0; vset(A, 0, 0, 0); let n = 0;
   for (const p of top.caps.torso) for (const q of bot.caps.torso) {
-    if (p.name === 'neck' || q.name === 'neck') continue; segSeg(HIT, p.a, p.b, q.a, q.b); const d = p.r + q.r - slack - HIT.d; if (d > 0) { if (d > worst) worst = d; vmad(A, A, HIT.n, d); n++; }
+    if (p.name === 'neck' || q.name === 'neck') continue; segSeg(HIT, p.a, p.b, q.a, q.b); const d = p.r + q.r - slack - HIT.d; if (d > 0) { if (d > worst) worst = d; vmad(A, A, HIT.n, d * d); n++; }
   }
   if (n) { norm(A); const share = Math.max(0.5, Math.abs(A[1])); vmad(gt.pelvis, gt.pelvis, A, Math.min(worst, 0.08) * share); if (share < 1) vmad(gb.pelvis, gb.pelvis, A, -Math.min(worst, 0.08) * (1 - share)); }
   for (const [s, g] of [[top, gt], [bot, gb]] as const) { const f = floorPush(s.caps); if (f > 0) g.pelvis[1] += f; }
@@ -111,7 +111,7 @@ export function solvePair(pose: PairPose, mirror: boolean, f: Frame, top: BodySo
       for (let i = 0; i < 4; i++) { const miss = S[b].miss[i]; if (miss < 0.004 || G[b].hold[i].who !== 2) continue; const l = i < 2 ? S[b].rig.arm[i & 1] : S[b].rig.leg[i & 1]; vsub(C, G[b].g.pos[i], S[b].pose.P[l.root]); norm(C); vmad(B, B, C, miss); w++; }
       if (!w) continue; vmul(B, B, 0.7 / w); const left = 0.16 - len(moved[b]); if (left <= 0) continue; const m = len(B); if (m > left) vmul(B, B, left / m); const h = G[b].g.pelvis[1]; B[1] *= h < 0.24 ? 0 : h < 0.65 ? 0.25 : 0.6; vadd(moved[b], moved[b], B); vadd(G[b].g.pelvis, G[b].g.pelvis, B);
     }
-    separate(top, bot, gt.g, gb.g); top.trunk(gt.g); bot.trunk(gb.g); top.caps.update(); bot.caps.update();
+    for (let k = 0; k < 3; k++) { const deep = separate(top, bot, gt.g, gb.g); top.trunk(gt.g); bot.trunk(gb.g); top.caps.update(); bot.caps.update(); if (deep < 0.004) break; }
   }
   updateHolds(gt, top, bot, f.yaw); updateHolds(gb, bot, top, f.yaw); top.limbs(gt.g, bot.caps); bot.limbs(gb.g, top.caps);
   return { top: gt, bottom: gb };
@@ -151,7 +151,8 @@ export class PairPlayer {
   finish(top: number, passes = 3): void {
     const S = this.s, G = this.out;
     for (let i = 0; i < 2; i++) { S[i].trunk(G[i]); S[i].caps.update(); }
-    separate(S[top], S[1 - top], G[top], G[1 - top]); for (let i = 0; i < 2; i++) { S[i].trunk(G[i]); S[i].caps.update(); }
+    // two trunks touch at several places at once: pushing them out of the worst one can press them into the next
+    for (let k = 0; k < 4; k++) { const deep = separate(S[top], S[1 - top], G[top], G[1 - top], 0.03); for (let i = 0; i < 2; i++) { S[i].trunk(G[i]); S[i].caps.update(); } if (deep < 0.004) break; }
     for (let p = 0; p < passes; p++) for (let i = 0; i < 2; i++) { this.aim(i); for (let s = 0; s < 2; s++) if (this.feet?.[i][s]) this.feet[i][s]!(G[i]); S[i].limbs(G[i], S[1 - i].caps); }
   }
   /** Overrides for planted feet: [fighter][foot] writes the foot goal after grips are aimed. */
