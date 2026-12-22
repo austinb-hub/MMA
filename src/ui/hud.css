@@ -2,7 +2,7 @@
 .fight { position: absolute; inset: 0; background: #59636b; }
 .fight canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; font-size: 1rem; }
-.prompt kbd { margin: 0 0.3em; } .hud kbd { background: var(--ink); color: var(--chalk); border-color: #0c1320; }
+.prompt kbd { margin: 0 0.3em; } .hud kbd, .lesson kbd { background: var(--ink); color: var(--chalk); border-color: #0c1320; }
 
 .bug { position: absolute; left: 50%; bottom: 1.5rem; transform: translateX(-50%); width: 47rem; display: grid; grid-template-columns: 1fr 8rem 1fr; height: 4.3rem; background: var(--chalk); transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
 .bug.away { transform: translate(-50%, 8rem); }
