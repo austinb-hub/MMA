@@ -33,7 +33,7 @@ export const SPECS: Partial<Record<S, StrikeSpec>> = {
   [S.LeadHook]: { clip: 'leadHook', tip: 'fist', palm: 'in', pel: [-0.35, 0, 0], chest: [-0.4, 0.02, 0.05], leadHeel: 0.35, leadPivot: 0.6, rearHeel: 0.2, load: 0.28, dip: 0.04, drop: 0.035, pole: [1, 0.15, -0.1], over: 0.2 },
   [S.RearHook]: { clip: 'rearHook', tip: 'fist', palm: 'in', pel: [0.25, 0.03, 0], chest: [0.3, 0.06, 0.1], rearHeel: 0.9, rearPivot: 0.85, load: 0.26, dip: 0.03, pole: [1, 0.2, -0.1], over: 0.22 },
   [S.LeadUppercut]: { clip: 'leadUpper', tip: 'fist', palm: 'up', pel: [0, -0.02, -0.05], chest: [-0.1, -0.12, -0.12], leadHeel: 0.35, leadPivot: 0.4, load: 0.22, dip: 0.07, pole: [0.25, -1, -0.2], over: 0.12 },
-  [S.RearUppercut]: { clip: 'rearUpper', tip: 'fist', palm: 'up', pel: [0.15, -0.02, 0], chest: [0.2, -0.1, 0.05], rearHeel: 0.9, rearPivot: 0.7, load: 0.25, dip: 0.08, pole: [0.25, -1, -0.2], over: 0.14 },
+  [S.RearUppercut]: { clip: 'rearUpper', tip: 'fist', palm: 'up', pel: [-0.35, -0.02, 0], chest: [-0.3, -0.1, 0.05], rearHeel: 0.9, rearPivot: 0.7, load: 0.25, dip: 0.08, pole: [0.25, -1, -0.2], over: 0.14 },
   [S.Overhand]: { clip: 'overhand', tip: 'fist', palm: 'chop', pel: [0.3, 0.12, 0.05], chest: [0.35, 0.3, 0.32], rearHeel: 0.95, rearPivot: 0.85, load: 0.3, dip: 0.05, drop: 0.05, pole: [0.8, 0.75, -0.2], over: 0.2 },
   [S.BodyJab]: { clip: 'jab', tip: 'fist', ...straight, pel: [-0.1, 0.12, 0], chest: [-0.2, 0.3, 0.08], rearHeel: 0.45, drop: 0.1, load: 0.05, pole: [0.4, -1, 0], over: 0.05 },
   [S.BodyCross]: { clip: 'cross', tip: 'fist', ...straight, pel: [0.1, 0.14, 0], chest: [0.15, 0.35, 0.12], rearHeel: 0.9, rearPivot: 0.75, drop: 0.12, load: 0.1, pole: [0.5, -1, 0], over: 0.08 },
