@@ -11,6 +11,8 @@ export type Opponent = (s: MatchState) => InputFrame;
 export interface LocalOptions {
   localIndex?: 0 | 1;
   opponent: Opponent;
+  /** Plays the local side instead of the player. Used by tests and demos. */
+  self?: Opponent;
   /** Sim seconds per wall second. Tests speed fights up; practice slows them down. */
   speed?: number;
   /** Runs after every tick. Practice uses it for resets and drills. */
@@ -53,7 +55,7 @@ export class LocalSession implements MatchSession {
     this.acc -= ticks * TICK_MS;
     for (; ticks > 0; ticks--) {
       if (ticks === 1) this.prev = cloneState(this.curr);
-      const mine = sample(), theirs = this.opts.opponent(this.curr);
+      const mine = this.opts.self ? this.opts.self(this.curr) : sample(), theirs = this.opts.opponent(this.curr);
       const from = this.events.length;
       stepMatch(this.curr, this.localIndex === 0 ? [mine, theirs] : [theirs, mine], (e) => this.events.push(e));
       this.opts.afterTick?.(this.curr, this.events.slice(from));

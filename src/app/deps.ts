@@ -8,11 +8,10 @@ import type { MatchState, SimEvent } from '../shared/state';
 import { PlaceholderRenderer } from './placeholderRenderer';
 
 export interface GameAudio {
-  unlock(): Promise<void>;
-  frame(curr: MatchState, events: SimEvent[], dt: number, localIndex: 0 | 1): void;
-  setVolume(master: number, crowd: number): void;
+  resume(): Promise<void>;
+  update(prev: MatchState, curr: MatchState, events: SimEvent[], dt: number, localIndex?: 0 | 1): void;
+  setVolume(channel: 'master' | 'crowd' | 'effects' | 'ui', v: number): void;
   ui(kind: 'move' | 'confirm' | 'back'): void;
-  stop(): void;
   dispose(): void;
 }
 interface RenderModule {

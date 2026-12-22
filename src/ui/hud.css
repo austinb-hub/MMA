@@ -60,10 +60,13 @@
 
 .overlay { position: absolute; inset: 0; background: rgb(24 35 52 / 0.72); display: grid; align-content: center; justify-items: start; padding-left: 8rem; }
 .overlay .box { background: var(--canvas); padding: 2rem 2.2rem; width: 27rem; } .overlay h1 { font-size: 2.2rem; margin-bottom: 1.2rem; }
-.lesson { position: absolute; left: 1.5rem; top: 1.5rem; width: 25rem; background: var(--chalk); padding: 1.1rem 1.3rem 1.2rem; } .lesson h2 { font-size: 1.5rem; margin-bottom: 0.5rem; } .lesson ol { list-style: none; padding: 0; display: grid; gap: 0.4rem; margin-top: 0.7rem; }
-.lesson li { display: grid; grid-template-columns: 1.5rem 1fr auto; align-items: baseline; gap: 0.4rem; } .lesson li::before { content: ''; width: 0.95rem; height: 0.95rem; box-shadow: inset 0 0 0 0.12rem var(--ink); align-self: center; } .lesson li.done::before { background: var(--tape); } .lesson li.now { font-weight: 680; } .lesson li.done { color: var(--ink-soft); }
+.lesson { position: absolute; left: 1.5rem; top: 1.5rem; width: 25rem; background: var(--chalk); padding: 1.1rem 1.3rem 1.2rem; } .lesson h2 { font-size: 1.5rem; margin-bottom: 0.5rem; }
+
 
 @media (prefers-reduced-motion: reduce) { .bug, .refsays, .loading .pull { transition: none; } .third.on { animation: none; } }
 .calm .bug, .calm .refsays, .calm .loading .pull { transition: none; } .calm .third.on { animation: none; }
 /* Narrow windows: the strip gives way before the text does. */
 @media (max-aspect-ratio: 4/3) { .bug { width: 94vw; } .third { width: 80vw; } .breakpanel { grid-template-columns: 1fr 1fr; } .breakpanel header { grid-column: 1 / -1; } }
+.lesson .lkeys { margin: 0.7rem 0; min-height: 1.7rem; font-size: 1.15rem; }
+.lesson .steps { display: flex; gap: 0.25rem; margin-top: 0.4rem; } .lesson .steps i { height: 0.5rem; flex: 1; background: var(--canvas-worn); } .lesson .steps i.done { background: var(--tape); } .lesson .steps i.now { background: var(--ink); }
+.overlay .pick { flex-wrap: wrap; } .overlay .pick .btn { flex: 1 1 auto; font-size: 0.92rem; padding-inline: 0.7rem; } .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; } .grid2 .btn { padding: 0.35rem 0.7rem; min-height: 2.1rem; font-size: 0.92rem; }

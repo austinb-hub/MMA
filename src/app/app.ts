@@ -1,51 +1,425 @@
-import { InputManager } from '../input';
-import { ROSTER } from '../data/roster';
-import { DEFAULT_CONFIG } from '../sim';
-import { NEUTRAL_INPUT } from '../shared/input';
-import type { MatchState } from '../shared/state';
-import { makeAudio, makeRenderer } from './deps';
+/** The shell: which screen is showing, who owns the GPU and the sound, and how a fight starts and ends. */
+import { InputManager, learnKeyboardLayout, type NavIntent } from '../input';
+import { ROSTER, fightersIn } from '../data/roster';
+import { DEFAULT_ROUNDS } from '../shared/constants';
+import { WeightClass } from '../shared/ids';
+import type { LobbyClient, LobbyError, LobbyView } from '../shared/lobby';
+import type { MatchRenderer } from '../shared/renderer';
+import type { MatchSession } from '../shared/session';
+import type { MatchState, SimEvent } from '../shared/state';
+import { createCpu } from '../sim/ai';
+import { availableMoves } from '../sim/grapple';
+import type { MatchConfig } from '../sim';
+import { h, button } from '../ui/dom';
+import { adjust, focusFirst, moveFocus } from '../ui/focus';
+import { Hud } from '../ui/hud';
+import { PreviewHost } from '../ui/previewHost';
+import { controlsScreen } from '../ui/screens/controls';
+import { joinScreen, lobbyScreen, type JoinScreen, type LobbyScreen } from '../ui/screens/online';
+import { resultsScreen, type ResultsModel, type ResultsScreen } from '../ui/screens/results';
+import { selectScreen, type SelectModel, type SelectScreen } from '../ui/screens/select';
+import { cpuScreen, loadingScreen, settingsScreen, touchScreen, type CpuSetup, type Level } from '../ui/screens/simple';
+import { tapeScreen, type TapeScreen } from '../ui/screens/tape';
+import { titleScreen } from '../ui/screens/title';
+import { makeAudio, makeLobby, makeRenderer, type GameAudio } from './deps';
 import { FightRunner } from './fight';
 import { LocalSession } from './localSession';
 import type { Screen } from './screen';
+import { loadSettings, reducedMotion, saveSettings, type Settings } from './settings';
 
-/** First bootable shell: menu, select, fight. */
+const LOBBY_TEXT: Record<LobbyError, string> = {
+  'room-not-found': 'That room does not exist any more. Check the code, or ask your friend for a new link.',
+  'room-full': 'That room already has two people in it.',
+  'server-unreachable': 'The game server did not answer. Check your connection and try again.',
+  'version-mismatch': 'A newer version of the game is out. Reload the page to get it.',
+  'kicked-idle': 'The room closed because nothing happened for a while.',
+  'opponent-left': 'Your opponent left the room.',
+  'server-full': 'Every room is taken right now. Try again in a few minutes.',
+  replaced: 'You opened this room in another tab, so this one was closed.',
+};
+const TIPS = [
+  'Straight punches start faster than round ones. Lead with the jab and finish with the hook.',
+  'A kick thrown at someone who has already stepped in is a takedown waiting to happen.',
+  'Low kicks do nothing for the highlight reel and everything for round three.',
+  'On your back, make space before you try to stand. Hold guard and push away first.',
+  'A missed power shot costs more breath than two that land.',
+  'In a submission, squeezing into a covered grip loosens it. Move first, then squeeze.',
+];
+const pickOne = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
+const newSeed = (): number => (Math.random() * 0xffffffff) >>> 0;
+
+interface FightExtras { tags?: [string, string]; onOver(final: MatchState): void; quit(): void; overlay?: (el: HTMLElement) => { frame?(s: MatchState, events: SimEvent[], dt: number): void; dispose?(): void; menu?: [string, () => void][]; settings?: () => HTMLElement }; practice?: boolean }
+
 export class App {
   private readonly input = new InputManager();
+  private settings: Settings = loadSettings();
   private screen: Screen | null = null;
+  private pauseEl: HTMLElement | null = null;
+  private audio: GameAudio | null = null;
+  private readonly layer = h('div');
+  private readonly toast = h('p', { class: 'toast', role: 'alert', hidden: true });
+  private toastTimer = 0;
+  private readonly preview = new PreviewHost(() => this.settings.quality, (e) => console.warn('fighter preview unavailable', e));
   private last = 0;
+  /** Kept between a fight and its rematch, so running it back does not reload anything. */
+  private stage: { canvas: HTMLCanvasElement; renderer: MatchRenderer; fighters: string } | null = null;
+  /** Bumped on every navigation. Async work checks it before touching the screen. */
+  private trip = 0;
+
+  private cpu: CpuSetup = { level: 1, rounds: DEFAULT_ROUNDS as 3, roundSeconds: 300 };
+  private readonly query = new URLSearchParams(location.search);
+
+  // --- online
+  private lobby: LobbyClient | null = null;
+  private lobbyOff: (() => void)[] = [];
+  private view: LobbyView | null = null;
+  private online: { kind: 'lobby'; s: LobbyScreen } | { kind: 'select'; s: SelectScreen } | { kind: 'tape'; s: TapeScreen; key: string } | { kind: 'fight' } | { kind: 'results'; s: ResultsScreen } | null = null;
+  private locked = false;
+
   constructor(private readonly root: HTMLElement) {}
 
   async start(): Promise<void> {
-    this.root.style.cssText = 'position:fixed;inset:0;font:16px system-ui;background:#c4c8c5;color:#182334';
-    addEventListener('resize', () => this.screen?.resize?.(innerWidth, innerHeight, Math.min(devicePixelRatio, 2)));
-    const tick = (now: number): void => { requestAnimationFrame(tick); const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now; this.input.poll(now); this.screen?.frame?.(now, dt); };
+    this.root.append(this.layer, this.toast);
+    this.applyMotion();
+    void learnKeyboardLayout();
+    this.input.onNav = (n, r) => this.nav(n, r);
+    addEventListener('resize', () => this.resize());
+    // Browsers only allow sound after the player has done something.
+    const wake = (): void => { void this.audio?.resume(); };
+    addEventListener('pointerdown', wake); addEventListener('keydown', wake);
+    makeAudio().then((a) => { this.audio = a; this.applyVolume(); }).catch((e: unknown) => console.warn('sound unavailable', e));
+    const tick = (now: number): void => {
+      requestAnimationFrame(tick);
+      const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now;
+      this.input.poll(now);
+      this.screen?.frame?.(now, dt);
+    };
     requestAnimationFrame(tick);
-    const cpu = new URLSearchParams(location.search).get('cpu');
-    if (cpu) { const [a, b] = cpu.split(',').map(Number); await this.fight(a, b); } else this.menu();
+
+    const room = this.query.get('room')?.toUpperCase().replace(/[^A-Z0-9]/g, '') ?? '';
+    const enter = (): void => {
+      if (this.query.get('cpu')) this.debugFight();
+      else if (room) void this.openRoom(room);
+      else this.title();
+    };
+    const touchOnly = matchMedia('(hover: none) and (pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+    if (touchOnly && !navigator.getGamepads?.().some(Boolean)) this.show(touchScreen(enter)); else enter();
   }
-  private show(s: Screen): void { this.screen?.dispose?.(); this.root.replaceChildren(s.el); this.screen = s; s.enter?.(); s.resize?.(innerWidth, innerHeight, Math.min(devicePixelRatio, 2)); }
-  private list(title: string, items: [string, () => void][]): Screen {
-    const el = document.createElement('div'); el.style.padding = '48px';
-    const h = document.createElement('h1'); h.textContent = title; el.append(h);
-    for (const [t, f] of items) { const b = document.createElement('button'); b.textContent = t; b.onclick = f; b.style.cssText = 'display:block;margin:8px 0;padding:8px 16px;font:inherit'; el.append(b); }
-    return { el };
+
+  // ------------------------------------------------------------------------------------ plumbing
+  private show(s: Screen, keepStage = false): void {
+    this.trip++;
+    this.pauseEl = null; this.input.capture = null; this.input.setFighting(false);
+    this.screen?.dispose?.();
+    if (!keepStage) this.dropStage();
+    this.screen = s;
+    this.layer.replaceChildren(s.el);
+    if (s.enter) s.enter();
+    if (!s.el.contains(document.activeElement)) focusFirst(s.el);
+    this.resize();
   }
-  private menu(): void { this.input.setFighting(false); this.show(this.list('CAGEWORK', [['Practice', () => this.pick()]])); }
-  private pick(a?: number): void {
-    this.show(this.list(a === undefined ? 'Your fighter' : 'Opponent', ROSTER.map((f, i): [string, () => void] => [`${f.first} ${f.last}, ${f.style.archetype}`, () => { if (a === undefined) this.pick(i); else void this.fight(a, i); }]).filter((_, i) => a === undefined || (i !== a && ROSTER[i].weightClass === ROSTER[a].weightClass))));
+  private dropStage(): void { this.stage?.renderer.dispose(); this.stage?.canvas.remove(); this.stage = null; }
+  private resize(): void { this.screen?.resize?.(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2)); }
+  private applyMotion(): void { document.documentElement.classList.toggle('calm', reducedMotion(this.settings)); }
+  private applyVolume(): void { this.audio?.setVolume('master', this.settings.master); this.audio?.setVolume('crowd', this.settings.crowd); }
+  private change(p: Partial<Settings>): void {
+    this.settings = { ...this.settings, ...p }; saveSettings(this.settings);
+    this.applyMotion(); this.applyVolume();
+    if (p.quality) this.stage?.renderer.setQuality(p.quality);
   }
-  private async fight(a: number, b: number): Promise<void> {
-    const canvas = document.createElement('canvas'), hud = document.createElement('pre'), el = document.createElement('div');
-    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; hud.style.cssText = 'position:absolute;left:12px;top:0'; el.append(canvas, hud);
-    const renderer = await makeRenderer(canvas, { quality: 'medium' });
-    await renderer.load([a, b]);
-    const session = new LocalSession({ ...DEFAULT_CONFIG, seed: 7, weightClass: ROSTER[a].weightClass, fighters: [a, b] }, { opponent: () => NEUTRAL_INPUT });
-    const run = new FightRunner(session, renderer, this.input, await makeAudio(), {
-      onFrame: (s: MatchState) => { hud.textContent = `R${s.round} ${Math.floor(s.clock / 60)}  stamina ${s.fighters.map((f) => f.stamina.toFixed(2)).join(' / ')}  pos ${s.grapple.pos}`; },
-      onOver: () => this.menu(),
+  private say(text: string): void { this.toast.textContent = text; this.toast.hidden = false; clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => { this.toast.hidden = true; }, 6000); }
+
+  private nav(n: NavIntent, repeat: boolean): boolean {
+    const root = this.pauseEl ?? this.screen?.el;
+    if (!root) return false;
+    if (n === 'pause' && !this.pauseEl) return this.screen?.nav?.(n, repeat) ?? false;
+    if (n === 'pause' || n === 'back') {
+      if (repeat) return true;
+      const b = root.querySelector<HTMLElement>('[data-back]');
+      if (!b) return false;
+      this.audio?.ui('back'); b.click(); return true;
+    }
+    if (this.input.fighting) return false;
+    if (!this.pauseEl && this.screen?.nav?.(n, repeat)) return true;
+    if (n === 'confirm') {
+      const e = document.activeElement;
+      if (repeat || !(e instanceof HTMLElement) || !root.contains(e)) return false;
+      // Text fields handle their own Enter key.
+      if (e.matches('input:not([type=range])')) return false;
+      this.audio?.ui('confirm'); e.click(); return true;
+    }
+    if (n === 'tabPrev' || n === 'tabNext') return false;
+    if (adjust(n)) return true;
+    if (moveFocus(root, n)) { if (!repeat) this.audio?.ui('move'); return true; }
+    return false;
+  }
+
+  // ------------------------------------------------------------------------------------ menus
+  private title(notice?: string): void {
+    this.closeRoom();
+    const pool = fightersIn(pickOne([WeightClass.Lightweight, WeightClass.Heavyweight])), a = pickOne(pool), b = pickOne(pool.filter((i) => i !== a));
+    this.show(titleScreen({
+      friend: () => this.join(''), cpu: () => this.cpuSetup(), lessons: () => void this.lessons(), practice: () => void this.gym(),
+      controls: () => this.show(controlsScreen(this.input, () => this.title())),
+      settings: () => this.show(settingsScreen(this.settings, (p) => this.change(p), () => this.title())),
+    }, this.preview, [a, b], notice));
+  }
+  private cpuSetup(): void { this.show(cpuScreen(this.cpu, (s) => { this.cpu = s; }, () => this.pickBoth(() => this.cpuSetup(), 'The CPU', (f) => this.cpuTape(f)), () => this.title())); }
+
+  /** Choose your own fighter, then the other one. */
+  private pickBoth(back: () => void, other: string, done: (f: [number, number]) => void): void {
+    const m: SelectModel = { weightClass: WeightClass.Lightweight, picks: [fightersIn(WeightClass.Lightweight)[0], null], active: 0, who: ['You', other], heading: 'Choose your fighter', canChangeWeight: true, confirm: 'Lock in', back: 'Back' };
+    const act = {
+      weight: (w: WeightClass): void => { m.weightClass = w; m.picks = [fightersIn(w)[0], null]; m.active = 0; m.heading = 'Choose your fighter'; m.canChangeWeight = true; s.update(m); },
+      choose: (i: number): void => { m.picks[m.active!] = i; s.update(m); },
+      confirm: (): void => {
+        if (m.active === 0) { m.active = 1; m.heading = 'Choose the opponent'; m.canChangeWeight = false; m.picks[1] = fightersIn(m.weightClass).find((i) => i !== m.picks[0])!; s.update(m); return; }
+        done([m.picks[0]!, m.picks[1]!]);
+      },
+      back: (): void => { if (m.active === 1) { m.active = 0; m.picks[1] = null; m.heading = 'Choose your fighter'; m.canChangeWeight = true; s.update(m); } else back(); },
+    };
+    const s = selectScreen(m, act, this.preview);
+    this.show(s);
+  }
+  private cpuTape(f: [number, number]): void {
+    const go = (): void => void this.cpuFight(f, newSeed());
+    this.show(tapeScreen({ fighters: f, rounds: this.cpu.rounds, roundSeconds: this.cpu.roundSeconds, units: this.settings.units, confirm: 'Start the fight', status: '', back: 'Change fighters', tags: ['you', 'CPU'] }, { confirm: go, back: () => this.pickBoth(() => this.cpuSetup(), 'The CPU', (x) => this.cpuTape(x)) }, this.preview));
+  }
+
+  // ------------------------------------------------------------------------------------ fights
+  /** Loads if needed, then runs `session` until it is over. */
+  private async fight(f: [number, number], make: () => MatchSession, x: FightExtras): Promise<void> {
+    const key = f.join();
+    if (this.stage?.fighters !== key) {
+      const load = loadingScreen(`${ROSTER[f[0]].last} against ${ROSTER[f[1]].last}`, pickOne(TIPS));
+      this.show(load);
+      const trip = this.trip, stale = (): boolean => trip !== this.trip;
+      try {
+        await this.preview.release();
+        if (stale()) return;
+        const canvas = h('canvas', { 'aria-label': 'The fight' });
+        // The renderer measures its canvas, so it has to be in the page from the start.
+        canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;visibility:hidden';
+        load.el.append(canvas);
+        const renderer = await makeRenderer(canvas, { quality: this.settings.quality, reducedMotion: reducedMotion(this.settings) });
+        if (stale()) { renderer.dispose(); return; }
+        renderer.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
+        await renderer.load(f, (p) => { if (!stale()) load.progress(p); });
+        if (stale()) { renderer.dispose(); return; }
+        canvas.style.cssText = '';
+        this.stage = { canvas, renderer, fighters: key };
+      } catch (e) {
+        console.error(e);
+        if (!stale()) load.fail('The 3D view would not start. It needs WebGL 2: update your browser, or turn hardware acceleration on in its settings.', () => void this.fight(f, make, x), () => x.quit());
+        return;
+      }
+    }
+    this.runFight(make(), x);
+  }
+  private runFight(session: MatchSession, x: FightExtras): void {
+    const { canvas, renderer } = this.stage!, el = h('main', { class: 'fight' }, canvas);
+    const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice });
+    el.append(hud.el);
+    const extra = x.overlay?.(el);
+    const run = new FightRunner(session, renderer, this.input, () => this.audio, {
+      onFrame: (s, events, dt) => { hud.update(s, events, dt); extra?.frame?.(s, events, dt); },
+      onOver: (final) => { if (this.screen === screen) x.onOver(final); },
     });
-    this.input.onNav = (n) => { if (n === 'pause') { this.menu(); return true; } return false; };
-    this.show({ el, frame: (n, dt) => run.frame(n, dt), resize: (w, h, d) => renderer.resize(w, h, d), dispose: () => { run.dispose(); renderer.dispose(); } });
+    const pause = (): void => {
+      if (session instanceof LocalSession) session.paused = true;
+      this.input.setFighting(false);
+      const resume = (): void => { this.pauseEl?.remove(); this.pauseEl = null; if (session instanceof LocalSession) session.paused = false; this.input.setFighting(true); };
+      const inner = (title: string, kids: HTMLElement[]): void => { box.replaceChildren(h('h1', {}, title), h('div', { class: 'stack' }, kids)); box.querySelector<HTMLElement>('button')?.focus(); };
+      const box = h('div', { class: 'box' }), online = session.status.online;
+      const sub = (make: (back: () => void) => Screen): void => {
+        const s = make(() => { s.dispose?.(); s.el.remove(); this.pauseEl = over; menu(); });
+        el.append(s.el); this.pauseEl = s.el; focusFirst(s.el);
+      };
+      const menu = (): void => inner(online ? 'The fight is still on' : 'Paused', [
+        button(online ? 'Back to the fight' : 'Resume', resume, { class: 'main', data: { back: 1 } }),
+        ...(extra?.menu ?? []).map(([t, f]) => button(t, () => { resume(); f(); })),
+        ...(extra?.settings ? [extra.settings()] : []),
+        button('Controls', () => sub((b) => controlsScreen(this.input, b))),
+        button('Settings', () => sub((b) => settingsScreen(this.settings, (p) => this.change(p), b))),
+        button(online ? 'Forfeit the fight' : x.practice ? 'Leave the gym' : 'Leave the fight', () => { if (!online) { x.quit(); return; } inner('Forfeit?', [h('p', {}, 'Your opponent gets the win.'), button('Keep fighting', resume, { class: 'main', data: { back: 1 } }), button('Forfeit', () => { resume(); this.lobby?.forfeit(); })]); }),
+      ]);
+      const over = h('div', { class: 'overlay', role: 'dialog', 'aria-label': 'Paused' }, box);
+      el.append(over); this.pauseEl = over; menu();
+    };
+    const screen: Screen = {
+      el,
+      frame: (now, dt) => run.frame(now, dt),
+      nav: (n) => { if (n === 'pause') { pause(); return true; } return true; },
+      resize: (w, hh, d) => renderer.resize(w, hh, d),
+      dispose: () => { extra?.dispose?.(); run.dispose(); },
+    };
+    this.show(screen, true);
     this.input.setFighting(true);
   }
+
+  private async cpuFight(f: [number, number], seed: number, o: { auto?: boolean; intro?: boolean; speed?: number } = {}): Promise<void> {
+    const config: MatchConfig = { seed, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: this.cpu.rounds, roundSeconds: this.cpu.roundSeconds, intro: o.intro ?? true };
+    const make = (): MatchSession => {
+      const red = createCpu(1, this.cpu.level, seed ^ 0x5bd1e995);
+      const blue = o.auto ? createCpu(0, this.cpu.level, seed) : null;
+      const session = new LocalSession(config, { opponent: (s) => red.think(s), speed: o.speed, self: blue ? (s) => blue.think(s) : undefined });
+      // Tests read the state on screen. Only ever set for fights started from the debug address.
+      if (this.query.has('cpu')) (window as unknown as { cagework: unknown }).cagework = session;
+      return session;
+    };
+    const back = (): void => this.pickBoth(() => this.cpuSetup(), 'The CPU', (x) => this.cpuTape(x));
+    await this.fight(f, make, {
+      quit: () => this.title(),
+      onOver: (final) => {
+        const m: ResultsModel = { rematch: 'Rematch', status: '' };
+        this.show(resultsScreen(final, { rematch: () => void this.cpuFight(f, newSeed(), o), select: back, leave: () => this.title() }, m, 'Main menu'), true);
+      },
+    });
+  }
+  private async gym(): Promise<void> { const { openGym } = await import('./practice'); openGym(this.practiceHost()); }
+  private async lessons(): Promise<void> { const { openLessons } = await import('./practice'); openLessons(this.practiceHost()); }
+  private practiceHost(): PracticeHost {
+    return {
+      input: this.input, preview: this.preview, title: () => this.title(), show: (s) => this.show(s),
+      pick: (back, done) => this.pickBoth(back, 'Partner', done),
+      fight: (f, make, overlay) => this.fight(f, make, { quit: () => this.title(), onOver: () => this.title(), overlay, practice: true }),
+    };
+  }
+
+  /** `?cpu=0,1` for development and tests: straight into a local fight. Speed never applies online. */
+  private debugFight(): void {
+    const q = this.query, num = (k: string, d: number): number => { const v = Number(q.get(k)); return q.has(k) && Number.isFinite(v) ? v : d; };
+    const [a, b] = q.get('cpu')!.split(',').map(Number), ok = (i: number): boolean => Number.isInteger(i) && i >= 0 && i < ROSTER.length;
+    if (!ok(a) || !ok(b)) { this.title(); return; }
+    this.cpu = { level: Math.max(0, Math.min(3, num('level', 1))) as Level, rounds: num('rounds', 3) as 1 | 3 | 5, roundSeconds: Math.max(5, num('secs', 300)) };
+    void this.cpuFight([a, b], num('seed', 7), { auto: q.has('auto'), intro: q.has('intro'), speed: Math.max(0.1, Math.min(40, num('speed', 1))) });
+  }
+
+  // ------------------------------------------------------------------------------------ online
+  private join(code: string, problem?: string): void {
+    this.closeRoom();
+    const s: JoinScreen = joinScreen(this.settings.name, code, {
+      create: (name) => { this.change({ name }); s.busy('Opening a room'); void this.connect(s, (l) => l.create(name)); },
+      join: (c, name) => { this.change({ name }); s.busy(`Joining ${c}`); void this.connect(s, (l) => l.join(c, name)); },
+      back: () => this.title(),
+    });
+    this.show(s);
+    if (problem) s.error(problem);
+  }
+  /** Following an invite link. With a name already saved there is nothing to ask. */
+  private async openRoom(code: string): Promise<void> {
+    this.join(code);
+    if (!this.settings.name) return;
+    const s = this.screen as JoinScreen; s.busy(`Joining ${code}`);
+    await this.connect(s, (l) => l.join(code, this.settings.name));
+  }
+  private async connect(s: JoinScreen, how: (l: LobbyClient) => Promise<LobbyView>): Promise<void> {
+    const trip = this.trip;
+    let lobby: LobbyClient | null = null;
+    try {
+      lobby = await makeLobby();
+      if (!lobby) throw new Error('no network module');
+      this.lobby = lobby;
+      this.lobbyOff = [lobby.on('view', (v) => this.onView(v)), lobby.on('match', (m) => this.onMatch(m)), lobby.on('error', (e) => this.onLobbyError(e))];
+      const v = await how(lobby);
+      if (trip !== this.trip && this.lobby !== lobby) { lobby.leave(); return; }
+      this.onView(v);
+    } catch (e) {
+      if (this.lobby === lobby) { this.lobbyOff.forEach((f) => f()); this.lobbyOff = []; this.lobby = null; }
+      if (trip !== this.trip) return;
+      const code = (e as { code?: LobbyError }).code;
+      if (!code) console.error(e);
+      s.error(LOBBY_TEXT[code ?? 'server-unreachable']);
+    }
+  }
+  private closeRoom(): void {
+    this.lobbyOff.forEach((f) => f()); this.lobbyOff = [];
+    this.lobby?.leave(); this.lobby = null; this.view = null; this.online = null;
+    this.setUrl(null);
+  }
+  /** Keeping the code in the address means a reload walks back into the same room. */
+  private setUrl(code: string | null): void {
+    const u = new URL(location.href), had = u.searchParams.get('room');
+    if (had === code) return;
+    if (code) u.searchParams.set('room', code); else u.searchParams.delete('room');
+    history.replaceState(null, '', u);
+  }
+  private onLobbyError(e: LobbyError): void {
+    if (e === 'opponent-left') { this.say(LOBBY_TEXT[e]); return; }
+    const code = this.view?.code ?? '';
+    if (e === 'replaced' || e === 'kicked-idle' || !this.view) { this.title(LOBBY_TEXT[e]); return; }
+    this.join(code, LOBBY_TEXT[e]);
+  }
+  private names(v: LobbyView): [string, string] { return [v.players[0]?.name ?? 'Blue corner', v.players[1]?.name ?? 'Red corner']; }
+
+  private onView(v: LobbyView): void {
+    if (!this.lobby) return;
+    this.view = v; this.setUrl(v.code);
+    const cur = this.online;
+    switch (v.stage) {
+      case 'waiting': {
+        if (cur?.kind === 'lobby') { cur.s.update(v); return; }
+        const s = lobbyScreen(v, { leave: () => this.title(), rounds: (rounds) => this.lobby?.configure({ rounds }), length: (roundSeconds) => this.lobby?.configure({ roundSeconds }) });
+        this.online = { kind: 'lobby', s }; this.show(s); return;
+      }
+      case 'select': {
+        const m = this.selectModel(v);
+        if (cur?.kind === 'select') { cur.s.update(m); return; }
+        this.locked = false;
+        const s = selectScreen(m, {
+          weight: (weightClass) => this.lobby?.configure({ weightClass }),
+          choose: (i) => { if (this.view && !this.view.players[this.view.you]?.ready) this.lobby?.pickFighter(i); },
+          confirm: () => { const me = this.view?.players[this.view.you]; if (me && me.fighter >= 0) this.lobby?.setReady(!me.ready); },
+          back: () => this.title(),
+        }, this.preview);
+        this.online = { kind: 'select', s }; this.show(s);
+        // Arrive with someone selected, so the screen is never empty.
+        if (v.players[v.you]?.fighter === -1) this.lobby.pickFighter(fightersIn(v.weightClass)[v.you]);
+        return;
+      }
+      case 'confirm': {
+        const f = v.players.map((p) => p?.fighter ?? 0) as [number, number], key = `${f.join()}|${v.rounds}|${v.roundSeconds}`;
+        const mine = v.players[v.you]?.ready ?? false, theirs = v.players[1 - v.you]?.ready ?? false, them = this.names(v)[1 - v.you];
+        const part = { confirm: mine ? null : 'Accept the fight', status: mine ? `Waiting for ${them}` : theirs ? `${them} has accepted` : '' };
+        if (cur?.kind === 'tape' && cur.key === key) { cur.s.update(part); return; }
+        const s = tapeScreen({ fighters: f, rounds: v.rounds, roundSeconds: v.roundSeconds, units: this.settings.units, back: 'Change fighters', tags: this.names(v), ...part }, { confirm: () => this.lobby?.setReady(true), back: () => this.lobby?.setReady(false) }, this.preview);
+        this.online = { kind: 'tape', s, key }; this.show(s); return;
+      }
+      case 'fighting': return; // on('match') brings the session
+      case 'results': if (cur?.kind === 'results') cur.s.update(this.resultsModel(v)); return;
+    }
+  }
+  private selectModel(v: LobbyView): SelectModel {
+    const names = this.names(v), me = v.players[v.you], them = v.players[1 - v.you], pickOf = (i: 0 | 1): number | null => { const f = v.players[i]?.fighter ?? -1; return f >= 0 ? f : null; };
+    const ready = me?.ready ?? false;
+    return {
+      weightClass: v.weightClass, picks: [pickOf(0), pickOf(1)], active: ready ? null : v.you, who: names, heading: 'Choose your fighter', canChangeWeight: v.you === 0 && !ready,
+      confirm: ready ? 'Change my mind' : me && me.fighter >= 0 ? 'Lock in' : null, back: 'Leave room',
+      status: ready ? `Waiting for ${names[1 - v.you]} to lock in` : them?.ready ? `${names[1 - v.you]} is locked in` : v.you === 1 ? `${names[0]} sets the weight class` : '',
+    };
+  }
+  private resultsModel(v: LobbyView): ResultsModel {
+    const me = v.players[v.you], them = v.players[1 - v.you], other = this.names(v)[1 - v.you];
+    return { rematch: !them ? null : me?.rematch ? null : 'Rematch', status: !them ? `${other} has left` : me?.rematch ? `Waiting for ${other}` : them.rematch ? `${other} wants a rematch` : '', score: v.score[0] + v.score[1] > 0 ? `${this.names(v)[0]} ${v.score[0]}, ${this.names(v)[1]} ${v.score[1]}` : undefined };
+  }
+  private onMatch(session: MatchSession): void {
+    this.online = { kind: 'fight' };
+    const names: [string, string] = this.view ? this.names(this.view) : ['Blue corner', 'Red corner'];
+    void this.fight(session.config.fighters, () => session, {
+      tags: names, quit: () => this.title(),
+      onOver: (final) => {
+        const v = this.view; if (!v) { this.title(); return; }
+        const s = resultsScreen(final, { rematch: () => this.lobby?.requestRematch(), select: () => this.lobby?.backToSelect(), leave: () => this.title() }, this.resultsModel(v), 'Leave room');
+        this.online = { kind: 'results', s }; this.show(s, true);
+        // The room may have moved on while the last seconds played out here.
+        if (v.stage !== 'results' && v.stage !== 'fighting') this.onView(v);
+      },
+    });
+  }
+}
+/** What practice needs from the shell. */
+export interface PracticeHost {
+  input: InputManager; preview: PreviewHost; title(): void; show(s: Screen): void;
+  pick(back: () => void, done: (f: [number, number]) => void): void;
+  fight(f: [number, number], make: () => MatchSession, overlay: NonNullable<FightExtras['overlay']>): Promise<void>;
 }

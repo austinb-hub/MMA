@@ -1,0 +1,149 @@
+/** Six lessons. Each step names one thing, shows the keys for it, sets the scene and watches for it to happen. */
+import type { InputFrame } from '../shared/input';
+import { Btn, NEUTRAL_INPUT } from '../shared/input';
+import type { MatchState, SimEvent } from '../shared/state';
+import { ActionKind, HitResult, MatchPhase, Mode, Move, Pos, Region, StrikeId as S, Sub } from '../shared/ids';
+import { secs } from '../shared/constants';
+import { ROSTER } from '../data/roster';
+import { createMatch, type MatchConfig } from '../sim';
+import { POSITIONS } from '../sim/grapple';
+import { button, h } from '../ui/dom';
+import { comboKeys, keys } from '../ui/hints';
+import type { InputManager } from '../input';
+import type { PracticeHost } from './app';
+import { LocalSession } from './localSession';
+import { heal, putInPosition, putInSub, standApart } from './situations';
+
+/** You are always fighter 0, in the blue corner. */
+interface Step {
+  say: string;
+  /** Btn bits and direction to show as keys. */
+  keys?: [number, number?, number?][];
+  scene?: (s: MatchState) => void;
+  partner?: (s: MatchState) => InputFrame;
+  /** Seen in the events of this tick or in the state after it. `n` counts what `tally` has seen this step. */
+  done: (s: MatchState, e: SimEvent[], memo: { n: number; t: number }) => boolean;
+}
+export interface Lesson { id: string; title: string; about: string; fighters: [number, number]; steps: Step[] }
+
+const { LeadPunch: LP, RearPunch: RP, LeadKick: LK, RearKick: RK, Body: B, Mod: M, Power: P, Guard: G, Head: H, Grapple: GR, Sub: SU, Burst: X, Disengage: D } = Btn;
+const still = (): InputFrame => NEUTRAL_INPUT;
+const tap = (b: number, every: number, mx = 0) => (s: MatchState): InputFrame => ({ b: s.phaseT % every === 0 ? b : 0, mx, mz: 0 });
+const landed = (e: SimEvent[], id: S | null): boolean => e.some((x) => x.type === 'contact' && x.who === 0 && (id === null || x.strike === id) && (x.result === HitResult.Clean || x.result === HitResult.Partial || x.result === HitResult.Blocked));
+const count = (m: { n: number }, hit: boolean, want: number): boolean => { if (hit) m.n++; return m.n >= want; };
+const close = (z: number) => (s: MatchState): void => standApart(s, z);
+/** Walks you down, then throws: enough warning to learn the timing. */
+const thrower = (b: number, every: number) => (s: MatchState): InputFrame => {
+  const [me, him] = s.fighters, d = Math.hypot(me.x - him.x, me.z - him.z), k = s.phaseT % every;
+  return { b: k === 0 && d < 1.7 ? b : 0, mx: d > 1.25 ? 90 : d < 1.05 ? -60 : 0, mz: 0 };
+};
+const metHis = (e: SimEvent[], r: HitResult[]): boolean => e.some((x) => x.type === 'contact' && x.who === 1 && r.includes(x.result));
+const moved = (e: SimEvent[], who: number, move?: Move): boolean => e.some((x) => x.type === 'grapple' && x.who === who && x.outcome === 'success' && (move === undefined || x.move === move));
+
+export const LESSONS: readonly Lesson[] = [
+  { id: 'striking', title: 'Hands and feet', about: 'Straight punches, hooks, kicks, and why distance decides which one you get.', fighters: [0, 1], steps: [
+    { say: 'Walk him down. Moving toward him is always toward him, wherever he is.', keys: [[0, 1]], partner: still, scene: close(2.2), done: (s) => Math.hypot(s.fighters[0].x - s.fighters[1].x, s.fighters[0].z - s.fighters[1].z) < 1.35 },
+    { say: 'Land three jabs. It is the fastest thing you have and it costs almost nothing.', keys: [[LP]], partner: still, done: (_s, e, m) => count(m, landed(e, S.Jab), 3) },
+    { say: 'Jab, then cross. Press the second as the first lands and the hips carry it.', keys: [[LP], [RP]], partner: still, done: (s, e) => landed(e, S.Cross) && s.fighters[0].action.combo > 0 },
+    { say: 'Bend the arm for a hook. Up close the same keys give you an elbow.', keys: [[M | LP]], partner: still, done: (_s, e) => landed(e, S.LeadHook) || landed(e, S.LeadElbow) },
+    { say: 'Go to the body. It empties his lungs and takes his legs in the later rounds.', keys: [[B | RP]], partner: still, done: (_s, e, m) => count(m, e.some((x) => x.type === 'contact' && x.who === 0 && x.region === Region.Body), 2) },
+    { say: 'Kick the leg. Two or three are nothing. Ten are a problem.', keys: [[RK]], partner: still, done: (_s, e, m) => count(m, landed(e, S.RearLowKick) || landed(e, S.CalfKick), 2) },
+    { say: 'A straight front kick keeps him where you want him.', keys: [[M | RK]], partner: (s) => ({ b: 0, mx: Math.hypot(s.fighters[0].x - s.fighters[1].x, s.fighters[0].z - s.fighters[1].z) > 1.2 ? 70 : 0, mz: 0 }), scene: close(1.4), done: (_s, e) => landed(e, S.RearTeep) || landed(e, S.LeadTeep) },
+    { say: 'Now commit. Holding power up high throws a head kick. Miss it and you will feel it.', keys: [[P | RK]], partner: still, scene: close(0.7), done: (_s, e) => landed(e, S.RearHeadKick) },
+  ] },
+  { id: 'defence', title: 'Not getting hit', about: 'Guard, parries, slips and checks. Everything here is about when.', fighters: [0, 1], steps: [
+    { say: 'Hold your guard up and let three punches hit your arms.', keys: [[G]], partner: thrower(RP, 90), scene: close(0.8), done: (_s, e, m) => count(m, metHis(e, [HitResult.Blocked, HitResult.Parried]), 3) },
+    { say: 'Do not hold it this time. Tap guard just as the jab arrives and you knock it aside.', keys: [[G]], partner: thrower(LP, 100), scene: close(0.8), done: (_s, e) => metHis(e, [HitResult.Parried]) },
+    { say: 'Slip to the side. Your head moves off the line and he hits nothing.', keys: [[H, 0, -1]], partner: thrower(RP, 100), scene: close(0.8), done: (_s, e, m) => count(m, metHis(e, [HitResult.Slipped]), 2) },
+    { say: 'He is kicking your lead leg. Lift the shin into it.', keys: [[G | LK]], partner: thrower(RK, 120), scene: close(0.85), done: (_s, e) => metHis(e, [HitResult.Checked]) },
+    { say: 'He is going to the body now. Bring the guard down to your ribs.', keys: [[G | B]], partner: thrower(RP | B, 100), scene: close(0.8), done: (_s, e, m) => count(m, metHis(e, [HitResult.Blocked, HitResult.Caught]), 2) },
+    { say: 'Duck under, then punch from down there. That is an uppercut.', keys: [[H, 1], [RP]], partner: thrower(LP | M, 120), scene: close(0.75), done: (_s, e) => landed(e, S.RearUppercut) || landed(e, S.LeadUppercut) },
+    { say: 'Explode backwards out of range when it gets hot.', keys: [[X, -1]], partner: thrower(LP, 80), scene: close(0.75), done: (s) => s.fighters[0].action.kind === ActionKind.Burst && Math.abs(s.fighters[0].action.dir) > 1.5 && s.fighters[0].action.dir < 5 },
+  ] },
+  { id: 'clinch', title: 'The clinch', about: 'Tying up, fighting for position, knees, and getting out.', fighters: [5, 6], steps: [
+    { say: 'Step in and tie him up.', keys: [[GR]], partner: still, scene: close(0.62), done: (s) => s.grapple.pos !== 0 && s.grapple.move === 0 },
+    { say: 'Pummel inside for a better hold. In the clinch, right means forward and left means back out.', keys: [[GR, 1]], partner: still, scene: (s) => putInPosition(s, Pos.CollarTie, 0), done: (_s, e) => moved(e, 0) },
+    { say: 'Take the double collar tie: both hands behind his head.', keys: [[M | GR, 1]], partner: still, scene: (s) => putInPosition(s, Pos.CollarTie, 0), done: (s) => s.grapple.pos === Pos.ThaiClinch && s.grapple.move === 0 },
+    { say: 'Now the knees. Land two.', keys: [[RK]], partner: still, scene: (s) => putInPosition(s, Pos.ThaiClinch, 0), done: (_s, e, m) => count(m, e.some((x) => x.type === 'contact' && x.who === 0), 2) },
+    { say: 'He has you now. Hold guard to fight his hands, then push off.', keys: [[G], [D]], partner: still, scene: (s) => putInPosition(s, Pos.CollarTie, 1), done: (s) => s.grapple.pos === Pos.None },
+  ] },
+  { id: 'takedowns', title: 'Takedowns', about: 'Shooting behind punches, finishing, and stuffing his.', fighters: [2, 0], steps: [
+    { say: 'Shoot for both legs from just outside punching range.', keys: [[B | GR]], partner: still, scene: close(0.72), done: (s) => s.grapple.pos === Pos.DoubleLegShot && s.grapple.move === 0 },
+    { say: 'You are in on his hips. Drive through him.', keys: [[GR, 1]], partner: still, scene: (s) => putInPosition(s, Pos.DoubleLegShot, 0), done: (s) => s.grapple.pos !== 0 && !POSITIONS[s.grapple.pos].standing && s.grapple.top === 0 },
+    { say: 'Do it properly: make him worry about a punch, then shoot. Jab, then change levels.', keys: [[LP], [B | GR]], partner: (s) => ({ b: G, mx: 0, mz: s.tick % 200 < 100 ? 40 : -40 }), scene: close(0.75), done: (s, e, m) => { if (landed(e, null)) m.t = s.tick; return m.t > 0 && s.tick - m.t < 90 && s.grapple.pos !== 0; } },
+    { say: 'From the clinch, trip him. Up or down picks the side.', keys: [[GR, 0, 1]], partner: still, scene: (s) => putInPosition(s, Pos.BodyLock, 0), done: (s) => s.grapple.pos !== 0 && !POSITIONS[s.grapple.pos].standing && s.grapple.top === 0 },
+    { say: 'Your turn to defend. When he shoots, throw your hips back.', keys: [[D], [GR, -1]], partner: (s) => { const d = Math.hypot(s.fighters[0].x - s.fighters[1].x, s.fighters[0].z - s.fighters[1].z); return { b: s.phaseT % 150 === 60 && d < 1.7 ? B | GR : 0, mx: d > 1.35 ? 80 : 0, mz: 0 }; }, scene: close(0.72), done: (s) => s.grapple.pos === Pos.SprawlPos },
+  ] },
+  { id: 'ground', title: 'On the floor', about: 'Passing, punching, making space and getting back up.', fighters: [6, 7], steps: [
+    { say: 'You are in his guard. Work a knee through to half guard.', keys: [[GR, 1]], partner: still, scene: (s) => putInPosition(s, Pos.FullGuard, 0), done: (s) => s.grapple.pos === Pos.HalfGuard && s.grapple.move === 0 },
+    { say: 'Keep passing until you have side control or mount.', keys: [[GR, 1], [GR, 0, 1]], partner: still, scene: (s) => putInPosition(s, Pos.HalfGuard, 0), done: (s) => s.grapple.top === 0 && s.grapple.move === 0 && [Pos.SideControl, Pos.Mount, Pos.KneeOnBelly].includes(s.grapple.pos) },
+    { say: 'Posture up by leaning back, then punch. Room makes it hurt, and gives him room to move.', keys: [[0, -1], [RP]], partner: still, scene: (s) => putInPosition(s, Pos.Mount, 0), done: (_s, e, m) => count(m, e.some((x) => x.type === 'contact' && x.who === 0), 4) },
+    { say: 'Now you are on your back. Hold guard and push away until you have space, then get your legs back in.', keys: [[G, -1], [GR, -1]], partner: still, scene: (s) => putInPosition(s, Pos.SideControl, 1), done: (s) => s.grapple.move === 0 && [Pos.FullGuard, Pos.HalfGuard, Pos.ClosedGuard, Pos.ButterflyGuard, Pos.Turtle, Pos.None].includes(s.grapple.pos) },
+    { say: 'Stand up. Make space first and it goes much better.', keys: [[G, -1], [D]], partner: still, scene: (s) => putInPosition(s, Pos.FullGuard, 1), done: (s) => s.grapple.pos === Pos.None && s.fighters[0].mode === Mode.Standing },
+    { say: 'When he tries something, answer like with like. He goes forward, so hold guard and forward.', keys: [[G, 1]], partner: (s) => ({ b: s.phaseT % 160 === 30 ? GR : 0, mx: 127, mz: 0 }), scene: (s) => putInPosition(s, Pos.FullGuard, 1), done: (_s, e) => e.some((x) => x.type === 'grapple' && x.who === 1 && x.outcome === 'fail') },
+  ] },
+  { id: 'subs', title: 'Submissions', about: 'Reading a grip, squeezing at the right time, and getting out of one.', fighters: [3, 1], steps: [
+    { say: 'You have his back. Go for the choke.', keys: [[SU, 1]], partner: still, scene: (s) => putInPosition(s, Pos.BackControl, 0), done: (s) => s.grapple.sub.id !== 0 && s.grapple.sub.attacker === 0 },
+    { say: 'The square is your grip, the ring is his defence. Steer the square away from the ring, let it settle, then hold to squeeze.', keys: [[0, 1], [SU]], partner: still, scene: (s) => putInSub(s, Sub.RearNakedChoke, Pos.BackControl, 0, 0, 0.35), done: (s) => s.grapple.sub.tightness > 0.6 },
+    { say: 'He chases your grip now. Move, settle, squeeze, move again. Finish it.', keys: [[SU]], partner: (s) => { const u = s.grapple.sub; return { b: 0, mx: Math.round(u.ax * 80), mz: Math.round(u.ay * 80) }; }, scene: (s) => putInSub(s, Sub.RearNakedChoke, Pos.BackControl, 0, 0, 0.45), done: (s) => s.phase === MatchPhase.Stopped && s.winner === 0 },
+    { say: 'Your turn to survive. Keep the ring over the square, and explode only while it is covered.', keys: [[X]], partner: (s) => { const k = Math.floor(s.phaseT / 110) % 4, c = [[100, 0], [0, 100], [-100, 0], [0, -100]][k]; return { b: s.phaseT % 110 > 45 ? SU : 0, mx: c[0], mz: c[1] }; }, scene: (s) => putInSub(s, Sub.Armbar, Pos.Mount, 1, 1, 0.3), done: (_s, e) => e.some((x) => x.type === 'sub' && x.who === 1 && x.outcome === 'escaped') },
+  ] },
+];
+
+export interface LessonFlow { finished(): void; next: (() => void) | null; nextTitle: string; list(): void }
+export function runLesson(host: PracticeHost, l: Lesson, flow: LessonFlow): Promise<void> {
+  const config: MatchConfig = { seed: 23, weightClass: ROSTER[l.fighters[0]].weightClass, fighters: l.fighters, rounds: 1, roundSeconds: 300 };
+  let at = 0, memo = { n: 0, t: 0 }, hold = 0, over = false, session: LocalSession, dirty = true, lost = 0;
+  const build = (): void => { const s = createMatch(config), st = l.steps[Math.min(at, l.steps.length - 1)]; (st.scene ?? ((x: MatchState): void => standApart(x, 0.85)))(s); session.replace(s); lost = 0; };
+  const restart = (): void => { memo = { n: 0, t: 0 }; hold = 0; build(); dirty = true; };
+  const make = (): LocalSession => {
+    session = new LocalSession(config, {
+      opponent: (s) => { const st = l.steps[at]; return over || hold > 0 || !st ? NEUTRAL_INPUT : (st.partner ?? still)(s); },
+      afterTick: (s, e) => {
+        s.clock = s.rules.roundTicks;
+        if (over) return;
+        const st = l.steps[at];
+        if (hold > 0) { if (--hold === 0) { at++; memo = { n: 0, t: 0 }; dirty = true; if (at >= l.steps.length) { over = true; flow.finished(); return; } build(); } return; }
+        const before = memo.n;
+        if (st.done(s, e, memo)) { hold = secs(1.1); dirty = true; return; }
+        if (memo.n !== before) dirty = true;
+        // Nothing in a lesson should wear anyone out or end the session.
+        if (s.tick % 120 === 0) heal(s);
+        if (s.phase !== MatchPhase.Fighting) { if (s.phaseT > secs(2)) restart(); return; }
+        // Wandered out of the situation the step is about: set it up again.
+        const wantsFloor = st.scene !== undefined && isPlaced(st);
+        const drifted = wantsFloor ? s.grapple.pos === 0 : s.grapple.pos !== 0;
+        lost = drifted ? lost + 1 : 0;
+        if (lost > secs(3)) restart();
+      },
+    });
+    build();
+    return session;
+  };
+  return host.fight(l.fighters, make, (el) => {
+    const box = h('section', { class: 'lesson' }), draw = (input: InputManager): void => {
+      if (over) {
+        const go = flow.next ? button(`Next: ${flow.nextTitle}`, flow.next, { class: 'main', data: { first: 1 } }) : button('Fight the CPU', () => host.title(), { class: 'main', data: { first: 1 } });
+        box.replaceChildren(h('h2', {}, 'That is the lot'), h('p', {}, 'You can come back to any of these. The gym is open whenever you want to drill it.'), h('div', { class: 'row', style: 'margin-top:0.9rem' }, go, button('All lessons', flow.list)));
+        box.style.pointerEvents = 'auto'; return;
+      }
+      const st = l.steps[at];
+      box.replaceChildren(h('h2', {}, l.title), h('p', { style: 'font-weight:600' }, hold > 0 ? 'Good.' : st.say),
+        h('p', { class: 'lkeys' }, (st.keys ?? []).map(([b, mx, mz], i) => [i > 0 && h('span', { class: 'soft' }, ' then '), keys(comboKeys(input, b, mx ?? 0, mz ?? 0))])),
+        h('p', { class: 'soft num' }, `Step ${at + 1} of ${l.steps.length}`), h('div', { class: 'steps', 'aria-hidden': 'true' }, l.steps.map((_, i) => h('i', { class: i < at || (i === at && hold > 0) ? 'done' : i === at ? 'now' : '' }))));
+    };
+    el.append(box);
+    let dev = host.input.device;
+    return {
+      frame: () => { if (dirty || dev !== host.input.device) { dirty = false; dev = host.input.device; draw(host.input); if (over) { host.input.setFighting(false); box.querySelector<HTMLElement>('button')?.focus(); } } },
+      menu: [['Set this step up again', restart], ['Skip this step', () => { hold = 1; }], ['All lessons', flow.list]],
+    };
+  });
+}
+/** Steps that start tied up or on the floor. Decided by building one and looking. */
+const placed = new WeakMap<Step, boolean>();
+function isPlaced(st: Step): boolean {
+  let v = placed.get(st);
+  if (v === undefined) { const s = createMatch({ seed: 1, weightClass: 0, fighters: [0, 1], rounds: 1, roundSeconds: 300 }); st.scene?.(s); v = s.grapple.pos !== 0; placed.set(st, v); }
+  return v;
+}
