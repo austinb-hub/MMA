@@ -4,5 +4,5 @@ import { dirname } from 'node:path';
 import { build } from 'esbuild';
 await build({
   entryPoints: ['src/server/index.ts', 'src/server/start.ts'], outdir: dirname(process.argv[2] ?? 'dist/server/index.js'), bundle: true, platform: 'node', target: 'node20', format: 'esm',
-  external: ['node-datachannel', 'ws'], sourcemap: true, logLevel: 'info', legalComments: 'none',
+  external: ['node-datachannel', 'ws'], sourcemap: true, logLevel: 'warning', legalComments: 'none',
 });

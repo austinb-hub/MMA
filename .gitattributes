@@ -1,0 +1,5 @@
+# Windows runs a .bat reliably only with its own line endings, macOS and Linux need theirs. Kept byte for byte.
+*.bat -text
+*.command -text
+*.sh -text
+*.mjs text eol=lf

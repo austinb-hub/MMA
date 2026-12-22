@@ -1,18 +1,23 @@
-# Render blueprint: dashboard.render.com > New > Blueprint > this repository. Free plan.
-# The free instance sleeps after 15 idle minutes; the first visitor then waits about a minute.
+# Render blueprint: the "Deploy to Render" button in README.md, or dashboard.render.com > New > Blueprint > this repository.
+# Free plan. The instance sleeps after 15 minutes without visitors; the next visitor then waits about a minute.
 services:
   - type: web
     name: cagework
     runtime: node
     plan: free
+    # Where the server stands. Pick the one nearest to both players before deploying; it cannot be changed afterwards:
+    # oregon, ohio, virginia, frankfurt, singapore. Render uses oregon when this line is missing.
+    region: oregon
     # Rooms live in memory, so there must be exactly one instance.
     numInstances: 1
+    # A deploy restarts the server and ends every fight on it, so it only happens when asked for.
+    autoDeployTrigger: "off"
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION
-        value: "22"
+        value: "22.24.0"
       # Take player addresses from the proxy's headers, or everyone shares one per-address limit.
       - key: TRUST_PROXY
         value: "1"

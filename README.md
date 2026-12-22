@@ -2,7 +2,7 @@
 
 One-on-one mixed martial arts in the browser. Striking, clinch, wrestling, ground and submissions are one continuous simulation, not separate mini-games, and two people on two computers fight in the same one. Eight fictional fighters in two divisions, three judges, a referee who has to walk over before he can stop it. Nothing to install: one person opens a room, the other opens the link.
 
-## Play
+## The game
 
 ### Against a friend
 1. On the main menu choose **Play a friend**, type your name, **Create a room**.
@@ -34,17 +34,46 @@ The screen shows what you can do at every moment, with your own keys. This is th
 
 `L` + `H` shoots for the legs. On the floor and in the clinch, right means forward and left means back out. In a submission the display on the right says what to do and lights the keys to press.
 
-## Run it yourself
-Needs Node 20.19 or later in the 20 line, or 22.12 or later.
+## Play it now
+
+**[PLAY.md](PLAY.md)** is the one-page guide: double-click a file, send one link.
+
+From a terminal, with Node 20.19 or later in the 20 line, or 22.12 or later:
 
 ```
-npm install
 npm run host
 ```
 
-That builds the game, serves it and prints the addresses that work: this computer, your home network, and a public link if [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) is installed. Send your friend one of those, or open one and invite from inside the game.
+It needs nothing but Node. It installs the packages, builds the game, serves it, opens a public address and prints one link. The address comes from [a Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/): free, no account, a new address every time, and no promise that it is always up. The program for it, `cloudflared`, is downloaded from Cloudflare's own releases after you agree, checked against its published checksum and kept in `.cache/`. Options: `--port 9000`, `--no-tunnel`, `--no-open`, `--yes`.
 
-To put it on the internet for good, `render.yaml`, `fly.toml` and a `Dockerfile` are included; `docs/NETWORKING.md`, "Hosting", says how. None of the three has been deployed yet. Run exactly one instance: rooms live in memory.
+## Put it on the internet
+
+### Render, free
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/austinb-hub/MMA)
+
+1. Press the button and sign in to Render (GitHub, Google or an email address).
+2. It reads `render.yaml` and shows one web service, "cagework", on the **Free** plan. Approve it.
+3. The first build takes a few minutes. When it says **Live**, open the address at the top, `https://cagework-….onrender.com`.
+4. **Play a friend**, **Create a room**, **Copy invite link**, send it. The address stays the same for good.
+
+- **Cost**: nothing. The free plan includes [750 hours a month](https://render.com/docs/free) for all your free services together and [5 GB of traffic](https://render.com/pricing). A fight is about 1 MB a minute for two players; the first visit of each player is the big one (about 12 MB). Without a payment method on file Render suspends the service when the allowance is used up; with one it charges for the extra traffic.
+- **The first visit after a quiet spell is slow.** After 15 minutes without visitors the server goes to sleep, and [the next one waits about a minute](https://render.com/docs/free) in front of Render's own loading page. Open the address a minute before you invite somebody. An open room keeps it awake.
+- Render may restart a free service at any time. That ends the fight, and the game says so.
+- **Distance**: it runs in Oregon, USA. If you both live in Europe, copy the repository to your own account (**Fork**), change `region:` in `render.yaml` to `frankfurt`, and deploy your copy with **New**, **Blueprint** in the Render dashboard.
+- To get a newer version later: **Manual Deploy** in the dashboard.
+
+### GitHub Codespaces
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/austinb-hub/MMA)
+
+A computer in the cloud for an evening, with a GitHub account. Press the button, **Create codespace**, wait for the terminal at the bottom, press Enter when it asks about `cloudflared`, and send the link it prints; you open the same link. Personal accounts get [120 compute hours a month](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces) free, which is 60 hours on the two-core machine this uses. Keep the browser tab open while you play and stop the codespace afterwards at [github.com/codespaces](https://github.com/codespaces). If no public address can be opened, the **Ports** tab can make port 8080 public instead.
+
+### Elsewhere
+
+`Dockerfile` and `fly.toml` are included; `docs/NETWORKING.md`, "Hosting", says how. Run exactly one instance: rooms live in memory.
+
+None of these has been deployed by the people who wrote this: the build machine had no accounts and could not be reached from outside. What was tried instead is listed in `docs/KNOWN_ISSUES.md`.
 
 ## Work on it
 

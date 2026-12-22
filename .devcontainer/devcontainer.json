@@ -1,0 +1,11 @@
+// GitHub Codespaces: a computer in the cloud that runs the game. When it has started, the terminal prints the link to send.
+{
+  "name": "CAGEWORK",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "hostRequirements": { "cpus": 2 },
+  "onCreateCommand": "npm ci --no-audit --no-fund",
+  // Opens a public address the same way as on a computer at home. The port below stays private and is not needed for that.
+  "postAttachCommand": "node tools/host.mjs",
+  "forwardPorts": [8080],
+  "portsAttributes": { "8080": { "label": "The game", "onAutoForward": "silent" } }
+}
