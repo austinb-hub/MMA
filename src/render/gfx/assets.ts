@@ -1,8 +1,9 @@
-/** Loads and unpacks everything tools/assets baked. One shared topology, so a fighter is 160 KB of shape plus two textures. */
+/** Unpacks everything tools/assets baked; download.ts fetches it. One shared topology, so a fighter is 160 KB of shape plus two textures. */
 import * as THREE from 'three';
 import { ROSTER } from '../../data/roster';
 import { type RawBodies, Rig } from '../body/rig';
 import { ClipLibrary } from '../anim/clips';
+import { fetchAsset } from './download';
 
 export const REFEREE = 'referee';
 export interface KitMeta { kv: number; kt: number; ev: number; et: number; hv: number; ht: number; drop: number }
@@ -11,8 +12,6 @@ export interface FighterAssets {
   albedo: THREE.Texture; relief: THREE.Texture; masks: THREE.Texture; kitMap: THREE.Texture;
 }
 const url = (p: string): string => `${import.meta.env.BASE_URL}assets/${p}`;
-const bin = async (p: string): Promise<ArrayBuffer> => { const r = await fetch(url(p)); if (!r.ok) throw new Error(`asset ${p}: ${r.status}`); return r.arrayBuffer(); };
-const json = async <T>(p: string): Promise<T> => { const r = await fetch(url(p)); if (!r.ok) throw new Error(`asset ${p}: ${r.status}`); return r.json() as Promise<T>; };
 
 class Reader { o = 0; constructor(readonly b: ArrayBuffer) {}
   private cut(n: number): ArrayBuffer { const r = this.b.slice(this.o, this.o + n); this.o += n; return r; }
@@ -20,18 +19,28 @@ class Reader { o = 0; constructor(readonly b: ArrayBuffer) {}
   u16(n: number): Uint16Array { return new Uint16Array(this.cut(n * 2)); } u8(n: number): Uint8Array { return new Uint8Array(this.cut(n)); } i8(n: number): Int8Array { return new Int8Array(this.cut(n)); } }
 
 interface Shared { raw: RawBodies; index: Uint16Array; of: Uint16Array; uv: Uint16Array; bi: Uint8Array; bw: Uint8Array; kit: Record<string, KitMeta>; clips: ClipLibrary; detail: THREE.Texture }
+const bin = async (p: string): Promise<ArrayBuffer> => (await fetchAsset(url(p), p)).buffer as ArrayBuffer;
+const json = async <T>(p: string): Promise<T> => JSON.parse(new TextDecoder().decode(await fetchAsset(url(p), p))) as T;
 let shared: Promise<Shared> | undefined;
 const cache = new Map<string, Promise<FighterAssets>>();
 
 async function texture(p: string, srgb: boolean, repeat = false): Promise<THREE.Texture> {
   // ImageBitmap decodes off the main thread
-  const blob = await (await fetch(url(p))).blob(), img = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), t = new THREE.Texture(img);
+  const blob = new Blob([(await fetchAsset(url(p), p)) as BlobPart], { type: 'image/webp' });
+  // Older Firefox and Safari know createImageBitmap but not its options; there the picture is taken as the browser gives it.
+  const img = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }).catch(() => createImageBitmap(blob)), t = new THREE.Texture(img);
   t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t;
 }
-export const loadShared = (): Promise<Shared> => (shared ??= (async () => {
+export function loadShared(): Promise<Shared> {
+  if (shared) return shared;
+  const p = (shared = (async () => {
   const [raw, sh, kit, clips, detail] = await Promise.all([json<RawBodies>('bodies/bodies.json'), bin('bodies/shared.bin'), json<Record<string, KitMeta>>('kit/kit.json'), json<ConstructorParameters<typeof ClipLibrary>[0]>('motion/clips.json'), texture('skin/detail_n.webp', false, true)]);
   const r = new Reader(sh); return { raw, index: r.u16(raw.tris * 3), of: r.u16(raw.verts), uv: r.u16(raw.verts * 2), bi: r.u8(raw.verts * 4), bw: r.u8(raw.verts * 4), kit, clips: new ClipLibrary(clips), detail };
-})());
+  })());
+  // A failed download must not be remembered, or trying again could never work.
+  p.catch(() => { if (shared === p) shared = undefined; });
+  return p;
+}
 
 /** Index of the first vertex at each position. */
 function weld(p: Float32Array): Uint32Array { const m = new Map<string, number>(), o = new Uint32Array(p.length / 3); for (let i = 0; i < o.length; i++) { const k = `${Math.round(p[i * 3] * 2e4)},${Math.round(p[i * 3 + 1] * 2e4)},${Math.round(p[i * 3 + 2] * 2e4)}`, h = m.get(k); if (h === undefined) m.set(k, i); o[i] = h ?? i; } return o; }

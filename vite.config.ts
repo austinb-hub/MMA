@@ -1,8 +1,13 @@
+import { readdirSync, statSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
 const server = `http://localhost:${process.env.CAGEWORK_SERVER_PORT ?? 8080}`;
 
+/** File sizes for the loading bar: with compression on, a response does not say how many bytes will come out of it. */
+const sizes = Object.fromEntries((readdirSync('public/assets', { recursive: true }) as string[]).map((f) => [f.replaceAll('\\', '/'), statSync(`public/assets/${f}`)] as const).filter(([, s]) => s.isFile()).map(([f, s]) => [f, s.size]));
+
 export default defineConfig({
+  define: { __ASSET_BYTES__: JSON.stringify(sizes) },
   root: '.',
   build: { outDir: 'dist/client', emptyOutDir: true, target: 'es2022', chunkSizeWarningLimit: 1500 },
   server: {
