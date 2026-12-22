@@ -9,7 +9,7 @@
     "dev": "tsx tools/dev.ts",
     "build": "vite build && node tools/build-server.mjs && node tools/precompress.mjs",
     "start": "node dist/server/index.js",
-    "host": "tsx tools/host.ts",
+    "host": "node tools/host.mjs",
     "test:e2e": "tools/browser-lock.sh node tests/e2e/all.mjs",
     "test:browser": "tools/browser-lock.sh tsx tests/integration/net/realBrowser.ts",
     "net:report": "tsx tests/integration/net/report.ts",

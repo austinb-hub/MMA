@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { args, buildGame } from './lib.mjs';
-const here = dirname(fileURLToPath(import.meta.url)), names = (args.only ?? 'online,lessons,player,robust,dropout,net,cpu-fight,sizes,tour').split(','), t0 = Date.now(), secs = (t) => ((Date.now() - t) / 1000).toFixed(0);
+const here = dirname(fileURLToPath(import.meta.url)), names = (args.only ?? 'online,lessons,player,robust,dropout,net,cpu-fight,sizes,tour,host').split(','), t0 = Date.now(), secs = (t) => ((Date.now() - t) / 1000).toFixed(0);
 buildGame(); console.log(`built (${secs(t0)} s)`);
 const failed = [], queue = [...names];
 const next = async () => {

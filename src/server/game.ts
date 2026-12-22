@@ -30,6 +30,8 @@ export interface GameServerOptions {
   seatHoldMs: number; waitHoldMs: number;
   idleMs: number; waitIdleMs: number;
   stun: string[]; rtc: boolean;
+  /** `npm run host`: a room under this code exists whenever somebody asks for it, so that one link is enough for a whole evening. */
+  house: string;
   /** Source of match seeds and dice salts. Must be unpredictable to players. */
   random32(): number;
   onError(message: string): void;
@@ -38,7 +40,7 @@ export interface GameServerOptions {
 }
 export const DEFAULT_OPTIONS: GameServerOptions = {
   timing: DEFAULT_TIMING, minRoundSeconds: 60, intro: true, maxRooms: 400, maxRoomsPerIp: 6, maxConnsPerIp: 32,
-  seatHoldMs: 60000, waitHoldMs: 10 * 60000, idleMs: 15 * 60000, waitIdleMs: 60 * 60000, stun: [], rtc: false, random32: () => randomBytes(4).readUInt32LE(0), inviteOrigin: () => null, onError: (m) => console.error(m),
+  seatHoldMs: 60000, waitHoldMs: 10 * 60000, idleMs: 15 * 60000, waitIdleMs: 60 * 60000, stun: [], rtc: false, house: '', random32: () => randomBytes(4).readUInt32LE(0), inviteOrigin: () => null, onError: (m) => console.error(m),
 };
 
 /** Token bucket. */
@@ -151,17 +153,14 @@ export class GameServer {
       // A room somebody walked away from by closing the tab must not stand in the way of their next one.
       if (mine.length >= this.o.maxRoomsPerIp) { const old = mine.filter((r) => r.deserted).sort((a, b) => a.desertedAt - b.desertedAt)[0]; if (old) { this.rooms.delete(old.code); mine.splice(mine.indexOf(old), 1); } }
       if (this.rooms.size >= this.o.maxRooms || mine.length >= this.o.maxRoomsPerIp) { c.send({ k: 'error', code: 'server-full' }); return; }
-      const room = new Room(this.newCode(), c.conn.ip, {
-        timing: this.o.timing, minRoundSeconds: this.o.minRoundSeconds, intro: this.o.intro, seatHoldMs: this.o.seatHoldMs, waitHoldMs: this.o.waitHoldMs, idleMs: this.o.idleMs, waitIdleMs: this.o.waitIdleMs,
-        random32: this.o.random32, newToken: () => randomUUID(),
-      }, now);
-      this.rooms.set(room.code, room); this.enter(c, room, cleanName(m.name), undefined, false, now);
+      const room = this.open(this.newCode(), c, now); this.enter(c, room, cleanName(m.name), undefined, false, now);
     } else if (m.k === 'join') {
       if (typeof m.code !== 'string') return c.offence(now);
       const code = normalizeCode(m.code);
       // Codes are guessable by brute force only if guessing is free.
       if (!this.limit(c.conn.ip).join.take(now)) { c.send({ k: 'error', code: 'room-not-found' }); return; }
-      const room = isRoomCode(code) ? this.rooms.get(code) : undefined;
+      let room = isRoomCode(code) ? this.rooms.get(code) : undefined;
+      if (this.o.house && code === this.o.house && (!room || room.closed)) room = this.open(code, c, now);
       if (!room || room.closed) { c.send({ k: 'error', code: 'room-not-found' }); return; }
       if (c.room && c.room !== room) this.exit(c, now);
       this.enter(c, room, cleanName(m.name), typeof m.token === 'string' ? m.token : undefined, m.soft === true, now);
@@ -169,6 +168,13 @@ export class GameServer {
     else if (m.k === 'rtc-want' && !this.limit(c.conn.ip).rtc.take(now)) return;
     else if (m.k === 'rtc-want' || m.k === 'rtc-answer' || m.k === 'rtc-ice') c.conn.signal?.(m);
     else c.room?.command(c, m, now);
+  }
+  private open(code: string, c: Client, now: number): Room {
+    const room = new Room(code, c.conn.ip, {
+      timing: this.o.timing, minRoundSeconds: this.o.minRoundSeconds, intro: this.o.intro, seatHoldMs: this.o.seatHoldMs, waitHoldMs: this.o.waitHoldMs, idleMs: this.o.idleMs, waitIdleMs: this.o.waitIdleMs,
+      random32: this.o.random32, newToken: () => randomUUID(),
+    }, now);
+    this.rooms.set(code, room); return room;
   }
   private enter(c: Client, room: Room, name: string, token: string | undefined, soft: boolean, now: number): void {
     const r = room.join(c, name, token, soft, now);

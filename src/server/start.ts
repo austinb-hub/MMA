@@ -17,6 +17,8 @@ export interface StartOptions {
   trustProxy?: boolean;
   /** Header in which the host's proxy puts the player's address, see address.ts. */
   ipHeader?: string;
+  /** Code of a room that always exists, see GameServerOptions. */
+  house?: string;
   stun?: string[]; udpPorts?: [number, number];
   game?: Partial<GameServerOptions>;
   log?(s: string): void;
@@ -36,7 +38,7 @@ export async function startServer(o: StartOptions): Promise<Running> {
   let publicUrl = o.publicUrl?.replace(/\/$/, '') || null;
   let port = o.port;
   const game = new GameServer({
-    ...o.game, rtc, stun,
+    ...o.game, rtc, stun, house: o.house ?? '',
     inviteOrigin: (host) => {
       if (publicUrl) return publicUrl;
       // "localhost" in an invite would open the friend's own computer.

@@ -21,7 +21,8 @@ import '../../../src/ui/styles.css';
 import '../../../src/ui/hud.css';
 import { Machine, World, net, startFight } from '../../integration/net/world';
 
-export interface DuoOptions { rtt: number; loss: number; fps: [number, number]; seed: number; fighters: [number, number]; seconds: number; rounds: 1 | 3 | 5; level: [number, number]; quality: Quality;
+type CpuLevel = 0 | 1 | 2 | 3;
+export interface DuoOptions { rtt: number; loss: number; fps: [number, number]; seed: number; fighters: [number, number]; seconds: number; rounds: 1 | 3 | 5; level: [CpuLevel, CpuLevel]; quality: Quality;
   /** Fight ticks at which player 1 reloads the page. */ refresh: number[]; /** Same, but only the connection breaks. */ cut: number[];
   /** Fight ticks at which both screens are really drawn and handed over as pictures; -1 = 3 s after the stoppage, in the replay. */ shoot: number[]; w: number; h: number; intro: boolean }
 /** Bones whose joints are compared. */

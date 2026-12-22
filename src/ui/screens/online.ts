@@ -23,7 +23,7 @@ export function joinScreen(name: string, code: string, act: JoinActions): JoinSc
   const enter = (e: KeyboardEvent): void => { if (e.key === 'Enter') { e.preventDefault(); if (room.value) tryJoin(); else act.create(nameOr()); } };
   who.addEventListener('keydown', enter); room.addEventListener('keydown', enter);
   const joining = h('section', { class: 'stack', style: 'gap:1rem;align-items:flex-start' },
-    h('h2', { style: 'font-size:1.5rem' }, code ? 'You have been called out' : 'Join a friend'),
+    h('h2', { style: 'font-size:1.5rem' }, code ? 'Your room is ready' : 'Join a friend'),
     h('div', { class: 'field' }, h('label', { for: 'code' }, 'Room code'), room, h('span', { id: 'codehelp', class: 'soft' }, 'Five letters or numbers from your friend.')), join);
   const creating = h('section', { class: 'stack', style: 'gap:1rem;align-items:flex-start' },
     h('h2', { style: 'font-size:1.5rem' }, code ? 'Or open your own room' : 'Start a room'),
