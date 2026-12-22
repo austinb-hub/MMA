@@ -32,7 +32,7 @@ type J = Float32Array;
 interface Pic { at: number; j: J; ref: [number, number]; pos: number; move: number; phase: number; mode: [number, number]; modeT: [number, number]; /** Replay: the moment being shown again and the bodies in it. */ re: number; rj: J | null }
 /** What the graphics said, first picture of each tick. Corner by corner, so that left and right do not matter. */
 type Words = Record<string, string>;
-interface Screen { m: Machine; el: HTMLElement; s: OnlineSession; run: FightRunner | null; r: any; pics: Pic[]; words: Map<number, Words>; night: Map<number, number>; last: number; final: string; over: boolean; paint: Record<string, Record<string, number>>; shots: Record<string, string>; loads: number }
+interface Screen { m: Machine; el: HTMLElement; s: OnlineSession; run: FightRunner | null; r: any; pics: Pic[]; words: Map<number, Words>; night: Map<number, number>; last: number; final: string; over: boolean; paint: Record<string, Record<string, number>>; shots: Record<string, string>; loads: number; /** Tick of the next measurement of the bodies. */ look: number }
 
 const text = (e: Element | null): string => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
 function readHud(el: HTMLElement, s: MatchState): Words {
@@ -69,7 +69,7 @@ async function duo(o: DuoOptions): Promise<any> {
   const code = await startFight(w, M[0], M[1], { roundSeconds: o.seconds, rounds: o.rounds, weightClass: o.fighters[0] > 3 ? 1 : 0, fighters: o.fighters });
   const host = w.server.rooms.get(code)!.match!, cpus = [createCpu(0, o.level[0], o.seed * 2 + 11), createCpu(1, o.level[1], o.seed * 2 + 12)], nightTruth = new Map<number, number>();
   const step = (host as any).step.bind(host); (host as any).step = (n: number) => { step(n); if (host.tick % 30 === 0) nightTruth.set(host.tick, fnv(host.night.encode())); };
-  const S: Screen[] = M.map((m, i) => ({ m, el: document.getElementById(`s${i}`)!, s: m.session!, run: null, r: null, pics: [], words: new Map(), night: new Map(), last: w.now, final: '', over: false, paint: {}, shots: {}, loads: 0 }));
+  const S: Screen[] = M.map((m, i) => ({ m, el: document.getElementById(`s${i}`)!, s: m.session!, run: null, r: null, pics: [], words: new Map(), night: new Map(), last: w.now, final: '', over: false, paint: {}, shots: {}, loads: 0, look: 20 }));
   const inputs = [new InputManager(), new InputManager()];
 
   /** The page opens the fight: a renderer of its own, everything loaded, HUD on top. */
@@ -82,10 +82,13 @@ async function duo(o: DuoOptions): Promise<any> {
     x.run = new FightRunner(s, r, inputs[i], () => null, { onFrame: (st, ev, dt) => { hud.update(st, ev, dt); hud.replay(r.replaying); }, onOver: (f) => { x.over = true; const scr = resultsScreen(f, { rematch() {}, select() {}, leave() {} }, { rematch: 'Rematch', status: '' }, 'Leave'); x.final = [text(scr.el.querySelector('.verdict')), text(scr.el.querySelector('.stats'))].join(' / '); } });
   };
   await Promise.all([open(0), open(1)]);
+  const bodies: { tick: number; what: string; out: number[] }[] = [];
   const frame = (i: 0 | 1): void => {
     const x = S[i]; if (!x.run || x.s.disposed || x.over) return; const dt = Math.min(0.1, (w.now - x.last) / 1000); x.last = w.now;
     const next = x.s.view(), want = o.shoot.filter((t) => !x.shots[t] && (t < 0 ? next.curr.phase === MatchPhase.Stopped && next.curr.phaseT >= -t : next.curr.tick >= t));
     x.r.skipDraw = want.length === 0; x.run.frame(x.m.now(), dt); const v = x.s.view(), c = v.curr, an = x.r.debug.anim as MatchAnim, st = x.r.ref?.solver.pose, hip = st ? st.P[st.rig.id.hips] : [0, 0, 0];
+    // On the feet, on the floor and in between: four looks a second would be too slow, one every five seconds is not.
+    if (c.tick >= x.look) { x.look = c.tick + 307; bodies.push({ tick: c.tick, what: 'fight', out: x.r.overhang().map((v: number) => Math.round(v * 100) / 100) }); }
     if (want.length) { x.shots[want[0]] = (x.el.querySelector('canvas') as HTMLCanvasElement).toDataURL('image/jpeg', 0.85); x.shots[`${want[0]} hud`] = String(c.tick); }
     if (x.s.status.phase === 'live' || x.s.status.phase === 'ended') {
       const show = x.r.replaying ? x.r.tape.view(c, v.alpha, v.reel) : null, again = x.r.again as MatchAnim | null;
@@ -99,6 +102,7 @@ async function duo(o: DuoOptions): Promise<any> {
   const both = (): boolean => S.every((x) => x.over || w.server.rooms.get(code)?.match !== host && x.s.status.phase === 'ended');
   /** Both screens' painted surfaces, after both have shown the same confirmed tick for long enough to repaint. */
   const comparePaint = async (what: string): Promise<void> => {
+    for (const x of S) bodies.push({ tick: x.s.rb.conf.tick, what, out: x.r.overhang().map((v: number) => Math.round(v * 100) / 100) });
     const a = surfaces(S[0].r), b = surfaces(S[1].r), rows: Record<string, { off: number; most: number }> = {}; for (const [k, px] of a) { const q = b.get(k); rows[k] = q ? pixels(px, q) : { off: 1, most: 255 }; } for (const k of b.keys()) if (!a.has(k)) rows[k] = { off: 1, most: 255 }; paints.push({ tick: S[0].s.rb.conf.tick, what, rows });
   };
   let quiet = 0, phase = -1; const marks = new Set<string>();
@@ -136,7 +140,7 @@ async function duo(o: DuoOptions): Promise<any> {
   const pct = (a: number[], q: number): number => { const s = a.slice().sort((x, y) => x - y); return s.length ? Math.round(s[Math.min(s.length - 1, Math.floor(s.length * q))] * 10) / 10 : 0; }, sum = (a: number[]): string => `${pct(a, 0.5)} / ${pct(a, 0.95)} / ${pct(a, 1)}`;
   const words: Record<string, { ticks: number; of: number; longest: number; eg: string }> = {}; for (const k of Object.keys([...S[0].words.values()][0] ?? {})) { let n = 0, of = 0, run = 0, longest = 0, eg = ''; for (let t = 30; t < end.tick; t++) { const a = S[0].words.get(t), b = S[1].words.get(t); if (!a || !b) continue; of++; if (a[k] !== b[k]) { n++; run++; if (run > longest) { longest = run; eg = `${t}: "${a[k].slice(0, 90)}" / "${b[k].slice(0, 90)}"`; } } else run = 0; } words[k] = { ticks: n, of, longest, eg }; }
   let nights = 0, nightsOff = 0; for (const [t, h] of nightTruth) for (const x of S) { const y = x.night.get(t); if (y !== undefined) { nights++; if (y !== h) nightsOff++; } }
-  const res = { options: o, seconds: Math.round((wall() - t0) / 1000), log, end, pictures: S.map((x) => x.pics.length), joints: Object.fromEntries(Object.entries(bones).map(([k, a]) => [k, sum(a)])), kinds: Object.fromEntries(Object.entries(kind).map(([k, a]) => [k, `${sum(a)} (${a.length})`])), referee: sum(refs), falls, worst: worst.sort((a, b) => b.cm - a.cm).filter((x, i, L) => !L.slice(0, i).some((y) => Math.abs(y.t - x.t) < 30)).slice(0, 12), replay: { pictures: replay.pics, unmatched: replay.missing, offTicks: replay.offTicks, cm: sum(replay.cm) }, words, night: { compared: nights, different: nightsOff }, paints, results: S.map((x) => x.final), sameResults: S[0].final === S[1].final && S[0].final !== '', errors: M.flatMap((m) => m.errors), shots: S.map((x) => x.shots) };
+  const res = { options: o, seconds: Math.round((wall() - t0) / 1000), log, end, pictures: S.map((x) => x.pics.length), joints: Object.fromEntries(Object.entries(bones).map(([k, a]) => [k, sum(a)])), kinds: Object.fromEntries(Object.entries(kind).map(([k, a]) => [k, `${sum(a)} (${a.length})`])), referee: sum(refs), falls, worst: worst.sort((a, b) => b.cm - a.cm).filter((x, i, L) => !L.slice(0, i).some((y) => Math.abs(y.t - x.t) < 30)).slice(0, 12), replay: { pictures: replay.pics, unmatched: replay.missing, offTicks: replay.offTicks, cm: sum(replay.cm) }, bodies, words, night: { compared: nights, different: nightsOff }, paints, results: S.map((x) => x.final), sameResults: S[0].final === S[1].final && S[0].final !== '', errors: M.flatMap((m) => m.errors), shots: S.map((x) => x.shots) };
   for (const x of S) x.r?.dispose(); for (const m of M) m.kill(); return res;
 }
 void ROSTER; void cloneState; (window as any).duo = duo; (window as any).ready = true;

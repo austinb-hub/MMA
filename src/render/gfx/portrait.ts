@@ -24,6 +24,22 @@ export class Photographer {
   private readonly cam = new THREE.PerspectiveCamera(20, 1, 0.2, 20); private readonly calm = new Face(9); private readonly poses = new Map<FighterMesh, Pose>(); private readonly v = new THREE.Vector3(); private readonly ground = new THREE.Color();
   private readonly queue: { who: 0 | 1; kind: PortraitKind; into: HTMLCanvasElement; done?: (j: Joints) => void }[] = [];
   constructor(private readonly gl: THREE.WebGLRenderer, private readonly scene: THREE.Scene) { this.cam.layers.set(LAYER); }
+  /**
+   * How far anything of this body is drawn outside the box around its joints, in metres, seen from the front and from the side.
+   * Measured on what the graphics card made of it, so it catches whatever goes wrong with a body: bones, skin, swelling, cloth,
+   * a mesh and a skeleton that do not belong together. About 0.25 for a man. For tests.
+   */
+  overhang(m: FighterMesh, p: Pose): number {
+    const N = 160, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const q of p.P) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], q[k]); hi[k] = Math.max(hi[k], q[k]); } if (!lo.concat(hi).every(Number.isFinite)) return Infinity;
+    const g = this.gl, rt = new THREE.WebGLRenderTarget(N, N), px = new Uint8Array(N * N * 4), mid = lo.map((v, k) => (v + hi[k]) / 2), half = Math.max(...hi.map((v, k) => v - lo[k])) / 2 + 1.5, cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 40), bg = this.scene.background, auto = g.shadowMap.autoUpdate, was = g.getClearColor(this.ground).clone(), wasA = g.getClearAlpha(); let most = 0;
+    cam.layers.set(LAYER); m.group.traverse((o) => o.layers.enable(LAYER)); this.scene.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(LAYER); }); this.scene.background = null; g.shadowMap.autoUpdate = false; g.setClearColor(0, 0);
+    for (const side of [false, true]) {
+      cam.position.set(mid[0] + (side ? 15 : 0), mid[1], mid[2] + (side ? 0 : 15)); cam.lookAt(mid[0], mid[1], mid[2]); cam.updateMatrixWorld(); g.setRenderTarget(rt); g.clear(); g.render(this.scene, cam); g.readRenderTargetPixels(rt, 0, 0, N, N, px);
+      let l = N, r = -1, b = N, t = -1; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (px[(y * N + x) * 4 + 3] > 40) { l = Math.min(l, x); r = Math.max(r, x); b = Math.min(b, y); t = Math.max(t, y); } if (r < 0) { most = Infinity; break; } // nothing drawn at all is no better
+      const k = side ? 2 : 0, at = (i: number): number => (i / N) * 2 * half - half, w = (hi[k] - lo[k]) / 2, h = (hi[1] - lo[1]) / 2; most = Math.max(most, -at(l) - w, at(r + 1) - w, -at(b) - h, at(t + 1) - h);
+    }
+    g.setRenderTarget(null); g.setClearColor(was, wasA); g.shadowMap.autoUpdate = auto; this.scene.background = bg; m.group.traverse((o) => o.layers.disable(LAYER)); rt.dispose(); return most;
+  }
   ask(who: 0 | 1, kind: PortraitKind, into: HTMLCanvasElement, done?: (j: Joints) => void): void { const i = this.queue.findIndex((q) => q.into === into); if (i >= 0) this.queue.splice(i, 1); this.queue.push({ who, kind, into, done }); }
   clear(): void { this.queue.length = 0; this.poses.clear(); }
 

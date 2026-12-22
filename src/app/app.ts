@@ -246,7 +246,8 @@ export class App {
   }
   private runFight(session: MatchSession, x: FightExtras): void {
     const el = h('main', { class: 'fight' }, this.stage!.canvas);
-    if (this.debug.probe && session instanceof LocalSession) (window as unknown as { cagework: unknown }).cagework = session;
+    if (this.debug.probe && session instanceof LocalSession) Object.assign(window, { cagework: session });
+    if (this.debug.probe) Object.assign(window, { cageworkStage: () => this.stage?.renderer });
     const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: () => x.hints ?? this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice, photograph: (...a) => this.stage?.renderer.portrait?.(...a) });
     el.append(hud.el);
     const extra = x.overlay?.(el);
