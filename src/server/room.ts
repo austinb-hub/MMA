@@ -132,11 +132,15 @@ export class Room {
         }
         break;
       case 'rematch':
-        if (this.stage !== 'results' || !this.players[1 - i]) return;
+        // Players see the end before the server closes the fight, by up to their round trip. A quick click must count.
+        if (!(this.stage === 'results' || this.match?.state.finish) || !this.players[1 - i]) return;
         p.rematch = true;
-        if (this.players[0]!.rematch && this.players[1]!.rematch) this.start(now);
+        if (this.match?.ended) this.match.conclude(now);
+        else if (!this.match && this.players[0]!.rematch && this.players[1]!.rematch) this.start(now);
         break;
-      case 'select': if (this.stage === 'results' || this.stage === 'confirm') this.toSelect(); else return; break;
+      case 'select':
+        if (this.match?.ended) this.match.conclude(now);
+        if (this.stage === 'results' || this.stage === 'confirm') this.toSelect(); else return; break;
       case 'forfeit': if (this.stage === 'fighting') this.match?.forfeit(i, now); return;
       case 'resync': if (this.match && c.tag === this.match.tag) { this.tell(i, { k: 'snap', tag: this.match.tag, snap: this.match.snapshot() }); this.match.acknowledge(i); } return;
       default: return;
@@ -153,7 +157,7 @@ export class Room {
     this.match = new MatchHost(config, this.tag, {
       send: (i, bytes) => this.players[i]?.member?.sendFast(bytes),
       random32: this.o.random32,
-      onEnd: (s) => this.finish(s),
+      onEnd: (s, at) => this.finish(s, at),
     }, now, this.o.timing);
     this.broadcast();
     for (const i of [0, 1] as const) { if (this.players[i]!.member) this.sendMatch(i, this.match); else this.match.detach(i, now); }
@@ -161,7 +165,7 @@ export class Room {
   private sendMatch(i: 0 | 1, m: MatchHost): void {
     this.tell(i, { k: 'match', id: `${this.code}-${this.matchCount}`, tag: m.tag, you: i, config: m.config, snap: m.snapshot() });
   }
-  private finish(s: MatchState): void {
+  private finish(s: MatchState, now: number): void {
     // Hitting the safety limit without a result is a draw.
     if (!s.finish) { s.finish = Finish.Draw; s.winner = -1; }
     s.phase = MatchPhase.Over;
@@ -173,6 +177,7 @@ export class Room {
     this.decided = this.match; this.match = null; this.stage = 'results';
     this.lastResult = { finish, winner, round: s.round, clock: s.clock };
     this.broadcast();
+    if (this.players[0]?.rematch && this.players[1]?.rematch) this.start(now);
   }
 
   /** The simulation threw. Nobody wins; the room survives. */

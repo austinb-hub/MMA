@@ -271,6 +271,15 @@ describe('rooms', () => {
     expect(hashState(s.rb.conf)).toBe(want); expect(s.view().curr.phase).toBe(MatchPhase.Over); expect(s.status.phase).toBe('ended'); expect(f.b.lobby.view!.lastResult).toEqual(f.a.lobby.view!.lastResult);
     f.a.lobby.requestRematch(); f.b.lobby.requestRematch(); await f.w.until(() => f.b.lobby.view!.stage === 'fighting' && f.b.session !== s, 5000, 'rematch');
   });
+  it('a rematch or a return to select clicked the instant the fight ends on screen is not lost', async () => {
+    for (const pick of ['rematch', 'select'] as const) {
+      const f = await fight(net(120), 67, { roundSeconds: 5 }); const s = f.a.session!, sb = f.b.session!;
+      await f.w.until(() => s.view().curr.phase === MatchPhase.Over, 60000, 'over on screen'); s.dispose();
+      if (pick === 'rematch') { f.a.lobby.requestRematch(); await f.w.until(() => sb.view().curr.phase === MatchPhase.Over, 5000, 'other screen'); f.b.lobby.requestRematch(); await f.w.until(() => f.a.sessions === 2 && f.b.sessions === 2, 3000, 'rematch'); expect(f.a.lobby.view!.stage).toBe('fighting'); }
+      else { await f.w.run(150); f.a.lobby.backToSelect(); await f.w.until(() => f.b.lobby.view!.stage === 'select' && f.a.lobby.view!.stage === 'select', 3000, 'select'); }
+      expect(f.a.lobby.view!.score[0] + f.a.lobby.view!.score[1]).toBeLessThanOrEqual(1);
+    }
+  });
   it('a player who missed the last packets still sees the ending', async () => {
     const f = await fight(net(50), 65, { roundSeconds: 5 }); await f.w.until(() => f.host.state.phase === MatchPhase.Decision || f.host.state.phase === MatchPhase.Stopped, 60000, 'ending');
     const s = f.a.session!; f.a.tamper = () => new Uint8Array([2]); await over(f); expect(s.view().curr.phase).toBe(MatchPhase.Over); expect(hashState(s.rb.conf)).toBe(hashState(f.host.state));

@@ -27,8 +27,8 @@ export interface MatchIo {
   send(player: 0 | 1, packet: Uint8Array): void;
   /** Unpredictable 32-bit numbers. */
   random32(): number;
-  /** Final state reached and shown to both players (or they had their chance). */
-  onEnd(state: MatchState): void;
+  /** The fight is over. */
+  onEnd(state: MatchState, now: number): void;
 }
 
 const RING = 256;
@@ -41,6 +41,8 @@ const MAX_BURST = 12;
 /** A press that arrives up to this late still happens, now. It never rewinds the opponent. */
 const LATE_PRESS_TICKS = 8;
 const HEARTBEAT_MS = 100;
+/** Lets the last ticks arrive normally. The room then sends the final state reliably to whoever missed them. */
+const LINGER_MS = 300;
 
 class Seat {
   connected = true; ready = false; absent = false;
@@ -204,11 +206,10 @@ export class MatchHost {
       if (stepped) return this.flush(now, true);
     }
     this.flush(now, false);
-    if (this.ended && !this.reported) {
-      const seen = ([0, 1] as const).every((p) => !this.seats[p].connected || this.seats[p].absent || this.seats[p].ack >= this.tick);
-      if (now - this.endedAt > (seen ? 400 : 3000)) { this.reported = true; this.io.onEnd(this.state); }
-    }
+    if (this.ended && now - this.endedAt > LINGER_MS) this.conclude(now);
   }
+  /** Hand the result to the room, once. */
+  conclude(now: number): void { if (this.reported) return; this.reported = true; this.io.onEnd(this.state, now); }
 
   private take(p: 0 | 1, tick: number): InputFrame {
     const s = this.seats[p], slot = tick % RING, got = s.frames[slot];
