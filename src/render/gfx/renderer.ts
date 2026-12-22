@@ -12,6 +12,8 @@ import { Arena } from './arena';
 import { REFEREE, loadFighter, loadShared, rosterId } from './assets';
 import { RefAnim } from '../anim/referee';
 import { Operator, type Subject, outline, subject } from './camera';
+import { watchDownloads } from './download';
+import { Governor } from './governor';
 import { FighterMesh, strandTexture } from './fighterMesh';
 
 interface Level { dpr: number; shadow: number; layers: number; crowd: boolean; beams: boolean }
@@ -30,15 +32,16 @@ const REPLAY = { length: 360, before: 105, after: 60, speed: 0.5 };
 class Renderer implements MatchRenderer {
   private readonly gl: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly op = new Operator();
   private arena: Arena | null = null; private anim: MatchAnim | null = null; private meshes: FighterMesh[] = []; private ref: RefAnim | null = null; private refMesh: FighterMesh | null = null; private pair: [number, number] | null = null; private clips: ClipLibrary | null = null; private strands: THREE.DataTexture | null = null;
-  private w = 1; private h = 1; private dpr = 1; private q: Quality; private scale = 1; private slow = 0; private frames = 0; private excite = 0; private dead = false;
+  private w = 1; private h = 1; private dpr = 1; private q: Quality; private scale = 1; private excite = 0; private dead = false;
   private readonly sweat = [0, 0]; private readonly sub: [Subject, Subject] = [subject(), subject()]; private readonly V = new THREE.Vector3();
   /** Automatic step-down, and whether to draw at all. The offline tools switch both off, because they render slowly on purpose. */ auto = true; skipDraw = false;
 
-  constructor(canvas: HTMLCanvasElement, o: { quality: Quality; reducedMotion?: boolean }) { this.gl = makeGL(canvas, false); this.q = o.quality; this.op.reduced = !!o.reducedMotion; this.scene.background = new THREE.Color(0x050608); this.scene.fog = new THREE.Fog(0x050608, 13, 30); }
+  constructor(canvas: HTMLCanvasElement, o: { quality: Quality; reducedMotion?: boolean }) { this.gl = makeGL(canvas, false); this.q = o.quality; this.pace = new Governor(o.quality); this.op.reduced = !!o.reducedMotion; this.scene.background = new THREE.Color(0x050608); this.scene.fog = new THREE.Fog(0x050608, 13, 30); }
 
   async load(f: [number, number], onProgress?: (p: number) => void): Promise<void> {
-    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((x) => { onProgress?.(++done / 5); return x; });
-    const S = await step(loadShared()), [A, refA] = await Promise.all([Promise.all(f.map((i) => step(loadFighter(rosterId(i))))), step(loadFighter(REFEREE))]); if (this.dead) return;
+    // What both men share comes first and is about a quarter of it; the last bit of the bar is building, not fetching.
+    let from = 0, span = 0.25; const off = watchDownloads((v) => onProgress?.(from + v * span)); let S: Awaited<ReturnType<typeof loadShared>>, A: Awaited<ReturnType<typeof loadFighter>>[], refA: Awaited<ReturnType<typeof loadFighter>>;
+    try { S = await loadShared(); from = 0.25; span = 0.65; [refA, ...A] = await Promise.all([REFEREE, ...f.map(rosterId)].map(loadFighter)); } finally { off(); } if (this.dead) return;
     this.arena ??= new Arena(this.gl, this.scene); this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
     this.pair = f; this.clips = S.clips; this.again = null; this.tape.fill(null); this.taped = this.ended = -1; this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); return m; });
     if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, S.detail, this.strands, LEVELS[this.q].layers); this.scene.add(this.refMesh.group); }
@@ -103,13 +106,11 @@ class Renderer implements MatchRenderer {
       else if (e.type === 'slam') { this.op.shake(0.5 * e.power); this.excite = 1; } else if (e.type === 'knockdown' || e.type === 'finish') { this.excite = 1; this.op.shake(0.35); }
     }
   }
-  /** Step the quality down when the machine cannot hold 60. Never back up by itself: that oscillates. */
-  private governor(dt: number): void {
-    if (!this.auto || dt <= 0 || dt > 0.5 || ++this.frames < 90) return; this.slow = this.slow * 0.98 + (dt > 1 / 48 ? 0.02 : 0); if (this.slow < 0.55) return;
-    this.slow = 0; this.frames = 0; if (this.q !== 'low') this.setQuality(this.q === 'high' ? 'medium' : 'low'); else if (this.scale > 0.62) { this.scale *= 0.85; this.apply(); }
-  }
+  private readonly pace: Governor;
+  private governor(dt: number): void { const n = this.auto ? this.pace.frame(dt) : null; if (n) { this.scale = n.scale; this.level(n.quality); } }
   setCamera(m: CameraMode): void { if (m === 'replay' && this.op.mode !== 'replay') this.startReplay(); else if (m !== 'replay') this.again = null; this.op.set(m); }
-  setQuality(q: Quality): void { this.q = q; const l = LEVELS[q]; this.arena?.setQuality(l.shadow, l.crowd, l.beams); for (const m of this.meshes) m.setLayers(l.layers); this.apply(); }
+  setQuality(q: Quality): void { this.pace.reset(q); this.scale = 1; this.level(q); }
+  private level(q: Quality): void { this.q = q; const l = LEVELS[q]; this.arena?.setQuality(l.shadow, l.crowd, l.beams); for (const m of this.meshes) m.setLayers(l.layers); this.apply(); }
   private apply(): void { this.gl.setPixelRatio(Math.min(this.dpr, LEVELS[this.q].dpr) * this.scale); this.gl.setSize(this.w, this.h, false); this.op.cam.aspect = this.w / Math.max(1, this.h); }
   resize(w: number, h: number, dpr: number): void { this.w = w; this.h = h; this.dpr = dpr; this.apply(); }
   project(x: number, y: number, z: number): { x: number; y: number; visible: boolean } { const v = this.V.set(x, y, z).project(this.op.cam); return { x: (v.x * 0.5 + 0.5) * this.w, y: (-v.y * 0.5 + 0.5) * this.h, visible: v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 }; }
