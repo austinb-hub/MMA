@@ -28,6 +28,8 @@ const lab = {
     if (draw) for (const m of (mr as any).meshes) { m.blink = 0; m.blinkAt = 1; } if (draw) mr!.frame({ prev: prev!, curr: s!, alpha: 1 }, ev, 1 / 600, local); return { calls: mr!.debug.gl.info.render.calls, tris: mr!.debug.gl.info.render.triangles, tick: s!.tick, a: s!.fighters.map((q) => [q.mode, q.action.kind, q.action.strike, q.action.t]), pos: s!.grapple.pos };
   },
   edit(fn: string): void { new Function('s', fn)(s); }, camera(m: any): void { mr!.setCamera(m); }, settle(n: number): void { (mr as any).skipDraw = true; for (let i = 0; i < n; i++) mr!.frame({ prev: s!, curr: s!, alpha: 1 }, [], 1 / 30, 0); (mr as any).skipDraw = false; },
+  /** One render frame of dt seconds without advancing the sim: replays and camera moves. */
+  tick(dt: number, draw = false): void { (mr as any).skipDraw = !draw; mr!.frame({ prev: s!, curr: s!, alpha: 1 }, [], dt, 0); (mr as any).skipDraw = false; }, state(): any { return { phase: s!.phase, phaseT: s!.phaseT, finish: s!.finish, winner: s!.winner, modes: s!.fighters.map((f) => f.mode) }; },
   look(cam: number[]): void { const d = mr!.debug, c = d.op.cam; c.position.set(cam[0], cam[1], cam[2]); c.up.set(0, 1, 0); c.lookAt(cam[3], cam[4], cam[5]); c.fov = cam[6] ?? 30; c.updateProjectionMatrix(); d.gl.render(d.scene, c); },
 };
 (window as any).lab = lab; (window as any).ready = true;

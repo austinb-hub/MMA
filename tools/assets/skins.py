@@ -57,8 +57,12 @@ def scalp(P, J, hi, style):
     """1 on the hair-bearing scalp. P bind positions. Hairline from elevation over the brow as a function of azimuth round the head."""
     c = np.array([0, hi[1] - .098, J['head'][2] + .012]); d = P - c; az = np.abs(np.arctan2(d[:, 0], d[:, 2])); el = np.arctan2(d[:, 1], np.hypot(d[:, 0], d[:, 2]))
     recess = dict(short=.12, buzz=.05, curly=.0, cornrows=.02, topknot=.0, mohawk=.04, bald=.0).get(style, 0)
-    line = np.interp(az, [0, .4, .75, 1.0, 1.2, 1.32, 1.46, 1.58, 1.95, 2.3, 3.15], [.60, .64 + recess, .60 + recess, .40, .12, -.12, -.36, -.2, -.02, -.42, -.52])
+    # forehead, receding corner, temple point, sideburn in front of the ear, over the ear, nape
+    line = np.interp(az, [0, .4, .68, .80, .88, .95, 1.01, 1.18, 1.24, 1.66, 1.76, 2.1, 3.15], [.60, .63 + recess, .55 + recess, .36, .04, -.20, -.40, -.42, -.13, -.13, -.36, -.52, -.60])
     return el - line, az, el
+def earzone(P, J, hi):
+    """1 on the ear itself, 0 on the skull and cheek round it (the morph mask EAR also covers the sideburn)."""
+    _, az, el = scalp(P, J, hi, ''); return sm(1.12, .92, np.hypot((az - 1.45) / .25, (el + .42) / .31))
 def beard_region(P, J, hi, A):
     """Signed-ish masks for beard, moustache, goatee from mouth, jaw and ear landmarks."""
     mo, ch, ey = A['mouth'], A['chin'], J['eyeL']; x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; mw = A['mouthW']; ear = A['ear']
@@ -174,7 +178,7 @@ def paint(sid, f, ao, v):
     follicle = np.clip(1.5 * sm(.52, .8, noise(P, 1150, 7)) + .22, 0, 1); br = beard_region(P, J, hi, A)[L['beard'] if L['beard'] != 'none' else 'stubble']; br = np.clip(br * (1.12 - .5 * fbm(P, 60, 3, 21)) * head, 0, 1)
     k = {'none': .16, 'stubble': .55, 'goatee': .9, 'full': .92, 'moustache': .85}[L['beard']] * br * (follicle * .6 + .4); shadow = base * [.62, .60, .62] * .55 + hc * .45; col = col * (1 - k[:, None]) + shadow * k[:, None]
     if L['beard'] in ('goatee',): s2 = beard_region(P, J, hi, A)['stubble'] * head * .22 * follicle; col = col * (1 - s2[:, None]) + shadow * s2[:, None]
-    sc, az, el = scalp(P, J, hi, L['hair']); edge = sc + .10 * (fbm(P, 120, 3, 33) - .5); den = sm(-.06, .16, edge) * w('head', 'neck') * (1 - np.clip(interp(EAR) * 1.6, 0, 1)); fade = np.interp(el, [-.5, .1, .5], [.55, .75, 1]) if L['hair'] in ('short', 'buzz', 'mohawk') else 1
+    sc, az, el = scalp(P, J, hi, L['hair']); edge = sc + .10 * (fbm(P, 120, 3, 33) - .5); den = sm(-.06, .16, edge) * w('head', 'neck') * (1 - earzone(P, J, hi)); fade = np.interp(el, [-.5, .1, .5], [.55, .75, 1]) if L['hair'] in ('short', 'buzz', 'mohawk') else 1
     amt = dict(bald=.22, buzz=.86, short=.9, curly=.95, cornrows=.62, topknot=.93, mohawk=.72, **{'long-tied': .93}).get(L['hair'], .9); k = den * fade * amt * (.55 + .45 * follicle); col = col * (1 - k[:, None]) + (hc * .8 + base * [.12, .11, .11]) * k[:, None]
     chest = np.exp(-(((P - np.array([0, J['uarmL'][1] - .09, J['upper'][2] + .16])) / [.10, .09, .09]) ** 2).sum(1)); low = np.exp(-(((P - np.array([0, J['spine2'][1] - .02, J['spine2'][2] + .16])) / [.022, .10, .06]) ** 2).sum(1)); legs = w('shinL', 'shinR') * .8 + w('thighL', 'thighR') * .35 + w('farmTL', 'farmTR', 'farmL', 'farmR') * .5
     hairy = {'kobakhia': 1.0, 'vaskelis': .55, 'quintanal': .6, 'achterberg': .3, 'referee': .3}.get(sid, .12); strands = sm(.60, .78, noise(P * [1, .28, 1], 900, 13)); k = np.clip(hairy * strands * (chest + low + legs * .5), 0, .62); col = col * (1 - k[:, None]) + hair_c * k[:, None]
@@ -200,7 +204,7 @@ def relief(sid, P, N, J, b, n, ph, w, body):
     for i, t in enumerate((.30, .58, .84)): G += ab * .8 * line(Y - (y0 + (y1 - y0) * t) - .10 * X * (1 if i else .3), .0055 * k) * sm(.066 * k, .052 * k, X) * sm(.0, .008, X)
     side = w('chest', 'spine3', 'upper') * np.clip(np.abs(N[:, 0]) * 1.5 - .3, 0, 1) * sm(J['upper'][2] - .02, J['upper'][2] + .05, Z); u = (Y - J['chest'][1]) / (.034 * k) + (Z - J['upper'][2]) * 14; G += .55 * side * sm(-.5, .3, u) * sm(4.4, 3.4, u) * np.clip(np.cos(u * 2 * np.pi) - .1, 0, 1)
     pec = J['chest'][1] + .115 * k; G += .8 * w('chest', 'upper') * np.clip(N[:, 2] * 2, 0, 1) * line(Y - pec + .35 * np.clip(X - .10 * k, -.1, .02), .009 * k) * sm(.155 * k, .12 * k, X) * sm(.0, .03, X); G += .6 * w('chest', 'upper') * np.clip(N[:, 2] * 2, 0, 1) * line(P[:, 0], .007 * k) * sm(pec - .02, pec + .02, Y)
-    G += .8 * w('spine1', 'spine2', 'spine3', 'chest', 'upper') * np.clip(-N[:, 2] * 2, 0, 1) * line(P[:, 0], .010 * k)
+    G += .42 * w('spine1', 'spine2', 'spine3', 'chest', 'upper') * np.clip(-N[:, 2] * 2, 0, 1) * line(P[:, 0], .017 * k)
     for s in 'LR':
         sg = 1 if s == 'L' else -1; a, c = J['uarm' + s], J['farm' + s]; ax = (c - a) / np.linalg.norm(c - a); q_ = P - a; t = q_ @ ax / np.linalg.norm(c - a); r = q_ - (q_ @ ax)[:, None] * ax; lat = r @ np.cross(ax, [0, 0, 1]) * sg; arm = w('uarm' + s, 'uarmT' + s, 'delt' + s); G += arm * (.7 * line(t - .46 - .9 * np.abs(lat), .035) * sm(.05, .3, t) + .7 * line(r[:, 2], .006 * k) * sm(.42, .55, t) * sm(.98, .85, t))
         a, c = J['thigh' + s], J['shin' + s]; t = (a[1] - Y) / (a[1] - c[1]); cx = a[0] + (c[0] - a[0]) * t; dx = (P[:, 0] - cx) * sg; th = w('thigh' + s) * np.clip(N[:, 2] * 1.6, 0, 1); G += th * .6 * (line(dx - .028 * k + .03 * t, .007 * k) * sm(.35, .6, t) + line(dx + .030 * k - .02 * t, .007 * k) * sm(.45, .7, t)) * sm(1.0, .92, t); calf = w('shin' + s) * np.clip(-N[:, 2] * 1.8, 0, 1); tc = (c[1] - Y) / (c[1] - J['foot' + s][1]); G += calf * .7 * (line(P[:, 0] - (c[0] + (J['foot' + s][0] - c[0]) * tc), .006 * k) * sm(.5, .3, tc) + line(tc - .46 - 3 * np.abs(P[:, 0] - c[0]) ** 1.2, .03))

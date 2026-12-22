@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mh
-from skins import BONES, EAR, ID, META, NB, QUADS, ROOT, W, beard_region, hexc, landmarks, roster, scalp, sm
+from skins import BONES, ID, META, NB, QUADS, ROOT, W, beard_region, earzone, hexc, landmarks, roster, scalp, sm
 OUT = f'{ROOT}/public/assets/kit'
 _, _, F = mh.base(); ALLW = np.load('/tmp/cagework_shared.npz')['W']
 fingers = lambda s, j=None: [b for b in BONES if b[0] == 'f' and b[1].isdigit() and b.endswith(s) and (j is None or b[2] == str(j))]
@@ -111,7 +111,7 @@ BEARD = {'none': 0, 'stubble': 0, 'goatee': .011, 'full': .013, 'moustache': .00
 _SH = np.load('/tmp/cagework_shared.npz'); RV_POS, RV_UV, RV_INV = _SH['pos_of'], _SH['uv'], _SH['inv']
 def hair(L, B, J, b, n, A):
     """Scalp and beard patches with length per vertex. Drawn as shells."""
-    hi = np.array(B['hi']); h = HAIR[L['hair']]; ln = np.zeros(NB); kind = np.zeros(NB); head = wsum(['head', 'neck', 'jaw']); noear = 1 - np.clip(EAR * 1.6, 0, 1)
+    hi = np.array(B['hi']); h = HAIR[L['hair']]; ln = np.zeros(NB); kind = np.zeros(NB); head = wsum(['head', 'neck', 'jaw']); noear = 1 - earzone(b, J, hi)
     if h:
         sc, az, el = scalp(b, J, hi, L['hair']); den = sm(-.06, .1, sc) * head * noear; top = sm(.25, .75, el ); ln = den * (h['side'] + (h['top'] - h['side']) * top); kind[:] = h['kind']
         if L['hair'] == 'mohawk': strip = sm(.036, .024, np.abs(b[:, 0])) * den * (el > -.3); ln = np.maximum(den * h['side'], strip * h['top'] * np.interp(az, [0, 1.5, 3.1], [.95, 1, .55]))
