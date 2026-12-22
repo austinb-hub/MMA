@@ -29,7 +29,7 @@ Four strike buttons, four modifiers, one idea each:
 | `Burst`+`Power` | as `Burst` | as `Burst` | as `Burst` | Spinning heel kick |
 
 - Plain punches thrown out of a **duck** are uppercuts.
-- `Burst` then a strike within the burst step counts the same as both together.
+- `Burst` has to be held when the strike button goes down. A strike thrown out of a dash that has already started is the plain strike, so stepping in behind a jab never turns into a spin.
 - Switch distances (centre to centre, average fighter, scaled by reach or leg length): elbow < 0.84 m, spinning elbow < 0.95 m, knee < 1.00 m, calf kick > 1.36 m.
 - The table is data: `STRIKE_MAP` in `strikemap.ts`. UI, AI and tests read it; nobody copies it.
 

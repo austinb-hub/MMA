@@ -77,12 +77,12 @@ const lookup: StrikeMapEntry[][] = [LP, RP, LK, RK].map((button) => {
 });
 /**
  * Technique for a strike button. `buttons` supplies the modifiers; `dist` is centre distance divided by the fighter's
- * range scale; `burst` true while a burst step is under way (so Burst, then punch, works as well as both together);
+ * range scale;
  * `ducked` turns plain punches into uppercuts, because that is what comes naturally from down there.
  */
-export function mapStrike(button: number, buttons: number, dist: number, burst: boolean, ducked: boolean): S {
+export function mapStrike(button: number, buttons: number, dist: number, ducked: boolean): S {
   const bi = button === LP ? 0 : button === RP ? 1 : button === LK ? 2 : 3;
-  const x = burst || (buttons & X) !== 0;
+  const x = (buttons & X) !== 0;
   if (ducked && bi < 2 && !x && (buttons & (B | M | P)) === 0) return bi === 0 ? S.LeadUppercut : S.RearUppercut;
   const e = lookup[bi][(buttons & B ? 1 : 0) | (buttons & M ? 2 : 0) | (buttons & P ? 4 : 0) | (x ? 8 : 0)];
   if (e.close !== undefined && dist < e.closeUnder!) return e.close;

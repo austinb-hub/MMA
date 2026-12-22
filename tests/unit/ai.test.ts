@@ -47,7 +47,7 @@ describe('CPU opponent', () => {
   it('can ask for every standing strike in its lists with real buttons', () => {
     for (const [id, d] of [[StrikeId.Jab, 1.1], [StrikeId.LeadElbow, 0.7], [StrikeId.LeadHook, 0.95], [StrikeId.RearHeadKick, 1.2], [StrikeId.CalfKick, 1.45], [StrikeId.RearLowKick, 1.1], [StrikeId.RearKnee, 0.8], [StrikeId.RearTeep, 1.4], [StrikeId.FrontKickHead, 1.3], [StrikeId.RearUppercut, 0.8], [StrikeId.RearBodyHook, 0.8]] as const) {
       const b = pressFor(id, d, false), button = b & (Btn.LeadPunch | Btn.RearPunch | Btn.LeadKick | Btn.RearKick);
-      expect(b, StrikeId[id]).toBeGreaterThan(0); expect(mapStrike(button, b & ~button, d, false, false)).toBe(id);
+      expect(b, StrikeId[id]).toBeGreaterThan(0); expect(mapStrike(button, b & ~button, d, false)).toBe(id);
     }
   });
   it('every fighter at every level gets through a fight', () => {

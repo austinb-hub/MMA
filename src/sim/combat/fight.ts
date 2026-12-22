@@ -90,7 +90,7 @@ export function strikeFor(s: MatchState, who: number, button: number, buttons: n
   }
   const dx = o.x - f.x, dz = o.z - f.z, leg = (button & (Btn.LeadKick | Btn.RearKick)) !== 0;
   const ducked = f.hy < -0.22 && f.action.kind !== ActionKind.Strike;
-  return mapStrike(button, buttons, Math.sqrt(dx * dx + dz * dz) / rangeScale(ROSTER[f.def], leg), f.action.kind === ActionKind.Burst && f.action.t <= 13, ducked);
+  return mapStrike(button, buttons, Math.sqrt(dx * dx + dz * dz) / rangeScale(ROSTER[f.def], leg), ducked);
 }
 
 // ------------------------------------------------------------------------------------------------ input -> action
@@ -354,7 +354,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
   if (res === HitResult.Caught) { if (tryEnterGrapple(s, victim, 'caughtKick', emit)) return; a.recovery += 8; f.balance = Math.max(0, f.balance - 0.3); return; }
 
   // --- bodies move when they are hit
-  const heavy = s.weightClass === 1 ? 0.62 : 1, teep = d.weapon === Weapon.Foot && d.zone === Zone.Body;
+  const heavy = WEIGHT_CLASSES[s.weightClass].shove, teep = d.weapon === Weapon.Foot && d.zone === Zone.Body;
   const shove = (teep ? (0.9 + d.damage * 1.1) * (1 - 0.25 * Math.min(2, f.repeatN)) * (res === HitResult.Blocked ? 0.5 : 1) : 0.32 * impact + 0.12 * d.damage) * h.q * heavy * (v.balance < 0.5 ? 1.3 : 1);
   if (v.mode === Mode.Standing && zone !== Zone.Legs) { v.vx += nx * shove; v.vz += nz * shove; if (teep) v.balance = Math.max(0, v.balance - 0.22); }
   if (res === HitResult.Blocked) { a.recovery += Math.round(2 * d.commit * 4); return; }
