@@ -34,15 +34,16 @@ export class EventLedger {
   private entries: Entry[] = [];
   private out: SimEvent[] = [];
   private confirmedTo = 0;
-  /** For measurement: predicted events delivered, and those the server never agreed with. */
+  /** For measurement: predicted events delivered, and those the server never agreed with, in total and by kind. */
   delivered = 0; phantoms = 0;
+  readonly deliveredBy: Record<string, number> = {}; readonly phantomsBy: Record<string, number> = {};
 
   predicted(e: SimEvent, now: number): void {
     if (!isPredictable(e)) return;
     const key = keyOf(e);
     if (this.entries.some((x) => x.key === key && Math.abs(x.tick - e.tick) <= MATCH_WINDOW)) return;
     this.entries.push({ key, tick: e.tick, confirmed: false });
-    if (now - e.tick <= STALE) { this.out.push(e); this.delivered++; }
+    if (now - e.tick <= STALE) { this.out.push(e); this.delivered++; this.deliveredBy[e.type] = (this.deliveredBy[e.type] ?? 0) + 1; }
   }
   confirmed(e: SimEvent, now: number): void {
     // Re-stepping after a resync replays ticks already accounted for.
@@ -59,7 +60,7 @@ export class EventLedger {
     if (tick <= this.confirmedTo) return;
     this.confirmedTo = tick;
     if (this.entries.length && this.entries[0].tick < tick - 60) {
-      this.entries = this.entries.filter((x) => { const keep = x.tick >= tick - 60; if (!keep && !x.confirmed) this.phantoms++; return keep; });
+      this.entries = this.entries.filter((x) => { const keep = x.tick >= tick - 60; if (!keep && !x.confirmed) { this.phantoms++; const k = x.key.split('|')[0], t = k === 'g' ? 'grapple' : k === 's' ? 'sub' : k; this.phantomsBy[t] = (this.phantomsBy[t] ?? 0) + 1; } return keep; });
     }
   }
   drain(): SimEvent[] { const o = this.out; this.out = []; return o; }

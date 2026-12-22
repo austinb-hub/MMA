@@ -10,8 +10,13 @@ import { copyState } from './fastState';
 
 const ROOT_TAU_MS = 90;
 const HEAD_TAU_MS = 45;
+/**
+ * Top speed of the glide, m/s. An opponent's dash that was not foreseen on a slow link leaves over a metre to make up; closing
+ * that at the time constant alone starts at 14 m/s, which is a teleport with extra steps. A man can move at about this speed.
+ */
+const MAX_GLIDE = 4;
 /** Larger than any honest prediction error: show the truth at once rather than slide a fighter across the cage. */
-const MAX_ROOT = 1.2;
+const MAX_ROOT = 2.2;
 const MAX_YAW = 1.6;
 
 interface Err { x: number; z: number; yaw: number; hx: number; hy: number; hz: number }
@@ -65,7 +70,10 @@ export class Smoother {
   }
   decay(dtMs: number): void {
     const r = Math.exp(-dtMs / ROOT_TAU_MS), h = Math.exp(-dtMs / HEAD_TAU_MS);
-    for (const e of [this.err[0], this.err[1], this.frame]) { e.x *= r; e.z *= r; e.yaw *= r; e.hx *= h; e.hy *= h; e.hz *= h; }
+    for (const e of [this.err[0], this.err[1], this.frame]) {
+      const m = Math.sqrt(e.x * e.x + e.z * e.z), k = m > 0 ? Math.max(r, 1 - (MAX_GLIDE * dtMs) / 1000 / m) : r;
+      e.x *= k; e.z *= k; e.yaw *= r; e.hx *= h; e.hy *= h; e.hz *= h;
+    }
   }
   /** Write the picture: true state plus what is left of the errors. */
   render(prev: MatchState, curr: MatchState): void {
