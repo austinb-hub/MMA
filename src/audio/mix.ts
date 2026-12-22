@@ -104,7 +104,7 @@ export class Mix {
     const rest = s.phase === MatchPhase.RoundBreak && s.phaseT > 260 && s.phaseT < 3000; if (s.phase !== MatchPhase.Fighting && !rest) return;
     for (let i = 0; i < 2; i++) { this.shout[i] -= dt; if (this.shout[i] > 0) continue; const f = s.fighters[i], o = s.fighters[1 - i], worry = clamp(f.body.stun + (f.mode === Mode.KnockedDown ? 1 : 0) + (s.grapple.sub.id && s.grapple.sub.attacker !== i ? 0.7 : 0), 0, 1), joy = clamp(o.body.stun + (o.mode === Mode.KnockedDown ? 1 : 0), 0, 1), hot = Math.max(worry, joy);
       if (rest) { this.shout[i] = 0.9 + 1.6 * this.chance(); if (i === local) this.play('corner', { at, gain: 0.10, pan: (this.chance() - 0.5) * 0.5, rate: 0.84, wet: 0.05, dark: 2400 }); continue; }
-      this.play('corner', { at, gain: (0.075 + 0.10 * hot) * (0.7 + 0.6 * this.chance()), pan: (i === local ? -0.62 : 0.62) + (this.chance() - 0.5) * 0.2, wet: 0.34, dark: 5200 }); this.shout[i] = (2.4 + 6 * this.chance()) * (1 - 0.55 * hot) * (1.1 - 0.3 * night.heat); this.shout[1 - i] = Math.max(this.shout[1 - i], 0.7); }
+      this.play('corner', { at, gain: (0.06 + 0.08 * hot) * (0.7 + 0.6 * this.chance()), pan: (i === local ? -0.62 : 0.62) + (this.chance() - 0.5) * 0.2, wet: 0.34, dark: 5200 }); this.shout[i] = (2.4 + 6 * this.chance()) * (1 - 0.55 * hot) * (1.1 - 0.3 * night.heat); this.shout[1 - i] = Math.max(this.shout[1 - i], 0.7); }
   }
   private house(s: MatchState, night: Night, dt: number, at: number): void {
     const S = this.seen, h = night.heat, to = (n: House, v: number, t: number): void => { this.beds[n]?.gain.setTargetAtTime(v, at, t); }, age = (s.tick - night.cheerTick) / 60;
@@ -120,7 +120,7 @@ export class Mix {
     }
     this.whistled -= dt; if (this.whistled < 0) { this.whistled = 3 + 9 * this.chance(); if (this.chance() < h + 0.15) this.play('whistle', { at, gain: 0.02 + 0.04 * h, bus: 'crowd' }); }
     const intro = s.phase === MatchPhase.Intro, rest = s.phase === MatchPhase.RoundBreak, done = s.phase === MatchPhase.Stopped || s.phase === MatchPhase.Decision, over = s.phase === MatchPhase.Over; const t = s.phaseT / 60;
-    to('murmur', over ? 0.05 : 0.13 * (1.1 - 0.5 * h), 0.5); to('buzz', over ? 0.02 : 0.02 + 0.52 * Math.pow(h, 1.35), h > 0.4 ? 0.25 : 0.7); to('clap', 0.5 * Math.max(night.cheer === Cheer.Roar ? night.cheerPower * clamp(age * 2, 0, 1) * clamp(1.2 - age / 5, 0, 1) : 0, done && t > 5 ? 0.35 : 0) * 0.8, 0.35);
+    to('murmur', over ? 0.05 : 0.13 * (1.1 - 0.5 * h), 0.5); to('buzz', over ? 0.02 : 0.02 + 0.44 * Math.pow(h, 1.35), h > 0.4 ? 0.25 : 0.7); to('clap', 0.5 * Math.max(night.cheer === Cheer.Roar ? night.cheerPower * clamp(age * 2, 0, 1) * clamp(1.2 - age / 5, 0, 1) : 0, done && t > 5 ? 0.35 : 0) * 0.8, 0.35);
     to('music', intro ? (s.phaseT < INTRO.centre - 60 ? 0.42 : 0) : rest && t > 2.5 && t < 52 ? 0.11 : done && t > 3.5 ? 0.16 : 0, intro ? 0.45 : 0.9); this.tone.gain.setTargetAtTime(-9 + 9 * h, at, 0.3);
   }
   ui(kind: 'move' | 'confirm' | 'back', at: number): void { if (kind === 'move') this.play('tap', { at, gain: 0.09, wet: 0, bus: 'ui' }); else { this.play('step', { at, gain: 0.5, wet: 0, bus: 'ui', rate: kind === 'confirm' ? 1.5 : 1.15 }); this.play('tap', { at, gain: kind === 'confirm' ? 0.18 : 0.10, wet: 0, bus: 'ui' }); } }

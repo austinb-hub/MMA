@@ -68,12 +68,12 @@ export function convolve(x: Float32Array, h: Float32Array, loop = false): Float3
 }
 /**
  * What an arena of this size does to a sound at the cage: nothing for 25 ms, a few separate returns from the floor seats,
- * the screens and the far stand, then a wash that dies in about 2.3 s at the bottom, 1.7 in the middle and half a second
- * at the top, because ten thousand people are made of cloth. Energy is one, so a send level is what it says.
+ * the screens and the far stand, then a wash that dies in about 1.5 s at the bottom (a broadcast filters the boom out of its
+ * hall microphones), 1.7 in the middle and half a second at the top, because ten thousand people are made of cloth. Energy is one, so a send level is what it says.
  */
 export function hallResponse(seed: number, rate = RATE): Float32Array {
   const r = seeded(seed), o = buffer(2.6, rate), low = new Filter('low', 260, 0.6, rate), mid = new Filter('band', 900, 0.45, rate), high = new Filter('high', 2600, 0.6, rate), slope = new Filter('low', 5200, 0.6, rate); let e = 0;
-  for (let i = 0; i < o.length; i++) { const t = i / rate, w = r() * 2 - 1, on = t < 0.025 ? 0 : Math.min(1, (t - 0.025) / 0.05); o[i] = slope.run(low.run(w) * 1.5 * Math.exp((-6.9 * t) / 2.3) + mid.run(w) * 1.25 * Math.exp((-6.9 * t) / 1.75) + high.run(w) * 0.5 * Math.exp((-6.9 * t) / 0.55)) * on; }
+  for (let i = 0; i < o.length; i++) { const t = i / rate, w = r() * 2 - 1, on = t < 0.025 ? 0 : Math.min(1, (t - 0.025) / 0.05); o[i] = slope.run(low.run(w) * 0.62 * Math.exp((-6.9 * t) / 1.5) + mid.run(w) * 1.25 * Math.exp((-6.9 * t) / 1.75) + high.run(w) * 0.5 * Math.exp((-6.9 * t) / 0.55)) * on; }
   for (const [ms, g] of [[29, 0.5], [37, -0.35], [52, 0.42], [71, 0.3], [94, -0.26], [128, 0.2]] as const) { const at = Math.floor(((ms + r() * 7) / 1000) * rate); for (let k = 0; k < 12; k++) o[at + k] += g * 0.32 * Math.exp(-k / 4) * (k % 2 ? 0.7 : 1); } // struck cloth and people blur a return
   for (let i = 0; i < o.length; i++) e += o[i] * o[i]; const k = 1 / Math.sqrt(e); for (let i = 0; i < o.length; i++) o[i] *= k; return tail(o, 0.1);
 }
