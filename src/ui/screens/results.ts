@@ -27,12 +27,14 @@ export function resultsScreen(s: MatchState, act: ResultsActions, first: Results
       row('To the head', p.headLanded, q.headLanded), row('To the body', p.bodyLanded, q.bodyLanded), row('To the legs', p.legLanded, q.legLanded),
       row('Takedowns', p.tdLanded, q.tdLanded), row('Submission attempts', p.subAttempts, q.subAttempts), row('Control time', p.controlTicks, q.controlTicks, clockText)));
   const played = Math.min(s.rounds, Array.from({ length: MAX_ROUNDS }, (_, r) => s.scoreA[r]).filter((v) => v > 0).length);
+  // One card, the way a commission prints it: a line per judge, winner's side of each round marked.
+  const cell = (x: number, y: number): HTMLElement[] => [h('span', { class: x > y ? 'lead' : '' }, String(x)), h('span', {}, '–'), h('span', { class: y > x ? 'lead' : '' }, String(y))];
   const cards = played > 0 && h('section', { class: 'cards' }, h('h2', { style: 'font-size:1.4rem' }, isDecision(s.finish) ? 'Scorecards' : 'Scorecards when it was stopped'),
-    JUDGE_NAMES.map((n, j) => {
-      const get = (arr: number[]): number[] => Array.from({ length: played }, (_, r) => arr[j * MAX_ROUNDS + r]), x = get(s.scoreA), y = get(s.scoreB), sum = (v: number[]): number => v.reduce((m, k) => m + k, 0);
-      return h('table', { class: 'num' }, h('thead', {}, h('tr', {}, h('th', {}, n), x.map((_, r) => h('th', {}, `R${r + 1}`)), h('th', {}, 'Total'))),
-        h('tbody', {}, [x, y].map((v, i) => h('tr', {}, h('th', {}, names[i]), v.map((k) => h('td', {}, String(k))), h('td', { class: 't' }, String(sum(v)))))));
-    }));
+    h('table', { class: 'num' }, h('thead', {}, h('tr', {}, h('th', {}, `${names[0]} – ${names[1]}`), Array.from({ length: played }, (_, r) => h('th', {}, `R${r + 1}`)), h('th', {}, 'Total'))),
+      h('tbody', {}, JUDGE_NAMES.map((n, j) => {
+        const get = (arr: number[]): number[] => Array.from({ length: played }, (_, r) => arr[j * MAX_ROUNDS + r]), x = get(s.scoreA), y = get(s.scoreB), sum = (v: number[]): number => v.reduce((m, k) => m + k, 0);
+        return h('tr', {}, h('th', {}, n), x.map((v, r) => h('td', {}, cell(v, y[r]))), h('td', { class: 't' }, cell(sum(x), sum(y))));
+      }))));
   // What it cost them, for as long as they want to look at it.
   const wear = h('section', { class: 'wear' }, s.fighters.map((f, i) => { const sil = silhouette(); sil.update(f); return h('figure', { class: i ? 'red' : 'blue' }, sil.el, h('figcaption', {}, h('strong', {}, names[i]), h('span', {}, conditionNote(f, f.stance === Stance.Orthodox) || 'Barely a mark'))); }));
   const foot = h('div', { class: 'foot' });

@@ -58,7 +58,8 @@ export class Hud {
   }
 
   update(s: MatchState, events: SimEvent[], dt: number): void {
-    const live_ = s.phase === MatchPhase.Fighting || s.phase === MatchPhase.Stopped;
+    // Once the result is up it has the bottom of the picture to itself.
+    const live_ = s.phase === MatchPhase.Fighting || (s.phase === MatchPhase.Stopped && s.phaseT <= secs(2));
     this.bugHidden(!(live_ || (s.phase === MatchPhase.Intro && s.phaseT > INTRO.marks)));
     this.clock(this.o.practice ? 'Gym' : clockText(s.clock)); this.round(this.o.practice ? 'No clock' : `Round ${s.round} of ${s.rounds}`);
     this.late(s.phase === MatchPhase.Fighting && !this.o.practice && s.clock <= secs(10));
