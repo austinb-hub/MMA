@@ -54,7 +54,7 @@ export class Mix {
   private dip(at: number, to: number, hold: number): void { if (at < this.ducked) return; this.ducked = at + hold; const g = this.duck.gain; g.setTargetAtTime(to, at, 0.015); g.setTargetAtTime(1, at + hold, 0.22); }
 
   private blow(e: Extract<SimEvent, { type: 'contact' }>, at: number, pan: number, heavy: boolean): void {
-    const w = STRIKES[e.strike].weapon, leg = w === Weapon.Shin || w === Weapon.Foot || w === Weapon.Heel, hard = w === Weapon.Elbow, knee = w === Weapon.Knee, p = Math.min(2, Math.max(0.05, e.power)), g = (0.08 + 0.62 * p) * (heavy ? 1.08 : 1), low = heavy ? 0.9 : 1, wet = 0.16 + 0.12 * Math.min(1.4, p), P = (n: Sound, gain: number, o: Partial<Shot> = {}): void => { this.play(n, { at, gain: gain * g, pan, wet, ...o }); };
+    const w = STRIKES[e.strike].weapon, leg = w === Weapon.Shin || w === Weapon.Foot || w === Weapon.Heel, hard = w === Weapon.Elbow, knee = w === Weapon.Knee, p = Math.min(2, Math.max(0.05, e.power)), g = (0.08 + 0.62 * p) * (heavy ? 1.08 : 1), low = heavy ? 0.9 : 1, wet = 0.16 + 0.12 * Math.min(1.4, p), P = (n: Sound, gain: number, o: Partial<Shot> = {}): void => { if (e.late && n === 'thud') return; /* the touch that was told first has given one already */ this.play(n, { at, gain: gain * g, pan, wet, ...o }); };
     switch (e.result) {
       case HitResult.Miss: case HitResult.Slipped: return;
       case HitResult.Parried: case HitResult.Caught: this.play('tap', { at, gain: 0.22, pan, wet: 0.15 }); return;
