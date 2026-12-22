@@ -10,20 +10,21 @@ const b = await launch(), size = { width: Number(args.w ?? 960), height: Number(
 const A = await openPage(b, 'host', errors, size), B = await openPage(b, 'guest', errors, size);
 /** Pictures are for people to look at. A slow machine failing to take one is not a failed test. */
 const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: 60000 }).catch(() => console.log(`  (no picture: ${n})`));
-const res = args.res ?? '0.4';
+/** Without a GPU one 3D picture takes about half a second, so two pages draw one every few seconds and spend the rest playing. */
+const res = `${args.res ?? '0.4'}&drawms=${args.drawms ?? 2500}`;
 const button = (p, t) => p.getByRole('button', { name: t }).first();
 const step = async (name, f) => { const t = Date.now(); await f(); console.log(`${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); };
 /** Real key presses, the way a person mashes. */
-const brawl = async (p, stop) => { const keys = ['KeyJ', 'KeyK', 'KeyI', 'KeyU', 'KeyH']; let n = 0; await p.keyboard.down('KeyD'); while (!stop()) { await p.keyboard.press(keys[n++ % keys.length], { delay: 40 }); await p.waitForTimeout(60); } await p.keyboard.up('KeyD').catch(() => {}); };
+const brawl = async (p, stop) => { const keys = ['KeyJ', 'KeyK', 'KeyI', 'KeyU', 'KeyH']; let n = 0; await p.keyboard.down('KeyD'); while (!stop()) { await p.keyboard.press(keys[n++ % keys.length], { delay: 40 }); await p.waitForTimeout(60); } await p.keyboard.up('KeyD'); };
 const fight = async (tag) => {
   await Promise.all([A, B].map((p) => p.waitForSelector('.hud', { state: 'attached', timeout: 120000 })));
   await A.waitForTimeout(1200); await shot(A, `${tag}-intro-host`);
   let over = false; const stop = () => over;
-  const running = [brawl(A, stop), brawl(B, stop)];
+  const running = [brawl(A, stop), brawl(B, stop)].map((r) => r.catch((e) => { if (!over) errors.push(`keys: ${e.message.split('\n')[0]}`); }));
   await Promise.all([A, B].map((p) => p.waitForSelector('.bug:not(.away)', { timeout: 60000 })));
   await A.waitForTimeout(2500); await Promise.all([shot(A, `${tag}-fight-host`), shot(B, `${tag}-fight-guest`)]);
-  await Promise.all([A, B].map((p) => p.waitForSelector('.results', { timeout: 180000 })));
-  over = true; await Promise.all(running);
+  try { await Promise.all([A, B].map((p) => p.waitForSelector('.results', { timeout: 240000 }))); } finally { over = true; }
+  await Promise.all(running);
   const [x, y] = await Promise.all([A, B].map(async (p) => (await p.locator('.verdict').innerText()).replace(/\n+/g, ' | ')));
   console.log(`  ${x}`); if (x !== y) errors.push(`players saw different results: "${x}" and "${y}"`);
   const tables = await Promise.all([A, B].map((p) => p.locator('.stats').innerText()));
@@ -42,6 +43,5 @@ try {
   await step('second fight', () => fight('6'));
   await step('back to select', async () => { await button(B, 'Change fighters').click(); await Promise.all([A, B].map((p) => p.waitForSelector('.select', { timeout: 20000 }))); });
   await step('guest leaves', async () => { await button(B, 'Leave room').click(); await A.waitForSelector('.roomcode', { timeout: 20000 }); await A.waitForTimeout(300); await shot(A, '7-left'); });
-} catch (e) { errors.push(`stopped: ${e.message.split('\n')[0]}`); await shot(A, '99-host'); await shot(B, '99-guest'); }
-await b.close();
-console.log(errors.length ? errors.join('\n') : 'ok'); process.exit(errors.length ? 1 : 0);
+} catch (e) { errors.push(`stopped: ${e.message.slice(0, 900)}`); await shot(A, '99-host'); await shot(B, '99-guest'); }
+console.log(errors.length ? errors.join('\n') : 'ok'); await b.close(); process.exit(errors.length ? 1 : 0);

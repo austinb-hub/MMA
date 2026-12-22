@@ -20,7 +20,8 @@ export class PreviewHost {
   private zoom = 1;
   private shown: (number | null)[] = [null, null];
   private gen = 0;
-  constructor(private readonly quality: () => Quality, private readonly dpr: () => number, private readonly fail: (e: unknown) => void) {}
+  private owed = 0; private drawn = -1e9;
+  constructor(private readonly quality: () => Quality, private readonly dpr: () => number, private readonly fail: (e: unknown) => void, private readonly drawGap: () => number = () => 0) {}
 
   /** Both fighters together, filling `box`. */
   attach(box: HTMLElement): void { this.cutouts = []; this.box = box; this.open(); box.append(this.canvas!); this.fit(); }
@@ -54,8 +55,9 @@ export class PreviewHost {
   }
   frame(dt: number): void {
     const src = this.canvas;
-    if (!this.view || !src) return;
-    this.view.frame(dt);
+    this.owed += dt;
+    if (!this.view || !src || performance.now() - this.drawn < this.drawGap()) return;
+    this.view.frame(this.owed); this.owed = 0; this.drawn = performance.now();
     if (!this.cutouts.length) return;
     // Copied in the same task as the render, while the drawing buffer is still there to be read.
     const tall = Math.max(SHORTEST, ...this.shown.map((i) => (i === null ? 0 : ROSTER[i].physique.heightM))), perM = src.height / (tall * HEADROOM);

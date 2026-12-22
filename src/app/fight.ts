@@ -25,6 +25,9 @@ export function cameraFor(s: MatchState): CameraMode {
 export class FightRunner {
   private over = false;
   private camera: CameraMode | null = null;
+  /** Milliseconds between 3D pictures. 0 draws every frame. Raised only by tests on machines that draw in software. */
+  drawGap = 0;
+  private drawn = -1e9; private undrawn: SimEvent[] = []; private owed = 0;
   constructor(readonly session: MatchSession, private readonly renderer: MatchRenderer, private readonly input: InputManager, private readonly audio: () => GameAudio | null, private readonly hooks: FightHooks) {}
 
   frame(nowMs: number, dt: number): void {
@@ -36,7 +39,9 @@ export class FightRunner {
     session.update(nowMs, input.sample);
     const v = session.view(), events = session.drainEvents(), cam = cameraFor(v.curr);
     if (cam !== this.camera) { this.camera = cam; renderer.setCamera(cam); }
-    renderer.frame(v, events, dt, me);
+    this.owed += dt;
+    if (nowMs - this.drawn >= this.drawGap) { renderer.frame(v, this.drawGap ? this.undrawn.concat(events) : events, this.owed, me); this.drawn = performance.now(); this.owed = 0; this.undrawn = []; }
+    else this.undrawn.push(...events);
     this.audio()?.update(v.prev, v.curr, events, dt, me);
     this.hooks.onFrame(v.curr, events, dt);
     if (!this.over && v.curr.phase === MatchPhase.Over) { this.over = true; this.hooks.onOver(cloneState(v.curr)); }

@@ -59,7 +59,7 @@ export class App {
   private readonly layer = h('div');
   private readonly toast = h('p', { class: 'toast', role: 'alert', hidden: true });
   private toastTimer = 0;
-  private readonly preview = new PreviewHost(() => this.settings.quality, () => this.dpr(), (e) => console.warn('fighter preview unavailable', e));
+  private readonly preview = new PreviewHost(() => this.settings.quality, () => this.dpr(), (e) => console.warn('fighter preview unavailable', e), () => this.drawGap());
   private last = 0;
   /** Kept between a fight and its rematch, so running it back does not reload anything. */
   private stage: { canvas: HTMLCanvasElement; renderer: MatchRenderer; fighters: string } | null = null;
@@ -121,6 +121,8 @@ export class App {
   private dropStage(): void { this.stage?.renderer.dispose(); this.stage?.canvas.remove(); this.stage = null; }
   /** Pixels per CSS pixel for 3D. `?res=0.4` draws a coarser picture, for tests on machines without a GPU. */
   private dpr(): number { const r = Number(this.query.get('res')); return Math.min(devicePixelRatio || 1, 2) * (r > 0 && r < 1 ? r : 1); }
+  /** `?drawms=2500`: milliseconds between 3D pictures, for the same machines. The fight itself runs at full speed. */
+  private drawGap(): number { return Math.max(0, Number(this.query.get('drawms')) || 0); }
   private resize(): void { this.screen?.resize?.(innerWidth, innerHeight, this.dpr()); }
   private applyMotion(): void { document.documentElement.classList.toggle('calm', reducedMotion(this.settings)); }
   private applyVolume(): void { this.audio?.setVolume('master', this.settings.master); this.audio?.setVolume('crowd', this.settings.crowd); }
@@ -230,6 +232,7 @@ export class App {
       onFrame: (s, events, dt) => { hud.update(s, events, dt); extra?.frame?.(s, events, dt); },
       onOver: (final) => { if (this.screen === screen) x.onOver(final); },
     });
+    run.drawGap = this.drawGap();
     const pause = (): void => {
       if (session instanceof LocalSession) session.paused = true;
       this.input.setFighting(false);
