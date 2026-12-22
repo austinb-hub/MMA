@@ -71,3 +71,7 @@
 .lesson .steps { display: flex; gap: 0.25rem; margin-top: 0.4rem; } .lesson .steps i { height: 0.5rem; flex: 1; background: var(--canvas-worn); } .lesson .steps i.done { background: var(--tape); } .lesson .steps i.now { background: var(--ink); }
 .overlay .pick { flex-wrap: wrap; } .overlay .pick .btn { flex: 1 1 auto; font-size: 0.92rem; padding-inline: 0.7rem; } .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; } .grid2 .btn { padding: 0.35rem 0.7rem; min-height: 2.1rem; font-size: 0.92rem; }
 @media (max-width: 959px), (max-height: 539px) { .bug { width: 44rem; bottom: 0.6rem; } .hints { bottom: 7rem; left: 0.6rem; } .subpad { bottom: 7rem; right: 0.6rem; width: 13rem; } .subpad .grid { height: 8rem; } .breakpanel { left: 0.6rem; right: 0.6rem; bottom: 1rem; grid-template-columns: 10rem 1fr 15rem; gap: 1.2rem; padding: 0.9rem 1rem; } }
+.overlay .box { max-height: calc(100vh - 2rem); overflow-y: auto; }
+/* The gym adds a partner and a starting position to the menu: beside the buttons, not under them. */
+.overlay .box:has(.grid2) { width: 48rem; } .overlay:has(.grid2) { padding-left: 4rem; }
+.box:has(.grid2) > .stack { display: grid; grid-template-columns: 17rem 1fr; gap: 0.5rem 2rem; align-items: start; } .box:has(.grid2) > .stack > .stack { grid-column: 2; grid-row: 1 / span 8; }
