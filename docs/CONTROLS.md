@@ -42,7 +42,7 @@ In the clinch and on the floor the mapping is fixed: **right = advance, left = b
 6. `Space` + `U`: lift the shin into a low kick.
 7. `L` + `H`: shoot. Do it behind a punch, never from far away.
 8. `F` or left + `H` when he shoots: sprawl.
-9. On your back: hold `Space` and left to make space, then `H` + left or `F`.
+9. On your back: hold `Space` and left to make space, then left + `H` or left + `F`. Keep holding the direction until it is done: it helps the move along.
 10. In a submission: attacker moves away from the ring, waits, holds `Y`. Defender puts the ring on the square and taps `E`.
 
 Learn to fight, on the main menu, teaches all of this in six short sessions.

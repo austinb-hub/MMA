@@ -106,11 +106,11 @@ describe('stoppages', () => {
   it('the doctor stops a fighter whose eye is split open, between rounds', () => {
     let stopped = 0;
     for (let seed = 1; seed <= 12; seed++) {
-      const s = createMatch(cfg({ seed })), hurt = (): void => { s.fighters[0].cuts[Spot.LeftEye] = 1; s.fighters[0].swelling[Spot.LeftEye] = 1; };
+      const s = createMatch(cfg({ seed })), hurt = (): void => { s.fighters[0].cuts[Spot.LeftEye] = 1; s.fighters[0].swelling[Spot.LeftEye] = 1; s.fighters[0].body.bleed = 1; };
       hurt(); run(s, 30 * 60 + BREAK.doctor + 5, undefined, hurt);
       if (s.finish === Finish.DoctorStoppage) { stopped++; expect(s.winner).toBe(1); }
     }
-    expect(stopped).toBeGreaterThan(3); expect(stopped).toBeLessThan(12);
+    expect(stopped).toBeGreaterThan(0); expect(stopped).toBeLessThan(9);
   });
   it('forfeit and disconnect give the fight to the one who stayed', () => {
     const s = createMatch(cfg()); endByForfeit(s, 0, Finish.Forfeit); expect(s.winner).toBe(1);

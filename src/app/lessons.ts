@@ -65,7 +65,7 @@ export const LESSONS: readonly Lesson[] = [
     { say: 'Pummel inside for a better hold. In the clinch, right means forward and left means back out.', keys: [[GR, 1]], partner: still, scene: (s) => putInPosition(s, Pos.CollarTie, 0), done: (_s, e) => moved(e, 0) },
     { say: 'Take the double collar tie: both hands behind his head.', keys: [[M | GR, 1]], partner: still, scene: (s) => putInPosition(s, Pos.CollarTie, 0), done: (s) => s.grapple.pos === Pos.ThaiClinch && s.grapple.move === 0 },
     { say: 'Now the knees. Land two.', keys: [[RK]], partner: still, scene: (s) => putInPosition(s, Pos.ThaiClinch, 0), done: (_s, e, m) => count(m, e.some((x) => x.type === 'contact' && x.who === 0), 2) },
-    { say: 'He has you now. Hold guard to fight his hands, then push off.', keys: [[G], [D]], partner: still, scene: (s) => putInPosition(s, Pos.CollarTie, 1), done: (s) => s.grapple.pos === Pos.None },
+    { say: 'He has you now. Hold guard to fight his hands, then push off and keep backing out.', keys: [[G], [D, -1]], partner: still, scene: (s) => putInPosition(s, Pos.CollarTie, 1), done: (s) => s.grapple.pos === Pos.None },
   ] },
   { id: 'takedowns', title: 'Takedowns', about: 'Shooting behind punches, finishing, and stuffing his.', fighters: [2, 0], steps: [
     { say: 'Shoot for both legs from just outside punching range.', keys: [[B | GR]], partner: still, scene: close(0.72), done: (s) => s.grapple.pos === Pos.DoubleLegShot && s.grapple.move === 0 },
@@ -79,7 +79,7 @@ export const LESSONS: readonly Lesson[] = [
     { say: 'Keep passing until you have side control or mount.', keys: [[GR, 1], [GR, 0, 1]], partner: still, scene: (s) => putInPosition(s, Pos.HalfGuard, 0), done: (s) => s.grapple.top === 0 && s.grapple.move === 0 && [Pos.SideControl, Pos.Mount, Pos.KneeOnBelly].includes(s.grapple.pos) },
     { say: 'Posture up by leaning back, then punch. Room makes it hurt, and gives him room to move.', keys: [[0, -1], [RP]], partner: still, scene: (s) => putInPosition(s, Pos.Mount, 0), done: (_s, e, m) => count(m, e.some((x) => x.type === 'contact' && x.who === 0), 4) },
     { say: 'Now you are on your back. Hold guard and push away until you have space, then get your legs back in.', keys: [[G, -1], [GR, -1]], partner: still, scene: (s) => putInPosition(s, Pos.SideControl, 1), done: (s) => s.grapple.move === 0 && [Pos.FullGuard, Pos.HalfGuard, Pos.ClosedGuard, Pos.ButterflyGuard, Pos.Turtle, Pos.None].includes(s.grapple.pos) },
-    { say: 'Stand up. Make space first and it goes much better.', keys: [[G, -1], [D]], partner: still, scene: (s) => putInPosition(s, Pos.FullGuard, 1, 0.3), done: (s) => s.grapple.pos === Pos.None && s.fighters[0].mode === Mode.Standing },
+    { say: 'Stand up. Make space first, then go, and keep pulling away until you are up.', keys: [[G, -1], [D, -1]], partner: still, scene: (s) => putInPosition(s, Pos.FullGuard, 1, 0.3), done: (s) => s.grapple.pos === Pos.None && s.fighters[0].mode === Mode.Standing },
     { say: 'When he tries something, answer like with like. He goes forward, so hold guard and forward.', keys: [[G, 1]], partner: (s) => ({ b: s.phaseT % 160 === 30 ? GR : 0, mx: 127, mz: 0 }), scene: (s) => putInPosition(s, Pos.FullGuard, 1), done: (_s, e) => e.some((x) => x.type === 'grapple' && x.who === 1 && x.outcome === 'fail') },
   ] },
   { id: 'subs', title: 'Submissions', about: 'Reading a grip, squeezing at the right time, and getting out of one.', fighters: [3, 1], steps: [
