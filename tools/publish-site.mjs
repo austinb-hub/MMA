@@ -2,6 +2,7 @@
  * `npm run site`: builds the website and puts it into the branch `site`, as one commit without history, because the
  * branch is a build result and every version of it weighs 14 MB. GitHub Pages serves it once that is switched on in the
  * repository's settings. --no-push only builds and commits.
+ * --domain=example.com sets the custom domain; after that it is kept.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +13,9 @@ execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--mod
 const dir = 'dist/site'; if (!existsSync(join(dir, 'index.html'))) throw new Error('nothing was built');
 // Pages would otherwise leave out files whose names it does not like. A custom domain is kept in a file of that branch.
 writeFileSync(join(dir, '.nojekyll'), '');
-try { git(['fetch', '-q', 'origin', 'site'], {}, 'ignore'); writeFileSync(join(dir, 'CNAME'), `${git(['show', 'FETCH_HEAD:CNAME'], {}, 'ignore')}\n`); } catch { /* no branch yet, or no domain */ }
+const domain = process.argv.find((a) => a.startsWith('--domain='))?.slice(9);
+if (domain) writeFileSync(join(dir, 'CNAME'), `${domain}\n`);
+else try { git(['fetch', '-q', 'origin', 'site'], {}, 'ignore'); writeFileSync(join(dir, 'CNAME'), `${git(['show', 'FETCH_HEAD:CNAME'], {}, 'ignore')}\n`); } catch { /* no branch yet, or no domain */ }
 const tmp = mkdtempSync(join(tmpdir(), 'cagework-site-')), env = { GIT_INDEX_FILE: join(tmp, 'index') };
 try {
   git(['--work-tree', dir, 'add', '-A', '-f', '.'], env);

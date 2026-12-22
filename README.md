@@ -41,7 +41,7 @@ The game is a plain website. Whoever opens a room runs the match in his own brow
 2. A minute later it is at `https://austinb-hub.github.io/MMA/`. That is the address to send people.
 3. Your own domain: enter it on the same page under **Custom domain**, and add the DNS record [GitHub describes](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site). The domain is the only thing that costs money.
 
-`npm run site` builds the current source and puts it into that branch. How it works, and what it gives up compared with a server, is in `docs/NETWORKING.md`, "Without a server".
+The domain in use is headkicked.com (`npm run site -- --domain=…` sets another). `npm run site` builds the current source and puts it into that branch. How it works, and what it gives up compared with a server, is in `docs/NETWORKING.md`, "Without a server".
 
 ## Play it from your own computer
 
