@@ -140,8 +140,9 @@ export class Machine {
       w.at(w.now + d, () => { if (!this.unplugged) run(); });
       if (r.next() < p.dup) w.at(w.now + d + r.next() * 30, () => { if (!this.unplugged) run(); });
     } else {
-      // TCP: a lost segment is resent after about 1 RTT + 200 ms, and everything behind it waits.
-      const rto = Math.max(200, p.up + p.down + 50);
+      // TCP: with 60 packets a second behind it, a lost segment is resent after three duplicate acks (RTT + 50 ms);
+      // without traffic behind it, after a timeout of at least 200 ms. Everything sent later waits.
+      const rto = fast ? p.up + p.down + 50 : Math.max(200, p.up + p.down + 50);
       let d = delay(); if (lost) d += Math.max(rto, this.burstUntil[dir] - w.now + rto);
       this.fifo[dir] = Math.max(this.fifo[dir] + 0.001, w.now + d); w.at(this.fifo[dir], () => { if (!this.unplugged) run(); });
     }

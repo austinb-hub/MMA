@@ -49,7 +49,7 @@ export class NetLobby implements LobbyClient {
   private name = '';
   private origin: string;
   private lostAt = 0; private retryAt = 0; private tries = 0;
-  private heardAt = 0; private dialledAt = 0; private pingAt = 0; private rtt = 0;
+  private heardAt = 0; private dialledAt = 0; private pingAt = 0; private polledAt = 0; private rtt = 0;
   private w = new ByteWriter();
   private stop: (() => void) | null = null;
   private listeners: Listeners = { view: new Set(), match: new Set(), error: new Set() };
@@ -172,6 +172,9 @@ export class NetLobby implements LobbyClient {
   }
   private poll(): void {
     const now = this.env.now();
+    // After the page itself was blocked, messages are still queued behind this call: the silence was ours, not the server's.
+    if (now - this.polledAt > 300) this.heardAt += now - this.polledAt;
+    this.polledAt = now;
     this.session?.pump();
     if (this.pending && now > this.pending.deadline) { this.drop(); this.fail('server-unreachable'); return; }
     if (this.lostAt && now - this.lostAt > GIVE_UP_MS) { this.session?.setSelf('closed'); this.session = null; this.fail('server-unreachable'); return; }

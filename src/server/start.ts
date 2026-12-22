@@ -28,7 +28,7 @@ const WS_BACKLOG = 65536;
 export async function startServer(o: StartOptions): Promise<Running> {
   const log = o.log ?? ((s: string) => console.log(s));
   const rtc = await loadRtc(), stun = o.stun ?? ['stun:stun.l.google.com:19302'];
-  let publicUrl = o.publicUrl?.replace(/\/$/, '') ?? null;
+  let publicUrl = o.publicUrl?.replace(/\/$/, '') || null;
   let port = o.port;
   const game = new GameServer({
     ...o.game, rtc, stun,
@@ -107,7 +107,7 @@ export async function startServer(o: StartOptions): Promise<Running> {
   const a = http.address(); if (a && typeof a === 'object') port = a.port;
   schedule();
   return {
-    http, game, port, rtc, setPublicUrl: (u) => { publicUrl = u.replace(/\/$/, ''); },
+    http, game, port, rtc, setPublicUrl: (u) => { publicUrl = u.replace(/\/$/, '') || null; },
     stop: async () => {
       stopped = true; clearTimeout(timer);
       for (const ws of wss.clients) ws.close(1001, 'server restarting');

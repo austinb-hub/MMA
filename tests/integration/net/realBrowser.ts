@@ -55,6 +55,12 @@ try {
     await sleep(6000);
     const st = await ev(a, (n) => n.report().status);
     check(st.transport === want, `${name}: transport in use`, st.transport);
+    if (want === 'webrtc') {
+      // UDP dies without telling anyone: the fight must move to the WebSocket without a pause.
+      await a.evaluate('{ const l = net.lobby.link, d = l.dc; d.send = () => {}; d.onmessage = null; }'); await sleep(2000);
+      const s = await ev(a, (n) => ({ t: n.report().status.transport, p: n.seen.phases.paused ?? 0 }));
+      check(s.t === 'websocket' && s.p === 0, 'webrtc: silent UDP failure falls back to WebSocket mid-fight without pausing', s);
+    }
     for (const p of [a, b]) await wait(p, "net.view().stage === 'results'", 90000);
     await agree(name, a, b, truth);
     // Rematch straight away.

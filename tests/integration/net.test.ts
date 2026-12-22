@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Btn, NEUTRAL_INPUT, type InputFrame } from '../../src/shared/input';
 import { Finish, MatchPhase, Pos } from '../../src/shared/ids';
 import type { MatchState, SimEvent } from '../../src/shared/state';
@@ -13,6 +13,8 @@ import type { MatchHost } from '../../src/server/match';
 import { Prng, fuzzer } from './net/bots';
 import { Machine, World, net, pickAndConfirm, startFight, type NetProfile } from './net/world';
 
+// Virtual time is fast, but the build machine is shared.
+vi.setConfig({ testTimeout: 180000 });
 const cfg = { seed: 9, weightClass: 0, fighters: [0, 2] as [number, number], rounds: 1, roundSeconds: 20 };
 interface Fight { w: World; a: Machine; b: Machine; code: string; host: MatchHost; truth: SimEvent[] }
 async function fight(p: NetProfile, seed: number, o: Parameters<typeof startFight>[3] & { pb?: NetProfile; intro?: boolean } = {}): Promise<Fight> {
@@ -84,8 +86,8 @@ describe('both players and the server agree', () => {
     await finishAndCompare(f);
   });
   it('a stalled server loses time, not the fight', async () => {
-    const f = await fight(net(50), 6); await f.w.run(3000); const t = f.host.tick;
-    f.w.stallUntil = f.w.now + 900; await f.w.run(1000); expect(f.host.tick - t).toBeLessThan(25);
+    const f = await fight(net(50), 6); await f.w.run(3000);
+    for (const ms of [900, 3000]) { const t0 = f.host.tick; f.w.stallUntil = f.w.now + ms; await f.w.run(ms + 100); expect(f.host.tick - t0).toBeLessThan(25); expect(f.host.mode).toBe('live'); await f.w.run(1500); }
     await finishAndCompare(f);
   });
   it('the connection changing from 20 to 200 ms mid-fight', async () => {
@@ -135,7 +137,7 @@ describe('events', () => {
         }
       }
     }
-  }, 60000);
+  });
 });
 
 describe('disconnects', () => {
@@ -181,7 +183,7 @@ describe('disconnects', () => {
       await f.w.until(() => !!f.b.session && f.b.session.status.phase === 'live' && f.a.session!.status.phase === 'live', 8000, 'both live');
       f.b.sample = fuzzer(5); await finishAndCompare(f);
     }
-  }, 120000);
+  });
 
   it('a refresh while loading or during the countdown', async () => {
     for (const early of [true, false]) {
@@ -241,7 +243,7 @@ describe('rooms', () => {
     a.lobby.leave(); await w.run(500); expect(b.errors).toContain('opponent-left'); b.lobby.backToSelect(); await w.run(500);
     expect(b.lobby.view).toMatchObject({ you: 0, stage: 'waiting' });
     b.lobby.leave(); await w.run(500); expect(w.server.rooms.size).toBe(0);
-  }, 60000);
+  });
   it('leaving mid-fight is a forfeit', async () => {
     const f = await fight(net(50), 61, { roundSeconds: 60 }); await f.w.run(3000); f.a.lobby.leave();
     await f.w.until(() => f.b.lobby.view!.stage === 'results', 30000, 'result'); expect(f.b.lobby.view!.lastResult).toMatchObject({ finish: Finish.Forfeit, winner: 1 });

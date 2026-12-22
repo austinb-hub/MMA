@@ -1,0 +1,32 @@
+# fly launch --copy-config --now, then: fly scale count 1
+# Rooms live in memory, so there must be exactly one machine.
+app = "cagework"
+primary_region = "ams"
+
+[env]
+  PORT = "8080"
+  TRUST_PROXY = "1"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Sleeps when nobody is connected and wakes on the next visit. An open game counts as a connection.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 400
+    hard_limit = 500
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "3s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

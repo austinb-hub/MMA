@@ -11,8 +11,8 @@ export async function loadRtc(): Promise<boolean> {
 }
 export function stopRtc(): void { try { lib?.cleanup(); } catch { /* exiting anyway */ } }
 
-/** The channel is used for sending only while the client is heard on it; otherwise the WebSocket carries the fight. */
-const FRESH_MS = 1000;
+/** Trust in the channel depends on when the client was last heard on it. See RTC_FRESH_MS in net/browser.ts. */
+const FRESH_MS = 150, LOST_MS = 500;
 const MAX_BACKLOG = 16384;
 const MAX_CANDIDATES = 40;
 
@@ -59,13 +59,14 @@ export class RtcPeer {
       this.receive(msg instanceof ArrayBuffer ? new Uint8Array(msg) : new Uint8Array(msg.buffer, msg.byteOffset, msg.byteLength));
     });
   }
-  /** False when the caller should use the WebSocket instead. */
+  /** False when the packet should (also) go over the WebSocket. */
   send(b: Uint8Array): boolean {
-    if (!this.dc || performance.now() - this.heardAt > FRESH_MS) return false;
+    const quiet = performance.now() - this.heardAt;
+    if (!this.dc || quiet > LOST_MS) return false;
     try {
       if (!this.dc.isOpen()) return false;
       if (this.dc.bufferedAmount() < MAX_BACKLOG) this.dc.sendMessageBinary(b);
-      return true;
+      return quiet < FRESH_MS;
     } catch { return false; }
   }
   close(): void {

@@ -5,9 +5,12 @@ import type { Link, LinkEvents, LobbyEnv } from './lobby';
 import { RTT_UNKNOWN, encodePing, type C2S, type S2C } from './protocol';
 
 const WS_BACKLOG = 16384;
-/** The data channel counts as working while something arrived on it this recently. Otherwise traffic goes over the WebSocket. */
-const RTC_FRESH_MS = 1000;
-const RTC_PROBE_MS = 250;
+/**
+ * The data channel is trusted while something arrived on it this recently. When it goes quiet, packets travel both
+ * ways for a moment (duplicates are harmless), then over the WebSocket only, until probes get an answer again.
+ */
+const RTC_FRESH_MS = 150, RTC_LOST_MS = 500;
+const RTC_PROBE_MS = 100;
 const RTC_ATTEMPTS = 3, RTC_RETRY_MS = 12000;
 
 export class BrowserLink implements Link {
@@ -29,11 +32,11 @@ export class BrowserLink implements Link {
     this.ws.onmessage = (m) => { if (typeof m.data === 'string') e.text(m.data); else e.binary(new Uint8Array(m.data as ArrayBuffer)); };
     this.ws.onclose = () => { this.stopRtc(); clearTimeout(this.retry); if (!this.shut) { this.shut = true; e.closed(); } };
   }
-  private rtcUp(): boolean { return this.dc?.readyState === 'open' && performance.now() - this.dcHeard < RTC_FRESH_MS; }
+  private rtcUp(within = RTC_LOST_MS): boolean { return this.dc?.readyState === 'open' && performance.now() - this.dcHeard < within; }
   transport(): 'websocket' | 'webrtc' { return this.rtcUp() ? 'webrtc' : 'websocket'; }
   sendText(s: string): void { if (this.ws.readyState === WebSocket.OPEN) this.ws.send(s); }
   sendFast(b: Uint8Array): void {
-    if (this.rtcUp()) { try { this.dc!.send(b as Uint8Array<ArrayBuffer>); return; } catch { this.dcHeard = -1e9; } }
+    if (this.rtcUp()) { try { this.dc!.send(b as Uint8Array<ArrayBuffer>); if (this.rtcUp(RTC_FRESH_MS)) return; } catch { this.dcHeard = -1e9; } }
     // A backed-up TCP stream only adds delay: every packet is cumulative, so skip this one.
     if (this.ws.readyState === WebSocket.OPEN && this.ws.bufferedAmount < WS_BACKLOG) this.ws.send(b as Uint8Array<ArrayBuffer>);
   }

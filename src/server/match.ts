@@ -72,6 +72,7 @@ export class MatchHost {
   private hashTick = 0; private hash = 0;
   private w = new ByteWriter();
   private heartbeatAt = 0;
+  private updatedAt: number;
   private endedAt = 0; private reported = false;
   private hardLimit: number;
   bytesOut = 0; packetsOut = 0;
@@ -80,7 +81,7 @@ export class MatchHost {
 
   constructor(readonly config: MatchConfig, readonly tag: number, private io: MatchIo, now: number, private timing: MatchTiming = DEFAULT_TIMING) {
     this.state = createMatch(config);
-    this.startedAt = now;
+    this.startedAt = this.updatedAt = now;
     for (const s of this.seats) s.heardAt = now;
     // The rules end every fight long before this. It only guarantees that a rules bug cannot leak a room.
     this.hardLimit = config.rounds * (config.roundSeconds + ROUND_BREAK_SECONDS + 60) * 60 + 18000;
@@ -174,6 +175,9 @@ export class MatchHost {
 
   update(now: number): void {
     if (this.reported) return;
+    // If this process was stalled, packets are still waiting to be read: nobody was silent but us.
+    if (now - this.updatedAt > 300) for (const s of this.seats) s.heardAt += now - this.updatedAt;
+    this.updatedAt = now;
     const silent = (p: 0 | 1): boolean => { const s = this.seats[p]; return !s.absent && s.connected && now - s.heardAt > this.timing.silenceMs; };
     if (this.mode === 'loading') {
       if (this.here(0) && this.here(1)) this.go(now, this.timing.startDelayMs);
