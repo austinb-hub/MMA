@@ -1,9 +1,12 @@
 /**
  * How many fights fit on one core? Real server process, real WebSockets, scripted players that send inputs and
  * acknowledge ticks but do not simulate.  npx tsx tests/integration/net/load.ts [fights...]
+ * A free host: CPU=0.1 (share of one core, needs root and cgroup v1) MB=512 DIST=folder VISITORS=1 (people loading the whole game meanwhile).
  */
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { simFingerprint } from '../../../src/net/authority';
 import { ByteReader, ByteWriter } from '../../../src/net/bytes';
@@ -37,8 +40,24 @@ class Bot {
     this.ws.send(encodeInput(this.w, { tag: this.tag, epoch: this.epoch, time: now & 0xffff, ack: this.ack, rtt: 1, ready: true, first, frames }));
   }
 }
-const srv = spawn(process.execPath, ['dist/server/index.js'], { env: { ...process.env, PORT: String(PORT), TRUST_PROXY: '1', CAGEWORK_RTC: '0' }, stdio: 'ignore' });
-await sleep(1500);
+const DIST = process.env.DIST ?? 'dist', CPU = Number(process.env.CPU ?? 0), MB = Number(process.env.MB ?? 0), VISITORS = Number(process.env.VISITORS ?? 0);
+const groups: string[] = [];
+const group = (kind: string, file: string, value: number): void => { const d = `/sys/fs/cgroup/${kind}/cagework-load`; if (!existsSync(d)) mkdirSync(d); writeFileSync(`${d}/${file}`, String(value)); groups.push(d); };
+if (CPU) group('cpu', 'cpu.cfs_quota_us', Math.round(CPU * 100000));
+if (MB) group('memory', 'memory.limit_in_bytes', MB * 1048576);
+const born = performance.now();
+const srv = spawn('sh', ['-c', `${groups.map((g) => `echo $$ > ${g}/cgroup.procs; `).join('')}exec "$0" "$1"`, process.execPath, join(DIST, 'server/index.js')], { env: { ...process.env, PORT: String(PORT), TRUST_PROXY: '1', CAGEWORK_RTC: process.env.RTC ?? '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
+srv.on('exit', (c, s) => { console.log(`the server stopped: ${c ?? s}`); process.exit(1); });
+while (!(await fetch(`http://127.0.0.1:${PORT}/healthz`).then((r) => r.ok, () => false))) await sleep(50);
+console.log(`Server answers ${((performance.now() - born) / 1000).toFixed(1)} s after being started${CPU ? `, with ${CPU} of a core` : ''}.`);
+/** The files a browser fetches, compressed as it asks for them, over six connections. */
+const files = (function walk(d: string): string[] { return readdirSync(join(DIST, 'client', d)).flatMap((f) => (statSync(join(DIST, 'client', d, f)).isDirectory() ? walk(`${d}/${f}`) : /\.(br|gz)$/.test(f) ? [] : [`${d}/${f}`])); })('');
+async function visit(): Promise<{ s: number; kb: number }> {
+  const t = performance.now(), agent = new http.Agent({ keepAlive: true, maxSockets: 6 }); let bytes = 0;
+  await Promise.all(files.map((f) => new Promise<void>((ok, bad) => { http.get({ port: PORT, host: '127.0.0.1', path: f, agent, headers: { 'accept-encoding': 'gzip, br' } }, (r) => { r.on('data', (d: Buffer) => { bytes += d.length; }); r.on('end', ok); }).on('error', bad); })));
+  agent.destroy(); return { s: (performance.now() - t) / 1000, kb: bytes / 1000 };
+}
+{ const v = await visit(); console.log(`First visitor has everything after ${v.s.toFixed(1)} s (${v.kb.toFixed(0)} kB).`); }
 const cpu = (): number => { const f = readFileSync(`/proc/${srv.pid}/stat`, 'utf8').split(' '); return (Number(f[13]) + Number(f[14])) * 10; };
 const rss = (): number => Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${srv.pid}/status`, 'utf8'))![1]) / 1024;
 const bots: Bot[] = []; const loop = setInterval(() => { for (const b of bots) b.tick(); }, TICK_MS);
@@ -51,8 +70,9 @@ for (const n of sizes.length ? sizes : [1, 10, 40]) {
     for (const x of [a, b]) { x.say({ k: 'pick', fighter: 1 }); x.say({ k: 'ready', on: true }); } while ([a, b].some((x) => x.stage !== 'confirm')) await sleep(5);
     for (const x of [a, b]) x.say({ k: 'ready', on: true }); bots.push(a, b);
   }
-  await sleep(22000); gaps = []; const c = cpu(), t = performance.now(); await sleep(10000); // walkouts take 16.5 s
+  await sleep(22000); gaps = []; const c = cpu(), t = performance.now(), guests = Promise.all(Array.from({ length: VISITORS }, visit)); await sleep(10000); // walkouts take 16.5 s
   const used = (100 * (cpu() - c)) / (performance.now() - t); gaps.sort((x, y) => x - y);
   console.log(`| ${n} | ${used.toFixed(1)}% | ${(used / n).toFixed(2)}% | ${rss().toFixed(0)} MB | ${gaps[gaps.length >> 1].toFixed(1)} / ${gaps[Math.floor(gaps.length * 0.99)].toFixed(1)} / ${gaps.at(-1)!.toFixed(1)} ms |`);
+  if (VISITORS) console.log(`  with ${VISITORS} visitors loading: ${(await guests).map((v) => `${v.s.toFixed(1)} s`).join(', ')}`);
 }
-clearInterval(loop); for (const b of bots) b.ws.terminate(); srv.kill(); process.exit(0);
+clearInterval(loop); for (const b of bots) b.ws.terminate(); srv.removeAllListeners('exit'); srv.once('exit', () => { for (const g of groups) try { rmdirSync(g); } catch { /* still emptying */ } process.exit(0); }); srv.kill();
