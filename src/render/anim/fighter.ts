@@ -263,7 +263,7 @@ export class FighterAnim {
     const nh = neutralHeadY(this.def), nf = neutralHeadForward(this.def), sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), bob = k * 0.017 * bounce * beat + 0.006 * breathe * bAmp - 0.35 * I.sink;
     vset(D, v.x + sy * (nf + v.hz) - cy * v.hx, nh + v.hy + bob + (spec?.jump ?? 0) * airborne * k, v.z + cy * (nf + v.hz) + sy * v.hx);
     { const w = this.quiet * (1 - this.relax), side = clampN((0.3 * I.sway * E + 0.22 * I.roll * E) * k, -0.035, 0.035) * w, on = clampN(0.3 * I.sway + 0.35 * I.pitch, -0.03, 0.03) * k * w; D[0] += cy * side + sy * on; D[2] += cy * on - sy * side; } // the head rides on the sway while nobody is hitting at it
-    this.placeHead(D, (1 - 0.8 * sprawlW) * (spin ? 1 - 0.75 * env : kick ? 1 - 0.35 * env : 1) * (1 - easy));
+    this.placeHead(D, (1 - 0.8 * sprawlW) * (spin ? 1 - 0.75 * env : kick ? 1 - 0.35 * env : 1) * (1 - easy), spec && !kick ? 0.76 * (this.rig.legLen + this.rig.ankleH) : 0);
     this.reactTrunk(v, true); this.reactHead(); this.keepLegs(held); // on top of where he holds himself, so that nothing tries to correct it
 
     // ---------------------------------------------------------------- limbs
@@ -339,12 +339,12 @@ export class FighterAnim {
   }
 
   /** Move hips and bend the trunk until the head is at `t`. */
-  placeHead(t: Vec, w: number): void {
+  placeHead(t: Vec, w: number, /** how low the knees let the hips go, metres: what is missing comes out of the back */ floor = 0): void {
     const g = this.g, S = this.solver, P = S.pose, id = this.rig.id;
     for (let it = 0; it < 6; it++) {
       S.trunk(g); this.headCentre(A, P); vsub(B, t, A); vmul(B, B, w); const el = len(B); if (el < 0.004) break; if (el > 0.5) vmul(B, B, 0.5 / el);
       // knees take the height, hips a little of the travel, the spine the rest
-      const down = B[1] < 0 ? 0.62 : 0.8; g.pelvis[0] += B[0] * 0.24; g.pelvis[2] += B[2] * 0.24; g.pelvis[1] += B[1] * down;
+      const down = B[1] < 0 ? (g.pelvis[1] <= floor + 0.002 ? 0 : 0.62) : 0.8; g.pelvis[0] += B[0] * 0.24; g.pelvis[2] += B[2] * 0.24; g.pelvis[1] += B[1] * down; if (B[1] < 0 && g.pelvis[1] < floor) g.pelvis[1] = Math.min(floor, g.pelvis[1] - B[1] * down);
       vsub(C, A, P.P[id.spine1]); const lever = Math.max(0.35, len(C)); vset(D2, B[0] * 0.76, B[1] * (1 - down), B[2] * 0.76); cross(E3, C, D2); vmul(E3, E3, 1 / (lever * lever));
       qexp(Q1, E3); qmul(g.chestQ, Q1, g.chestQ); vmul(E3, E3, 0.4); qexp(Q1, E3); qmul(g.pelvisQ, Q1, g.pelvisQ);
       // ducking folds at the hips and rounds the back rather than sinking like a lift
