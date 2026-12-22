@@ -21,3 +21,11 @@
 - Balance is a shared resource: anyone changing sim numbers re-measures win rates with fresh seeds before committing.
 
 - Full test runs, win-rate batches and network reports go through `tools/heavy-lock.sh` (one at a time: five in parallel ran the machine out of memory).
+
+## Phase 4 (realism and detail) additions
+- Requested by the user after phase 3: more detail and polish; realistic, smooth animation; both screens agreeing; detailed models; a realistic environment; damage that shows (bruising, swelling, cuts, blood on the mat). Realism and detail are the point of this phase. Breaking what works is the main risk: phase 3 ended with everything green (334 tests, all browser scripts).
+- Ownership: Motion `src/render/anim` except `grapple`; Contact `src/render/anim/grapple`, `src/sim/grapple`; Fighters `tools/assets`, `public/assets`, `src/render/body`, and fighter mesh/skin/hair/cloth/damage code in `src/render/gfx`; Arena all other `src/render/gfx` (arena, canvas, crowd, lights, camera, referee presentation, grade) and `src/audio`; Sync `src/net`, `src/server`, `src/app`, `src/ui`, `src/input`, `src/shared`, hosting, README. Combat simulation, AI and roster are frozen: change them only to fix a real bug, and re-measure balance if you do.
+- Cosmetics must agree on both screens: anything random or physical in the renderer (falls, blood, stains, swelling, crowd reactions to events) must come from confirmed state and a seed both sides share, never from Math.random, frame rate or wall clock.
+- Performance budget on medium: at most 60 draw calls and 300,000 triangles in a standing fight, 12 MB total download, no mid-fight shader compiles, animation under 2 ms a frame for both fighters. Report before and after.
+- Everything visual must work at low, medium and high, at broadcast distance first, close-up second.
+- Judge in motion: render consecutive frames at 60 fps spacing, make contact sheets and short films, and compare with what real fight footage looks like.
