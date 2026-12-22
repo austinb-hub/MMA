@@ -29,19 +29,21 @@ export interface Watch {
   action: [number, number]; grapple: number; progress: number[]; ticks: number;
   /** Worst frame-to-frame travel of hips and head while the fight is on, cm, on screens and in an offline replay of the truth. */
   step: number[]; stepTrue: number[];
+  /** The same for all twelve joints while they are tied up or on the floor: takedowns, transitions, submissions. */
+  tied: number[]; tiedTrue: number[];
   /** Contacts in truth, those shown with another result, defended on the defender's screen and overturned, never shown before confirmation. */
   contacts: number; otherResult: number; overturned: number; phantom: Record<string, number>; heard: Record<string, number>;
   /** Ticks between a true knockdown and the moment each screen began to show it. */
   fall: number[];
   corrections: number[];
 }
-export const newWatch = (): Watch => ({ root: [[], []], screens: [], byJoint: JOINTS.map(() => []), action: [0, 0], grapple: 0, progress: [], ticks: 0, step: [], stepTrue: [], contacts: 0, otherResult: 0, overturned: 0, phantom: {}, heard: {}, fall: [], corrections: [] });
+export const newWatch = (): Watch => ({ root: [[], []], screens: [], byJoint: JOINTS.map(() => []), action: [0, 0], grapple: 0, progress: [], ticks: 0, step: [], stepTrue: [], tied: [], tiedTrue: [], contacts: 0, otherResult: 0, overturned: 0, phantom: {}, heard: {}, fall: [], corrections: [] });
 
 /** Set to a number of cm to have every larger trunk step printed with what the screen showed around it. */
 const TRACE = Number(process.env.TRACE ?? 0);
-function note(out: Watch, k: 0 | 1, t: number, views: [Map<number, Seen>, Map<number, Seen>], truth: Map<number, Seen>, cm: number): void {
-  out.step.push(cm);
-  if (TRACE && cm > TRACE) { const d = (s: Seen | undefined): string => (s ? `mode ${s.mode} kind ${s.kind} strike ${s.strike} pos ${s.pos} move ${s.move} p ${s.p.toFixed(2)}` : '-'); console.log(`    ${cm.toFixed(0)} cm, screen ${k}, tick ${t}\n      before ${d(views[k].get(t - 1) ?? views[k].get(t - 2))}\n      after  ${d(views[k].get(t))}\n      truth  ${d(truth.get(t))}`); }
+function note(into: number[], k: 0 | 1, t: number, views: [Map<number, Seen>, Map<number, Seen>], truth: Map<number, Seen>, cm: number): void {
+  into.push(cm);
+  if (TRACE && cm > TRACE) { const d = (s: Seen | undefined): string => (s ? `mode ${s.mode} kind ${s.kind} strike ${s.strike} pos ${s.pos} move ${s.move} top ${s.top} sub ${s.sub} p ${s.p.toFixed(2)}` : '-'); console.log(`    ${cm.toFixed(0)} cm, screen ${k}, tick ${t}\n      before ${d(views[k].get(t - 1) ?? views[k].get(t - 2))}\n      after  ${d(views[k].get(t))}\n      truth  ${d(truth.get(t))}`); }
 }
 
 export async function watch(p: NetProfile, pb: NetProfile, seed: number, F: [number, number], out: Watch, o: { seconds?: number; fps?: [number, number]; draw?: boolean } = {}): Promise<void> {
@@ -86,8 +88,10 @@ export async function watch(p: NetProfile, pb: NetProfile, seed: number, F: [num
     const ia = { i: 0 }, ib = { i: 0 };
     for (let t = 30; t < span; t++) { const x = lerpAt(shots[0], ia, t), y = lerpAt(shots[1], ib, t); if (x && y) { let worst = 0; for (let q = 0; q < 36; q += 3) { const d = dist(x, y, q); worst = Math.max(worst, d); out.byJoint[(q / 3) % 6].push(d); } out.screens.push(worst); } }
     const trunk = [0, 3, 18, 21], fighting = (t: number): boolean => truth.get(t)?.phase === MatchPhase.Fighting && truth.get(t - 2)?.phase === MatchPhase.Fighting;
-    for (const L of shots) for (let i = 31; i < L.length; i++) if (fighting(Math.ceil(L[i].at))) note(out, L === shots[0] ? 0 : 1, Math.ceil(L[i].at), views, truth,Math.max(...trunk.map((q) => dist(L[i].j, L[i - 1].j, q))) / Math.max(1, (L[i].ms - L[i - 1].ms) * 0.06));
-    const an = anim(); let was: Float64Array | null = null; states.forEach((s, i) => { if (!i) return; an.update(states[i - 1], s, 1, 1 / 60); const j = joints(an); if (was && i > 30 && fighting(s.tick)) { const w0 = was; out.stepTrue.push(Math.max(...trunk.map((q) => dist(j, w0, q)))); } was = j; });
+    const all = Array.from({ length: 12 }, (_, q) => q * 3), tied = (t: number): boolean => fighting(t) && !!truth.get(t)?.pos;
+    for (const L of shots) for (let i = 31; i < L.length; i++) if (tied(Math.ceil(L[i].at))) note(out.tied, L === shots[0] ? 0 : 1, Math.ceil(L[i].at), views, truth, Math.max(...all.map((q) => dist(L[i].j, L[i - 1].j, q))) / Math.max(1, (L[i].ms - L[i - 1].ms) * 0.06));
+    for (const L of shots) for (let i = 31; i < L.length; i++) if (fighting(Math.ceil(L[i].at))) note(out.step, L === shots[0] ? 0 : 1, Math.ceil(L[i].at), views, truth,Math.max(...trunk.map((q) => dist(L[i].j, L[i - 1].j, q))) / Math.max(1, (L[i].ms - L[i - 1].ms) * 0.06));
+    const an = anim(); let was: Float64Array | null = null; states.forEach((s, i) => { if (!i) return; an.update(states[i - 1], s, 1, 1 / 60); const j = joints(an); if (was && i > 30 && fighting(s.tick)) { const w0 = was; out.stepTrue.push(Math.max(...trunk.map((q) => dist(j, w0, q)))); if (tied(s.tick)) out.tiedTrue.push(Math.max(...all.map((q) => dist(j, w0, q)))); } was = j; });
   }
   // -------- blows and falls
   for (const e of events) if (e.type === 'contact') {
@@ -112,6 +116,7 @@ if (process.argv[1]?.endsWith('views.ts')) {
     const big = W.corrections.filter((c) => c > 1), sum = (o: Record<string, number>): number => Object.values(o).reduce((x, y) => x + y, 0), pc = (n: number, d: number): string => `${f((100 * n) / Math.max(1, d))}%`;
     console.log(`| ${r} | ${f(pct(W.root[0], 0.95))} / ${f(pct(W.root[1], 0.95))} | ${f(pct(W.screens, 0.5))}/${f(pct(W.screens, 0.95))}/${f(pct(W.screens, 1))} | ${pc(W.action[0], W.ticks)} / ${pc(W.action[1], W.ticks)} | ${pc(W.grapple, W.ticks)} | ${f(100 * pct(W.progress, 0.95))}% | ${f(pct(W.step, 0.99))}/${f(pct(W.step, 0.999))}/${f(pct(W.step, 1))} (${f(pct(W.stepTrue, 0.99))}/${f(pct(W.stepTrue, 0.999))}/${f(pct(W.stepTrue, 1))}) | ${W.contacts} | ${pc(W.otherResult, W.contacts * 2)} | ${pc(W.overturned, W.contacts)} | ${pct(W.fall, 0.5)}/${pct(W.fall, 1)} | ${f(pct(big, 0.95))}/${f(pct(big, 1))} | ${pc(sum(W.phantom), sum(W.heard))} |`);
     console.log(`  screens apart by joint p50/p95: ${JOINTS.map((j, i) => `${j} ${f(pct(W.byJoint[i], 0.5))}/${f(pct(W.byJoint[i], 0.95))}`).join(', ')}`);
+    console.log(`  grappling, any joint, step p99/p99.9/max cm: ${[0.99, 0.999, 1].map((q) => f(pct(W.tied, q))).join('/')} (truth ${[0.99, 0.999, 1].map((q) => f(pct(W.tiedTrue, q))).join('/')})`);
     console.log(`  false by kind: ${Object.entries(W.phantom).map(([k, n]) => `${k} ${n}/${W.heard[k]}`).join(', ')}`);
   }
 }
