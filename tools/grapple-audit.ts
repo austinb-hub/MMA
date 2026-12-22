@@ -122,7 +122,7 @@ export function cases(kind: string): Case[] {
   if (kind === 'subs') for (const u of SUB_ENTRIES) for (const side of [0, 1]) for (const end of ['tap', 'escape', 'early']) out.push({ name: `${Sub[u.sub]}@${Pos[u.pos]} ${u.role ? 'bot' : 'top'} s${side} ${end}`, run: (r) => {
     settle(r, u.pos, 0, side); const A = u.role === 0 ? 0 : 1, g = r.s.grapple; startSub(r.s, A, u, 0.6, () => {}); g.edge = 0.6;
     for (let t = 0; t < 620 && (g.sub.id || g.move) && r.s.fighters[1 - A].mode === Mode.Grappling; t++) {
-      const inp: [InputFrame, InputFrame] = [IDLE, IDLE]; if (end !== 'early' || t < 30) inp[A] = { b: Btn.Sub, mx: 127, mz: 0 }; if (end === 'early' && t === 30) g.sub.defense = 1; if (end === 'escape' && g.sub.stage >= SubStage.Locked && g.sub.t > 50) g.sub.defense = 1; r.tick(inp);
+      const inp: [InputFrame, InputFrame] = [IDLE, IDLE]; if (end !== 'early' || t < 30) inp[A] = { b: Btn.Sub, mx: 127, mz: 0 }; if (end === 'early' && t === 30) g.sub.defense = 1; if (end === 'escape' && g.sub.stage >= SubStage.Locked && g.sub.t > 50) g.sub.defense = 1.1 /* more than the leak of one tick */; r.tick(inp);
     }
     for (let t = 0; t < 30; t++) r.tick([IDLE, IDLE]);
   } });

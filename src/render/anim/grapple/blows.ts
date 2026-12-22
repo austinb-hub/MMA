@@ -8,7 +8,7 @@ import { STRIKES } from '../../../sim/combat/strikes';
 import { type Quat, type Vec, cross, dot, len, mix, norm, perp, q4, qaxis, qmul, qrot, qrotInv, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../../core/q';
 import type { FView, FighterAnim } from '../fighter';
 import { CURL, FL, L_QW, THUMB, lo } from '../goals';
-import { handFromPalm } from '../pair';
+import { ahead, between, handFromPalm } from '../pair';
 import type { BodySolver } from '../solver';
 
 type Tip = 'fist' | 'hammer' | 'elbow' | 'knee' | 'heel';
@@ -41,12 +41,13 @@ const B: Partial<Record<S, Blow>> = {
 };
 export const BLOWS: Readonly<Partial<Record<S, Blow>>> = B;
 const RADIUS: Record<Tip, number> = { fist: 0.035, hammer: 0.045, elbow: 0.035, knee: 0.055, heel: 0.03 };
-const A = v3(), C = v3(), D = v3(), N = v3(), T = v3(), H = v3(), K = v3(), U = v3(), F = v3(), W = v3(), W1 = v3(), W2 = v3(), X = v3(), Y = v3(), Q: Quat = q4();
+const W0 = v3(), VIA = v3(), A = v3(), C = v3(), D = v3(), N = v3(), T = v3(), H = v3(), K = v3(), U = v3(), F = v3(), W = v3(), W1 = v3(), W2 = v3(), X = v3(), Y = v3(), Q: Quat = q4();
 
-/** From a to b as seen from `root`: the direction turns, the length changes; the straight line would pass the joint. */
-export function swing(o: Vec, a: Vec, b: Vec, root: Vec, u: number): Vec {
-  vsub(X, a, root); vsub(Y, b, root); const la = norm(X), lb = norm(Y), c = Math.max(-1, Math.min(1, dot(X, Y))), th = Math.acos(c), l = la + (lb - la) * u; if (perp(Y, X) < 1e-4) { vset(Y, 0, -1, 0); perp(Y, X); }
-  const cs = Math.cos(th * u) * l, sn = Math.sin(th * u) * l; for (let i = 0; i < 3; i++) o[i] = root[i] + X[i] * cs + Y[i] * sn; return o;
+/** From a to b as seen from `root`: the direction turns, the length changes; the straight line would pass the joint. Between two directions that are nearly opposite it goes by `via`, or it would pick another way round every frame. */
+export function swing(o: Vec, a: Vec, b: Vec, root: Vec, u: number, via: Vec): Vec {
+  vsub(X, a, root); vsub(Y, b, root); const la = norm(X), lb = norm(Y), c = Math.max(-1, Math.min(1, dot(X, Y))), th = Math.acos(c), l = la + (lb - la) * u, far = smooth(-0.7, -0.97, c); between(W0, X, Y, via, u);
+  if (far < 1) { if (perp(Y, X) < 1e-4) { vset(Y, 0, -1, 0); perp(Y, X); } const cs = Math.cos(th * u), sn = Math.sin(th * u); for (let i = 0; i < 3; i++) W0[i] = (X[i] * cs + Y[i] * sn) * (1 - far) + W0[i] * far; norm(W0); }
+  for (let i = 0; i < 3; i++) o[i] = root[i] + W0[i] * l; return o;
 }
 function tipOf(o: Vec, b: Blow, S0: BodySolver, s: number): Vec {
   const P = S0.pose, R = S0.rig; switch (b.tip) {
@@ -75,7 +76,7 @@ export class Blows {
   private keep(f: FighterAnim): void { for (let l = 0; l < 4; l++) if (this.tr[l].w > 0) f.solver.remember(l, this.tr[l].mem); }
   /** Limbs that are not (or no longer) hitting go home by the same road, over a fifth of a second. Before the pair is solved. */
   private home(f: FighterAnim, dt: number, except: number): boolean {
-    let any = false; const P = f.solver.pose, R = f.rig; for (let l = 0; l < 4; l++) { const t = this.tr[l]; if (l === except || t.w <= 0) continue; t.strike = 0; t.w = Math.max(0, t.w - dt * 5); if (t.w <= 0) { t.mem.known = false; continue; } any = true; f.solver.recall(l, t.mem); const root = P.P[l < 2 ? R.arm[l].root : R.leg[l - 2].root], g = f.g; vadd(X, qrot(X, l < 2 ? g.chestQ : g.pelvisQ, t.p), root); vcopy(C, X); swing(g.pos[l], vcopy(H, g.pos[l]), C, root, smooth(0, 1, t.w)); if (l > 1 && g.pos[l][1] < 0.07) g.pos[l][1] = 0.07; }
+    let any = false; const P = f.solver.pose, R = f.rig; for (let l = 0; l < 4; l++) { const t = this.tr[l]; if (l === except || t.w <= 0) continue; t.strike = 0; t.w = Math.max(0, t.w - dt * 5); if (t.w <= 0) { t.mem.known = false; continue; } any = true; f.solver.recall(l, t.mem); const root = P.P[l < 2 ? R.arm[l].root : R.leg[l - 2].root], g = f.g; vadd(X, qrot(X, l < 2 ? g.chestQ : g.pelvisQ, t.p), root); vcopy(C, X); swing(g.pos[l], vcopy(H, g.pos[l]), C, root, smooth(0, 1, t.w), ahead(VIA, l, l < 2 ? g.chestQ : g.pelvisQ)); if (l > 1 && g.pos[l][1] < 0.07) g.pos[l][1] = 0.07; }
     return any;
   }
 /** Puts the blow on top of the pair pose that is already in f.g and on f.solver. Returns false when nothing is being thrown. */
@@ -106,7 +107,7 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
     if (leg && b.fold && A[1] < 0.07) A[1] = 0.07;
     place(C, b.chamber); vmul(C, C, L); vadd(C, C, root); if (leg && C[1] < 0.08) C[1] = 0.08;
     // from the grip to the chamber by way of the space in front of him, wherever the grip was
-    place(W, leg ? [0.25, -0.8, 0.3] : [0.3, -0.3, 0.5]); vmul(W, W, L); vadd(W, W, root); swing(W1, H, W, root, cock); swing(W2, W, C, root, cock); swing(C, W1, W2, root, cock); swing(g.pos[limb], C, A, root, c);
+    place(W, leg ? [0.25, -0.8, 0.3] : [0.3, -0.3, 0.5]); vmul(W, W, L); vadd(W, W, root); ahead(VIA, limb, base); swing(W1, H, W, root, cock, VIA); swing(W2, W, C, root, cock, VIA); swing(C, W1, W2, root, cock, VIA); swing(g.pos[limb], C, A, root, c, VIA);
     place(F, b.pole); norm(F); vlerp(g.pole[limb], K, F, cock); vlerp(g.pole[limb], g.pole[limb], U, c); norm(g.pole[limb]);
     if (!leg && b.palm) { place(F, b.palm === 'in' ? [-1, 0, 0] : b.palm === 'up' ? [0, 0.6, -0.8] : [0, -1, -0.2]); vsub(Y, P.P[l.end], P.P[l.mid]); norm(Y); vcopy(X, Y); handFromPalm(Q, R, s, F, X); if (cock > 0.5) { g.q[s].set(Q); g.d[lo(s) + L_QW] = smooth(0.5, 0.9, cock); } }
     S0.loose[limb] = true; S0.through = tau < 0.35 && cock > 0.25 ? limb : -1; if (leg) S0.plant[s] = false; S0.limbs(g, opp.caps); tipOf(A, b, S0, s); vsub(C, T, A); f.weaponError = len(C); if (it && f.weaponError < 0.004) break;

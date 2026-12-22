@@ -91,8 +91,8 @@ export class Press {
     if (up > 0) o.dP[1] = Math.max(o.dP[1], up); else if (gap > 0 && o.dP[1] < 0.01) o.dP[1] -= gap * o.lying; // nothing holds a man up who is lying down
     if (world) for (let v = 0; v < 6; v++) { const c = o.vol[v]; if (c.a[0] * c.a[0] + c.a[2] * c.a[2] < 14) continue; for (let k = 0; k < NX.length; k++) { const d = Math.max(c.a[0] * NX[k] + c.a[2] * NZ[k], c.b[0] * NX[k] + c.b[2] * NZ[k]) + c.r - 0.03 - CAGE_APOTHEM; if (d > 0) { vset(B2, -NX[k], 0, -NZ[k]); this.shove(o, v, c.a, B2, d * 0.7); } } }
   }
-  /** One man's trunk only: he has leaned into a blow and must not end up inside the man he hits. `lift`: how much of it may be sideways. */
-  clear(b: 0 | 1, g: Goals, passes = 3): number { const o = this.m[b]; this.volumes(this.m[1 - b]); this.volumes(o); o.lying = 0; let w = 0; for (let i = 0; i < passes; i++) { w = this.trunks(b); if (w < 0.004) break; this.settle(o, g, 1, 0.8); } return w; }
+  /** One man's trunk only: he has leaned into a blow and must not end up inside the man he hits. His hips give way; his ribcage hardly turns, or a dozen small pushes a frame would fold him past the man. */
+  clear(b: 0 | 1, g: Goals, passes = 3): number { const o = this.m[b]; this.volumes(this.m[1 - b]); this.volumes(o); o.lying = 0; let w = 0; for (let i = 0; i < passes; i++) { w = this.trunks(b); if (w < 0.004) break; this.settle(o, g, 1, 0.15); } return w; }
 
   /**
    * The whole of it. Trunks must be solved and limbs roughly placed. `aim` re-reads where each hand and foot of a man wants to be

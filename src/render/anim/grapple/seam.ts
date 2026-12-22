@@ -13,7 +13,9 @@ const F: Quat = q4(), Q: Quat = q4(), R: Quat = q4(), V = v3(), X = v3(), Y = v3
  * V = how far a target has turned from `was` to `now`, measured so that taking it off the offset `x` leaves exactly what was on the screen.
  * Turns do not add up like distances: with an offset of half a turn the plain difference would put the limb on another side.
  */
-const moved = (x: Vec, was: Quat, now: Quat): void => { qexp(R, x); qmul(R, R, was); qconj(Q, now); qmul(Q, R, Q); if (Q[3] < 0) for (let k = 0; k < 4; k++) Q[k] *= -1; qlog(V, Q); for (let k = 0; k < 3; k++) V[k] = x[k] - V[k]; };
+const moved = (x: Vec, was: Quat, now: Quat): void => { qexp(R, x); qmul(R, R, was); qconj(Q, now); qmul(Q, R, Q); if (Q[3] < 0) for (let k = 0; k < 4; k++) Q[k] *= -1; qlog(V, Q);
+  const n = len(V), other = 1 - (2 * Math.PI) / Math.max(1e-6, n), near = V[0] * x[0] + V[1] * x[1] + V[2] * x[2]; // half a turn has two names; the one it had a tick ago, or the change of name would count as speed
+  const flip = n > 1.5 && near < 0 ? other : 1; for (let k = 0; k < 3; k++) V[k] = x[k] - V[k] * flip; };
 export class HeldLimb {
   /** As in LimbSeam. In: where the solver put it, seen from `root` in the same axes. Out: the same with jumps smoothed. */ readonly end = v3(); readonly knee = v3(); readonly turn = q4(); busy = false;
   private readonly of = new Offset(); private readonly or = new Offset(); private readonly ot = new Offset(); private readonly wf = q4(); private readonly wt = q4(); private wr = 0; private known = false;

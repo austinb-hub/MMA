@@ -232,11 +232,11 @@ const PA = v3(), PB = v3(), PC = v3(), PD = v3();
  * A direction between two others, both unit. The further apart they are the more it goes by way of `via`: between opposites every way
  * round is as short as the next, and the shortest would be another one each frame, as the bodies under it move.
  */
-function between(o: Vec, a: Vec, b: Vec, via: Vec, u: number): Vec {
+export function between(o: Vec, a: Vec, b: Vec, via: Vec, u: number): Vec {
   const c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2], w = smooth(0.3, -0.7, c) * 4 * u * (1 - u); for (let i = 0; i < 3; i++) o[i] = a[i] * (1 - u) + b[i] * u + via[i] * w; if (norm(o) < 1e-3) vcopy(o, via); return o;
 }
 /** The way round for a hand, seen from its shoulder: in front of him; for a foot, seen from its hip: a leg let down straight. */
-function ahead(o: Vec, l: number, q: Quat): Vec { const e = l & 1 ? -1 : 1; if (l < 2) vset(PC, 0.35 * e, -0.35, 0.87); else vset(PC, 0.3 * e, -0.9, 0.31); return qrot(o, q, PC); }
+export function ahead(o: Vec, l: number, q: Quat): Vec { const e = l & 1 ? -1 : 1; if (l < 2) vset(PC, 0.35 * e, -0.35, 0.87); else vset(PC, 0.3 * e, -0.9, 0.31); return qrot(o, q, PC); }
 /**
  * Which way an elbow or knee points between two poses: turned with the ribcage or the hips from the one to the other, never blended
  * through nothing. Half a turn apart it goes the way joints go: elbows down and out, knees forward.
