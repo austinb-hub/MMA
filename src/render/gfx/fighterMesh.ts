@@ -81,7 +81,7 @@ export class FighterMesh {
       .replace('#include <map_fragment>', '#include <map_fragment>\n if (vMapUv.x > .656 && vMapUv.y > .052 && vMapUv.y < .18 && vKit.y < .01) diffuseColor.rgb = uCorner;')
       .replace('#include <roughnessmap_fragment>', 'float weave = texture2D(uDetail, vMapUv * vec2(60., 30.)).z; float roughnessFactor = clamp(vKit.x + .18 * (weave - .5) - .12 * uSweat * vKit.y, .1, 1.); diffuseColor.rgb *= mix(1., .82 + .3 * weave, vKit.y); diffuseColor.rgb *= 1. - .18 * uSweat * vKit.y;'
         )
-      .replace('#include <opaque_fragment>', 'float fuzz = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.) * vKit.y; outgoingLight += diffuseColor.rgb * fuzz * .35 * reflectedLight.directDiffuse; outgoingLight *= 1. - .84 * vKit.z; /* teeth and guard sit in the shade of the lips */ \n#include <opaque_fragment>'), 'dq-kit');
+      .replace('#include <opaque_fragment>', 'float fuzz = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.) * vKit.y; outgoingLight += diffuseColor.rgb * fuzz * .35 * reflectedLight.directDiffuse; outgoingLight *= 1. - .90 * vKit.z; /* teeth and guard sit in the shade of the lips */ \n#include <opaque_fragment>'), 'dq-kit');
     this.add(this.a.kit, m, true, this.depth('kit'));
   }
   private eyes(): void {

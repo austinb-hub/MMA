@@ -34,6 +34,7 @@ Brought up to date by animation QA (phase 3). Numbers: `tools/assets/check.ts`, 
 - Hips travel 21 to 32 cm into a round kick; the motion capture has about 45. Lead-hand punches turn hips and shoulders less than the capture, partly because our men start more side-on.
 - Falls: an arm turns over 100 degrees in one tick in 6 of 88 knockdowns and knockouts. Some knocked-out men come to rest folded over their own knees. A body can still overlap the winner or the referee by up to 15 cm.
 - Raised arms: the shoulders no longer break into facets, but chest and flank look very broad. The skin beside the armpit still folds.
+- Vaskelis's pale mouthguard still shows as a light patch when he breathes through his mouth.
 - Faces do not talk. The beard is a separate shell and does not follow the lips, so bearded mouths move less than half as far.
 - Hair close up: dark hair still meets the forehead with strong contrast. Seen at all three quality levels at broadcast distance only.
 - Fence flex was not judged: the one picture taken does not show whether it moves.

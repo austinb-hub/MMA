@@ -202,7 +202,7 @@ def main():
             q = F[part][:, :, 0]; u, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); tv = v[u].copy(); fr = tv[:, 2] > tv[:, 2].max() - .012  # the rows end in tall blocks at the back teeth: cut both to the height of the front, or they stand in the open mouth
             if 'lower' in part: tv[:, 1] = np.minimum(tv[:, 1], tv[fr, 1].max())
             else: tv[:, 1] = np.maximum(tv[:, 1], tv[fr, 1].min())
-            if part.endswith('upper-teeth') and f: c = tv.mean(0); tv = c + (tv - c) * [1.07, 1.25, 1.10]  # the guard is thicker than the teeth it covers
+            if part.endswith('upper-teeth') and f: c = tv.mean(0); tv = c + (tv - c) * [1.05, 1.0, 1.06]  # the guard is thicker than the teeth it covers
             keep = tv[q][:, :, 2].min(1) > tv[:, 2].max() - (.034 if 'upper' in part else .020); q = q[keep]; u2, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); tv = tv[u2]; u = u[u2]  # the mouth is shallower than the rows: what lies further back would stand through its wall
             kit.add(tv, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), np.eye(len(BONES))[[ID['jaw' if 'lower' in part else 'head']] * len(u)], swatch([1, 0, 3, 2][sum(map(ord, sid)) % 4] if f and sw == 0 else 9), .45, 0, 1)
         if f:
