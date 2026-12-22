@@ -69,3 +69,4 @@
 | Combat | Feinted strikes made the swing sound | sound scheduled at the press | 39ff1f3: driven by the action clock (`src/audio/cues.ts`) | test pulls five strikes at every tick; not listened to |
 | Combat | Blocked blows bruised only the forearm even when they leaked through; face marks were random by side | one spot per blow, chosen by dice | fa00fcb | regression test |
 | Combat (found by qa-overall) | Fighters 0.59 m apart at the fence | fence pushed the cornered man back into the other after they were separated | a2e614f | 24 pairings, 4 directions: never under 0.620 m |
+| Multiplayer | Stopping or restarting the server with players connected over WebRTC ended in a segmentation fault | `cleanup()` of node-datachannel while peers are open | not called any more | `tests/integration/net/rtcChurn.ts 6 120`: 6 of 6 clean, before 0 of 4; never crashed while running in 1,500 and more connections |
