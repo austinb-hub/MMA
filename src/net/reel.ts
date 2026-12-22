@@ -8,8 +8,8 @@ import type { Reel } from '../shared/renderer';
 import { createMatch, type MatchConfig } from '../sim';
 import { copyState } from './fastState';
 
-/** Seven seconds: the longest replay with room for a slow link and the walk to the replay camera. */
-export const REEL_TICKS = 420;
+/** Eleven seconds: from the start of the last take's scene to the end of its showing (render/gfx/tape.ts), with room for a slow link. */
+export const REEL_TICKS = 660;
 
 export class ConfirmedReel implements Reel {
   private readonly ring: (MatchState | null)[] = new Array(REEL_TICKS).fill(null);

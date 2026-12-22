@@ -33,6 +33,9 @@ async function finishAndCompare(f: Fight, desyncs = 0): Promise<void> {
   await over(f);
   const want = hashState(f.host.state);
   for (const s of [sa, sb]) { expect(s.rb.confTick).toBe(f.host.tick); expect(hashState(s.rb.conf)).toBe(want); }
+  // What stays on the canvas, on the men and in the hall: byte for byte, also for a player who was away for a part of it.
+  const night = f.host.night.encode();
+  for (const s of [sa, sb]) expect(s.night.encode()).toEqual(night);
   expect(sa.rb.stats.desyncs + sb.rb.stats.desyncs).toBe(desyncs);
   expect(f.a.lobby.view!.lastResult).toEqual(f.b.lobby.view!.lastResult);
 }
@@ -52,8 +55,8 @@ describe('wire formats', () => {
     for (let i = 1; i <= 1500; i++) {
       stepMatch(s, [a(), b()]);
       if (i % 50) continue;
-      const bytes = encodeSnapshot({ state: s, tick: i, epoch: 1, inputs: [a(), b()], directives: [] }, cfg);
-      expect(hashState(decodeSnapshot(bytes, cfg).state)).toBe(hashState(s));
+      const bytes = encodeSnapshot({ state: s, night: Uint8Array.of(i & 255, 7), tick: i, epoch: 1, inputs: [a(), b()], directives: [] }, cfg);
+      expect(hashState(decodeSnapshot(bytes, cfg).state)).toBe(hashState(s)); expect([...decodeSnapshot(bytes, cfg).night]).toEqual([i & 255, 7]);
       copyState(s, other); expect(fastHash(other)).toBe(hashState(s)); expect(hashState(other)).toBe(hashState(s));
     }
   });

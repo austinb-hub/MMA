@@ -28,13 +28,14 @@ export function readState(r: ByteReader, config: MatchConfig): MatchState {
   return unflatten(f, s);
 }
 
-export interface Snapshot { state: MatchState; tick: number; epoch: number; inputs: [InputFrame, InputFrame]; directives: Directive[] }
+/** `night` is Night.encode(): the canvas, the stains and the crowd, for whoever was not there. */
+export interface Snapshot { night: Uint8Array; state: MatchState; tick: number; epoch: number; inputs: [InputFrame, InputFrame]; directives: Directive[] }
 export function encodeSnapshot(s: Snapshot, config: MatchConfig): Uint8Array {
   const w = new ByteWriter();
   w.uv(s.tick).u8(s.epoch);
   for (const i of s.inputs) w.u16(i.b).i8(i.mx).i8(i.mz);
   w.u8(s.directives.length); for (const d of s.directives) w.uv(d.tick).u8(d.kind).u32(d.value);
-  writeState(w, s.state, config);
+  writeState(w, s.state, config); w.bytes(s.night);
   return w.done();
 }
 export function decodeSnapshot(b: Uint8Array, config: MatchConfig): Snapshot {
@@ -43,5 +44,6 @@ export function decodeSnapshot(b: Uint8Array, config: MatchConfig): Snapshot {
   const inputs: [InputFrame, InputFrame] = [input(), input()];
   const directives: Directive[] = [];
   for (let n = r.u8(); n > 0; n--) directives.push({ tick: r.uv(), kind: r.u8(), value: r.u32() });
-  return { tick, epoch, inputs, directives, state: readState(r, config) };
+  const state = readState(r, config);
+  return { tick, epoch, inputs, directives, state, night: r.bytes() };
 }

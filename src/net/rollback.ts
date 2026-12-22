@@ -9,7 +9,8 @@ import { NEUTRAL_INPUT, inputEquals, type InputFrame } from '../shared/input';
 import type { MatchState, SimEvent } from '../shared/state';
 import { createMatch, stepMatch, type MatchConfig } from '../sim';
 import { copyState, fastHash } from './fastState';
-import { applyDirective, guessInput } from './authority';
+import { applyDirective, guessInput, stepTruth } from './authority';
+import { Night } from '../sim/night';
 import type { EventLedger } from './ledger';
 import { ConfirmedReel } from './reel';
 import type { Directive } from './protocol';
@@ -24,6 +25,8 @@ export class Rollback {
   readonly pred: MatchState;
   /** State one tick before `pred`, for interpolation. */
   readonly prev: MatchState;
+  /** What stays on the canvas, on the men and in the hall. Stepped with confirmed ticks only, so nothing in it is ever taken back. */
+  readonly night: Night;
   /** Confirmed ticks, for replays. */
   readonly reel: ConfirmedReel;
   confTick: number;
@@ -47,6 +50,7 @@ export class Rollback {
     for (const s of [this.conf, this.pred, this.prev]) copyState(snap.state, s);
     this.confTick = this.predTick = this.authTick = snap.tick;
     this.reel = new ConfirmedReel(config); this.reel.put(this.conf);
+    this.night = new Night(config.seed); this.night.load(snap.night);
     this.last = [snap.inputs[0], snap.inputs[1]];
     this.directives = snap.directives.slice();
     ledger.settle(snap.tick);
@@ -80,7 +84,7 @@ export class Rollback {
   restore(snap: Snapshot): void {
     if (snap.tick + RING <= this.authTick) return;
     copyState(snap.state, this.conf);
-    this.confTick = snap.tick; this.reel.put(this.conf);
+    this.confTick = snap.tick; this.reel.put(this.conf); this.night.load(snap.night);
     if (snap.tick >= this.authTick) { this.authTick = snap.tick; this.last = [snap.inputs[0], snap.inputs[1]]; }
     for (const d of snap.directives) if (!this.directives.some((x) => x.tick === d.tick && x.kind === d.kind)) this.directives.push(d);
     this.hashes.clear();
@@ -94,9 +98,8 @@ export class Rollback {
     this.predTick = tick; this.dirty = true;
   }
 
-  private step(s: MatchState, tick: number, i0: InputFrame, i1: InputFrame, confirmed: boolean): void {
-    const now = this.predTick;
-    const emit = confirmed ? (e: SimEvent): void => this.ledger.confirmed(e, now) : (e: SimEvent): void => this.ledger.predicted(e, now);
+  private predict(s: MatchState, tick: number, i0: InputFrame, i1: InputFrame): void {
+    const now = this.predTick, emit = (e: SimEvent): void => this.ledger.predicted(e, now);
     // A directive acts before the tick is stepped, so its events would carry the previous, already settled tick.
     for (const d of this.directives) if (d.tick === tick) applyDirective(s, d, (e) => emit({ ...e, tick }));
     stepMatch(s, [i0, i1], emit);
@@ -108,7 +111,7 @@ export class Rollback {
     if (tick <= this.authTick) { inp[0] = this.auth[0][k]; inp[1] = this.auth[1][k]; }
     else { inp[this.me] = this.local[k]; inp[foe] = guessInput(this.last[foe], tick - this.authTick); }
     this.used[0][k] = inp[0]; this.used[1][k] = inp[1];
-    this.step(this.pred, tick, inp[0], inp[1], false);
+    this.predict(this.pred, tick, inp[0], inp[1]);
   }
 
   /** Bring `conf` up to date and repair `pred` if it was wrong. Returns true if the picture changed. */
@@ -117,7 +120,7 @@ export class Rollback {
     while (this.confTick < to) {
       const t = this.confTick + 1, k = t % RING;
       if (!this.dirty && !(inputEquals(this.auth[0][k], this.used[0][k]) && inputEquals(this.auth[1][k], this.used[1][k]))) this.dirty = true;
-      this.step(this.conf, t, this.auth[0][k], this.auth[1][k], true);
+      const now = this.predTick; stepTruth(this.conf, this.night, [this.auth[0][k], this.auth[1][k]], this.directives, t, (e) => this.ledger.confirmed(e, now));
       this.confTick = t; this.stats.confirmedTicks++; this.reel.put(this.conf);
       this.ledger.settle(t);
       const want = this.hashes.get(t);

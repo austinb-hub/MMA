@@ -9,7 +9,7 @@ import type { LobbyError, LobbyView } from '../shared/lobby';
 import type { MatchConfig } from '../sim';
 import { BadPacket, ByteReader, ByteWriter } from './bytes';
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const TICK_MS = 1000 / 60;
 /** Room codes avoid every pair people confuse: 0/O, 1/I/L, 2/Z, 5/S, 8/B. */
 export const CODE_ALPHABET = 'ACDEFGHJKMNPQRTUVWXY34679';

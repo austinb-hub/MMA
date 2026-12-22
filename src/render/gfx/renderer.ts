@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ROSTER } from '../../data/roster';
 import { ActionKind, HitResult, MatchPhase, Mode, Region } from '../../shared/ids';
-import type { CameraMode, MatchRenderer, Quality } from '../../shared/renderer';
+import type { CameraMode, FightView, MatchRenderer, Quality } from '../../shared/renderer';
 import type { MatchState, SimEvent } from '../../shared/state';
 import type { ClipLibrary } from '../anim/clips';
 import { MatchAnim } from '../anim/match';
@@ -12,7 +12,7 @@ import { Arena } from './arena';
 import { REFEREE, loadFighter, loadShared, rosterId } from './assets';
 import { RefAnim } from '../anim/referee';
 import { Operator, type Subject, outline, subject } from './camera';
-import { REPLAY, Tape } from './tape';
+import { type Showing, TAKES, Tape } from './tape';
 import { watchDownloads } from './download';
 import { Governor } from './governor';
 import { FighterMesh, strandTexture } from './fighterMesh';
@@ -42,7 +42,7 @@ class Renderer implements MatchRenderer {
     let from = 0, span = 0.25; const off = watchDownloads((v) => onProgress?.(from + v * span)); let S: Awaited<ReturnType<typeof loadShared>>, A: Awaited<ReturnType<typeof loadFighter>>[], refA: Awaited<ReturnType<typeof loadFighter>>;
     try { S = await loadShared(); from = 0.25; span = 0.65; [refA, ...A] = await Promise.all([REFEREE, ...f.map(rosterId)].map(loadFighter)); } finally { off(); } if (this.dead) return;
     this.arena ??= new Arena(this.gl, this.scene); this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
-    this.pair = f; this.clips = S.clips; this.again = null; this.tape.clear(); this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); return m; });
+    this.pair = f; this.clips = S.clips; this.again = null; this.tape = new Tape(); this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); return m; });
     if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, S.detail, this.strands, LEVELS[this.q].layers); this.scene.add(this.refMesh.group); } this.anim.others = [this.ref!.solver.caps];
     this.sweat.fill(0); this.setQuality(this.q); await this.prewarm(); if (this.dead) return; this.op.cut(); onProgress?.(1);
   }
@@ -53,9 +53,9 @@ class Renderer implements MatchRenderer {
     // compiling does not cover shadow passes or uploads: one picture the size of a stamp does
     g.setScissorTest(true); g.setScissor(0, 0, 4, 4); g.setViewport(0, 0, 4, 4); g.render(this.scene, this.op.cam); g.setScissorTest(false); g.setViewport(0, 0, this.w, this.h); r.fade = 1; A.warm(false);
   }
-  frame(view: { prev: MatchState; curr: MatchState; alpha: number }, events: SimEvent[], dt: number, local: 0 | 1): void {
-    const A = this.arena; if (!this.anim || !A) return; this.onEvents(events, view.curr); this.tape.record(view.curr); const again = this.replayView(dt), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
-    if (again) this.anim.update(view.prev, view.curr, view.alpha, dt); an.update(prev, curr, alpha, again ? dt * REPLAY.speed : dt);
+  frame(view: FightView, events: SimEvent[], dt: number, local: 0 | 1): void {
+    const A = this.arena; if (!this.anim || !A) return; this.onEvents(events, view.curr); if (!view.reel) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
+    if (again) this.anim.update(view.prev, view.curr, view.alpha, dt); an.update(prev, curr, alpha, again ? dt * TAKES[again.take].speed : dt);
     let ground = 0;
     for (let i = 0; i < 2; i++) {
       const f = curr.fighters[i], a = an.f[i], s = this.sub[i], p = a.pose, id = p.rig.id, v = an.v[i]; let top = p.P[id.head][1] + 0.2; for (const n of ['upper', 'shinL', 'shinR', 'handL', 'handR']) top = Math.max(top, p.P[id[n]][1]);
@@ -91,9 +91,12 @@ class Renderer implements MatchRenderer {
     const f = this.refFade + (want - this.refFade) * Math.min(1, dt * (want < this.refFade ? 9 : 4)); return dt > 0.2 ? want : f;
   }
   // ------------------------------------------------------------------ replays
-  private readonly tape = new Tape(); private again: MatchAnim | null = null;
-  private startReplay(): void { if (!this.pair || !this.tape.start()) return; const L = this.anim!; this.again = new MatchAnim([L.f[0].rig, L.f[1].rig], this.pair, this.clips!); this.again.others = [this.ref!.solver.caps]; }
-  private replayView(dt: number): { prev: MatchState; curr: MatchState; alpha: number } | null { if (!this.again) return null; const v = this.tape.view(dt); if (!v) { this.again = null; this.op.cut(); } return v; }
+  private tape = new Tape(); private again: MatchAnim | null = null; private take = -1;
+  /** Which frame of which take follows from the fight's clock (tape.ts), so there is nothing here to start or keep in step. */
+  private replayView(view: FightView): Showing | null {
+    const v = this.op.mode === 'replay' && this.pair ? this.tape.view(view.curr, view.alpha, view.reel) : null; if (!v) { if (this.again) this.op.cut(); this.again = null; this.take = -1; return null; }
+    if (v.take !== this.take) { this.take = v.take; const L = this.anim!; this.again = new MatchAnim([L.f[0].rig, L.f[1].rig], this.pair!, this.clips!); this.again.others = [this.ref!.solver.caps]; this.op.cut(); } return v;
+  }
   private onEvents(ev: SimEvent[], s: MatchState): void {
     const A = this.arena!;
     for (const e of ev) {
@@ -106,7 +109,7 @@ class Renderer implements MatchRenderer {
   }
   private readonly pace: Governor;
   private governor(dt: number): void { const n = this.auto ? this.pace.frame(dt) : null; if (n) { this.scale = n.scale; this.level(n.quality); } }
-  setCamera(m: CameraMode): void { if (m === 'replay' && this.op.mode !== 'replay') this.startReplay(); else if (m !== 'replay') { this.again = null; this.tape.stop(); } this.op.set(m); }
+  setCamera(m: CameraMode): void { this.op.set(m); }
   setQuality(q: Quality): void { this.pace.reset(q); this.scale = 1; this.level(q); }
   private level(q: Quality): void { this.q = q; const l = LEVELS[q]; this.arena?.setQuality(l.shadow, l.crowd, l.beams); for (const m of this.meshes) m.setLayers(l.layers); this.apply(); }
   private apply(): void { this.gl.setPixelRatio(Math.min(this.dpr, LEVELS[this.q].dpr) * this.scale); this.gl.setSize(this.w, this.h, false); this.op.cam.aspect = this.w / Math.max(1, this.h); }

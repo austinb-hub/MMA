@@ -23,6 +23,7 @@ export class ByteWriter {
   uv(v: number): this { let x = v >>> 0; while (x > 127) { this.u8((x & 127) | 128); x >>>= 7; } return this.u8(x); }
   /** Zigzag signed. */
   sv(v: number): this { return this.uv(((v << 1) ^ (v >> 31)) >>> 0); }
+  bytes(b: Uint8Array): this { this.uv(b.length); this.room(b.length); this.buf.set(b, this.n); this.n += b.length; return this; }
   /** A copy: safe to queue. */
   done(): Uint8Array { return this.buf.slice(0, this.n); }
 }
@@ -50,6 +51,7 @@ export class ByteReader {
     throw new BadPacket('varint too long');
   }
   sv(): number { const v = this.uv(); return (v >>> 1) ^ -(v & 1); }
+  bytes(): Uint8Array { const k = this.uv(), at = this.take(k); return this.buf.slice(at, at + k); }
   get left(): number { return this.buf.length - this.n; }
 }
 

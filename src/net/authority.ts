@@ -1,10 +1,11 @@
 /** What server and clients must do identically around stepMatch. */
 import { Btn, type InputFrame } from '../shared/input';
 import { Finish } from '../shared/ids';
-import type { Emit, MatchState } from '../shared/state';
+import type { Emit, MatchState, SimEvent } from '../shared/state';
 import { hashState } from '../shared/stateCodec';
 import { createMatch, DEFAULT_CONFIG, stepMatch } from '../sim';
 import { endByForfeit } from '../sim/match';
+import { Night } from '../sim/night';
 import { DirectiveKind, type Directive } from './protocol';
 
 export function applyDirective(s: MatchState, d: Directive, emit?: Emit): void {
@@ -13,6 +14,17 @@ export function applyDirective(s: MatchState, d: Directive, emit?: Emit): void {
   if (d.kind === DirectiveKind.Salt) s.rng = (s.rng ^ d.value) >>> 0;
   else if (d.kind === DirectiveKind.Forfeit) endByForfeit(s, d.value, Finish.Forfeit, emit);
   else if (d.kind === DirectiveKind.Disconnect) endByForfeit(s, d.value, Finish.Disconnect, emit);
+}
+
+/**
+ * One tick of the truth, on the server and in every client's confirmed copy: directives, simulation, then what the building
+ * remembers of it. Events of a directive carry this tick, not the settled one before it.
+ */
+export function stepTruth(s: MatchState, night: Night, inputs: readonly [InputFrame, InputFrame], directives: readonly Directive[], tick: number, emit?: Emit): void {
+  const heard: SimEvent[] = [], note = (e: SimEvent): void => { heard.push(e); emit?.(e); };
+  for (const d of directives) if (d.tick === tick) applyDirective(s, d, (e) => note({ ...e, tick }));
+  stepMatch(s, inputs, note);
+  night.step(s, heard);
 }
 
 const HOLDABLE = Btn.Body | Btn.Mod | Btn.Power | Btn.Guard;
@@ -39,12 +51,13 @@ export function guessInput(last: InputFrame, age: number): InputFrame {
 export function simFingerprint(): number {
   let h = 0;
   for (let k = 0; k < 4; k++) {
-    const s = createMatch({ ...DEFAULT_CONFIG, seed: 77 + k, weightClass: k & 1, fighters: k & 1 ? [4 + k, 7 - k] : [k, 3 - k] });
+    const s = createMatch({ ...DEFAULT_CONFIG, seed: 77 + k, weightClass: k & 1, fighters: k & 1 ? [4 + k, 7 - k] : [k, 3 - k] }), night = new Night(77 + k);
     for (let t = 0; t < 400; t++) {
       const m = (n: number): InputFrame => { const x = Math.imul(((t >> 3) + n * 977 + k * 31) | 1, 0x9e3779b1) >>> 0; return { b: (x >>> 5) & (x >>> 11) & 0x3fff, mx: ((x >>> 3) % 255) - 127, mz: ((x >>> 9) % 255) - 127 }; };
-      stepMatch(s, [m(1), m(2)]);
+      stepTruth(s, night, [m(1), m(2)], [], t + 1);
     }
     h = Math.imul(h ^ hashState(s), 0x01000193) >>> 0;
+    for (const b of night.encode()) h = Math.imul(h ^ b, 0x01000193) >>> 0;
   }
   return h;
 }

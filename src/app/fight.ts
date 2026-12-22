@@ -33,7 +33,7 @@ export class FightRunner {
   frame(nowMs: number, dt: number): void {
     const { session, renderer, input } = this, me = session.localIndex;
     const before = session.view().curr;
-    if (renderer) input.cameraYaw = renderer.cameraYaw;
+    if (renderer) { input.cameraYaw = renderer.cameraYaw; renderer.night = session.night; }
     input.fighterYaw = before.fighters[me].yaw;
     input.grappling = before.fighters[me].mode === Mode.Grappling;
     session.update(nowMs, input.sample);

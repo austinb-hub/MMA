@@ -5,6 +5,7 @@ import type { MatchState, SimEvent } from '../shared/state';
 import { TICK_RATE } from '../shared/constants';
 import { cloneState } from '../shared/stateCodec';
 import { createMatch, stepMatch, type MatchConfig } from '../sim';
+import { Night } from '../sim/night';
 import { ConfirmedReel } from '../net/reel';
 
 /** Whoever controls the other fighter: the CPU, a practice dummy, a replay. */
@@ -41,6 +42,7 @@ export class LocalSession implements MatchSession {
   private events: SimEvent[] = [];
   private closed = false;
   private readonly reel: ConfirmedReel;
+  readonly night: Night;
 
   constructor(readonly config: MatchConfig, private readonly opts: LocalOptions) {
     this.localIndex = opts.localIndex ?? 0;
@@ -48,6 +50,7 @@ export class LocalSession implements MatchSession {
     this.curr = createMatch(config);
     this.prev = cloneState(this.curr);
     this.reel = new ConfirmedReel(config);
+    this.night = new Night(config.seed);
   }
 
   update(nowMs: number, sample: () => InputFrame): void {
@@ -63,7 +66,7 @@ export class LocalSession implements MatchSession {
       const from = this.events.length;
       stepMatch(this.curr, this.localIndex === 0 ? [mine, theirs] : [theirs, mine], (e) => this.events.push(e));
       this.opts.afterTick?.(this.curr, this.events.slice(from));
-      this.reel.put(this.curr);
+      this.reel.put(this.curr); this.night.step(this.curr, this.events.slice(from));
     }
   }
   /** Practice: replace the situation outright. The caller hands over ownership of `s`. */

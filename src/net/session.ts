@@ -4,6 +4,7 @@ import type { FightView } from '../shared/renderer';
 import type { MatchSession, SessionStatus } from '../shared/session';
 import type { SimEvent } from '../shared/state';
 import type { MatchConfig } from '../sim';
+import type { Night } from '../sim/night';
 import { ByteWriter, fromBase64 } from './bytes';
 import { NetClock } from './clock';
 import { EventLedger } from './ledger';
@@ -91,6 +92,7 @@ export class OnlineSession implements MatchSession {
   }
   drainEvents(): SimEvent[] { return this.ledger.drain(); }
   dispose(): void { this.closed = true; }
+  get night(): Night { return this.rb.night; }
   get disposed(): boolean { return this.closed; }
   get corrections(): readonly number[] { return this.smooth.corrections; }
 

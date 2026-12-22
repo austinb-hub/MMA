@@ -2,6 +2,7 @@ import type { InputFrame } from './input';
 import type { FightView } from './renderer';
 import type { SimEvent } from './state';
 import type { MatchConfig } from '../sim';
+import type { Night } from '../sim/night';
 /**
  * What the app layer plays through. LocalSession (practice vs CPU, src/app) and OnlineSession
  * (src/net) both implement it, so rendering and HUD never know which one is running.
@@ -14,6 +15,8 @@ export interface MatchSession {
   update(nowMs: number, sample: () => InputFrame): void;
   /** Render between prev and curr at alpha 0..1. Online: already smoothed after corrections. Also carries what is confirmed. */
   view(): FightView;
+  /** What stays: blood on the canvas and on the men, sweat, the crowd's mood. Confirmed ticks only, the same on both screens. */
+  readonly night: Night;
   /** Confirmed-enough one-shots since the last call. Each is delivered exactly once. */
   drainEvents(): SimEvent[];
   readonly status: SessionStatus;

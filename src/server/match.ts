@@ -6,8 +6,9 @@ import { NEUTRAL_INPUT, inputEquals, type InputFrame } from '../shared/input';
 import { MatchPhase } from '../shared/ids';
 import type { Emit, MatchState } from '../shared/state';
 import { ROUND_BREAK_SECONDS } from '../shared/constants';
-import { createMatch, stepMatch, type MatchConfig } from '../sim';
-import { applyDirective, guessInput } from '../net/authority';
+import { createMatch, type MatchConfig } from '../sim';
+import { guessInput, stepTruth } from '../net/authority';
+import { Night } from '../sim/night';
 import { fastHash } from '../net/fastState';
 import { ByteWriter, toBase64 } from '../net/bytes';
 import { DirectiveKind, MAX_INPUT_AHEAD, MAX_PREDICT, MAX_RECORDS, TICK_MS, encodeTicks, type Directive, type InputPacket } from '../net/protocol';
@@ -69,6 +70,8 @@ class Seat {
 
 export class MatchHost {
   readonly state: MatchState;
+  /** Everything cosmetic that both screens must agree on; goes out with every snapshot. */
+  readonly night: Night;
   readonly seats: [Seat, Seat] = [new Seat(), new Seat()];
   tick = 0;
   epoch = 0;
@@ -89,7 +92,7 @@ export class MatchHost {
   tap: Emit | undefined;
 
   constructor(readonly config: MatchConfig, readonly tag: number, private io: MatchIo, now: number, private timing: MatchTiming = DEFAULT_TIMING) {
-    this.state = createMatch(config);
+    this.state = createMatch(config); this.night = new Night(config.seed);
     this.startedAt = this.updatedAt = now;
     for (const s of this.seats) s.heardAt = s.inputAt = now;
     // The rules end every fight long before this. It only guarantees that a rules bug cannot leak a room.
@@ -98,7 +101,7 @@ export class MatchHost {
 
   snapshot(): string {
     return toBase64(encodeSnapshot({
-      state: this.state, tick: this.tick, epoch: this.epoch,
+      state: this.state, night: this.night.encode(), tick: this.tick, epoch: this.epoch,
       inputs: [this.seats[0].used[this.tick % RING], this.seats[1].used[this.tick % RING]],
       directives: this.directives.filter((d) => d.tick > this.tick),
     }, this.config));
@@ -236,8 +239,7 @@ export class MatchHost {
     const t = ++this.tick;
     if (t % SALT_EVERY === 0) this.directives.push({ tick: t + SALT_AHEAD, kind: DirectiveKind.Salt, value: this.io.random32() });
     const inputs: [InputFrame, InputFrame] = [this.take(0, t), this.take(1, t)];
-    for (const d of this.directives) if (d.tick === t) applyDirective(this.state, d, this.tap);
-    stepMatch(this.state, inputs, this.tap);
+    stepTruth(this.state, this.night, inputs, this.directives, t, this.tap);
     for (const s of this.seats) { s.frames[t % RING] = null; if (s.contiguous < t) { s.contiguous = t; while (s.frames[(s.contiguous + 1) % RING]) s.contiguous++; } }
     // Directives stay listed until every client must have them: they are only sent with records.
     if (this.directives[0]?.tick < t - RING) this.directives.shift();
