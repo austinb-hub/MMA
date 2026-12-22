@@ -312,6 +312,7 @@ function contest(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
   g.mt = clamp(g.mt + v, 0, g.mdur);
   const p1 = clamp01(g.mt / g.mdur);
   if (e.to !== P.None) advanceFrame(g, e, p0, p1);
+  if (e.takedown && p0 < LANDING && p1 >= LANDING) slam(s, e, emit);
   if (g.mt >= g.mdur) { commit(s, e, emit); return; }
   if (g.mt <= 0 && g.hold > 6) fail(s, e, emit);
 }
@@ -342,7 +343,7 @@ function counter(s: MatchState, who: number, against: Edge, emit: Emit): boolean
   return true;
 }
 function commit(s: MatchState, e: Edge, emit: Emit): void {
-  const g = s.grapple, who = g.mover, from = g.pos, before = POSITIONS[from].standing, contestAtEnd = g.contest, burst = g.burst === 1;
+  const g = s.grapple, who = g.mover, from = g.pos, before = POSITIONS[from].standing, contestAtEnd = g.contest;
   if (e.to === P.None) {
     // Not over until there is daylight between them.
     const a = s.fighters[0], b = s.fighters[1], dx = b.x - a.x, dz = b.z - a.z;
@@ -372,23 +373,28 @@ function commit(s: MatchState, e: Edge, emit: Emit): void {
   g.stall = same ? Math.max(0, g.stall - 60) : before && now.standing ? Math.max(0, g.stall - 180) : 0;
   g.tried[who] = 0; g.triedN[who] = 0;
   g.cd[1 - who] = Math.max(g.cd[1 - who], 6);
-  if (e.takedown) {
-    const mover = s.fighters[who], v = 1 - who;
-    mover.stats.tdLanded++;
-    // Some land without having been a try of their own (a caught kick, a choke defended by driving through).
-    if (mover.stats.tdAttempts < mover.stats.tdLanded) mover.stats.tdAttempts = mover.stats.tdLanded;
-    const heavy = e.move === M.SuplexThrow ? 1 : e.move === M.HipThrow || e.move === M.LateralDrop ? 0.8 : e.move === M.FinishDouble || e.move === M.BodyLockTakedown || e.move === M.MatReturn ? 0.6 : 0.4;
-    const power = clamp01(heavy * (0.7 + ROSTER[mover.def].attr.strength * 0.004) + (burst ? 0.15 : 0));
-    tire(s, v, 0.035 * power);
-    s.fighters[v].body.body = clamp01(s.fighters[v].body.body + 0.012 * power);
-    if (power > 0.75) s.fighters[v].body.stun = clamp01(s.fighters[v].body.stun + 0.12 * power);
-    emit({ type: 'slam', tick: s.tick, who: v, power, x: g.x, z: g.z });
-  }
   emit({ type: 'grapple', tick: s.tick, who, move: e.move, from, to: e.to, outcome: 'success' });
   if (e.move === M.GuillotinePull) {
     const u = subEntry(P.ClosedGuard, 1, Sub.Guillotine)!;
     startSub(s, who, u, 0.1, emit); lockSub(s, 0.36 + g.edge * 0.12, emit);
   }
+}
+/** Progress at which a man being taken down meets the canvas. The poses land there too, so what is seen, heard and felt is one moment. */
+export const LANDING = 0.8;
+/** He has landed: from here it is a takedown whatever anybody does. */
+function slam(s: MatchState, e: Edge, emit: Emit): void {
+  const g = s.grapple, who = g.mover, burst = g.burst === 1;
+  g.success = 1;
+  const mover = s.fighters[who], v = 1 - who;
+  mover.stats.tdLanded++;
+  // Some land without having been a try of their own (a caught kick, a choke defended by driving through).
+  if (mover.stats.tdAttempts < mover.stats.tdLanded) mover.stats.tdAttempts = mover.stats.tdLanded;
+  const heavy = e.move === M.SuplexThrow ? 1 : e.move === M.HipThrow || e.move === M.LateralDrop ? 0.8 : e.move === M.FinishDouble || e.move === M.BodyLockTakedown || e.move === M.MatReturn ? 0.6 : 0.4;
+  const power = clamp01(heavy * (0.7 + ROSTER[mover.def].attr.strength * 0.004) + (burst ? 0.15 : 0));
+  tire(s, v, 0.035 * power);
+  s.fighters[v].body.body = clamp01(s.fighters[v].body.body + 0.012 * power);
+  if (power > 0.75) s.fighters[v].body.stun = clamp01(s.fighters[v].body.stun + 0.12 * power);
+  emit({ type: 'slam', tick: s.tick, who: v, power, x: g.x, z: g.z });
 }
 function fail(s: MatchState, e: Edge, emit: Emit): void {
   const g = s.grapple, who = g.mover, op = 1 - who, entry = g.entry === 1, burst = g.burst === 1;

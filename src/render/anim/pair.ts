@@ -103,6 +103,8 @@ export function solvePair(pose: PairPose, mirror: boolean, f: Frame, top: BodySo
   poseToGoals(pose.top, top.rig, mirror, gt); poseToGoals(pose.bottom, bot.rig, mirror, gb); toWorld(gt.g, f, gt.g); toWorld(gb.g, f, gb.g);
   const moved = [v3(), v3()], S = [top, bot], G = [gt, gb];
   top.trunk(gt.g); bot.trunk(gb.g); top.caps.update(); bot.caps.update();
+  // arms and legs start from the same place whatever these two bodies were solved for before: grips on each other's wrists have more than one answer, and it must not depend on the order in which poses are asked for
+  for (let b = 0; b < 2; b++) { const g = G[b].g, s = S[b]; for (let i = 0; i < 4; i++) if (G[b].hold[i].who) { const e = i & 1 ? -1 : 1, q = i < 2 ? g.chestQ : g.pelvisQ; vset(A, 0.12 * e, i < 2 ? -0.22 : -0.45, i < 2 ? 0.3 : 0.4); qrot(A, q, A); vadd(g.pos[i], s.pose.P[i < 2 ? s.rig.arm[i].root : s.rig.leg[i - 2].root], A); g.d[lo(i) + L_QW] = 0; } s.limbs(g); s.forget(); }
   for (let it = 0; it < passes; it++) {
     updateHolds(gt, top, bot, f.yaw); updateHolds(gb, bot, top, f.yaw); top.limbs(gt.g, bot.caps); bot.limbs(gb.g, top.caps);
     if (it >= passes - 2) continue; // the last passes only settle grips

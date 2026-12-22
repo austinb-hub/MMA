@@ -131,6 +131,9 @@ export class Press {
       if (!last) for (let b = 0; b < 2; b++) { const o = M[b], P = o.s.pose, R = o.s.rig; aim(b); for (let l = 0; l < 4; l++) { const r = P.P[l < 2 ? R.arm[l].root : R.leg[l - 2].root]; vsub(A, r, o.j[l * 3]); vcopy(o.j[l * 3], r); vmad(o.j[l * 3 + 1], o.j[l * 3 + 1], A, 0.6); vsub(A, G[b].pos[l], o.goal[l]); vcopy(o.goal[l], G[b].pos[l]); vadd(o.was[l], o.was[l], A); vmad(o.j[l * 3 + 2], o.j[l * 3 + 2], A, 1); } }
     }
     for (let i = 0; i < 2; i++) this.trunks(-1, world), this.settle(M[0], G[0], 0.8, 0.7), this.settle(M[1], G[1], 0.8, 0.7);
+    // two men are never both off the canvas: whatever part of either is lowest rests on it
+    let air = 9; for (let b = 0; b < 2; b++) { const o = M[b]; for (let v = 0; v < 5; v++) air = Math.min(air, Math.min(o.vol[v].a[1], o.vol[v].b[1]) - o.vol[v].r); for (let l = 0; l < 4; l++) air = Math.min(air, o.j[l * 3 + 1][1] - 0.055, o.j[l * 3 + 2][1] - (l < 2 ? 0.05 : 0.085)); }
+    if (air > 0.005) for (let b = 0; b < 2; b++) { G[b].pelvis[1] -= air; for (let l = 0; l < 4; l++) M[b].j[l * 3 + 2][1] -= air * (1 - M[b].hold[l]); M[b].s.trunk(G[b]); }
     for (let b = 0; b < 2; b++) for (let l = 0; l < 4; l++) { const o = M[b], d = this.off[b][l]; vsub(d, o.j[l * 3 + 2], o.was[l]); const m = len(d), most = tight[b][l] > 0.9 ? 0 : 0.28; if (m > most) vmul(d, d, most / Math.max(1e-6, m)); vsub(X, o.j[l * 3 + 2], o.j[l * 3]); norm(X); vsub(this.bend[b][l], o.j[l * 3 + 1], o.j[l * 3]); if (perp(this.bend[b][l], X) < 0.015) this.bend[b][l].fill(0); }
   }
   /** Elbows and knees where the pose asks for them, ends where the first solve put them. */

@@ -36,6 +36,6 @@ export interface BodyPose {
 }
 export interface PairPose { top: BodyPose; bottom: BodyPose }
 /** t in 0..1 of the move. First/last keys are implied: they are the from/to position poses. */
-export interface PairKey { t: number; pose: PairPose; ease?: 'linear' | 'smooth' | 'in' | 'out' }
+export interface PairKey { t: number; pose: PairPose; ease?: 'linear' | 'smooth' | 'in' | 'out' | /** weight: slow to begin, fast to arrive */ 'fall' }
 /** Overlay applied on top of a base pose for submissions and ground strikes, blended 0..1. */
 export interface PairClip { keys: PairKey[]; /** which role performs it */ by: 'top' | 'bottom' }

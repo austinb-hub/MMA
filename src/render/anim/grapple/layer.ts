@@ -5,7 +5,7 @@
  */
 import { Move, Pos, SubStage } from '../../../shared/ids';
 import type { MatchState } from '../../../shared/state';
-import { POSITIONS, moveFrames } from '../../../sim/grapple';
+import { LANDING, POSITIONS, moveFrames } from '../../../sim/grapple';
 import { type Quat, qaxis, qmul, qrot, sat, smooth, q4, v3, vset } from '../../core/q';
 import type { FView, FighterAnim } from '../fighter';
 import { FL, Goals, HUNCH } from '../goals';
@@ -16,7 +16,7 @@ import { type PoseStore, poseStore } from './poseStore';
 import { POSES, POSES_UP, SUBS, SUBS_AT, clipFor } from './poses';
 
 const lerpF = (a: Frame, b: Frame, t: number, o: Frame): Frame => { o.x = a.x + (b.x - a.x) * t; o.z = a.z + (b.z - a.z) * t; const d = b.yaw - a.yaw; o.yaw = a.yaw + (d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * t; return o; };
-const EASE = { linear: (t: number) => t, smooth: (t: number) => t * t * (3 - 2 * t), in: (t: number) => t * t, out: (t: number) => t * (2 - t) };
+const EASE = { linear: (t: number) => t, smooth: (t: number) => t * t * (3 - 2 * t), in: (t: number) => t * t, out: (t: number) => t * (2 - t), fall: (t: number) => t * (0.3 + 0.7 * t) };
 /** From 0 to 1 with a given speed at each end. Keys in the middle of a move are places a body passes through, not places it stops. */
 const through = (t: number, m0: number, m1: number): number => { const q = t * t, c = q * t; return (c - 2 * q + t) * m0 + 3 * q - 2 * c + (c - q) * m1; };
 const copy = (f: Frame): Frame => ({ x: f.x, z: f.z, yaw: f.yaw });
@@ -75,7 +75,16 @@ export class GrappleLayer {
     const g = s.grapple; if (!POSITIONS[g.pos].neutral && (!moving || p < 0.5)) for (let i = 0; i < 2; i++) { // broken posture folds a man, good frames open him
       const G = this.f[i].g, top = i === g.top, po = (top ? (isGuardLike(g.pos) ? -g.posture * 0.16 : -0.06 * (1 - g.pressure)) : g.posture * 0.08) * (moving ? 1 - smooth(0.2, 0.5, p) : 1); vset(X, 1, 0, 0); qrot(X, G.chestQ, X); qaxis(Q, X[0], X[1], X[2], po); qmul(Q2, Q, G.chestQ); G.chestQ.set(Q2); if (top) G.d[HUNCH] += po * 0.4;
     }
-    this.effort.apply(s, this.f, v, dt, moving, p); this.pp.nudge = this.effort.nudge;
+    this.effort.apply(s, this.f, v, dt, moving, p); this.pp.nudge = this.effort.nudge; this.impact(s, dt, moving, p);
+  }
+  /** Seconds since somebody was put on the canvas, who, and how hard. */ private hit = 9; private hitMan = 0; private hitBy = 0;
+  /** The canvas hits back: a man who lands is driven flat, his head and shoulders whip, arms and legs fly up and fall; whoever put him there comes down on him. */
+  private impact(s: MatchState, dt: number, moving: boolean, p: number): void {
+    const g = s.grapple, how = moving ? HARD[g.move] : undefined; if (how && p >= LANDING && this.hit > 0.8) { this.hit = Math.min(0.1, ((p - LANDING) * g.mdur) / 60); this.hitMan = 1 - g.mover; this.hitBy = how; } else if (this.hit < 9) this.hit += dt; if (this.hit > 0.6) return;
+    const t = this.hit, blow = (t / 0.045) * Math.exp(1 - t / 0.045) * this.hitBy, fly = Math.sin(Math.PI * sat(t / 0.26)) * this.hitBy, whip = Math.sin(Math.PI * sat((t - 0.02) / 0.2)) * this.hitBy, turn = (o: Quat, a: number): void => { vset(X, 1, 0, 0); qrot(X, o, X); qaxis(Q, X[0], X[1], X[2], a); qmul(Q2, Q, o); o.set(Q2); };
+    const v = this.f[this.hitMan].g, N = this.effort.nudge[this.hitMan], a = this.f[1 - this.hitMan].g; vset(X, 0, 0, 1); qrot(X, v.chestQ, X); const supine = X[1] > 0.2; // on his back the head goes back, on his belly it is thrown forward
+    v.pelvis[1] -= 0.035 * blow; v.d[HUNCH] += 0.12 * blow; turn(v.headQ, (supine ? -0.4 : 0.3) * whip); turn(v.chestQ, (supine ? -0.09 : 0.08) * whip); for (let l = 0; l < 4; l++) { N[l][1] += (l < 2 ? 0.07 : 0.12) * fly * (l & 1 ? 0.8 : 1); qrot(X, v.chestQ, vset(X, (l & 1 ? -1 : 1) * 0.09, 0, 0)); N[l][0] += X[0] * fly; N[l][2] += X[2] * fly; }
+    turn(a.chestQ, 0.13 * whip); a.pelvis[1] -= 0.03 * blow; turn(a.headQ, 0.12 * whip);
   }
   private readonly effort = new Effort();
   /** Where the ball of each foot belongs in the pose they are heading for: [x, z, yaw]. */
@@ -94,6 +103,8 @@ export class GrappleLayer {
   }
   private readonly tmp = new Goals();
   /** Called when nobody is holding anybody. */
-  rest(): void { if (this.was) { this.pp.forget(); this.at = -1; this.hold = null; this.away = null; this.up = 0; for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.effort.forget(); this.pp.feet = null; } }
+  rest(): void { if (this.was) { this.pp.forget(); this.at = -1; this.hold = null; this.away = null; this.up = 0; for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.effort.forget(); this.hit = 9; this.pp.feet = null; } }
 }
+/** How hard a man comes down, by technique. */
+const HARD: Partial<Record<number, number>> = { [Move.SuplexThrow]: 1.25, [Move.HipThrow]: 1.1, [Move.LateralDrop]: 1, [Move.FinishDouble]: 0.85, [Move.BodyLockTakedown]: 0.85, [Move.MatReturn]: 0.9, [Move.FinishSingle]: 0.65, [Move.RunThePipe]: 0.7, [Move.OutsideTrip]: 0.7, [Move.InsideTrip]: 0.7, [Move.Foot_Sweep]: 0.7, [Move.CatchKickSweep]: 0.75 };
 const isGuardLike = (p: Pos): boolean => p === Pos.FullGuard || p === Pos.ClosedGuard || p === Pos.HalfGuard || p === Pos.ButterflyGuard;
