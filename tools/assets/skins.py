@@ -62,7 +62,7 @@ def scalp(P, J, hi, style):
     line = _hairline(recess)(np.clip(az, 0, 3.15)); wob = .15 * (fbm(P, 38, 4, 51) - .5)
     return el - line - wob, az, el
 @functools.lru_cache(None)
-def _hairline(recess): return PchipInterpolator([0, .32, .60, .80, .92, 1.02, 1.14, 1.26, 1.62, 1.80, 2.15, 2.7, 3.15], [.47, .50 + recess * .8, .46 + recess, .27, .0, -.26, -.34, -.12, -.12, -.34, -.50, -.56, -.54])
+def _hairline(recess): return PchipInterpolator([0, .34, .64, .86, 1.0, 1.10, 1.19, 1.28, 1.36, 1.62, 1.80, 2.15, 2.7, 3.15], [.47, .50 + recess * .8, .49 + recess, .38 + recess * .6, .17, -.06, -.28, -.33, -.12, -.12, -.34, -.50, -.56, -.54])
 HAIRCUT = {  # how the sides are cut: share of full density at three heights (elevation -.45, 0, .45) and width of the hairline's own fade, radians
  'short': ((.0, .42, 1), .30), 'buzz': ((.0, .40, .92), .32), 'mohawk': ((.0, .25, .42), .22), 'curly': ((.25, .85, 1), .22), 'cornrows': ((.6, 1, 1), .13), 'topknot': ((.05, .60, 1), .24), 'long-tied': ((.15, .80, 1), .20), 'bald': ((0, .3, .4), .3)}
 def coverage(P, J, hi, style):
@@ -82,7 +82,7 @@ def beard_region(P, J, hi, A):
     # cheek line falls from the ear to the corner of the moustache
     t = np.clip((x - mw) / max(1e-3, ear[0] - mw), 0, 1); line = mo[1] + .012 + t * (ear[1] - .004 - mo[1] - .012) - .016 * np.sin(np.pi * t)
     jawl = A['jawY'] - .012 + np.clip(x / ear[0], 0, 1) ** 2 * .03  # fades out under the jaw
-    front = sm(ear[2] - .012, ear[2] + .004, z); full = sm(.010, -.017, y - line) * sm(jawl - .05, jawl - .02, y) * front
+    front = sm(ear[2] - .014, ear[2] + .012, z); full = sm(.015, -.024, y - line) * sm(jawl - .055, jawl - .012, y) * front
     lip = np.hypot((x) / (mw * .98), (y - mo[1]) / .0095); full *= sm(.95, 1.45, lip)
     must = sm(1.05, 1.3, lip) * sm(mw * 1.38, mw * 1.0, x) * sm(mo[1] - .012, mo[1] - .002, y) * sm(mo[1] + .0235, mo[1] + .018, y) * sm(ch[2] - .035, ch[2] - .02, z)
     phil = sm(.0, .004, np.abs(P[:, 0])) * .5 + .5
@@ -189,7 +189,7 @@ def paint(sid, f, ao, v):
     if sid == 'quintanal': brow *= 1 - .9 * sm(.05, .02, np.abs(t - .66 - .25 * (Y - yb) / thick * .3)) * (P[:, 0] > 0)  # old scar through the left brow
     hair_c = np.minimum(hc * .75, base * .8); col = col * (1 - .8 * brow[:, None]) + hair_c * .8 * brow[:, None]
     follicle = np.clip(1.5 * sm(.52, .8, noise(P, 1150, 7)) + .22, 0, 1); br = beard_region(P, J, hi, A)[L['beard'] if L['beard'] != 'none' else 'stubble']; br = np.clip(br * (1.12 - .5 * fbm(P, 60, 3, 21)) * head, 0, 1)
-    k = {'none': .16, 'stubble': .55, 'goatee': .9, 'full': .92, 'moustache': .85}[L['beard']] * br * (follicle * .6 + .4); shadow = base * [.62, .60, .62] * .55 + hc * .45; col = col * (1 - k[:, None]) + shadow * k[:, None]
+    k = {'none': .16, 'stubble': .55, 'goatee': .86, 'full': .84, 'moustache': .82}[L['beard']] * br ** 1.25 * (follicle * .6 + .4); shadow = base * [.62, .60, .62] * .55 + hc * .45; col = col * (1 - k[:, None]) + shadow * k[:, None]
     if L['beard'] in ('goatee',): s2 = beard_region(P, J, hi, A)['stubble'] * head * .22 * follicle; col = col * (1 - s2[:, None]) + shadow * s2[:, None]
     den = coverage(P, J, hi, L['hair']) * w('head', 'neck') * (1 - earzone(P, J, hi)); fade = 1; grain = np.clip(.5 + 1.3 * (noise(P, 1150, 7) - .5) + .5 * (fbm(P, 300, 2, 34) - .5), 0, 1); shade_ = np.clip(den * 1.12 - .55 * grain * (1 - den) * (den < 1), 0, 1)  # at the edge single hairs, then a tone
     if L['hair'] == 'cornrows': rw = np.abs((rows(P, J, hi)[0] + .5) % 1 - .5) * 2; shade_ *= .22 + .78 * sm(.86, .62, rw)

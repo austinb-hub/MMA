@@ -195,7 +195,7 @@ export class FighterAnim {
     vadd(D, D, this.headKick); this.placeHead(D, (spin ? 1 - 0.75 * env : kick ? 1 - 0.35 * env : 1) * (1 - easy));
 
     // ---------------------------------------------------------------- limbs
-    this.guardHands(v, E, lead, breathe * bAmp, n1, n2, heavy);
+    this.turned = spin ? e * this.spinAt(spin, tau) : 0; this.guardHands(v, E, lead, breathe * bAmp, n1, n2, heavy);
     if (this.mood.touch > 0) { const q = lead, w = this.mood.touch; vlerp(g.pos[q], g.pos[q], this.touchAt, w); g.d[CURL + q] = mix(g.d[CURL + q], 1, w); g.d[lo(q) + L_QW] *= 1 - w; }
     if (a.kind === ActionKind.Parry) this.parry(v, lead);
     if (kick && spec?.armSwing) { const s = limbSide, sw = spec.armSwing, w = peak; vset(A, (s ? -1 : 1) * sw[0], sw[1], sw[2]); qrot(A, QH, A); vmad(g.pos[s], g.pos[s], A, w * k); vset(B, (s ? -1 : 1), -0.3, -0.45); qrot(B, QH, B); vlerp(g.pole[s], g.pole[s], B, w); d[lo(s) + L_QW] *= 1 - w * 0.7; }
@@ -269,10 +269,14 @@ export class FighterAnim {
   }
   headCentre(o: Vec, P: Pose): Vec { const c = this.solver.caps.pose.rig.capsules.find((q) => q.name === 'head')!; vlerp(o, c.a, c.b, 0.5); return P.point(o, c.bone, o); }
 
+  /** How far a spinning strike has carried him round, radians. */ private turned = 0;
   /** Where the hands live when they are not hitting anybody. */
   private guardHands(v: FView, E: number, lead: number, br: number, n1: number, n2: number, heavy: number): void {
     const g = this.g, st = this.def.style, S = this.solver, P = S.pose, k = this.rig.k, f = v.s, hi = this.guardW, low = this.lowW;
-    S.trunk(g); this.headCentre(HC, P); vcopy(NB, P.P[this.rig.id.neck]); qslerp(Q1, qaxis(Q2, 0, 1, 0, v.yaw), g.chestQ, 0.35); qrot(A, Q1, vset(A, 0, 0, 1)); qaxis(QG, 0, 1, 0, Math.atan2(A[0], A[2]));
+    S.trunk(g); this.headCentre(HC, P); vcopy(NB, P.P[this.rig.id.neck]); 
+    // The guard faces mostly the other man and a little the way the chest does. In a spin it goes round with the chest:
+    // half way between "where he was looking" and "half a turn from there" has no answer, and used to fling an arm over his head.
+    const turn = this.turned, wsp = smooth(0.1, 0.8, Math.abs(turn)) * smooth(0.1, 0.8, 2 * Math.PI - Math.abs(turn)); qrot(A, g.chestQ, vset(A, 0, 0, 1)); qaxis(QG, 0, 1, 0, v.yaw + turn + mix(0.35, 1, wsp) * wrap(Math.atan2(A[0], A[2]) - v.yaw - turn));
     const hh = sat(st.handHeight - 0.42 * heavy - 0.15 * f.guardWear - 0.4 * this.stunW), ext = st.leadHandExtend;
     for (let s = 0; s < 2; s++) {
       const L = s === lead, sd = s ? -1 : 1, hurt = s ? f.body.rightArm : f.body.leftArm, h = sat(hh - 0.25 * hurt);
