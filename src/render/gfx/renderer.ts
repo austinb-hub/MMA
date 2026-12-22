@@ -139,7 +139,7 @@ class Renderer implements MatchRenderer {
   /** For the offline tools. */
   get debug(): { gl: THREE.WebGLRenderer; op: Operator; anim: MatchAnim | null; scene: THREE.Scene } { return { gl: this.gl, op: this.op, anim: this.anim, scene: this.scene }; }
   /** How far each man and the referee stick out of their skeletons as drawn, metres. See Photographer.overhang. */
-  overhang(): number[] { const an = this.again ?? this.anim, m = this.refMesh; return !an || !m || !this.ref ? [] : [...this.meshes.map((x, i) => this.photo.overhang(x, an.f[i].pose)), this.refFade > 0.02 ? this.photo.overhang(m, this.ref.solver.pose) : 0]; }
+  overhang(): number[] { const an = this.again ?? this.anim, m = this.refMesh; return !an || !m || !this.ref ? [] : [...this.meshes.map((x, i) => this.photo.overhang(x, an.f[i].pose)), this.refFade > 0.5 ? this.photo.overhang(m, this.ref.solver.pose) : 0]; }
   dispose(): void { this.dead = true; for (const m of this.meshes) m.dispose(); this.refMesh?.dispose(); this.arena?.dispose(); this.strands?.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
 }
 export const createRenderer = (canvas: HTMLCanvasElement, opts: { quality: Quality; reducedMotion?: boolean; blood?: number }): MatchRenderer => new Renderer(canvas, opts);
