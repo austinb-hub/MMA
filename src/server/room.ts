@@ -64,6 +64,8 @@ export class Room {
   }
   private uniqueName(name: string, other: 0 | 1): string { return this.players[other]?.name === name ? `${name} (2)`.slice(0, 22) : name; }
 
+  rename(m: Member, name: string): void { const i = this.indexOf(m); if (i === null || this.stage === 'fighting') return; this.players[i]!.name = this.uniqueName(name, 1 - i as 0 | 1); this.broadcast(); }
+
   /** After join: bring the client up to date. */
   welcome(m: Member, now: number): void {
     const i = this.indexOf(m);

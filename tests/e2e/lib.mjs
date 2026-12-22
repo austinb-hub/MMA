@@ -13,6 +13,16 @@ export async function openPage(browser, name, errors, size = { width: 1280, heig
   page.on('pageerror', (e) => errors.push(`${name}: uncaught ${e.message}\n${e.stack ?? ''}`));
   return page;
 }
+const press = (p, t) => p.getByRole('button', { name: t, exact: true }).first().click();
+/** Type a name into the room or the fighter screen, the way a player does it: afterwards, and only if he wants one. */
+export const nameIs = async (p, n) => { const f = p.getByLabel('Your name'); await f.fill(n); await f.press('Enter'); };
+/** From two fresh pages to both players ready: one click, one link. Returns the room code and the invite link. */
+export async function together(A, B, urlA, urlB, names = ['Marit', 'Jonas']) {
+  await A.goto(urlA); await A.getByRole('button', { name: 'Play a friend' }).click(); await A.waitForSelector('.roomcode', { timeout: 20000 }); await nameIs(A, names[0]);
+  const code = await A.locator('.roomcode').innerText(), invite = await A.getByLabel('Invite link').inputValue(); await B.goto(urlB(code));
+  await Promise.all([A, B].map((p) => p.waitForSelector('.select', { timeout: 30000 }))); await nameIs(B, names[1]); await A.waitForTimeout(700); return { code, invite };
+}
+export const bothReady = async (A, B) => { await press(A, 'Ready'); await press(B, 'Ready'); };
 export const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? '1']));
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');

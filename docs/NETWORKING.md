@@ -181,3 +181,23 @@ Cost of catching up in the real page (`node tests/e2e/net-cost.mjs --rtt=250`, C
 - `tests/integration/net.test.ts`: 69 tests in virtual time. Codecs and garbage input; identical end state for RTT 0/30/80/150/250 ms x loss 0/2/5/10%, bursts, reordering, duplicates, narrow and asymmetric links, TCP head-of-line blocking; simultaneous strikes and takedowns; events exactly once; refresh, reset and pulled cable at nine moments of a fight including mid-transition and mid-submission; rematches; limits and malicious packets; stalled server; one crashing fight beside another; slow renderer.
 - `npm run test:browser`: two pages in headless Chromium against the real server, over WebRTC, over WebSocket, with UDP failing mid-fight and with UDP blocked from the start. Bare page, no renderer.
 - `tools/browser-lock.sh xvfb-run -a npx tsx tests/integration/net/hiddenTab.ts`: two tabs of one window, one truly hidden.
+
+## Without a server
+
+`npm run build:site` makes a plain website (`vite build --mode site`, relative addresses, `dist/site`). Whoever opens a room is the server: `net/p2p/hostWorker.ts` runs the same `GameServer` as `src/server`, in a worker of his page, so a page that is busy or hidden does not stop the match's clock.
+
+| Piece | |
+|---|---|
+| `p2p/meet.ts` | Introduces the two browsers. Each leaves notes under the room code on several public Nostr relays (library: trystero); the notes are encrypted with the code. Then a direct WebRTC connection, STUN from Google and Cloudflare, with two channels: `cw-text` (all of it, in order) and `cw-fast` (unordered, never repeated) |
+| `p2p/index.ts` | `PeerLobby`, a `NetLobby` whose connection is either the worker next door (host) or the line to the host (guest). Lobby, prediction and rollback know nothing about it |
+| `p2p/hostWorker.ts` | Rooms and authority. The host's own packets are held back by half the friend's round trip, at most 40 ms, so he does not see everything first |
+
+A channel opens on one side a moment before the other and what is said then is lost, so a guest knocks every 250 ms until the host answers. Before that, half of all joins took 21 s; since, 40 of 40 took 1.0 to 2.6 s on one machine, 20 of them over the public relays.
+
+What it gives up:
+
+- **The host can cheat** with a changed page, and ends the room by closing his tab. Reloading it brings the room back, but not a fight in progress.
+- **Some pairs of networks allow no direct connection** (strict company, school and mobile networks). There is no relay for that, because relays cost money; the game says so and suggests another network.
+- It depends on public relays and STUN servers nobody here runs.
+
+On localhost `?p2p` does the same against a development page. Test: `tests/e2e/site.mjs`, two browsers and no server; `--real` uses the public relays.

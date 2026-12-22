@@ -125,7 +125,7 @@ export function browserEnv(url: string | undefined): LobbyEnv {
   const allowRtc = new URLSearchParams(location.search).get('rtc') !== '0';
   let fp: number | null = null;
   return {
-    now: () => performance.now(), every: workerEvery, dial: (e) => new BrowserLink(ws, e, allowRtc), origin: location.origin,
+    now: () => performance.now(), every: workerEvery, dial: (e) => new BrowserLink(ws, e, allowRtc), origin: (location.origin + location.pathname).replace(/(index\.html)?$/, '').replace(/\/$/, ''),
     fingerprint: () => (fp ??= simFingerprint()), online: () => navigator.onLine,
     // This tab's own seat is taken back outright. One remembered from another tab only if that tab is gone,
     // so two tabs of one browser can still play each other.

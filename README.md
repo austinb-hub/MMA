@@ -5,10 +5,9 @@ One-on-one mixed martial arts in the browser. Striking, clinch, wrestling, groun
 ## The game
 
 ### Against a friend
-1. On the main menu choose **Play a friend**, type your name, **Create a room**.
-2. Press **Copy invite link** and send it. Your friend opens it and is in the room. The five-character code works too.
-3. Pick fighters, **Lock in**, look at the tale of the tape, **Accept the fight**.
-4. Afterwards: **Rematch**, or **Change fighters**.
+1. **Play a friend**. The room is open and its link is already copied.
+2. Paste it to your friend. They open it and are in; nobody types anything.
+3. Choose fighters, both press **Ready**. Afterwards: **Rematch**, or **Change fighters**.
 
 If a connection drops the fight pauses and waits. Reloading the page brings you back into it.
 
@@ -16,7 +15,7 @@ You both need a computer with a keyboard or a gamepad and a browser with WebGL 2
 
 ### On your own
 - **Learn to fight**: six short lessons that teach the whole game. Start here.
-- **Fight the CPU**: four levels.
+- **Fight now**: one click, and you are in the cage against the computer. **Choose fighters** sets both men, the level and the length.
 - **Open gym**: a partner who does what you ask, from any position, without a clock.
 
 ### Controls
@@ -34,7 +33,17 @@ The screen shows what you can do at every moment, with your own keys. This is th
 
 `L` + `H` shoots for the legs. On the floor and in the clinch, right means forward and left means back out. In a submission the display on the right says what to do and lights the keys to press.
 
-## Play it now
+## Put it on the web: free, no server
+
+The game is a plain website. Whoever opens a room runs the match in his own browser, and his friend's browser connects straight to it. So any host for static files will do, and the finished site is in the branch `site` of this repository, ready for GitHub Pages:
+
+1. On GitHub: **Settings**, **Pages**. Under **Source** choose **Deploy from a branch**, branch **site**, folder **/ (root)**, **Save**.
+2. A minute later it is at `https://austinb-hub.github.io/MMA/`. That is the address to send people.
+3. Your own domain: enter it on the same page under **Custom domain**, and add the DNS record [GitHub describes](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site). The domain is the only thing that costs money.
+
+`npm run site` builds the current source and puts it into that branch. How it works, and what it gives up compared with a server, is in `docs/NETWORKING.md`, "Without a server".
+
+## Play it from your own computer
 
 **[PLAY.md](PLAY.md)** is the one-page guide: double-click a file, send one link.
 
@@ -46,7 +55,9 @@ npm run host
 
 It needs nothing but Node. It installs the packages, builds the game, serves it, opens a public address and prints one link. The address comes from [a Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/): free, no account, a new address every time, and no promise that it is always up. The program for it, `cloudflared`, is downloaded from Cloudflare's own releases after you agree, checked against its published checksum and kept in `.cache/`. Options: `--port 9000`, `--no-tunnel`, `--no-open`, `--yes`.
 
-## Put it on the internet
+## With a server of its own
+
+A referee neither player owns: nobody can cheat by changing his own copy, and it also works between networks that allow no direct connection.
 
 ### Render, free
 
@@ -55,7 +66,7 @@ It needs nothing but Node. It installs the packages, builds the game, serves it,
 1. Press the button and sign in to Render (GitHub, Google or an email address).
 2. It reads `render.yaml` and shows one web service, "cagework", on the **Free** plan. Approve it.
 3. The first build takes a few minutes. When it says **Live**, open the address at the top, `https://cagework-….onrender.com`.
-4. **Play a friend**, **Create a room**, **Copy invite link**, send it. The address stays the same for good.
+4. **Play a friend**, send the link. The address stays the same for good.
 
 - **Cost**: nothing. The free plan includes [750 hours a month](https://render.com/docs/free) for all your free services together and [5 GB of traffic](https://render.com/pricing). A fight is about 1 MB a minute for two players; the first visit of each player is the big one (about 5 MB). Without a payment method on file Render suspends the service when the allowance is used up; with one it charges for the extra traffic.
 - **The first visit after a quiet spell is slow.** After 15 minutes without visitors the server goes to sleep, and [the next one waits about a minute](https://render.com/docs/free) in front of Render's own loading page. Open the address a minute before you invite somebody. An open room keeps it awake.

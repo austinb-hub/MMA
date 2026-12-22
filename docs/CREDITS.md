@@ -11,3 +11,6 @@ Takes used: 13_17, 14_01, 14_02, 14_03, 80_10 (boxing); 135_04, 135_07, 135_11 (
 
 ## Archivo (typeface)
 Archivo variable font (weight and width axes), by Omnibus-Type. Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo). SIL Open Font License 1.1, full text in `src/ui/fonts/OFL.txt`. Taken from the npm package `@fontsource-variable/archivo` 5.3.1 and subset to Latin and Latin Extended-A.
+
+## Trystero (finding the other player)
+The website version introduces two browsers to each other with trystero 0.27.0 by Dan Motzenbecker, MIT licence, from npm.

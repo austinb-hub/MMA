@@ -2,12 +2,16 @@
  * The whole game server minus the sockets: rooms, connections, limits. Time is passed in, so tests can run it
  * in virtual time against a simulated network.
  */
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { BadPacket, ByteReader, ByteWriter } from '../net/bytes';
 import { simFingerprint } from '../net/authority';
 import { CODE_ALPHABET, CODE_LENGTH, MAX_BINARY, MAX_TEXT, PROTOCOL, Pkt, RTT_UNKNOWN, decodeInput, encodePong, isRoomCode, normalizeCode, type C2S, type S2C } from '../net/protocol';
 import { DEFAULT_TIMING, type MatchTiming } from './match';
 import { Room, type Member } from './room';
+
+// The same code runs in Node and, when a player hosts, in a worker of his browser: only what both have.
+const random32 = (): number => crypto.getRandomValues(new Uint32Array(1))[0], randomUUID = (): string => crypto.randomUUID();
+/** Below `n`, every value equally likely. */
+const randomInt = (n: number): number => { const top = Math.floor(2 ** 32 / n) * n; for (;;) { const v = random32(); if (v < top) return v % n; } };
 
 /** What a transport must provide. `sendFast` may drop; `sendText` may not. */
 export interface Conn {
@@ -40,7 +44,7 @@ export interface GameServerOptions {
 }
 export const DEFAULT_OPTIONS: GameServerOptions = {
   timing: DEFAULT_TIMING, minRoundSeconds: 60, intro: true, maxRooms: 400, maxRoomsPerIp: 6, maxConnsPerIp: 32,
-  seatHoldMs: 60000, waitHoldMs: 10 * 60000, idleMs: 15 * 60000, waitIdleMs: 60 * 60000, stun: [], rtc: false, house: '', random32: () => randomBytes(4).readUInt32LE(0), inviteOrigin: () => null, onError: (m) => console.error(m),
+  seatHoldMs: 60000, waitHoldMs: 10 * 60000, idleMs: 15 * 60000, waitIdleMs: 60 * 60000, stun: [], rtc: false, house: '', random32, inviteOrigin: () => null, onError: (m) => console.error(m),
 };
 
 /** Token bucket. */
@@ -167,6 +171,7 @@ export class GameServer {
     } else if (m.k === 'leave') this.exit(c, now);
     else if (m.k === 'rtc-want' && !this.limit(c.conn.ip).rtc.take(now)) return;
     else if (m.k === 'rtc-want' || m.k === 'rtc-answer' || m.k === 'rtc-ice') c.conn.signal?.(m);
+    else if (m.k === 'rename') c.room?.rename(c, cleanName(m.name));
     else c.room?.command(c, m, now);
   }
   private open(code: string, c: Client, now: number): Room {

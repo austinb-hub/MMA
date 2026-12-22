@@ -3,7 +3,7 @@
  * Only what a player can see and press. --out=DIR --secs=45 --rounds=1
  */
 import { mkdirSync } from 'node:fs';
-import { args, launch, openPage, serve } from './lib.mjs';
+import { args, bothReady, launch, openPage, serve, together } from './lib.mjs';
 const base = await serve(), out = args.out ?? '/tmp/online', errors = [];
 mkdirSync(out, { recursive: true });
 const b = await launch(), size = { width: Number(args.w ?? 960), height: Number(args.h ?? 540) };
@@ -31,12 +31,9 @@ const fight = async (tag) => {
   await A.waitForTimeout(800); await shot(A, `${tag}-results-host`);
 };
 try {
-  await step('create a room', async () => { await A.goto(`${base}/?res=${res}&secs=${args.secs ?? 45}&rounds=${args.rounds ?? 1}`); await button(A, 'Play a friend').click(); await A.getByLabel('Your name').fill('Marit'); await A.keyboard.press('Enter'); await A.waitForSelector('.roomcode', { timeout: 20000 }); await A.waitForTimeout(300); await shot(A, '1-room'); });
-  const link = await A.getByLabel('Invite link').inputValue(), code = await A.locator('.roomcode').innerText();
-  if (!link.includes(code)) errors.push(`invite link ${link} does not carry code ${code}`);
-  await step('join by link', async () => { await B.goto(`${base}/?res=${res}&room=${code}`); await B.getByLabel('Your name').fill('Jonas'); await shot(B, '2-invited'); await B.getByLabel('Your name').press('Enter'); await Promise.all([A, B].map((p) => p.waitForSelector('.select', { timeout: 20000 }))); });
-  await step('choose and lock in', async () => { await A.keyboard.press('ArrowRight'); await A.waitForTimeout(900); await shot(A, '3-select-host'); await shot(B, '3-select-guest'); await button(A, 'Lock in').click(); await button(B, 'Lock in').click(); await Promise.all([A, B].map((p) => p.waitForSelector('.tape', { timeout: 20000 }))); await A.waitForTimeout(1200); await shot(A, '4-tape'); });
-  await step('accept', async () => { await button(A, 'Accept the fight').click(); await button(B, 'Accept the fight').click(); });
+  await step('one click to a room, one link to a friend', async () => { const { code, invite } = await together(A, B, `${base}/?res=${res}&secs=${args.secs ?? 45}&rounds=${args.rounds ?? 1}`, (c) => `${base}/?res=${res}&room=${c}`); if (!invite.includes(code)) errors.push(`invite link ${invite} does not carry code ${code}`); });
+  await step('names reach the other side', () => Promise.all([[A, 'Jonas'], [B, 'Marit']].map(([p, n]) => p.waitForFunction((x) => document.querySelector('.tiles').innerText.includes(x), n, { timeout: 5000 }))));
+  await step('choose and be ready', async () => { await A.locator('.tile[aria-pressed=true]').focus(); await A.keyboard.press('ArrowRight'); await A.waitForTimeout(900); await shot(A, '3-select-host'); await shot(B, '3-select-guest'); await bothReady(A, B); });
   await step('fight', () => fight('5'));
   await step('rematch', async () => { await button(A, 'Rematch').click(); await B.waitForFunction(() => document.body.innerText.includes('wants a rematch'), null, { timeout: 10000 }); await button(B, 'Rematch').click(); });
   await step('second fight', () => fight('6'));

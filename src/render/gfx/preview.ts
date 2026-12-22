@@ -17,8 +17,8 @@ class Preview implements FighterPreview {
   private readonly gl: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.PerspectiveCamera(24, 1, 0.1, 30); private readonly env: THREE.Texture; private readonly strands = strandTexture();
   private readonly slots: (Slot | null)[] = [null, null]; private readonly want: (number | null)[] = [null, null]; private readonly v = newView(); private readonly look = v3(); private dead = false;
   constructor(canvas: HTMLCanvasElement, private readonly o: { quality: Quality }) {
-    const r = (this.gl = makeGL(canvas, true)); r.setClearColor(0, 0); this.env = environment(r, true); this.scene.environment = this.env; this.scene.environmentIntensity = 0.5;
-    const k = new THREE.DirectionalLight(0xfff2e2, 3.4), c = k.shadow.camera; k.position.set(-3, 4.6, 2.2); k.castShadow = true; k.shadow.mapSize.set(2048, 2048); c.left = -1.6; c.right = 1.6; c.top = 1.6; c.bottom = -1.6; c.near = 1; c.far = 10; k.shadow.bias = -0.0004; k.shadow.normalBias = 0.012; k.shadow.radius = 4; k.target.position.set(0, 1, 0);
+    const lite = o.quality === 'lite', r = (this.gl = makeGL(canvas, true, lite)); r.setClearColor(0, 0); this.env = lite ? new THREE.Texture() : environment(r, true); if (lite) this.scene.add(new THREE.HemisphereLight(0xf2f4f8, 0xb9b2a8, 2.2)); else { this.scene.environment = this.env; this.scene.environmentIntensity = 0.5; }
+    const k = new THREE.DirectionalLight(0xfff2e2, 3.4), c = k.shadow.camera; k.position.set(-3, 4.6, 2.2); k.castShadow = !lite; k.shadow.mapSize.set(2048, 2048); c.left = -1.6; c.right = 1.6; c.top = 1.6; c.bottom = -1.6; c.near = 1; c.far = 10; k.shadow.bias = -0.0004; k.shadow.normalBias = 0.012; k.shadow.radius = 4; k.target.position.set(0, 1, 0);
     const rim = new THREE.DirectionalLight(0xdbe7ff, 2.2); rim.position.set(3, 3, -3.4); this.scene.add(k, k.target, rim);
   }
   async show(slot: 0 | 1, i: number | null): Promise<void> {

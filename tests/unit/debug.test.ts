@@ -4,12 +4,12 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readDebug, roomInAddress } from '../../src/app/debug';
 
-const HOSTILE = '?room=ABCDE&cpu=0,1&auto&level=3&speed=40&seed=9&intro&res=0.05&drawms=60000&secs=5&rounds=1';
+const HOSTILE = '?room=ABCDE&cpu=0,1&auto&level=3&speed=40&seed=9&intro&res=0.05&drawms=60000&secs=5&rounds=1&p2p&gfx=high';
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith('.ts') ? [p] : []; });
 
 describe('address options', () => {
   it('do nothing at all away from this machine, whatever they say', () => {
-    const plain = readDebug('', 'cagework.example', 8); expect(plain).toEqual({ res: 1, drawGap: 0, fight: null, ask: null, probe: false });
+    const plain = readDebug('', 'cagework.example', 8); expect(plain).toEqual({ res: 1, drawGap: 0, fight: null, ask: null, probe: false, p2p: false, gfx: null });
     for (const host of ['cagework.onrender.com', 'cagework.fly.dev', 'abc.trycloudflare.com', '192.168.1.20', 'localhost.evil.com', '127.0.0.1.evil.com', 'notlocalhost', '']) expect(readDebug(HOSTILE, host, 8), host).toEqual(plain);
     expect(roomInAddress(HOSTILE)).toBe('ABCDE'); expect(roomInAddress('?room=../<a>bcdefg')).toBe('ABCDE'); expect(roomInAddress('')).toBe('');
   });

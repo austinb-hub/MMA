@@ -55,10 +55,9 @@ const worn = () => p.evaluate(() => { const s = window.cagework.view().curr; s.f
 try {
   if (args.only !== 'fight') {
     await p.goto(`${base}/?res=0.05&drawms=60000`); await p.waitForTimeout(1200); await check('title');
-    for (const [name, text] of [['settings', 'Settings'], ['controls', 'Controls'], ['friend', 'Play a friend'], ['lessons', 'Learn to fight']]) { await button(text).click(); await check(name); await button('Back').click(); }
-    await button('Fight the CPU').click(); await check('cpu');
-    await button('Choose fighters').click(); await button('Heavyweight').click(); await button('Lock in').click(); await p.getByRole('button', { name: /Rawhiti/ }).click(); await check('select');
-    await button('Lock in').click(); await p.waitForSelector('.tape'); await check('tape');
+    for (const [name, text] of [['settings', 'Settings'], ['controls', 'Controls'], ['code', 'Enter a code'], ['lessons', 'Learn to fight']]) { await button(text).click(); await check(name); await button('Back').click(); }
+    await button('Play a friend').click(); await p.waitForSelector('.roomcode'); await check('friend'); await button('Leave room').click();
+    await button('Choose fighters').click(); await button('Heavyweight').click(); await p.getByRole('button', { name: 'Computer', exact: true }).click(); await p.getByRole('button', { name: /Rawhiti/ }).click(); await check('select');
   }
   if (args.only !== 'menus') {
     // The longest names there are. The graphics only read the state, so each scene is set by hand and held still.

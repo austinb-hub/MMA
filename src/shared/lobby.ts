@@ -16,12 +16,17 @@ export interface LobbyView {
 }
 export type LobbyError = 'room-not-found' | 'room-full' | 'server-unreachable' | 'version-mismatch' | 'kicked-idle' | 'opponent-left'
   /** Too many rooms open. */ | 'server-full' /** This seat was opened in another tab. */ | 'replaced'
-  /** The server was restarted: every room and fight on it is gone. */ | 'server-restarted';
+  /** The server was restarted: every room and fight on it is gone. */ | 'server-restarted'
+  /** Two browsers found each other but their networks let no direct connection through. */ | 'path-blocked';
 export interface LobbyClient {
+  /** The match runs in the browser of whoever opened the room: when he leaves, it is over. */
+  readonly peer: boolean;
   create(name: string): Promise<LobbyView>;
   join(code: string, name: string): Promise<LobbyView>;
   /** Host only. */
   configure(o: { weightClass?: WeightClass; rounds?: 1 | 3 | 5; roundSeconds?: number }): void;
+  /** Change your own name in the room. */
+  rename(name: string): void;
   pickFighter(rosterIndex: number): void;
   setReady(ready: boolean): void;
   requestRematch(): void;

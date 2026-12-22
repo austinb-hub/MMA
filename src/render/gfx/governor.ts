@@ -32,7 +32,7 @@ export class Governor {
     this.mean = this.mean ? this.mean * 0.97 + dt * 0.03 : dt; this.slow = this.slow * 0.98 + (dt > SLOW ? 0.02 : 0);
     if (this.slow < ENOUGH) return null;
     this.first ??= { step: { ...this.at }, mean: this.mean };
-    const { quality, scale } = this.at, next: Step | null = quality === 'high' ? { quality: 'medium', scale } : quality === 'medium' ? { quality: 'low', scale } : scale > SMALLEST ? { quality, scale: scale * SHRINK } : null;
+    const { quality, scale } = this.at, next: Step | null = quality === 'high' ? { quality: 'medium', scale } : quality === 'medium' ? { quality: 'low', scale } : /* the light picture shrinks like the lowest */ scale > SMALLEST ? { quality, scale: scale * SHRINK } : null;
     if (!next) {
       this.done = true;
       if (this.mean < this.first.mean * (1 - WORTH)) return null;

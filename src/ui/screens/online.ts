@@ -1,79 +1,67 @@
-/** Creating, joining and waiting in a private room. */
+/** Getting two people into one room: waiting for a connection, typing a code, and the room itself. */
 import type { Screen } from '../../app/screen';
 import type { LobbyView } from '../../shared/lobby';
 import { button, h } from '../dom';
 import { header, mat, pick } from '../parts';
 
-export interface JoinActions { create(name: string): void; join(code: string, name: string): void; back(): void }
-export interface JoinScreen extends Screen { busy(text: string | null): void; error(text: string): void }
-export function joinScreen(name: string, code: string, act: JoinActions): JoinScreen {
-  const who = h('input', { class: 'input', id: 'name', maxlength: 18, autocomplete: 'nickname', spellcheck: 'false', value: name });
-  const room = h('input', { class: 'input code', id: 'code', maxlength: 5, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: code, 'aria-describedby': 'codehelp' });
-  const msg = h('p', { class: 'alert', role: 'alert', hidden: true }), status = h('p', { role: 'status' });
-  const nameOr = (): string => who.value.trim() || 'Fighter';
-  const say = (t: string): void => { msg.textContent = t; msg.hidden = false; };
-  const create = button('Create a room', () => act.create(nameOr()), { class: code ? '' : 'main' });
-  const tryJoin = (): void => {
-    const c = room.value.trim().toUpperCase();
-    if (c.length !== 5) { say('Room codes have five characters. Check the one your friend sent.'); room.focus(); return; }
-    act.join(c, nameOr());
-  };
-  const join = button('Join room', tryJoin, { class: code ? 'main' : '' });
-  room.addEventListener('input', () => { room.value = room.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
-  const enter = (e: KeyboardEvent): void => { if (e.key === 'Enter') { e.preventDefault(); if (room.value) tryJoin(); else act.create(nameOr()); } };
-  who.addEventListener('keydown', enter); room.addEventListener('keydown', enter);
-  const joining = h('section', { class: 'stack', style: 'gap:1rem;align-items:flex-start' },
-    h('h2', { style: 'font-size:1.5rem' }, code ? 'Your room is ready' : 'Join a friend'),
-    h('div', { class: 'field' }, h('label', { for: 'code' }, 'Room code'), room, h('span', { id: 'codehelp', class: 'soft' }, 'Five letters or numbers from your friend.')), join);
-  const creating = h('section', { class: 'stack', style: 'gap:1rem;align-items:flex-start' },
-    h('h2', { style: 'font-size:1.5rem' }, code ? 'Or open your own room' : 'Start a room'),
-    h('p', { class: 'note' }, 'You get a link to send. Your friend opens it and lands in the same room, with nothing to install.'), create);
+/** Something is on its way, or did not arrive. There is always a way on. */
+export interface WaitScreen extends Screen { busy(text: string): void; error(text: string, retry?: () => void, code?: () => void): void }
+export function waitScreen(title: string, text: string, back: () => void): WaitScreen {
+  const head = h('div', {}), body = h('div', { class: 'stack', style: 'gap:1.2rem;align-items:flex-start' });
+  const put = (t: string, ...k: HTMLElement[]): void => { head.replaceChildren(header(t, back, 'Main menu')); body.replaceChildren(...k); };
+  const line = h('p', { role: 'status', class: 'note' }, text); put(title, h('div', { class: 'pulse', 'aria-hidden': 'true' }), line);
   return {
-    el: h('main', { class: 'screen scroll' }, mat(), header('Play a friend', act.back),
-      h('div', { class: 'field', style: 'max-width:22rem;margin-bottom:2rem' }, h('label', { for: 'name' }, 'Your name'), who),
-      h('div', { class: 'lobby' }, code ? [joining, creating] : [creating, joining]), h('div', { style: 'margin-top:2rem' }, msg, status)),
-    enter() { (name ? (code ? join : create) : who).focus(); },
-    busy(t) { create.disabled = join.disabled = t !== null; status.textContent = t ?? ''; if (t) msg.hidden = true; },
-    error(t) { create.disabled = join.disabled = false; status.textContent = ''; say(t); },
+    el: h('main', { class: 'screen scroll' }, mat(), head, body),
+    busy(t) { line.textContent = t; },
+    error(t, retry, code) {
+      put('That did not work', h('p', { class: 'alert', role: 'alert' }, t), h('div', { class: 'row' }, ...(retry ? [button('Try again', retry, { class: 'main', data: { first: 1 } })] : []), ...(code ? [button('Enter a code', code)] : []), button('Main menu', back)));
+      body.querySelector('button')?.focus();
+    },
   };
 }
 
-export interface LobbyActions { leave(): void; rounds(r: 1 | 3 | 5): void; length(s: number): void }
-export interface LobbyScreen extends Screen { update(v: LobbyView): void }
-export function lobbyScreen(first: LobbyView, act: LobbyActions): LobbyScreen {
-  const link = h('input', { class: 'input', readonly: true, value: first.inviteUrl, 'aria-label': 'Invite link', on: { focus: () => link.select() } });
-  let revert = 0;
-  const copy = button('Copy invite link', () => {
-    const done = (ok: boolean): void => {
-      copy.textContent = ok ? 'Invite link copied' : 'Press Ctrl or Cmd with C to copy';
-      if (!ok) { link.focus(); link.select(); }
-      clearTimeout(revert); revert = window.setTimeout(() => { copy.textContent = 'Copy invite link'; }, 2500);
-    };
-    // Browsers allow clipboard writes only on HTTPS and localhost. On a LAN address, select the text instead.
-    if (navigator.clipboard) navigator.clipboard.writeText(link.value).then(() => done(true), () => done(false)); else done(false);
-  }, { class: 'main', data: { first: 1 } });
-  const seats = h('div', { class: 'seats' }), rules = h('div', { class: 'stack' });
-  let rulesKey = '';
+/** For when the friend read the code out instead of sending the link. */
+export function codeScreen(code: string, join: (code: string) => void, back: () => void): Screen {
+  const room = h('input', { class: 'input code', id: 'code', maxlength: 5, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: code }), msg = h('p', { class: 'alert', role: 'alert', hidden: true });
+  const go = (): void => { if (room.value.length === 5) { join(room.value); return; } msg.textContent = 'Room codes have five characters. Check the one your friend sent.'; msg.hidden = false; room.focus(); };
+  room.addEventListener('input', () => { room.value = room.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); if (room.value.length === 5) go(); });
+  room.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  return { el: h('main', { class: 'screen scroll' }, mat(), header('Join with a code', back), h('div', { class: 'stack', style: 'gap:1rem;align-items:flex-start' }, h('div', { class: 'field' }, h('label', { for: 'code' }, 'Five letters or numbers from your friend'), room), button('Join', go, { class: 'main' }), msg)), enter() { room.focus(); } };
+}
+
+/** Changes the name when the player is done typing, and never while he is. */
+export function nameField(name: string, change: (n: string) => void): HTMLElement {
+  const i = h('input', { class: 'input', id: 'name', maxlength: 18, autocomplete: 'nickname', spellcheck: 'false', value: name, placeholder: 'Optional' });
+  i.addEventListener('change', () => change(i.value.trim())); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); i.blur(); } });
+  return h('div', { class: 'row who' }, h('label', { for: 'name' }, 'Your name'), i);
+}
+
+export interface LobbyActions { leave(): void; name(n: string): void; rounds(r: 1 | 3 | 5): void; length(s: number): void }
+export interface LobbyScreen extends Screen { update(v: LobbyView): void; /** Puts the link on the clipboard. */ copy(): void }
+/** Only the player who opened the room sees this: whoever follows the link fills it, and both go on to choose. */
+export function lobbyScreen(first: LobbyView, name: string, peer: boolean, act: LobbyActions): LobbyScreen {
+  const link = h('input', { class: 'input', readonly: true, value: first.inviteUrl, 'aria-label': 'Invite link', on: { focus: () => link.select() } }), told = h('h2', { role: 'status' }, 'Send this link to your friend');
+  const copy = (): void => {
+    const no = (): void => { told.textContent = 'Send this link to your friend'; };
+    // Browsers allow clipboard writes only on HTTPS and localhost, and only right after a click.
+    if (navigator.clipboard) navigator.clipboard.writeText(link.value).then(() => { told.textContent = 'Link copied. Paste it to your friend'; }, no); else { link.focus(); link.select(); no(); }
+  };
+  const button1 = button('Copy the link', copy, { class: 'main', data: { first: 1 } }), rules = h('div', { class: 'stack' }); let key = '';
   const update = (v: LobbyView): void => {
     if (link.value !== v.inviteUrl) link.value = v.inviteUrl;
-    seats.replaceChildren(...v.players.map((p, i) => p
-      ? h('div', { class: `seat ${i ? 'red' : ''}` }, h('strong', {}, p.name), h('span', { class: 'soft num' }, i === v.you ? 'You' : p.connected ? `${Math.round(p.ping)} ms` : 'Reconnecting'))
-      : h('div', { class: `seat empty ${i ? 'red' : ''}` }, h('span', {}, 'Waiting for your friend to open the link'))));
-    const host = v.you === 0, key = `${v.rounds}|${v.roundSeconds}|${host}`;
-    if (key === rulesKey) return;
-    rulesKey = key;
-    const line = (label: string, el: HTMLElement): HTMLElement => h('div', { class: 'row' }, h('span', { style: 'width:5rem;font-weight:620' }, label), el);
+    const k = `${v.rounds}|${v.roundSeconds}`; if (k === key) return; key = k;
     rules.replaceChildren(
-      line('Rounds', pick('Rounds', [[1, 'One'], [3, 'Three'], [5, 'Five']] as const, v.rounds, act.rounds, !host)),
-      line('Length', pick('Round length', [[120, '2 minutes'], [180, '3 minutes'], [300, '5 minutes']] as const, v.roundSeconds, act.length, !host)));
+      pick('Rounds', [[1, '1 round'], [3, '3 rounds'], [5, '5 rounds']] as const, v.rounds, act.rounds),
+      pick('Round length', [[120, '2 minutes'], [180, '3 minutes'], [300, '5 minutes']] as const, v.roundSeconds, act.length));
   };
   update(first);
   return {
-    el: h('main', { class: 'screen scroll' }, mat(), header('Your room', act.leave, 'Leave room'),
-      h('div', { class: 'lobby' },
-        h('section', { class: 'stack', style: 'gap:1rem;align-items:flex-start' }, h('p', {}, 'Send this link, or read out the code.'), h('p', { class: 'roomcode', 'aria-label': `Room code ${[...first.code].join(' ')}` }, first.code), link, copy),
-        h('section', { class: 'stack', style: 'gap:1.6rem' }, seats, rules))),
-    update,
-    dispose() { clearTimeout(revert); },
+    el: h('main', { class: 'screen scroll' }, mat(), header('Play a friend', act.leave, 'Leave room'),
+      h('div', { class: 'invite' }, told, h('div', { class: 'row' }, link, button1),
+        h('p', { class: 'note' }, 'The fight is ready the moment they open it. Nothing to install.', peer ? ' Keep this tab open: the match runs on your computer.' : ''),
+        h('div', { class: 'row waiting' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }), h('strong', {}, 'Waiting for your friend')),
+        nameField(name, act.name), rules,
+        h('p', {}, 'Or read out the code: ', h('strong', { class: 'roomcode', 'aria-label': `Room code ${[...first.code].join(' ')}` }, first.code)))),
+    update, copy,
   };
 }

@@ -28,6 +28,10 @@ export interface LobbyEnv {
   saveSeat(s: { code: string; token: string } | null): void;
   /** False when this device certainly has no network. */
   online?(): boolean;
+  /** Silence after which a connection counts as dead, ms: in a fight, and in the lobby. */
+  patience?: [fight: number, lobby: number];
+  /** How long create() and join() wait for somebody to answer at all, ms. */
+  answerWithin?: number;
 }
 /** Rejection of create() and join(): `code` is the LobbyError. */
 export class LobbyFailure extends Error { constructor(readonly code: LobbyError) { super(code); this.name = 'LobbyFailure'; } }
@@ -43,12 +47,13 @@ const DEAD_FIGHT_MS = 2500, DEAD_LOBBY_MS = 7000;
 type Listeners = { view: Set<(v: LobbyView) => void>; match: Set<(s: MatchSession) => void>; error: Set<(e: LobbyError) => void>; waking: Set<() => void> };
 
 export class NetLobby implements LobbyClient {
+  readonly peer: boolean = false;
   view: LobbyView | null = null;
   session: OnlineSession | null = null;
   private sessionId = '';
   private link: Link | null = null;
   private linkUp = false;
-  private pending: { op: C2S; resolve(v: LobbyView): void; reject(e: LobbyFailure): void; since: number; /** When the question was put to a server that answers. */ askedAt: number; told: boolean } | null = null;
+  protected pending: { op: C2S; resolve(v: LobbyView): void; reject(e: LobbyFailure): void; since: number; /** When the question was put to a server that answers. */ askedAt: number; told: boolean } | null = null;
   private seat: { code: string; token: string } | null = null;
   private name = '';
   private origin: string;
@@ -69,6 +74,7 @@ export class NetLobby implements LobbyClient {
     return this.request({ k: 'join', code: c, name, ...(old?.code === c ? { token: old.token, soft: old.soft } : {}) });
   }
   configure(o: { weightClass?: WeightClass; rounds?: 1 | 3 | 5; roundSeconds?: number }): void { this.say({ k: 'configure', ...o }); }
+  rename(name: string): void { this.name = name; this.say({ k: 'rename', name }); }
   pickFighter(fighter: number): void { this.say({ k: 'pick', fighter }); }
   setReady(on: boolean): void { this.say({ k: 'ready', on }); }
   requestRematch(): void { this.say({ k: 'rematch' }); }
@@ -87,11 +93,11 @@ export class NetLobby implements LobbyClient {
   on(ev: keyof Listeners, f: (x: never) => void): () => void { const s = this.listeners[ev] as Set<unknown>; s.add(f); return () => { s.delete(f); }; }
 
   // ------------------------------------------------------------ internals
-  private emit(ev: 'error', x: LobbyError): void;
-  private emit(ev: 'view', x: LobbyView): void;
-  private emit(ev: 'match', x: MatchSession): void;
-  private emit(ev: 'waking'): void;
-  private emit(ev: keyof Listeners, x?: unknown): void { for (const f of [...this.listeners[ev]]) (f as (y: unknown) => void)(x); }
+  protected emit(ev: 'error', x: LobbyError): void;
+  protected emit(ev: 'view', x: LobbyView): void;
+  protected emit(ev: 'match', x: MatchSession): void;
+  protected emit(ev: 'waking'): void;
+  protected emit(ev: keyof Listeners, x?: unknown): void { for (const f of [...this.listeners[ev]]) (f as (y: unknown) => void)(x); }
 
   private say(m: C2S): void { if (this.link && this.linkUp) this.link.sendText(JSON.stringify(m)); }
   private request(op: C2S): Promise<LobbyView> {
@@ -122,14 +128,14 @@ export class NetLobby implements LobbyClient {
     if (!this.lostAt) { this.lostAt = now; this.tries = 0; this.session?.setSelf('reconnecting'); }
     this.retryAt = now + Math.min(3000, 150 * 2 ** this.tries++);
   }
-  private drop(): void { const l = this.link; this.link = null; this.linkUp = false; l?.close(); }
+  protected drop(): void { const l = this.link; this.link = null; this.linkUp = false; l?.close(); }
   /** Nothing to hold on to: give the connection and its timer back. The next request dials again. */
   private rest(): void { if (this.seat || this.pending) return; this.stop?.(); this.stop = null; this.drop(); this.lostAt = 0; this.boot = ''; this.restarted = false; }
-  private forget(): void {
+  protected forget(): void {
     this.seat = null; this.env.saveSeat(null); this.lostAt = 0; this.view = null;
     this.session?.setSelf('closed'); this.session = null; this.sessionId = '';
   }
-  private fail(code: LobbyError): void {
+  protected fail(code: LobbyError): void {
     const p = this.pending; this.pending = null; this.lostAt = 0;
     if (p) p.reject(new LobbyFailure(code)); else this.emit('error', code);
     this.rest();
@@ -195,13 +201,13 @@ export class NetLobby implements LobbyClient {
     if (q) {
       const offline = this.env.online?.() === false;
       if (!this.linkUp && !offline && !q.told && now - q.since > WAKING_AFTER_MS) { q.told = true; this.emit('waking'); }
-      if (q.askedAt && this.linkUp ? now - q.askedAt > REQUEST_TIMEOUT_MS : now - q.since > (offline ? WAKING_AFTER_MS : WAKE_TIMEOUT_MS)) { this.drop(); this.fail('server-unreachable'); return; }
+      if (q.askedAt && this.linkUp ? now - q.askedAt > REQUEST_TIMEOUT_MS : now - q.since > (offline ? WAKING_AFTER_MS : this.env.answerWithin ?? WAKE_TIMEOUT_MS)) { this.drop(); this.fail('server-unreachable'); return; }
     }
     if (!q && this.lostAt && now - this.lostAt > GIVE_UP_MS) { this.session?.setSelf('closed'); this.session = null; this.fail('server-unreachable'); return; }
     if (!this.link) { if (this.lostAt && now >= this.retryAt) this.dial(); return; }
     if (!this.linkUp) { if (now - this.dialledAt > (this.seat ? 6000 : 20000)) { this.drop(); this.lost(); } return; }
     if (now - this.pingAt >= PING_MS) { this.pingAt = now; this.link.sendFast(encodePing(this.w, Math.round(now), this.rtt)); }
-    if ((this.seat || this.pending) && now - this.heardAt > (this.session ? DEAD_FIGHT_MS : DEAD_LOBBY_MS)) { this.drop(); this.lost(); }
+    if ((this.seat || this.pending) && now - this.heardAt > (this.env.patience ?? [DEAD_FIGHT_MS, DEAD_LOBBY_MS])[this.session ? 0 : 1]) { this.drop(); this.lost(); }
   }
   /** Close for good (page teardown, tests). */
   destroy(): void { this.stop?.(); this.stop = null; this.drop(); this.lostAt = 0; }

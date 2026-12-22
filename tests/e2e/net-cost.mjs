@@ -2,14 +2,11 @@
  * What catching up with the server costs in the real page, with the renderer attached: CPU profile of both players during an online
  * fight over a slow link. --rtt=250 --secs=20 --drawms=400
  */
-import { args, launch, openPage, serve } from './lib.mjs';
+import { args, bothReady, launch, openPage, serve, together } from './lib.mjs';
 import { proxy } from './proxy.mjs';
 const rtt = Number(args.rtt ?? 250), errors = [], game = await serve(), P = await proxy(game, { delay: rtt, jitter: rtt / 40 }), b = await launch(), size = { width: 640, height: 360 };
 const A = await openPage(b, 'host', errors, size), B = await openPage(b, 'guest', errors, size), res = `res=0.3&drawms=${args.drawms ?? 400}&rtc=0`, button = (p, t) => p.getByRole('button', { name: t }).first();
-await A.goto(`${P.url}/?${res}&secs=300&rounds=1`); await button(A, 'Play a friend').click(); await A.getByLabel('Your name').fill('Marit'); await A.keyboard.press('Enter'); await A.waitForSelector('.roomcode', { timeout: 20000 });
-await B.goto(`${P.url}/?${res}&room=${await A.locator('.roomcode').innerText()}`); await B.getByLabel('Your name').fill('Jonas'); await B.getByLabel('Your name').press('Enter');
-await Promise.all([A, B].map((p) => p.waitForSelector('.select', { timeout: 20000 }))); await A.waitForTimeout(800); await button(A, 'Lock in').click(); await button(B, 'Lock in').click();
-await Promise.all([A, B].map((p) => p.waitForSelector('.tape', { timeout: 20000 }))); await button(A, 'Accept the fight').click(); await button(B, 'Accept the fight').click();
+await together(A, B, `${P.url}/?${res}&secs=300&rounds=1`, (code) => `${P.url}/?${res}&room=${code}`); await bothReady(A, B);
 await Promise.all([A, B].map((p) => p.waitForSelector('.hud', { state: 'attached', timeout: 120000 }))).catch(async (e) => { console.log(errors.join('\n'), await A.locator('body').innerText(), '\n--\n', await B.locator('body').innerText()); await A.screenshot({ path: '/tmp/net-cost-A.png' }).catch(() => {}); throw e; });
 for (let i = 0; i < 120 && !(await A.locator('.bug:not(.away)').count()); i++) { await A.keyboard.press('KeyJ'); await B.keyboard.press('KeyJ'); await A.waitForTimeout(250); }
 let stop = false; const keys = ['KeyJ', 'KeyD', 'KeyK', 'KeyA', 'KeyI', 'KeyU', 'KeyH'];

@@ -2,7 +2,8 @@ import type { MatchState, SimEvent } from './state';
 import type { Night } from '../sim/night';
 /** Implemented by src/render (Agent 3). Consumed by src/app and src/ui (Agent 5). Nothing else in render is public. */
 export type CameraMode = 'broadcast' | 'corner' | 'overhead' | 'replay' | 'intro' | /** Close on whoever won. */ 'winner';
-export type Quality = 'low' | 'medium' | 'high';
+/** 'lite' is another, much plainer picture for weak or failing graphics (render/gfx/lite.ts); the others are one picture in three sizes. */
+export type Quality = 'lite' | 'low' | 'medium' | 'high';
 /** What one picture is drawn from. The moment it shows is `curr.tick - 1 + alpha`: the same number on two screens must give the same picture. */
 export interface FightView {
   /** The two ticks to draw between. Online these are a prediction and can be withdrawn. */
@@ -31,6 +32,8 @@ export interface MatchRenderer {
   frame(view: FightView, events: SimEvent[], dtSeconds: number, localIndex: 0 | 1): void;
   setCamera(mode: CameraMode): void;
   setQuality(q: Quality): void;
+  /** What it is drawing now. With `climb` it may have settled above or below what it was given. */
+  readonly quality: Quality;
   /** How much blood to draw, 0..1. Each player's own choice. Cuts, bruises and swelling stay: they are information. */
   setBlood?(amount: number): void;
   resize(w: number, h: number, dpr: number): void;

@@ -53,11 +53,11 @@ try {
     // One link, two people. The host's own browser uses localhost; the friend comes in through the tunnel.
     const b = await launch(), A = await openPage(b, 'host', errors), B = await openPage(b, 'friend', errors), local = /own browser: (\S+)/.exec(h.text)[1];
     try {
-      for (const [p, to, who] of [[A, local, 'Marit'], [B, u, 'Jonas']]) { await p.goto(`${to}&res=0.05&drawms=60000`); await p.getByLabel('Your name').fill(who); await p.keyboard.press('Enter'); if (p === A) { await A.waitForSelector('.roomcode', { timeout: 20000 }); const shown = await A.getByLabel('Invite link').inputValue(); if (shown !== u) fail(`the room shows ${shown}, the window ${u}`); if (args.out) await A.screenshot({ path: `${args.out}/host-room.png` }); } }
+      for (const [p, to] of [[A, local], [B, u]]) { await p.goto(`${to}&res=0.05&drawms=60000`); if (p === A) { await A.waitForSelector('.roomcode', { timeout: 20000 }); const shown = await A.getByLabel('Invite link').inputValue(); if (shown !== u) fail(`the room shows ${shown}, the window ${u}`); if (args.out) await A.screenshot({ path: `${args.out}/host-room.png` }); } }
       await Promise.all([A, B].map((p) => p.waitForSelector('.select', { timeout: 30000 })));
       // Everybody leaves and comes back an hour later: same link.
       for (const p of [A, B]) await p.getByRole('button', { name: 'Leave room' }).first().click({ timeout: 120000 }); // the first picture of two bodies takes a processor half a minute
-      const C = await openPage(b, 'later', errors); await C.goto(`${u}&res=0.05&drawms=60000`); await C.getByLabel('Your name').fill('Later'); await C.keyboard.press('Enter'); await C.waitForSelector('.roomcode', { timeout: 20000 }); if ((await C.locator('.roomcode').innerText()) !== code) fail('another room under the same link');
+      const C = await openPage(b, 'later', errors); await C.goto(`${u}&res=0.05&drawms=60000`); await C.waitForSelector('.roomcode', { timeout: 20000 }); if ((await C.locator('.roomcode').innerText()) !== code) fail('another room under the same link');
     } finally { await b.close(); }
     await h.stop(); });
   await step('second start: nothing asked, nothing downloaded, nothing built', async () => { fetched = 0; release = { status: 500 }; const t = Date.now(), h = await host([]); want(h, /works from anywhere/, 'link'); if (fetched || /Building|Download/.test(h.text)) fail(`did it all again:\n${h.text}`); console.log(`  link after ${((Date.now() - t) / 1000).toFixed(1)} s`); await h.stop(); });

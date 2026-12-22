@@ -25,13 +25,14 @@ export interface SelectModel {
 export interface SelectActions { weight(w: WeightClass): void; choose(index: number): void; confirm(): void; back(): void }
 
 export interface SelectScreen extends Screen { update(m: SelectModel): void }
-export function selectScreen(first: SelectModel, act: SelectActions, preview: PreviewHost): SelectScreen {
+/** `more`: other things to decide on the same screen. */
+export function selectScreen(first: SelectModel, act: SelectActions, preview: PreviewHost, more?: HTMLElement): SelectScreen {
   let model = { ...first };
   const stage = h('div', { class: 'stage' }), root = h('main', { class: 'screen select' });
   const tiles = new Map<number, HTMLButtonElement>();
-  let builtFor: WeightClass | null = null, armed = false;
-  const top = h('div', { class: 'top' }), corners = h('div'), bar = h('div', { class: 'tiles', role: 'group', 'aria-label': 'Fighters' }), foot = h('div', { class: 'foot2 row', style: 'justify-content:space-between;margin-top:0.9rem;z-index:2' });
-  root.append(mat(), stage, top, corners, h('div', { style: 'grid-row:3;z-index:2' }, bar, foot));
+  let builtFor: WeightClass | null = null;
+  const top = h('div', { class: 'top' }), corners = h('div'), bar = h('div', { class: 'tiles', role: 'group', 'aria-label': 'Fighters' }), foot = h('div', { class: 'foot2 row' });
+  root.append(mat(), stage, top, corners, h('div', { style: 'grid-row:3;z-index:2' }, bar, h('div', { class: 'under' }, more, foot)));
 
   const buildTiles = (): void => {
     tiles.clear();
@@ -39,9 +40,8 @@ export function selectScreen(first: SelectModel, act: SelectActions, preview: Pr
       const f = ROSTER[i];
       const t = h('button', { type: 'button', class: 'tile', style: `--main:${f.look.shorts.main};--trim:${f.look.shorts.trim}`, 'aria-label': `${f.first} ${f.last}, ${f.style.archetype}`,
         on: {
-          // Focus alone previews a fighter, and a mouse press focuses first, so only a second press may confirm.
-          pointerdown: () => { armed = model.active !== null && model.picks[model.active] === i; },
-          click: (e) => { if (model.active === null) return; if (model.picks[model.active] !== i) act.choose(i); else if (e.detail === 0 || armed) act.confirm(); },
+          // Focus alone previews a fighter. Enter on him confirms; a mouse has the button for that, and people click twice.
+          click: (e) => { if (model.active === null) return; if (model.picks[model.active] !== i) act.choose(i); else if (e.detail === 0) act.confirm(); },
           focus: () => { if (model.active !== null && model.picks[model.active] !== i) act.choose(i); },
         } },
         h('span', { class: 'trunks' }), h('span', { class: 'body' }, h('strong', {}, f.last), h('span', {}, f.style.archetype)), h('span', { class: 'marks' }));
@@ -79,7 +79,7 @@ export function selectScreen(first: SelectModel, act: SelectActions, preview: Pr
     enter() { preview.attach(stage); draw(); const p = model.active === null ? null : model.picks[model.active]; (p === null ? undefined : tiles.get(p))?.focus({ preventScroll: true }); },
     update(m) {
       // Copied, because callers keep editing the object they pass in.
-      const turn = m.active !== model.active; model = { ...m, picks: [...m.picks] }; draw();
+      const mine = (x: SelectModel): number | null => (x.active === null ? null : x.picks[x.active]), turn = m.active !== model.active || (mine(model) === null && mine(m) !== null); model = { ...m, picks: [...m.picks] }; draw();
       if (turn && m.active !== null) { const p = m.picks[m.active]; (p === null ? [...tiles.values()][0] : tiles.get(p))?.focus({ preventScroll: true }); }
     },
     nav(n) {

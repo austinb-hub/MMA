@@ -63,6 +63,7 @@ Cage: eight panels, apothem 4.57 m, `src/sim/cage.ts`.
 ## Loading and frame time
 - `gfx/download.ts` counts bytes, retries three times and gives up on a line silent for 12 s. File sizes are written in at build time.
 - The roughly 1,600 pair poses of a couple are solved in a worker (`anim/grapple/poseWorker.ts`) while the fight loads and kept for the replay and the rematch (`poseStore.ts`, last two couples). A pose that is not there yet is solved on the spot. A pose the grapple layer can ask for must be reachable from `poseJobs()`; a test checks it.
+- `app/graphics.ts` remembers what this card has managed and picks the level to start with; `gfx/lite.ts` is the lightest one, built from cheaper materials, so a renderer cannot switch into or out of it.
 - `gfx/governor.ts` lowers the quality when frames come slower than 48 a second, and takes it back if that did not help.
 - Decoded textures of every fighter seen stay in memory: 246 MB when all eight and the referee have been loaded, none of it on the JavaScript heap.
 

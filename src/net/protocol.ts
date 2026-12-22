@@ -9,7 +9,7 @@ import type { LobbyError, LobbyView } from '../shared/lobby';
 import type { MatchConfig } from '../sim';
 import { BadPacket, ByteReader, ByteWriter } from './bytes';
 
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 export const TICK_MS = 1000 / 60;
 /** Room codes avoid every pair people confuse: 0/O, 1/I/L, 2/Z, 5/S, 8/B. */
 export const CODE_ALPHABET = 'ACDEFGHJKMNPQRTUVWXY34679';
@@ -31,6 +31,7 @@ export type C2S =
   | { k: 'create'; name: string }
   | { k: 'join'; code: string; name: string; token?: string; /** Only take the seat back if nobody is in it. */ soft?: boolean }
   | { k: 'configure'; weightClass?: number; rounds?: number; roundSeconds?: number }
+  | { k: 'rename'; name: string }
   | { k: 'pick'; fighter: number }
   | { k: 'ready'; on: boolean }
   | { k: 'rematch' } | { k: 'select' } | { k: 'forfeit' } | { k: 'leave' }

@@ -52,7 +52,7 @@ await section('gamepad', async () => {
   await p.addInitScript(() => { const pad = { connected: true, id: 'test pad', index: 0, mapping: 'standard', timestamp: 1, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }; window.__pad = pad; navigator.getGamepads = () => [pad]; });
   const set = (i, on) => p.evaluate(([k, v]) => { const x = window.__pad.buttons[k]; x.pressed = v; x.value = v ? 1 : 0; window.__pad.timestamp++; }, [i, on]);
   const press = async (i, ms = 90) => { await set(i, true); await p.waitForTimeout(ms); await set(i, false); await p.waitForTimeout(120); };
-  await p.goto(`${base}/?${soft}`); await p.waitForTimeout(500); await press(13); await press(0); await p.waitForTimeout(200); ok((await p.innerText('h1')) === 'Fight the CPU', 'd-pad and A walk the menu'); await press(1); await p.waitForTimeout(200); ok(await p.locator('.title').count() === 1, 'B goes back');
+  await p.goto(`${base}/?${soft}`); await p.waitForTimeout(500); await press(13); await press(13); await press(0); await p.waitForTimeout(200); ok((await p.innerText('h1')) === 'Learn to fight', 'd-pad and A walk the menu'); await press(1); await p.waitForTimeout(200); ok(await p.locator('.title').count() === 1, 'B goes back');
   await p.goto(`${base}/?cpu=0,1&level=0&secs=60&rounds=1&${soft}`); await p.waitForSelector('.hud', { state: 'attached', timeout: 90000 });
   const x0 = await S(p, '(s) => s.fighters[0].z'); await p.evaluate(() => { window.__pad.axes[0] = 1; }); await p.waitForTimeout(600); await p.evaluate(() => { window.__pad.axes[0] = 0; }); ok((await S(p, '(s) => s.fighters[0].z')) > x0 + 0.15, 'the left stick walks him forward');
   await p.waitForTimeout(400); const n = await S(p, '(s) => s.fighters[0].stats.thrown'); await press(2); await p.waitForTimeout(500); ok((await S(p, '(s) => s.fighters[0].stats.thrown')) > n, 'X throws a punch');
@@ -69,7 +69,7 @@ await section('lesson', async () => {
 });
 await section('open gym', async () => {
   const p = await openPage(b, 'gym', errors, size);
-  await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Open gym' }).click(); await p.getByRole('button', { name: 'Lock in' }).click(); await p.getByRole('button', { name: 'Lock in' }).click(); await p.waitForSelector('.gymbox', { timeout: 90000 });
+  await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Open gym' }).click(); await p.getByRole('button', { name: 'Fight', exact: true }).click(); await p.waitForSelector('.gymbox', { timeout: 90000 });
   await p.keyboard.press('Escape'); await p.waitForTimeout(300); await shot(p, 'gym-menu'); await p.getByRole('button', { name: 'Half guard' }).click(); await p.getByRole('button', { name: 'Resume' }).click();
   await p.waitForSelector('.hint', { timeout: 10000 }); ok((await p.locator('.hint').count()) >= 3, 'the gym starts from a chosen position and shows what can be done there'); await p.waitForTimeout(2000); await shot(p, 'gym-half-guard');
   await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave the gym' }).click(); await p.waitForTimeout(300); ok(await p.locator('.title').count() === 1, 'leaving the gym goes to the main menu'); await p.context().close();

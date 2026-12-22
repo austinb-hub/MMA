@@ -96,3 +96,8 @@ Figures: `tools/grapple-audit.ts` on phase 4's code. All 24 pairings, both sides
 - Balance was fitted with a search (`tools/probe/tune.ts`) on CPU-against-CPU results. It says nothing about how the fighters feel in a person's hands, and small attribute changes move win rates by ten points.
 - Jiu-jitsu specialist Valadão was given serviceable kickboxing and a hunger for the clinch to reach 47%; he still wins almost only by submission.
 - `git stash` was used once by the integrator against the working rules (to read an old file); nothing was lost.
+
+## Picture levels and the website (December 2026)
+
+- The picture used to be chosen by counting processor cores, and rebuilt at the same level after the graphics driver had stopped it. On a Windows computer the browser then refused 3D altogether. Now (`src/app/graphics.ts`) it starts at Low, times the card while loading, climbs only if that is easy, and goes one level lighter after any failure, for good. New level `lite` (`src/render/gfx/lite.ts`): no shadows, simpler light, painted bruises and blood replaced by simple marks. In software it takes a sixth of the work of the others. **None of this has been seen on the computer that had the problem, or on any real graphics card.**
+- The website was played by two browsers on one machine, over the public relays too. **Two homes with two routers have not been tried.**

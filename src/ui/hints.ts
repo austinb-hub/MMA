@@ -61,3 +61,10 @@ export function standingRows(s: MatchState, me: number): HintRow[] {
   return [...urgent, ...(d > FAR ? [near] : []), hit(Btn.LeadPunch), hit(Btn.RearPunch), hit(Btn.LeadPunch, Btn.Mod), hit(Btn.RearKick),
     ...(urgent.length > 1 ? [] : [row('Guard', Btn.Guard, { hold: true })]), row('Double leg', Btn.Body | Btn.Grapple), ...(d < 1.12 && urgent.length < 2 ? [row('Tie him up', Btn.Grapple)] : [])];
 }
+
+/** The half dozen things a first fight needs, on the device in his hands. */
+export function quickKeys(input: InputManager): HTMLElement {
+  const K = (...a: Action[]): HTMLElement[] => a.map((x) => h('kbd', {}, keyFor(input, x)));
+  const rows: [HTMLElement[], string][] = [[input.device === 'keyboard' ? K('up', 'left', 'down', 'right') : [h('kbd', {}, 'Left stick')], 'Move'], [K('leadPunch', 'rearPunch'), 'Punch'], [K('leadKick', 'rearKick'), 'Kick'], [K('guard'), 'Block'], [K('grapple'), 'Grab'], [K('disengage'), 'Let go, stand up']];
+  return h('p', { class: 'quickkeys' }, rows.map(([k, t]) => h('span', {}, k, ` ${t}`)));
+}

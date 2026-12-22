@@ -16,14 +16,21 @@ const inFight = (p, q = 'cpu=0,1&level=0') => p.goto(`${base}/?${q}&${soft}`).th
 
 await section('context', async (p) => {
   await count(p); await inFight(p); await p.waitForTimeout(1500); const t0 = await tick(p);
-  await lose(p, '.fight canvas'); await p.waitForSelector('.linkdown:not([hidden])', { timeout: 3000 }); ok((await p.innerText('.linkdown:not([hidden])')).includes('picture was lost'), 'losing the graphics context says so'); const held = await tick(p); await p.waitForTimeout(150); ok((await tick(p)) - held < 3, 'a fight against the CPU waits meanwhile');
+  await lose(p, '.fight canvas'); await p.waitForSelector('.linkdown:not([hidden])', { timeout: 3000 }); ok((await p.innerText('.linkdown:not([hidden])')).includes('Bringing back a lighter one'), 'losing the graphics context says so'); const held = await tick(p); await p.waitForTimeout(150); ok((await tick(p)) - held < 3, 'a fight against the CPU waits meanwhile');
   await p.waitForFunction(() => document.querySelector('.fight canvas')?.style.visibility !== 'hidden' && [...document.querySelectorAll('.linkdown')].every((e) => e.hidden), null, { timeout: 60000 }); await p.waitForTimeout(1500);
   ok((await tick(p)) > t0 + 20, 'the picture comes back and the fight goes on'); ok(await p.evaluate(() => window.__gl.size) === 1, 'one graphics context alive afterwards'); await shot(p, 'context-back');
   await p.keyboard.press('KeyJ', { delay: 60 }); await p.waitForTimeout(700); ok(await p.evaluate(() => window.cagework.view().curr.fighters[0].stats.thrown) > 0, 'and still listens to the keys');
 });
 await section('menu', async (p) => {
-  await count(p); await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Fight the CPU' }).click(); await p.getByRole('button', { name: 'Choose fighters' }).click(); await p.waitForSelector('.stage canvas'); await p.waitForTimeout(2500);
+  await count(p); await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Choose fighters' }).click(); await p.waitForSelector('.stage canvas'); await p.waitForTimeout(2500);
   await lose(p, '.stage canvas'); await p.waitForFunction(() => { const c = document.querySelector('.stage canvas'); return c && !c.getContext('webgl2')?.isContextLost() && window.__gl.size === 1; }, null, { timeout: 30000 }); ok(true, 'the fighter preview comes back as well');
+});
+await section('crash', async (p) => {
+  // A driver that goes down as soon as the first real picture is asked of it, at every level but the lightest.
+  await p.addInitScript(() => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, a) { const c = o.call(this, k, a); if (c && k === 'webgl2' && a?.powerPreference === 'high-performance') { const d = c.linkProgram.bind(c); let n = 0; c.linkProgram = (x) => { d(x); if (++n === 3) c.getExtension('WEBGL_lose_context').loseContext(); }; } return c; };
+    const q = WebGL2RenderingContext.prototype.getParameter; WebGL2RenderingContext.prototype.getParameter = function (x) { return x === 37446 ? 'ANGLE (Intel, Intel(R) UHD Graphics Direct3D11)' : q.call(this, x); }; });
+  await p.goto(`${base}/?${soft}`); await p.waitForTimeout(3000); await p.getByRole('button', { name: 'Fight now' }).click(); await p.waitForSelector('.hud', { state: 'attached', timeout: 120000 }); ok(await p.evaluate(() => window.cageworkStage().quality) === 'lite', 'a driver that crashes on the ordinary picture gets the lightest one, without a word to the player');
+  await p.reload(); await p.getByRole('button', { name: 'Fight now' }).click(); await p.waitForSelector('.hud', { state: 'attached', timeout: 120000 }); ok(await p.evaluate(() => window.cageworkStage().quality) === 'lite', 'and is not asked again the next time');
 });
 await section('files', async (p) => {
   let fails = 2, dead = false, asked = 0; await p.route(/assets\/(bodies|kit|skin|motion)\//, (r) => { asked++; return dead || fails-- > 0 ? r.abort() : r.continue(); });
@@ -32,9 +39,10 @@ await section('files', async (p) => {
   dead = false; await p.getByRole('button', { name: 'Try again' }).click(); await p.waitForSelector('.hud', { state: 'attached', timeout: 120000 }); ok(true, 'Try again works once the line is back');
 });
 await section('nogl', async (p) => {
-  await p.addInitScript(() => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...r) { return /webgl/.test(k) ? null : o.call(this, k, ...r); }; });
+  await p.addInitScript(() => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...r) { return /webgl/.test(k) && !window.__on ? null : o.call(this, k, ...r); }; });
   await p.goto(`${base}/?${soft}`); await p.waitForTimeout(1200); ok(await p.locator('.menu .btn').count() > 3, 'without WebGL 2 the menus still work');
-  await p.goto(`${base}/?cpu=0,1&${soft}`); await p.waitForSelector('.loading .alert', { timeout: 30000 }); ok((await p.innerText('.loading')).includes('WebGL 2'), 'and starting a fight explains what is missing'); await shot(p, 'nogl');
+  await p.goto(`${base}/?cpu=0,1&${soft}`); await p.waitForSelector('.steps', { timeout: 30000 }); ok((await p.innerText('.screen')).includes('chrome://settings/system'), 'and starting a fight says what to do'); await shot(p, 'nogl');
+  await p.evaluate(() => { window.__on = true; }); await p.waitForSelector('.hud', { state: 'attached', timeout: 60000 }); ok(true, 'the fight starts by itself once the browser draws again');
 });
 await section('away', async (p) => {
   await inFight(p); await p.waitForTimeout(800); await p.keyboard.down('KeyD'); await p.evaluate(() => window.dispatchEvent(new Event('blur'))); await p.waitForTimeout(150); ok(await p.locator('.overlay').count() === 1, 'switching windows pauses a fight against the CPU'); const t = await tick(p); await p.waitForTimeout(500); ok((await tick(p)) === t, 'time stands still');
@@ -47,8 +55,8 @@ await section('evening', async (p) => {
   await count(p); const rounds = Number(args.fights ?? 14), heap = async () => { const c = await p.context().newCDPSession(p); await c.send('HeapProfiler.collectGarbage'); await c.send('HeapProfiler.collectGarbage'); const { usedSize } = await c.send('Runtime.getHeapUsage'), d = await c.send('Memory.getDOMCounters'); await c.detach(); return { mb: usedSize / 1e6, nodes: d.nodes, listeners: d.jsEventListeners }; }, seen = [];
   await p.goto(`${base}/?${soft}`);
   for (let k = 0; k < rounds; k++) {
-    await p.getByRole('button', { name: 'Fight the CPU' }).click(); await p.getByRole('button', { name: 'Choose fighters' }).click(); if (k & 1) await p.getByRole('button', { name: 'Heavyweight' }).click();
-    for (let i = 0; i < k % 4; i++) await p.keyboard.press('ArrowRight'); await p.getByRole('button', { name: 'Lock in' }).click(); await p.getByRole('button', { name: 'Lock in' }).click(); await p.getByRole('button', { name: 'Start the fight' }).click();
+    await p.getByRole('button', { name: 'Choose fighters' }).click(); if (k & 1) await p.getByRole('button', { name: 'Heavyweight' }).click();
+    await p.locator('.tile').nth(k % 4).click(); await p.getByRole('button', { name: 'Computer', exact: true }).click(); await p.locator('.tile').nth(k % 4 ? 0 : 1).click(); await p.getByRole('button', { name: 'Fight', exact: true }).click();
     await there('.hud'); await p.waitForTimeout(900); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave the fight' }).click(); await there('.title'); await p.waitForTimeout(400);
     const h = await heap(); seen.push({ ...h, gl: await p.evaluate(() => window.__gl.size) });
   }

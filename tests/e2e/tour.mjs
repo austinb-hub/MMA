@@ -13,12 +13,11 @@ try {
   await p.goto(base); await drawn(settle * 3); await shot('01-title');
   await click('Settings'); await shot('02-settings'); await p.keyboard.press('Escape');
   await click('Controls'); await shot('03-controls'); await click('Change keys'); await shot('04-bindings'); await p.keyboard.press('Escape');
-  await click('Play a friend'); await shot('05-friend'); await p.keyboard.press('Escape');
+  await click('Play a friend'); await p.waitForSelector('.roomcode'); await shot('05-friend'); await p.keyboard.press('Escape');
   await click('Learn to fight'); await shot('06-lessons'); await p.keyboard.press('Escape');
-  await click('Fight the CPU'); await shot('07-cpu'); await click('Choose fighters'); await shot('08-select', settle);
+  await click('Choose fighters'); await shot('08-select', settle * 3);
   await p.keyboard.press('ArrowRight'); await shot('09-select-next', settle);
-  await p.keyboard.press('Enter'); await shot('10-select-opponent', settle);
-  await p.keyboard.press('Enter'); await shot('11-tape', settle);
+  await click('Computer'); await p.keyboard.press('ArrowRight'); await shot('10-select-opponent', settle);
   await p.keyboard.press('Enter'); await p.waitForTimeout(150); await shot('12-loading', 0);
   await p.waitForSelector('.hud', { timeout: 90000 }); await shot('13-intro-blue', 1500);
 } catch (e) { errors.push(`tour stopped: ${e.message}`); await p.screenshot({ path: `${out}/99-stuck.png` }); }

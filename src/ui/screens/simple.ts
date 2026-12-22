@@ -1,4 +1,4 @@
-/** Smaller screens: CPU fight setup, loading, settings, unsupported device. */
+/** Smaller screens: loading, settings, unsupported device; and the choices for a fight against the computer. */
 import type { Screen } from '../../app/screen';
 import type { Settings } from '../../app/settings';
 import { button, h } from '../dom';
@@ -12,21 +12,18 @@ export const LEVELS: readonly (readonly [string, string])[] = [
   ['Contender', 'Defends properly and takes what you give.'],
   ['Champion', 'Fights to win and makes you pay for habits.'],
 ];
-export function cpuScreen(s: CpuSetup, change: (s: CpuSetup) => void, next: () => void, back: () => void): Screen {
-  const about = h('p', { class: 'note' }, LEVELS[s.level][1]);
-  const set = (p: Partial<CpuSetup>): void => { s = { ...s, ...p }; about.textContent = LEVELS[s.level][1]; change(s); };
-  return { el: h('main', { class: 'screen' }, mat(), header('Fight the CPU', back),
-    h('dl', { class: 'options' },
-      h('dt', {}, 'Opponent'), h('dd', { class: 'stack' }, pick('Opponent', LEVELS.map((l, i) => [i as Level, l[0]] as const), s.level, (v) => set({ level: v })), about),
-      h('dt', {}, 'Rounds'), h('dd', {}, pick('Rounds', [[1, 'One'], [3, 'Three'], [5, 'Five']] as const, s.rounds, (v) => set({ rounds: v }))),
-      h('dt', {}, 'Round length'), h('dd', {}, pick('Round length', [[120, '2 minutes'], [180, '3 minutes'], [300, '5 minutes']] as const, s.roundSeconds, (v) => set({ roundSeconds: v }))),
-      h('dt', {}), h('dd', { style: 'margin-top:1rem' }, button('Choose fighters', next, { class: 'main', data: { first: 1 } })))) };
+/** How hard and how long, next to the fighters on one screen. */
+export function cpuChoices(s: CpuSetup, change: (s: CpuSetup) => void): HTMLElement {
+  const set = (p: Partial<CpuSetup>): void => { s = { ...s, ...p }; change(s); }, format = `${s.rounds}x${s.roundSeconds}`;
+  const FORMATS = [['1x120', 'Quick'], ['3x120', '3 × 2 min'], ['3x300', '3 × 5 min'], ['5x300', '5 × 5 min']] as const;
+  return h('div', { class: 'row choices' }, pick('How good the computer is', LEVELS.map((l, i) => [i as Level, l[0]] as const), s.level, (v) => set({ level: v })),
+    pick('Length', FORMATS, format as (typeof FORMATS)[number][0], (v) => { const [r, t] = v.split('x').map(Number); set({ rounds: r as 1 | 3 | 5, roundSeconds: t }); }));
 }
 
 export interface LoadingScreen extends Screen { progress(p: number): void; fail(text: string, retry: () => void, back: () => void): void }
-export function loadingScreen(title: string, tip: string): LoadingScreen {
+export function loadingScreen(title: string, lines: string[], keys?: HTMLElement): LoadingScreen {
   const bar = h('div', { class: 'pull' }), text = h('p', { role: 'status', style: 'margin-top:0.8rem' }, 'Getting both fighters ready');
-  const box = h('div', {}, h('h1', {}, title), bar, text, h('p', { class: 'note', style: 'margin-top:1.6rem' }, tip));
+  const box = h('div', {}, h('h1', {}, title), bar, text, h('div', { class: 'matchup', style: 'margin-top:1.4rem' }, lines.map((l) => h('p', {}, l))), keys);
   return {
     el: h('main', { class: 'screen loading' }, mat(), box),
     progress(p) { bar.style.setProperty('--len', String(Math.round(Math.max(0, Math.min(1, p)) * 100))); if (p >= 0.89) text.textContent = 'Setting up the cage'; },
@@ -49,11 +46,11 @@ export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => vo
     i.addEventListener('input', () => { out.textContent = i.value; f(Number(i.value) / 100); });
     return h('div', { class: 'row' }, i, out);
   };
-  const qual = { low: 'For laptops without a graphics card.', medium: 'Shadows and more body detail.', high: 'For a dedicated graphics card.' };
-  const about = h('p', { class: 'soft' }, qual[s.quality]);
+  const qual = { auto: 'Finds out what your graphics card can do, and steps down by itself if it struggles.', lite: 'The least work for the card. No shadows.', low: 'For laptops without a graphics card.', medium: 'Shadows and more body detail.', high: 'For a dedicated graphics card.' };
+  const about = h('p', { class: 'soft' }, qual[s.picture]);
   return { el: h('main', { class: 'screen scroll' }, mat(), header('Settings', back),
     h('dl', { class: 'options' },
-      h('dt', {}, 'Picture quality'), h('dd', { class: 'stack' }, pick('Picture quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, s.quality, (v) => { about.textContent = qual[v]; change({ quality: v }); }), about),
+      h('dt', {}, 'Picture quality'), h('dd', { class: 'stack' }, pick('Picture quality', [['auto', 'Automatic'], ['lite', 'Lightest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, s.picture, (v) => { about.textContent = qual[v]; change({ picture: v }); }), about),
       document.fullscreenEnabled && [h('dt', {}, 'Screen'), h('dd', {}, pick('Screen', [['window', 'In the window'], ['full', 'Full screen']] as const, document.fullscreenElement ? 'full' : 'window', (v) => void (v === 'full' ? goFull() : document.exitFullscreen()).catch(() => {})))],
       h('dt', {}, 'Volume'), h('dd', {}, slider('Volume', s.master, (v) => change({ master: v }))),
       h('dt', {}, 'Crowd'), h('dd', {}, slider('Crowd', s.crowd, (v) => change({ crowd: v }))),

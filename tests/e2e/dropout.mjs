@@ -3,7 +3,7 @@
  * pauses and resumes), then one forfeits from the pause menu (both get the same official result). --out=DIR
  */
 import { mkdirSync } from 'node:fs';
-import { args, launch, openPage, serve } from './lib.mjs';
+import { args, bothReady, launch, openPage, serve, together } from './lib.mjs';
 const base = await serve(), out = args.out ?? '/tmp/dropout', errors = [];
 mkdirSync(out, { recursive: true });
 const b = await launch(), size = { width: 960, height: 540 }, A = await openPage(b, 'host', errors, size), B = await openPage(b, 'guest', errors, size);
@@ -13,10 +13,7 @@ const step = async (name, f) => { const t = Date.now(); await f(); console.log(`
 const clock = (p) => p.locator('.bug').innerText().catch(() => '');
 try {
   await step('into a fight', async () => {
-    await A.goto(`${base}/?res=${res}&secs=120&rounds=1`); await button(A, 'Play a friend').click(); await A.getByLabel('Your name').fill('Marit'); await A.keyboard.press('Enter'); await A.waitForSelector('.roomcode', { timeout: 20000 });
-    const code = await A.locator('.roomcode').innerText(); await B.goto(`${base}/?res=${res}&room=${code}`); await B.getByLabel('Your name').fill('Jonas'); await B.getByLabel('Your name').press('Enter');
-    await Promise.all([A, B].map((p) => p.waitForSelector('.select', { timeout: 20000 }))); await A.waitForTimeout(600); await button(A, 'Lock in').click(); await button(B, 'Lock in').click();
-    await Promise.all([A, B].map((p) => p.waitForSelector('.tape', { timeout: 20000 }))); await button(A, 'Accept the fight').click(); await button(B, 'Accept the fight').click();
+    await together(A, B, `${base}/?res=${res}&secs=120&rounds=1`, (code) => `${base}/?res=${res}&room=${code}`); await bothReady(A, B);
     await Promise.all([A, B].map((p) => p.waitForSelector('.hud', { state: 'attached', timeout: 120000 })));
     // Both say they are ready, so the introductions are cut short.
     for (let i = 0; i < 40 && !(await A.locator('.bug:not(.away)').count()); i++) { await A.keyboard.press('KeyJ'); await B.keyboard.press('KeyJ'); await A.waitForTimeout(250); }

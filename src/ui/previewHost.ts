@@ -22,7 +22,8 @@ export class PreviewHost {
   private shown: (number | null)[] = [null, null];
   private gen = 0;
   private owed = 0; private drawn = -1e9;
-  constructor(private readonly quality: () => Quality, private readonly dpr: () => number, private readonly fail: (e: unknown) => void, private readonly drawGap: () => number = () => 0) {}
+  constructor(private readonly quality: () => Quality, private readonly dpr: () => number, private readonly fail: (e: unknown) => void, private readonly drawGap: () => number = () => 0,
+    /** The driver took the picture. Says whether to try once more. */ private readonly lost: (q: Quality) => boolean = () => true, /** False: no pictures on the menus at all. */ private readonly allowed: () => boolean = () => true) {}
 
   /** Both fighters together, filling `box`. */
   attach(box: HTMLElement): void { this.cutouts = []; this.box = box; this.open(); box.append(this.canvas!); this.fit(); }
@@ -39,10 +40,11 @@ export class PreviewHost {
   }
   private open(): void {
     if (this.canvas) return;
-    const canvas = (this.canvas = h('canvas', { class: 'preview', 'aria-hidden': 'true' })), gen = ++this.gen;
+    const canvas = (this.canvas = h('canvas', { class: 'preview', 'aria-hidden': 'true' })), gen = ++this.gen, quality = this.quality();
+    if (!this.allowed()) { this.starting = null; return; }
     // Lost to the graphics driver: build it again in the same place. After release() the count has moved on and this is ours.
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (gen === this.gen) setTimeout(() => { if (gen === this.gen) this.reopen(); }, 800); });
-    this.starting = makePreview(canvas, { quality: this.quality() }).then((v) => {
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (gen === this.gen && this.lost(quality)) setTimeout(() => { if (gen === this.gen) this.reopen(); }, 800); });
+    this.starting = makePreview(canvas, { quality }).then((v) => {
       if (gen !== this.gen) { v.dispose(); return; }
       this.view = v; this.fit();
       this.shown.forEach((f, i) => { if (f !== null) void v.show(i as 0 | 1, f).catch(this.fail); });

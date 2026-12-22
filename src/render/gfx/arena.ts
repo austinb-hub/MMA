@@ -9,6 +9,7 @@
  * turns. The canvas is large, pale and close, and its bounce is what fills eyes and undersides.
  */
 import * as THREE from 'three';
+import { isLite, surface } from './lite';
 import type { MatchState } from '../../shared/state';
 import type { Night } from '../../sim/night';
 import type { CapsuleSet } from '../anim/solver';
@@ -32,16 +33,16 @@ export class Arena {
   private readonly front = new THREE.DirectionalLight(0xfff1e0, 1.2); private readonly fill = new THREE.DirectionalLight(0xd9e4ff, 0.5); private readonly rimL = new THREE.DirectionalLight(0xbfd2ff, 2.1); private readonly rimR = new THREE.DirectionalLight(0xffe9d0, 1.25); private readonly sky = new THREE.HemisphereLight(0xc9d2e4, 0xb3a898, 0.5); private beamsOn = true;
 
   constructor(private readonly gl: THREE.WebGLRenderer, private readonly scene: THREE.Scene, people: People) {
-    const G = this.group, keep = <T extends { dispose(): void }>(x: T): T => { this.junk.push(x); return x; }; this.stains = new Stains(2048); this.cage = new Cage(this.stains, this.shade); this.hall = new Hall(gl, people); this.corners = new Corners(people); G.add(this.cage.group, this.corners.group, this.drops.mesh, this.hall.backdrop, this.lens.mesh);
+    const G = this.group, keep = <T extends { dispose(): void }>(x: T): T => { this.junk.push(x); return x; }; this.stains = new Stains(isLite() ? 512 : 2048); this.cage = new Cage(this.stains, this.shade); this.hall = new Hall(gl, people); this.corners = new Corners(people); G.add(this.cage.group, this.corners.group, this.drops.mesh, this.hall.backdrop, this.lens.mesh);
     // ---- the rig over the cage: two rings of truss, fixtures with their yokes, chains
     const P = new Pile(), steel = linear(0x34363d), black = linear(0x0d0e11), L = new Pile(); for (const [r, y] of [[4.6, 7.0], [2.1, 7.6]]) for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4, w = 2 * r * Math.tan(Math.PI / 8); for (const [dy, dr] of [[0, 0], [0.36, 0], [0.18, 0.3]]) P.box(Math.sin(a) * (r + dr), y + dy, Math.cos(a) * (r + dr), w, 0.05, 0.05, steel, a); for (let j = 0; j < 7; j++) { const e = (j / 6 - 0.5) * w; P.box(Math.sin(a) * r + Math.cos(a) * e, y + 0.18, Math.cos(a) * r - Math.sin(a) * e, 0.03, 0.38, 0.03, steel, a); } const b = a + Math.PI / 8; P.box((Math.sin(b) * r) / Math.cos(Math.PI / 8), y + 4, (Math.cos(b) * r) / Math.cos(Math.PI / 8), 0.03, 7.6, 0.03, steel); }
     for (let k = 0; k < 24; k++) { const a = ((k + 0.5) / 24) * 6.2832, r = k % 3 === 1 ? 2.2 : 4.55, y = r > 3 ? 6.82 : 7.42, tilt = r > 3 ? 0.45 : 0.15, M = new THREE.Matrix4().makeRotationY(a).multiply(new THREE.Matrix4().makeRotationX(tilt)).setPosition(Math.sin(a) * r, y, Math.cos(a) * r); P.add(new THREE.CylinderGeometry(0.13, 0.19, 0.34, 10, 1, true), M, black); L.add(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 12), M.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.15, 0)), linear(0xffffff)); }
-    this.rig = new THREE.Mesh(keep(P.build()), keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, forceSinglePass: true }))); this.lamps = new THREE.Mesh(keep(L.build()), keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.8, 8.2) }))); G.add(this.rig, this.lamps);
+    this.rig = new THREE.Mesh(keep(P.build()), keep(surface({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, forceSinglePass: true }))); this.lamps = new THREE.Mesh(keep(L.build()), keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.8, 8.2) }))); G.add(this.rig, this.lamps);
     const bg = new Pile(); for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283 + 0.2, g = new THREE.CylinderGeometry(0.16, 1.5, 6.6, 14, 1, true); g.translate(0, -3.3, 0); g.rotateX(-0.42); g.rotateY(a); bg.add(g, new THREE.Matrix4().makeTranslation(Math.sin(a) * 4.5, 6.8, Math.cos(a) * 4.5), linear(0xffffff)); }
     this.beams = new THREE.Mesh(keep(bg.build()), keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, vertexShader: 'varying vec3 vN, vV; varying float vY; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -m.xyz; vY = position.y; gl_Position = projectionMatrix * m; }', fragmentShader: 'varying vec3 vN, vV; varying float vY; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(1., .96, .88) * pow(f, 3.) * smoothstep(.6, 6.8, vY) * .020, 1.); }' }))); this.beams.renderOrder = 8; G.add(this.beams); for (const o of [this.rig, this.lamps, this.beams]) o.frustumCulled = false;
     // ---- light
     const key = (this.key = new THREE.SpotLight(0xfff3e4, 420, 0, 0.74, 0.45, 2)); key.position.set(-1.1, 8.7, -0.8); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 5; key.shadow.camera.far = 10.5; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.018; key.shadow.radius = 3.4; key.shadow.intensity = 0.82;
-    G.add(key, key.target, this.sky); for (const l of [this.front, this.fill, this.rimL, this.rimR]) G.add(l, l.target); this.env = keep(environment(gl)); scene.environment = this.env; scene.environmentIntensity = 0.34; scene.add(G);
+    G.add(key, key.target, this.sky); for (const l of [this.front, this.fill, this.rimL, this.rimR]) G.add(l, l.target); if (isLite()) { this.env = keep(new THREE.Texture()); this.front.visible = this.fill.visible = this.rimR.visible = false; key.castShadow = false; this.sky.intensity = 2.1; this.rimL.intensity = 1.3; } else { this.env = keep(environment(gl)); scene.environment = this.env; scene.environmentIntensity = 0.34; } scene.add(G);
   }
   bill(b: Bill): void { this.hall.bill(b); this.drops.clear(); }
   /** Everything that is sometimes hidden, shown for the pre-warm; `false` puts it away again. */
@@ -59,7 +60,7 @@ export class Arena {
   before(cam: THREE.PerspectiveCamera, bodies: readonly CapsuleSet[], x: number, z: number, open: boolean): void { this.shade.update(this.gl, bodies, x, z); this.hall.render(this.gl, cam, open); }
   setBlood(v: number): void { this.cage.floorUniforms.uBlood.value = v; this.drops.amount = v; }
   setQuality(l: ArenaLevel): void {
-    const s = this.key.shadow; if (s.mapSize.x !== l.shadow) { s.mapSize.set(l.shadow, l.shadow); s.map?.dispose(); s.map = null; } this.beamsOn = l.beams; this.shade.lamps = l.lamps; this.hall.setQuality(l.crowd, l.hall, l.taps);
+    const s = this.key.shadow; if (l.shadow && s.mapSize.x !== l.shadow) { s.mapSize.set(l.shadow, l.shadow); s.map?.dispose(); s.map = null; } this.beamsOn = l.beams; this.shade.lamps = l.lamps; this.hall.setQuality(l.crowd, l.hall, l.taps);
     if (this.stains.target.width !== l.stains) { this.stains.dispose(); this.stains = new Stains(l.stains); this.cage.floorUniforms.uStain.value = this.stains.map; }
   }
   dispose(): void { for (const d of [...this.junk, this.stains, this.shade, this.cage, this.hall, this.corners, this.drops, this.lens]) d.dispose(); this.key.dispose(); }

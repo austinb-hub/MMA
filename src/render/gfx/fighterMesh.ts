@@ -1,5 +1,6 @@
 /** One person on screen: skin, eyes, kit and hair, all driven by one bone texture. Four or five draw calls. */
 import * as THREE from 'three';
+import { LITE_SKIN, WOUNDS, isLite, surface } from './lite';
 import { Spot } from '../../shared/ids';
 import type { FighterState } from '../../shared/state';
 import type { Face } from '../anim/face';
@@ -53,10 +54,10 @@ export class FighterMesh {
   private tuft: THREE.InstancedBufferAttribute | null = null; private strandGeo: THREE.InstancedBufferGeometry | null = null; private strandMesh: THREE.Mesh | null = null; private share = 1;
   private clock = 0; private beard: THREE.BufferAttribute | null = null; private readonly at = new THREE.Vector3();
   constructor(readonly a: FighterAssets, readonly def: FighterDef | null, corner: number, detail: THREE.Texture, strands: THREE.Texture, layers: number) {
-    const rig = a.rig; this.bones = new BoneTexture(rig.n); const look = def?.look, lum = look ? (look.skin[0] + look.skin[1] + look.skin[2]) / 3 : 0.58; this.paint = def ? new SkinPaint(a.body, rig, corner * 5 + def.id.length + def.id.charCodeAt(0), layers >= 16 ? 1 : layers >= 10 ? 0.75 : 0.5) : null; this.swell = new Swell(a.body, rig); beads ??= beadTexture();
+    const rig = a.rig; this.bones = new BoneTexture(rig.n); const look = def?.look, lum = look ? (look.skin[0] + look.skin[1] + look.skin[2]) / 3 : 0.58; this.paint = def && !isLite() ? new SkinPaint(a.body, rig, corner * 5 + def.id.length + def.id.charCodeAt(0), layers >= 16 ? 1 : layers >= 10 ? 0.75 : 0.5) : null; this.swell = new Swell(a.body, rig); beads ??= beadTexture();
     const P = (n: string): [number, number, number] => { const i = rig.id[n] * 3; return [rig.rest[i], rig.rest[i + 1], rig.rest[i + 2]]; }, up = P('upper'), be = P('spine3');
     this.u = {
-      dqT: { value: this.bones.tex }, uMask: { value: a.masks }, uRelief: { value: a.relief }, uDetail: { value: detail }, uFaceDmg: { value: this.paint?.face.texture ?? null }, uBodyDmg: { value: this.paint?.body.texture ?? null }, uBeads: { value: beads }, uTone: { value: toneOf(lum) }, uSweat: { value: 0 }, uFlush: { value: 0 }, uTime: { value: 0 },
+      dqT: { value: this.bones.tex }, uMask: { value: a.masks }, uRelief: { value: a.relief }, uDetail: { value: detail }, uFaceDmg: { value: this.paint?.face.texture ?? null }, uBodyDmg: { value: this.paint?.body.texture ?? null }, uBeads: { value: beads }, uWound: { value: Array.from({ length: WOUNDS }, still) }, uWoundIs: { value: Array.from({ length: WOUNDS }, () => new THREE.Vector3()) }, uTone: { value: toneOf(lum) }, uSweat: { value: 0 }, uFlush: { value: 0 }, uTime: { value: 0 },
       uScatter: { value: new THREE.Vector3(0.125, 0.092, 0.08).multiplyScalar(0.55 + 0.75 * lum) }, uFace: { value: still() }, uMood: { value: new THREE.Vector3() },
       uFlexAt: { value: this.muscles(P) }, uFlex: { value: still() }, uFlexLeg: { value: new THREE.Vector2() }, uLift: { value: new THREE.Vector2() }, uPress: { value: Array.from({ length: 10 }, still) }, uPressN: { value: Array.from({ length: 10 }, still) },
       uKitBlood: { value: still() }, uKitWet: { value: new THREE.Vector4(1, 1, 1, 1) }, uGuard: { value: 0 }, uRed: { value: new THREE.Vector2() }, uSway: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
@@ -79,12 +80,12 @@ export class FighterMesh {
   private readonly owned: THREE.BufferGeometry[] = [];
 
   private skin(): void {
-    const m = new THREE.MeshStandardMaterial({ map: this.a.albedo, roughness: 1, metalness: 0 }), dmg = !!this.paint, g = this.own(this.a.body, this.swell.attr);
-    patch(m, this.u, { pars: SHAPE_PARS + LIFT_PARS + '\nattribute vec4 aTan; varying vec4 vTan; varying vec3 vBind;', normal: 'bindN = liftNormal(skinNormal(bindN), position.x); objectNormal = bindN;', bind: 'vBind = transformed; transformed = liftShape(skinShape(transformed, bindN)); vTan = vec4(normalMatrix * dqRot(dqM[0], aTan.xyz), aTan.w);' }, skinFragment(dmg), dmg ? 'dq-skin' : 'dq-skin-ref');
+    const m = surface({ map: this.a.albedo, roughness: 1, metalness: 0 }), dmg = !!this.paint, g = this.own(this.a.body, this.swell.attr);
+    patch(m, this.u, { pars: SHAPE_PARS + LIFT_PARS + '\nattribute vec4 aTan; varying vec4 vTan; varying vec3 vBind;', normal: 'bindN = liftNormal(skinNormal(bindN), position.x); objectNormal = bindN;', bind: 'vBind = transformed; transformed = liftShape(skinShape(transformed, bindN)); vTan = vec4(normalMatrix * dqRot(dqM[0], aTan.xyz), aTan.w);' }, isLite() ? LITE_SKIN : skinFragment(dmg), dmg ? 'dq-skin' : 'dq-skin-ref');
     const o = this.add(g, m, true, this.depth('skin', SHAPE_PARS + LIFT_PARS, 'transformed = liftShape(skinShape(transformed, bindN));')); if (this.paint) o.onBeforeRender = (gl): void => this.paint!.draw(gl);
   }
   private kit(): void {
-    const m = new THREE.MeshStandardMaterial({ map: this.a.kitMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, forceSinglePass: true });
+    const m = surface({ map: this.a.kitMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, forceSinglePass: true });
     patch(m, this.u, { pars: WORN_PARS, more: CLOTH + 'attribute vec4 mat2p; varying vec4 vKit; varying vec3 vAt; varying vec3 vBN;', bind: 'vAt = transformed; vBN = bindN; float part = floor(mat2p.w * 5.1 + .01); if (mat2p.z < .5) transformed = clothShape(transformed, bindN, (mat2p.w * 255. - part * 50.) / 40.); vKit = vec4(mat2p.xyz, part);' }, (s) => softShadow(s)
       .replace('#include <common>', '#include <common>\nvarying vec4 vKit; varying vec3 vAt; varying vec3 vBN; uniform vec3 uCorner; uniform sampler2D uDetail; uniform float uSweat, uGuard; uniform vec4 uKitBlood, uKitWet; float kStain = 0., kWet = 0.;' + KIT_BLOOD)
       .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
@@ -93,13 +94,13 @@ export class FighterMesh {
           if (w > .5 && w < 2.5) a *= .55 + .45 * smoothstep(.2, .9, fract(vMapUv.y * 2.)); // most of it is on the knuckles
           kStain = stainOf(a, kn3(vAt * 3.)); vec3 soaked = mix(vec3(.085, .014, .010), vec3(.19, .010, .010), kWet); diffuseColor.rgb = mix(diffuseColor.rgb * exp(-kStain * vec3(.8, 3.2, 3.)), soaked, kStain * (vKit.y > .1 ? .72 : .8)); }
         if (vKit.z > .5) { float g = uGuard * smoothstep(.35, .75, kn3(vAt * 9.) + uGuard * .35); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .012, .012), g * .85); } // blood runs in between the teeth and the guard`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + RELIEF + (this.def ? '' : CREASES))
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (isLite() ? '' : RELIEF + (this.def ? '' : CREASES)))
       .replace('#include <roughnessmap_fragment>', 'float weave = texture2D(uDetail, vMapUv * vec2(60., 30.)).z, grain = texture2D(uDetail, vMapUv * vec2(26., 13.) + .3).z; float roughnessFactor = clamp(vKit.x + .18 * (weave - .5) + .22 * (grain - .5) * step(vKit.y, .1) - .12 * uSweat * vKit.y, .1, 1.); diffuseColor.rgb *= mix(1., .82 + .3 * weave, vKit.y); diffuseColor.rgb *= 1. - .18 * uSweat * vKit.y; roughnessFactor = mix(roughnessFactor, mix(.75, .22, kWet), kStain * (vKit.y > .1 ? .5 : .9));')
       .replace('#include <opaque_fragment>', 'float fuzz = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.) * vKit.y; outgoingLight += diffuseColor.rgb * fuzz * .35 * reflectedLight.directDiffuse; outgoingLight *= 1. - .90 * vKit.z; /* teeth and guard sit in the shade of the lips */ \n#include <opaque_fragment>'), this.def ? 'dq-kit' : 'dq-kit-ref');
     this.add(this.a.kit, m, true, this.depth('kit', WORN_PARS, 'float part = floor(mat2p.w * 5.1 + .01); if (mat2p.z < .5) transformed = clothShape(transformed, bindN, (mat2p.w * 255. - part * 50.) / 40.);', CLOTH + 'attribute vec4 mat2p;'));
   }
   private eyes(): void {
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07, metalness: 0 });
+    const m = surface({ color: 0xffffff, roughness: 0.07, metalness: 0 });
     patch(m, this.u, { pars: 'varying vec2 vEye; varying float vSide; varying vec3 vEyeT, vEyeB;', bind: 'vEye = uv; vSide = step(0., position.x); vEyeT = normalMatrix * dqRot(dqM[0], vec3(1., 0., 0.)); vEyeB = normalMatrix * dqRot(dqM[0], vec3(0., 1., 0.));' }, (s) => softShadow(s)
       .replace('#include <common>', `#include <common>
 varying vec2 vEye; varying float vSide; varying vec3 vEyeT, vEyeB; uniform vec3 uIris; uniform vec4 uFace; uniform vec2 uRed; uniform sampler2D uDetail; float eyeWhite = 0.;
@@ -118,7 +119,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
   }
   private hair(g: THREE.InstancedBufferGeometry): THREE.Mesh {
     // Shells are drawn inside out, so ordinary blending is already in the right order; the skull hides the far side.
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, transparent: true, depthWrite: false });
+    const m = surface({ roughness: 0.6, metalness: 0, transparent: true, depthWrite: false });
     patch(m, this.u, { pars: SHAPE_PARS + 'attribute vec4 hairLen; attribute float layer; varying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin; uniform float uLayers;', normal: 'bindN = skinNormal(bindN); objectNormal = bindN;', bind: /* glsl */`transformed = skinShape(transformed, bindN); vSkin = hairLen.zw; vLayer = layer; vLen = hairLen.x; vH = vec3(uv, hairLen.y); float hk = hairLen.y;
         vec3 comb = hk < .5 ? vec3(0., -.25, .1) : hk < 1.5 ? vec3(.10, .0, .45) : hk < 2.5 ? vec3(0., -.12, 0.) : hk < 3.5 ? vec3(0.) : hk < 4.5 ? vec3(0., .25, -.9) : vec3(0., -.75, .05); vec3 dir = normalize(bindN + comb * layer * (hk > 4.5 ? .8 : 1.)); transformed += dir * hairLen.x * layer + bindN * .0005;` }, (s) => softShadow(s)
       .replace('#include <common>', '#include <common>\nvarying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin; uniform vec3 uHair; uniform float uLayers; uniform sampler2D uStrand, uMask;')
@@ -137,7 +138,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
   }
   /** Single hairs: thin ribbons that turn to the lens. Seen from afar fewer are drawn, each a little wider, so the head keeps its tone and nothing shimmers. */
   private strands(g: THREE.InstancedBufferGeometry): THREE.Mesh {
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.52, metalness: 0, side: THREE.DoubleSide, forceSinglePass: true }); if (!this.def) m.transparent = true; this.u.uThin = { value: 1 };
+    const m = surface({ roughness: 0.52, metalness: 0, side: THREE.DoubleSide, forceSinglePass: true }); if (!this.def) m.transparent = true; this.u.uThin = { value: 1 };
     patch(m, this.u, { pars: SHAPE_PARS + 'attribute vec4 iRoot, iDir, iHow; uniform float uThin, uSweat; varying vec3 vHair; ', normal: 'bindN = skinNormal(bindN); objectNormal = normalize(bindN + iDir.xyz * .35);', bind: /* glsl */`
       { float t = position.y, projScale = 4.33 / projectionMatrix[1][1], L = iRoot.w, kind = iHow.z; vec3 r = skinShape(iRoot.xyz, bindN), d = iDir.xyz; if (kind > 2.5 && kind < 3.5) d = normalize(d - vec3(0., 1.5, 0.) * mix(uFace.y, uFace.x, step(0., r.x))); // lashes go down with the lid
         if (kind < .5) d = normalize(d - bindN * .35 * uSweat); // wet hair lies down
@@ -159,7 +160,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
     // in front of everything while he fades, because that is the only reason he does
     for (const o of this.group.children as THREE.Mesh[]) { const g = this.ghost.includes(o); if (g) o.visible = part; o.renderOrder = (part ? 3 : 1) + (g ? 0 : o === this.hairMesh ? 0.7 : 0.5); }
   }
-  setLayers(level: number): void { this.share = level >= 16 ? 1 : level >= 10 ? 0.8 : 0.4; if (!this.hairGeo) return; const n = level && Math.max(4, Math.round(level * 0.65)); /* short undercoat under single hairs: fewer layers do */ const l = new Float32Array(n); for (let i = 0; i < n; i++) l[i] = (i + 0.5) / n; this.hairGeo.setAttribute('layer', new THREE.InstancedBufferAttribute(l, 1)); this.hairGeo.instanceCount = n; this.u.uLayers.value = n; if (this.hairMesh) this.hairMesh.visible = n > 0; }
+  setLayers(level: number): void { this.share = level >= 16 ? 1 : level >= 10 ? 0.8 : isLite() ? 0.15 : 0.4; if (!this.hairGeo) return; const n = level && Math.max(4, Math.round(level * 0.65)); /* short undercoat under single hairs: fewer layers do */ const l = new Float32Array(n); for (let i = 0; i < n; i++) l[i] = (i + 0.5) / n; this.hairGeo.setAttribute('layer', new THREE.InstancedBufferAttribute(l, 1)); this.hairGeo.instanceCount = n; this.u.uLayers.value = n; if (this.hairMesh) this.hairMesh.visible = n > 0; }
 
   /** How far the lens is: decides how many hairs are worth drawing. */
   lens(distance: number, fov: number): void { if (!this.strandGeo) return; const near = 0.9 / Math.max(0.4, distance * Math.tan((fov * Math.PI) / 360) * 2), k = this.share * Math.min(1, Math.max(0.12, near)); this.strandGeo.instanceCount = Math.round(this.a.strandRoots.length * k); this.u.uThin.value = Math.min(2.2, 1 / Math.sqrt(k)); }
@@ -167,8 +168,14 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
   update(p: Pose, dt: number, f: FighterState | null, look: Look, face: Face): void {
     this.bones.update(p); this.clock += dt; this.pose = p; const u = this.u; u.uTime.value = this.clock; u.uSweat.value = Math.pow(Math.min(1, Math.max(0, (look.sweat - 0.14) / 0.8)), 1.25); /* he walks in dry */ u.uFlush.value = look.flush;
     let sl = 0, sr = 0; const br = Math.sin(((f?.breath ?? this.clock * 0.25) % 1) * 6.283), hard = f ? Math.min(1, 0.25 + f.body.wind + (1 - f.stamina) * 0.8) : 0.25, B = u.uBreath.value as THREE.Vector4[]; B[0].w = 0.0045 * hard * br + 0.002; B[1].w = 0.007 * hard * -br;
-    if (f) { this.puff(f); sl = shut(f.swelling[Spot.LeftEye]); sr = shut(f.swelling[Spot.RightEye]); this.flex(p); this.swing(p, dt); const tired = Math.min(0.5, (1 - f.stamina) * 0.4 + f.body.head * 0.3); (u.uRed.value as THREE.Vector2).set(Math.min(1, tired + f.bruises[Spot.LeftEye] * 0.8), Math.min(1, tired + f.bruises[Spot.RightEye] * 0.8)); }
+    if (f) { this.puff(f); if (!this.paint) this.wounds(f); sl = shut(f.swelling[Spot.LeftEye]); sr = shut(f.swelling[Spot.RightEye]); this.flex(p); this.swing(p, dt); const tired = Math.min(0.5, (1 - f.stamina) * 0.4 + f.body.head * 0.3); (u.uRed.value as THREE.Vector2).set(Math.min(1, tired + f.bruises[Spot.LeftEye] * 0.8), Math.min(1, tired + f.bruises[Spot.RightEye] * 0.8)); }
     const rest = this.def ? LIDS[this.a.id] ?? 0.12 : 0.12; (u.uFace.value as THREE.Vector4).set(Math.max(face.lidL, rest, sl * 0.95), Math.max(face.lidR, rest, sr * 0.95), face.brow, face.lips); (u.uMood.value as THREE.Vector3).set(face.pain, face.raise, face.blow);
+  }
+  /** The worst places on him, for the light picture. */
+  private wounds(f: FighterState): void {
+    const at = this.u.uWound.value as THREE.Vector4[], is = this.u.uWoundIs.value as THREE.Vector3[], spots = this.a.rig.body.spots, bad = (s: number): number => f.cuts[s] * 2 + f.bruises[s] + f.swelling[s] * 0.5;
+    const worst = f.bruises.map((_, s) => s).filter((s) => bad(s) > 0.04).sort((a, b) => bad(b) - bad(a)); // few enough to sort every frame
+    for (let i = 0; i < WOUNDS; i++) { const s = worst[i]; if (s === undefined) { is[i].set(0, 0, 0); continue; } const p = spots[s].p, R = s <= Spot.RightEar ? 0.03 : 0.075; at[i].set(p[0], p[1], p[2], 1 / (R * R)); is[i].set(Math.min(1, bad(s) * 1.6), Math.min(1, f.bruises[s] * 1.1), Math.min(0.9, f.cuts[s] * 1.3) * (R < 0.05 ? this.blood : 0)); }
   }
   private pose: Pose | null = null;
   private puff(f: FighterState): void { if (!this.swell.update(f)) return; if (!this.beard) { this.comb(); return; } const from = this.swell.attr.array, to = this.beard.array, R = this.a.roots!; for (let i = 0; i < R.length; i++) for (let c = 0; c < 4; c++) to[i * 4 + c] = from[R[i] * 4 + c]; this.beard.needsUpdate = true; this.comb(); }
@@ -192,7 +199,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
    */
   remember(f: FighterState | null, tick: number, night: Night | null | undefined, i: number): void {
     const B = this.u.uKitBlood.value as THREE.Vector4, W = this.u.uKitWet.value as THREE.Vector4, q = this.blood; if (i === 2) { const r = night?.wear.ref; B.set((r?.[0] ?? 0) / FULL, (r?.[0] ?? 0) / FULL, (r?.[1] ?? 0) / FULL, 0).multiplyScalar(q); W.setScalar(0.3); return; }
-    if (!f || !this.paint) return; const w = night?.wear.men[i] ?? null, soak = night?.soak[i] ?? null; this.paint.blood = q; this.paint.update(f, tick, w, soak);
+    if (!f) return; const w = night?.wear.men[i] ?? null, soak = night?.soak[i] ?? null; if (this.paint) { this.paint.blood = q; this.paint.update(f, tick, w, soak); }
     if (w) { const age = (k: Soil): number => 1 - Math.min(1, Math.max(0, (tick - w.soilTick[k]) / 60 - 8) / 70); B.set(w.soil[Soil.GloveL], w.soil[Soil.GloveR], w.soil[Soil.Shorts], Math.max(w.soil[Soil.Shorts] >> 2, (soak?.[2] ?? 0) * FULL)).multiplyScalar(q / FULL); W.set(age(Soil.GloveL), age(Soil.GloveR), age(Soil.Shorts), age(Soil.Shorts)); } else B.setScalar(0);
     this.u.uGuard.value = Math.min(1, Math.max(f.cuts[Spot.Mouth] * 1.3, f.cuts[Spot.Nose] * 0.6, f.bruises[Spot.Mouth] * 0.55 - 0.1)) * Math.min(1, q * 1.5);
   }

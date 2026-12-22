@@ -4,7 +4,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { WebSocketServer } from 'ws';
-import { args, launch, openPage, serve } from './lib.mjs';
+import { args, bothReady, launch, openPage, serve, together } from './lib.mjs';
 import { proxy } from './proxy.mjs';
 const out = args.out ?? '/tmp/net-e2e', errors = [], failed = [];
 mkdirSync(out, { recursive: true });
@@ -23,11 +23,7 @@ const step = async (name, f) => { if (args.only && !name.includes(args.only)) re
 /** Two fresh pages in a running fight. */
 async function fight(nameB = 'Jonas') {
   const A = await openPage(b, 'host', errors, size, ctx), B = await openPage(b, 'guest', errors, size, ctx);
-  await A.goto(`${PA.url}/?${res}`); await button(A, 'Play a friend').click(); await A.getByLabel('Your name').fill('Marit'); await A.keyboard.press('Enter'); await A.waitForSelector('.roomcode', { timeout: 20000 });
-  const code = await A.locator('.roomcode').innerText(), invite = await A.getByLabel('Invite link').inputValue();
-  await B.goto(`${PB.url}/?${res}&room=${code}`); await B.getByLabel('Your name').fill(nameB); await B.getByLabel('Your name').press('Enter');
-  await Promise.all([A, B].map((p) => p.waitForSelector('.select', { timeout: 20000 }))); await A.waitForTimeout(700); await button(A, 'Lock in').click(); await button(B, 'Lock in').click();
-  await Promise.all([A, B].map((p) => p.waitForSelector('.tape', { timeout: 20000 }))); await button(A, 'Accept the fight').click(); await button(B, 'Accept the fight').click();
+  const { code, invite } = await together(A, B, `${PA.url}/?${res}`, (c) => `${PB.url}/?${res}&room=${c}`, ['Marit', nameB]); await bothReady(A, B);
   await Promise.all([A, B].map((p) => p.waitForSelector('.hud', { state: 'attached', timeout: 120000 })));
   for (let i = 0; i < 80 && !(await A.locator('.bug:not(.away)').count()); i++) { await A.keyboard.press('KeyJ'); await B.keyboard.press('KeyJ'); await A.waitForTimeout(250); }
   await Promise.all([A, B].map((p) => p.waitForSelector('.bug:not(.away)', { timeout: 60000 }))); await A.waitForTimeout(1500);
@@ -35,12 +31,12 @@ async function fight(nameB = 'Jonas') {
 }
 
 await step('sleeping server', async () => {
-  const A = await openPage(b, 'sleeper', errors, size, ctx); await A.goto(`${PA.url}/?${res}`); await button(A, 'Play a friend').click(); await A.getByLabel('Your name').fill('Marit');
-  PA.state = 'asleep'; await A.keyboard.press('Enter'); await A.waitForFunction(() => /Waking the server/.test(document.body.innerText), null, { timeout: 8000 }); check(true, 'says that the server is waking'); await shot(A, 'waking');
+  const A = await openPage(b, 'sleeper', errors, size, ctx); await A.goto(`${PA.url}/?${res}`); await A.waitForTimeout(1500);
+  PA.state = 'asleep'; await button(A, 'Play a friend').click(); await A.waitForFunction(() => /Waking the server/.test(document.body.innerText), null, { timeout: 8000 }); check(true, 'says that the server is waking'); await shot(A, 'waking');
   await A.waitForTimeout(15000); check(/Waking the server/.test(await A.locator('body').innerText()), 'still waiting after 15 s, no error'); PA.wake();
   await A.waitForSelector('.roomcode', { timeout: 30000 }); check(true, 'the room opens once it is awake');
   // Leaving and opening again, more often than one address may hold connections.
-  for (let i = 0; i < 40; i++) { await A.locator('[data-back]').first().click(); await button(A, 'Play a friend').click(); await A.waitForSelector('#name'); await button(A, 'Create a room').click(); await A.waitForSelector('.roomcode', { timeout: 15000 }); await A.waitForTimeout(900); }
+  for (let i = 0; i < 40; i++) { await A.locator('[data-back]').first().click(); await button(A, 'Play a friend').click(); await A.waitForSelector('.roomcode', { timeout: 15000 }); await A.waitForTimeout(900); }
   const h = await (await fetch(`${game}/healthz`)).json(); check(h.players === 1 && h.rooms === 1, `40 rooms opened and left: ${h.players} connection and ${h.rooms} room on the server`); await A.context().close();
 });
 
@@ -72,13 +68,12 @@ await step('fight over HTTPS and WSS', async () => {
 await step('restarted server', async () => {
   const { A, B, close } = await fight(); process.kill(serve.child.pid, 'SIGTERM'); await new Promise((r) => serve.child.once('exit', r)); await linkSays(A, /Your connection dropped/, 10000); await A.waitForTimeout(1500); await serve({ CAGEWORK_DEV: '0', PORT: new URL(game).port, CAGEWORK_SERVER_PORT: new URL(game).port });
   for (const [n, p] of [['host', A], ['guest', B]]) { await p.waitForFunction(() => /server was restarted/.test(document.body.innerText), null, { timeout: 20000 }); check(true, `the ${n} is told that the server was restarted`); } await shot(A, 'restarted');
-  await button(A, 'Create a room').click(); await A.waitForSelector('.roomcode', { timeout: 15000 }); check(true, 'and can open a new room at once'); await close();
+  await button(A, 'Main menu').click(); await button(A, 'Play a friend').click(); await A.waitForSelector('.roomcode', { timeout: 15000 }); check(true, 'and can open a new room at once'); await close();
 });
 
 await step('outdated page', async () => {
   const old = new WebSocketServer({ port: 0, host: '127.0.0.1' }); await new Promise((r) => old.once('listening', r)); old.on('connection', (w) => w.on('message', () => { w.send('{"k":"error","code":"version-mismatch"}'); w.close(4000); }));
-  const A = await openPage(b, 'outdated', errors, size, ctx); let loads = 0; A.on('load', () => loads++); await A.goto(`${PA.url}/?${res}&room=QQQQQ`); await A.getByLabel('Your name').fill('Marit');
-  PA.wsTarget = { host: '127.0.0.1', port: old.address().port }; await A.keyboard.press('Enter'); await A.waitForFunction(() => /newer version/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {});
+  const A = await openPage(b, 'outdated', errors, size, ctx); let loads = 0; A.on('load', () => loads++); PA.wsTarget = { host: '127.0.0.1', port: old.address().port }; await A.goto(`${PA.url}/?${res}&room=QQQQQ`); await A.waitForFunction(() => /newer version/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {});
   check(loads === 2, `reloads by itself, once (${loads - 1})`); check(/room=QQQQQ/.test(A.url()), 'still on its way to the same room'); check(/newer version/.test(await A.locator('body').innerText()), 'then says why it cannot join'); PA.wsTarget = null; old.close(); await A.context().close();
 });
 
