@@ -5,10 +5,10 @@
 import { NEUTRAL_INPUT, inputEquals, type InputFrame } from '../shared/input';
 import { MatchPhase } from '../shared/ids';
 import type { MatchState } from '../shared/state';
-import { hashState } from '../shared/stateCodec';
 import { ROUND_BREAK_SECONDS } from '../shared/constants';
 import { createMatch, stepMatch, type MatchConfig } from '../sim';
 import { applyDirective, guessInput } from '../net/authority';
+import { fastHash } from '../net/fastState';
 import { ByteWriter, toBase64 } from '../net/bytes';
 import { DirectiveKind, MAX_INPUT_AHEAD, MAX_PREDICT, MAX_RECORDS, TICK_MS, encodeTicks, type Directive, type InputPacket } from '../net/protocol';
 import { encodeSnapshot } from '../net/stateWire';
@@ -225,7 +225,7 @@ export class MatchHost {
     for (const s of this.seats) { s.frames[t % RING] = null; if (s.contiguous < t) { s.contiguous = t; while (s.frames[(s.contiguous + 1) % RING]) s.contiguous++; } }
     // Directives stay listed until every client must have them: they are only sent with records.
     if (this.directives[0]?.tick < t - RING) this.directives.shift();
-    if (t % HASH_EVERY === 0) { this.hashTick = t; this.hash = hashState(this.state); }
+    if (t % HASH_EVERY === 0) { this.hashTick = t; this.hash = fastHash(this.state); }
     if (this.state.phase === MatchPhase.Over || t >= this.hardLimit) { this.ended = true; this.endedAt = now; }
   }
 

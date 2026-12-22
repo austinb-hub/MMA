@@ -45,10 +45,3 @@ export function decodeSnapshot(b: Uint8Array, config: MatchConfig): Snapshot {
   for (let n = r.u8(); n > 0; n--) directives.push({ tick: r.uv(), kind: r.u8(), value: r.u32() });
   return { tick, epoch, inputs, directives, state: readState(r, config) };
 }
-
-type Node = Record<string, unknown>;
-/** Overwrite `to` with `from` (same shape) without allocating. Runs several times a frame during rollback. */
-export function copyState(from: MatchState, to: MatchState): void {
-  const walk = (a: Node, b: Node): void => { for (const k in a) { const v = a[k]; if (typeof v === 'number') b[k] = v; else walk(v as Node, b[k] as Node); } };
-  walk(from as unknown as Node, to as unknown as Node);
-}

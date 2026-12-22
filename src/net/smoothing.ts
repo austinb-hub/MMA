@@ -5,8 +5,8 @@
  */
 import type { MatchState } from '../shared/state';
 import { wrapAngle } from '../shared/math';
-import { cloneState } from '../shared/stateCodec';
-import { copyState } from './stateWire';
+import { createMatch, type MatchConfig } from '../sim';
+import { copyState } from './fastState';
 
 const ROOT_TAU_MS = 90;
 const HEAD_TAU_MS = 45;
@@ -27,7 +27,7 @@ export class Smoother {
   /** Largest root error ever introduced, and a log of each, for tests and the net graph. */
   corrections: number[] = [];
 
-  constructor(s: MatchState) { this.prev = cloneState(s); this.curr = cloneState(s); }
+  constructor(config: MatchConfig, s: MatchState) { this.prev = createMatch(config); this.curr = createMatch(config); copyState(s, this.prev); copyState(s, this.curr); }
 
   private static at(p: { x: number; z: number; yaw: number }, c: { x: number; z: number; yaw: number }, a: number, out: Err): void {
     out.x = p.x + (c.x - p.x) * a; out.z = p.z + (c.z - p.z) * a; out.yaw = p.yaw + wrapAngle(c.yaw - p.yaw) * a;

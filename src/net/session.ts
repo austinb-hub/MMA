@@ -59,8 +59,8 @@ export class OnlineSession implements MatchSession {
 
   constructor(readonly config: MatchConfig, readonly localIndex: 0 | 1, readonly tag: number, snapshot: string, private port: SessionPort) {
     const snap = decodeSnapshot(fromBase64(snapshot), config);
-    this.rb = new Rollback(snap, localIndex, this.ledger);
-    this.smooth = new Smoother(snap.state);
+    this.rb = new Rollback(config, snap, localIndex, this.ledger);
+    this.smooth = new Smoother(config, snap.state);
     this.epoch = snap.epoch; this.base = snap.tick; this.nextInput = snap.tick + 1; this.inputAck = snap.tick;
     this.clock.restart(snap.tick);
     this.lastHeard = port.now();

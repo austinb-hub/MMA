@@ -7,12 +7,12 @@
  */
 import { NEUTRAL_INPUT, inputEquals, type InputFrame } from '../shared/input';
 import type { MatchState, SimEvent } from '../shared/state';
-import { cloneState, hashState } from '../shared/stateCodec';
-import { stepMatch } from '../sim';
+import { createMatch, stepMatch, type MatchConfig } from '../sim';
+import { copyState, fastHash } from './fastState';
 import { applyDirective, guessInput } from './authority';
 import type { EventLedger } from './ledger';
 import type { Directive } from './protocol';
-import { copyState, type Snapshot } from './stateWire';
+import type { Snapshot } from './stateWire';
 
 const RING = 256;
 export const MAX_DEPTH = 40;
@@ -39,8 +39,9 @@ export class Rollback {
   private hashes = new Map<number, number>();
   private dirty = false;
 
-  constructor(snap: Snapshot, private me: 0 | 1, private ledger: EventLedger) {
-    this.conf = cloneState(snap.state); this.pred = cloneState(snap.state); this.prev = cloneState(snap.state);
+  constructor(config: MatchConfig, snap: Snapshot, private me: 0 | 1, private ledger: EventLedger) {
+    this.conf = createMatch(config); this.pred = createMatch(config); this.prev = createMatch(config);
+    for (const s of [this.conf, this.pred, this.prev]) copyState(snap.state, s);
     this.confTick = this.predTick = this.authTick = snap.tick;
     this.last = [snap.inputs[0], snap.inputs[1]];
     this.directives = snap.directives.slice();
@@ -67,7 +68,7 @@ export class Rollback {
   }
   expectHash(tick: number, hash: number): void {
     if (tick > this.confTick) { this.hashes.set(tick, hash); return; }
-    if (tick === this.confTick && hashState(this.conf) !== hash) this.fail();
+    if (tick === this.confTick && fastHash(this.conf) !== hash) this.fail();
   }
   private fail(): void { if (!this.desynced) { this.desynced = true; this.stats.desyncs++; } }
 
@@ -116,7 +117,7 @@ export class Rollback {
       this.confTick = t; this.stats.confirmedTicks++;
       this.ledger.settle(t);
       const want = this.hashes.get(t);
-      if (want !== undefined) { this.hashes.delete(t); if (hashState(this.conf) !== want) this.fail(); }
+      if (want !== undefined) { this.hashes.delete(t); if (fastHash(this.conf) !== want) this.fail(); }
     }
     if (this.directives.some((d) => d.tick <= this.confTick)) this.directives = this.directives.filter((d) => d.tick > this.confTick);
     if (!this.dirty) return false;
