@@ -1,9 +1,10 @@
 """Stage 3: paint the skin. Everything is evaluated per texel in bind-pose space (3D noise, landmarks), so there are no UV seams.
 Writes per fighter: <id>_a.webp (albedo), <id>_m.webp (R ambient occlusion, G oiliness, B hair/stubble density), and shared detail_n.webp.
 usage: python3 tools/assets/skins.py [id ...]"""
-import json, os, subprocess, sys
+import functools, json, os, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw
+from scipy.interpolate import PchipInterpolator
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -56,10 +57,22 @@ def seg(p, a, b):
 def scalp(P, J, hi, style):
     """1 on the hair-bearing scalp. P bind positions. Hairline from elevation over the brow as a function of azimuth round the head."""
     c = np.array([0, hi[1] - .098, J['head'][2] + .012]); d = P - c; az = np.abs(np.arctan2(d[:, 0], d[:, 2])); el = np.arctan2(d[:, 1], np.hypot(d[:, 0], d[:, 2]))
-    recess = dict(short=.12, buzz=.05, curly=.0, cornrows=.02, topknot=.0, mohawk=.04, bald=.0).get(style, 0)
-    # forehead, receding corner, temple point, sideburn in front of the ear, over the ear, nape
-    line = np.interp(az, [0, .4, .68, .80, .88, .95, 1.01, 1.18, 1.24, 1.66, 1.76, 2.1, 3.15], [.60, .63 + recess, .55 + recess, .36, .04, -.20, -.40, -.42, -.13, -.13, -.36, -.52, -.60])
-    return el - line, az, el
+    recess = dict(short=.10, buzz=.05, curly=.0, cornrows=.02, topknot=.0, mohawk=.04, bald=.0).get(style, 0)
+    # forehead, receding corner, temple point, sideburn in front of the ear, over the ear, nape. A smooth curve: straight pieces read as a cut-out.
+    line = _hairline(recess)(np.clip(az, 0, 3.15)); wob = .15 * (fbm(P, 38, 4, 51) - .5)
+    return el - line - wob, az, el
+@functools.lru_cache(None)
+def _hairline(recess): return PchipInterpolator([0, .32, .60, .80, .92, 1.02, 1.14, 1.26, 1.62, 1.80, 2.15, 2.7, 3.15], [.47, .50 + recess * .8, .46 + recess, .27, .0, -.26, -.34, -.12, -.12, -.34, -.50, -.56, -.54])
+HAIRCUT = {  # how the sides are cut: share of full density at three heights (elevation -.45, 0, .45) and width of the hairline's own fade, radians
+ 'short': ((.0, .42, 1), .30), 'buzz': ((.0, .40, .92), .32), 'mohawk': ((.0, .25, .42), .22), 'curly': ((.25, .85, 1), .22), 'cornrows': ((.6, 1, 1), .13), 'topknot': ((.05, .60, 1), .24), 'long-tied': ((.15, .80, 1), .20), 'bald': ((0, .3, .4), .3)}
+def coverage(P, J, hi, style):
+    """How much hair grows here, 0..1: thins out over a couple of centimetres at every edge, faded up the sides the way a barber does it."""
+    sc, az, el = scalp(P, J, hi, style); (lo_, mid, up), wd = HAIRCUT[style]; side = np.interp(el, [-.45, 0, .45], [lo_, mid, up]); back = np.interp(az, [0, .7, 1.0], [1, .6, 0]); den = sm(0, wd, sc) * (side * (1 - back) + back)
+    if style == 'mohawk': den = np.maximum(den, sm(0, wd, sc) * sm(.050, .016, np.abs(P[:, 0])) * (el > -.5))
+    return np.clip(den, 0, 1)
+def rows(P, J, hi):
+    """Cornrows run from the hairline over the crown to the nape. Returns the row number (whole at the middle of a braid) and the place along it (m)."""
+    c = np.array([0, hi[1] - .098, J['head'][2] + .012]); d = P - c; t = np.arctan2(d[:, 0], np.maximum(d[:, 1] + .045, .004)) / .215; return t, d[:, 2] - d[:, 1] * .4
 def earzone(P, J, hi):
     """1 on the ear itself, 0 on the skull and cheek round it (the morph mask EAR also covers the sideburn)."""
     _, az, el = scalp(P, J, hi, ''); return sm(1.12, .92, np.hypot((az - 1.45) / .25, (el + .42) / .31))
@@ -178,8 +191,9 @@ def paint(sid, f, ao, v):
     follicle = np.clip(1.5 * sm(.52, .8, noise(P, 1150, 7)) + .22, 0, 1); br = beard_region(P, J, hi, A)[L['beard'] if L['beard'] != 'none' else 'stubble']; br = np.clip(br * (1.12 - .5 * fbm(P, 60, 3, 21)) * head, 0, 1)
     k = {'none': .16, 'stubble': .55, 'goatee': .9, 'full': .92, 'moustache': .85}[L['beard']] * br * (follicle * .6 + .4); shadow = base * [.62, .60, .62] * .55 + hc * .45; col = col * (1 - k[:, None]) + shadow * k[:, None]
     if L['beard'] in ('goatee',): s2 = beard_region(P, J, hi, A)['stubble'] * head * .22 * follicle; col = col * (1 - s2[:, None]) + shadow * s2[:, None]
-    sc, az, el = scalp(P, J, hi, L['hair']); edge = sc + .10 * (fbm(P, 120, 3, 33) - .5); den = sm(-.06, .16, edge) * w('head', 'neck') * (1 - earzone(P, J, hi)); fade = np.interp(el, [-.5, .1, .5], [.55, .75, 1]) if L['hair'] in ('short', 'buzz', 'mohawk') else 1
-    amt = dict(bald=.22, buzz=.86, short=.9, curly=.95, cornrows=.62, topknot=.93, mohawk=.72, **{'long-tied': .93}).get(L['hair'], .9); k = den * fade * amt * (.55 + .45 * follicle); col = col * (1 - k[:, None]) + (hc * .8 + base * [.12, .11, .11]) * k[:, None]
+    den = coverage(P, J, hi, L['hair']) * w('head', 'neck') * (1 - earzone(P, J, hi)); fade = 1; grain = np.clip(.5 + 1.3 * (noise(P, 1150, 7) - .5) + .5 * (fbm(P, 300, 2, 34) - .5), 0, 1); shade_ = np.clip(den * 1.12 - .55 * grain * (1 - den) * (den < 1), 0, 1)  # at the edge single hairs, then a tone
+    if L['hair'] == 'cornrows': rw = np.abs((rows(P, J, hi)[0] + .5) % 1 - .5) * 2; shade_ *= .22 + .78 * sm(.86, .62, rw)
+    amt = dict(bald=.22, buzz=.86, short=.9, curly=.95, cornrows=.62, topknot=.93, mohawk=.72, **{'long-tied': .93}).get(L['hair'], .9); k = shade_ * amt * (.8 + .2 * follicle); col = col * (1 - k[:, None]) + (hc * .8 + base * [.12, .11, .11]) * k[:, None]
     chest = np.exp(-(((P - np.array([0, J['uarmL'][1] - .09, J['upper'][2] + .16])) / [.10, .09, .09]) ** 2).sum(1)); low = np.exp(-(((P - np.array([0, J['spine2'][1] - .02, J['spine2'][2] + .16])) / [.022, .10, .06]) ** 2).sum(1)); legs = w('shinL', 'shinR') * .8 + w('thighL', 'thighR') * .35 + w('farmTL', 'farmTR', 'farmL', 'farmR') * .5
     hairy = {'kobakhia': 1.0, 'vaskelis': .55, 'quintanal': .6, 'achterberg': .3, 'referee': .3}.get(sid, .12); strands = sm(.60, .78, noise(P * [1, .28, 1], 900, 13)); k = np.clip(hairy * strands * (chest + low + legs * .5), 0, .62); col = col * (1 - k[:, None]) + hair_c * k[:, None]
     # ------------- ink sits under the top layer of skin, so it is never pure black

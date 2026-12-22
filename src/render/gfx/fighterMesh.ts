@@ -35,6 +35,7 @@ export interface Look { sweat: number; flush: number }
 export class FighterMesh {
   readonly group = new THREE.Group(); readonly bones: BoneTexture; readonly paint: DamagePaint | null;
   private readonly u: Uniforms; private readonly mats: THREE.Material[] = []; private readonly hairMesh: THREE.Mesh | null = null; private readonly hairGeo: THREE.InstancedBufferGeometry | null = null;
+  /** The referee can be faded out. His own far side must not show through him, so his depth is laid down first, in meshes that exist only while he is half there. */ private readonly ghost: THREE.Mesh[] = []; private readonly solid: { m: THREE.Material; write: boolean }[] = []; private shown = -1;
   private blink = 0; private blinkAt = 2; private clock = 0; private readonly rnd: number;
   constructor(readonly a: FighterAssets, readonly def: FighterDef | null, corner: number, detail: THREE.Texture, strands: THREE.Texture, layers: number) {
     const rig = a.rig; this.bones = new BoneTexture(rig.n); const look = def?.look, lum = look ? (look.skin[0] + look.skin[1] + look.skin[2]) / 3 : 0.58; this.paint = def ? new DamagePaint(rig.body, lum) : null; this.rnd = def ? def.id.length * 0.37 : 0.9;
@@ -43,9 +44,10 @@ export class FighterMesh {
       dqT: { value: this.bones.tex }, uMask: { value: a.masks }, uRelief: { value: a.relief }, uDetail: { value: detail }, uDamage: { value: this.paint?.tex ?? null }, uSweat: { value: 0 }, uFlush: { value: 0 }, uTime: { value: 0 },
       uScatter: { value: new THREE.Vector3(0.125, 0.092, 0.08).multiplyScalar(0.55 + 0.75 * lum) }, uFace: { value: new THREE.Vector4() },
       uSwell: { value: FACE_SPOTS.map((s) => new THREE.Vector4(...(rig.body.spots[s].p as [number, number, number]), 0)) }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
-      uCorner: { value: corner === 0 ? lin([0.09, 0.24, 0.62]) : corner === 1 ? lin([0.66, 0.07, 0.08]) : lin([0.1, 0.1, 0.1]) }, uIris: { value: lin(IRIS[a.id] ?? [0.2, 0.12, 0.06]) }, uHair: { value: lin(look?.hairColor ?? [0.1, 0.09, 0.08]) }, uStrand: { value: strands }, uLid: { value: new THREE.Vector2() }, uBlood: { value: 0 }, uFade: { value: 1 },
+      uCorner: { value: corner === 0 ? lin([0.09, 0.24, 0.62]) : corner === 1 ? lin([0.66, 0.07, 0.08]) : lin([0.1, 0.1, 0.1]) }, uIris: { value: lin(IRIS[a.id] ?? [0.2, 0.12, 0.06]) }, uHair: { value: lin(look?.hairColor ?? [0.1, 0.09, 0.08]) }, uStrand: { value: strands }, uLid: { value: new THREE.Vector2() }, uLayers: { value: layers }, uFade: { value: 1 },
     };
-    this.skin(); this.kit(); this.eyes(); if (a.hair) { this.hairGeo = new THREE.InstancedBufferGeometry().copy(a.hair as THREE.InstancedBufferGeometry); this.hairGeo.boundingSphere = a.hair.boundingSphere; this.hairMesh = this.hair(this.hairGeo); this.setLayers(layers); }
+    this.skin(); this.kit(); this.eyes(); if (!def) for (const o of this.group.children as THREE.Mesh[]) { const m = o.material as THREE.Material; m.transparent = true; o.renderOrder = 1; }
+    if (a.hair) { this.hairGeo = new THREE.InstancedBufferGeometry().copy(a.hair as THREE.InstancedBufferGeometry); this.hairGeo.boundingSphere = a.hair.boundingSphere; this.hairMesh = this.hair(this.hairGeo); this.setLayers(layers); }
   }
   private add(g: THREE.BufferGeometry, m: THREE.Material, shadow: boolean, depth?: THREE.Material): THREE.Mesh { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.castShadow = shadow; o.receiveShadow = true; if (depth) { o.customDepthMaterial = depth; this.mats.push(depth); } this.mats.push(m); this.group.add(o); return o; }
   private depth(key: string, pars?: string, bind?: string): THREE.MeshDepthMaterial { const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); patch(d, this.u, { pars, bind }, undefined, 'dq-depth-' + key); return d; }
@@ -91,21 +93,34 @@ export class FighterMesh {
     this.add(this.a.eyes, m, false);
   }
   private hair(g: THREE.InstancedBufferGeometry): THREE.Mesh {
-    // coverage needs fractional alpha in the shader, but that alpha must not reach the canvas or the page shines through the hair
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor });
-    patch(m, this.u, { pars: 'attribute vec4 hairLen; attribute float layer; varying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin;', bind: /* glsl */`vSkin = hairLen.zw; vLayer = layer; vLen = hairLen.x; vH = vec3(uv, hairLen.y); float hk = hairLen.y;
-        vec3 comb = hk < .5 ? vec3(0., -.2, .1) : hk < 1.5 ? vec3(.12, .05, .55) : hk < 2.5 ? vec3(0., -.12, 0.) : hk < 3.5 ? vec3(0.) : hk < 4.5 ? vec3(0., .25, -.9) : vec3(0., -.75, .05); vec3 dir = normalize(bindN + comb * layer * (hk > 4.5 ? .8 : 1.)); transformed += dir * hairLen.x * layer + bindN * .0006;` }, (s) => s
-      .replace('#include <common>', '#include <common>\nvarying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin; uniform vec3 uHair; uniform sampler2D uStrand, uMask;')
-      .replace('#include <map_fragment>', /* glsl */`float hk = vH.z; vec2 p = vH.xy; float need = vLayer, shade = 1.;
-        if (hk < .5) p *= 38.; else if (hk < 1.5) { p = p * vec2(22., 17.) + vec2(.02, -.25) * vLayer; } else if (hk < 2.5) { float w = vLayer * 7. + p.x * 130.; p = p * 13. + vec2(sin(w), cos(w + p.y * 90.)) * .045 * vLayer; }
-        else if (hk < 3.5) { float row = abs(fract(p.x / .0165) - .5) * 2.; float br = .75 + .25 * sin(p.y * 900. + step(.5, fract(p.x / .033)) * 3.14); need = vLayer / max(.02, (1. - smoothstep(.55, .95, row)) * br); shade = .55 + .6 * br * (1. - row); p *= 30.; }
-        else if (hk < 4.5) { p *= vec2(34., 7.); } else { float w = vLayer * 4. + p.y * 160.; p = p * 24. + vec2(sin(w), cos(w)) * .05 * vLayer; }
-        vec4 st = texture2D(uStrand, p); vec2 fp = fwidth(p); float lod = smoothstep(.014, .055, max(fp.x, fp.y)), clump = texture2D(uStrand, p * .21 + .37).r; /* a strand is 1/30 of the tile: once it is a pixel wide, strands merge into one tone instead of glittering */ st.rg = mix(st.rg, vec2(.9, .5), lod); need = mix(need, vLayer, lod); shade = mix(shade, .8, smoothstep(.02, .06, max(fp.x, fp.y))); float dens = texture2D(uMask, vSkin).b; if (vLen < .0008 || dens < .1) discard; float thin = 1. - smoothstep(.2, .9, dens), sel = st.r - (need * .93 + .02 + 1.1 * thin * (.6 + .4 * st.g)); diffuseColor.a = mix(clamp(sel / max(fwidth(sel), .001) + .1, 0., 1.), smoothstep(-.12, .45, sel), lod) * mix(.42, 1., smoothstep(.0035, .0085, vLen)); /* clipped sides let the scalp through */ if (diffuseColor.a < .12) discard; /* sixteen layers of half-covered pixels would add up to a helmet */
-        float hl = dot(uHair, vec3(.3, .6, .1)); diffuseColor.rgb = (mix(uHair, vec3(hl), .38) * .72 + .009) * (.66 + .5 * vLayer) * (.74 + .52 * st.g) * (.72 + .5 * clump) * shade;`)
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .6 + .4 * vLayer; reflectedLight.directDiffuse *= .84 + .16 * vLayer; reflectedLight.directSpecular = min(reflectedLight.directSpecular * (.08 + .14 * vLayer) * (.4 + 1.2 * st.g), diffuseColor.rgb * .9 + .006); reflectedLight.indirectSpecular *= .3;'), 'dq-hair');
-    const o = this.add(g, m, false); return o;
+    // Shells are drawn inside out, so ordinary blending is already in the right order; the skull hides the far side.
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, transparent: true, depthWrite: false });
+    patch(m, this.u, { pars: 'attribute vec4 hairLen; attribute float layer; varying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin; uniform float uLayers;', bind: /* glsl */`vSkin = hairLen.zw; vLayer = layer; vLen = hairLen.x; vH = vec3(uv, hairLen.y); float hk = hairLen.y;
+        vec3 comb = hk < .5 ? vec3(0., -.25, .1) : hk < 1.5 ? vec3(.10, .0, .45) : hk < 2.5 ? vec3(0., -.12, 0.) : hk < 3.5 ? vec3(0.) : hk < 4.5 ? vec3(0., .25, -.9) : vec3(0., -.75, .05); vec3 dir = normalize(bindN + comb * layer * (hk > 4.5 ? .8 : 1.)); transformed += dir * hairLen.x * layer + bindN * .0005;` }, (s) => s
+      .replace('#include <common>', '#include <common>\nvarying vec3 vH; varying float vLayer; varying float vLen; varying vec2 vSkin; uniform vec3 uHair; uniform float uLayers; uniform sampler2D uStrand, uMask;')
+      .replace('#include <map_fragment>', /* glsl */`float hk = vH.z, u = vLayer, shade = 1., tall = 1.; vec2 p = vH.xy;
+        if (hk < .5) p *= 38.; else if (hk < 1.5) p = p * vec2(24., 15.) + vec2(.02, -.22) * u; else if (hk < 2.5) { float w = u * 7. + p.x * 130.; tall = .5 + .5 * smoothstep(.15, .85, texture2D(uStrand, p * 2.3).r * .75 + .35 * texture2D(uStrand, p * 6.1 + .2).r); p = p * 14. + vec2(sin(w), cos(w + p.y * 90.)) * .05 * u; } // curls end at different heights, so the outline is broken up
+        else if (hk < 3.5) { float r = abs(fract(p.x + .5) - .5) * 2., knot = .5 + .5 * sin(p.y * 620. + step(.5, fract(p.x * .5 + .25)) * 3.14 + (fract(p.x + .5) - .5) * 5.); tall = (1. - smoothstep(.45, .92, r)) * (.72 + .28 * knot); shade = .5 + .75 * knot * (1. - r * r); p = vec2(p.x * .7, p.y * 26.); } // plaits: rounded rows with a twist running along them
+        else if (hk < 4.5) p *= vec2(36., 6.); else { float w = u * 4. + p.y * 160.; p = p * 24. + vec2(sin(w), cos(w)) * .05 * u; }
+        vec4 st = texture2D(uStrand, p); vec2 fp = fwidth(p); float lod = smoothstep(.010, .045, max(fp.x, fp.y)), clump = texture2D(uStrand, p * .17 + .37).r; // a strand is a thirtieth of the tile: once it is a pixel wide, strands are a tone and no longer lines
+        float dens = texture2D(uMask, vSkin).b, h = u / max(.05, tall), root = smoothstep(.0002, .0022, vLen);
+        float strand = smoothstep(-.10, .16, st.r - h * .86 - .12 - .55 * (1. - dens)), mass = clamp(1.15 - h * (.95 - .35 * clump), 0., 1.) * dens, cover = mix(strand, mass, lod) * smoothstep(.0, .95, dens) * root * step(h, 1.);
+        float slant = clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), .12, 1.); diffuseColor.a = 1. - pow(1. - min(cover, .985) * .96, 7. / (uLayers * slant)); // the same head of hair whatever the number of shells, and solid where the line of sight runs along them
+        if (diffuseColor.a < .012) discard;
+        diffuseColor.rgb = (mix(uHair, vec3(dot(uHair, vec3(.3, .6, .1))), .10) * .86 + .007) * mix(.42, 1.12, h) * mix(.74 + .52 * st.g, 1., lod * .7) * (.76 + .42 * clump) * shade; // roots lie in the shadow of the tips`)
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .55 + .45 * h; reflectedLight.directSpecular = min(reflectedLight.directSpecular * (.06 + .16 * h) * (.4 + 1.2 * st.g), diffuseColor.rgb * .9 + .008); reflectedLight.indirectSpecular *= .3;'), 'dq-hair');
+    const o = this.add(g, m, false); o.renderOrder = 2; return o;
   }
-  setLayers(n: number): void { if (!this.hairGeo) return; const l = new Float32Array(n); for (let i = 0; i < n; i++) l[i] = (i + 0.5) / n; this.hairGeo.setAttribute('layer', new THREE.InstancedBufferAttribute(l, 1)); this.hairGeo.instanceCount = n; if (this.hairMesh) this.hairMesh.visible = n > 0; }
+  /** 1 solid .. 0 gone. Shadows stay. Referee only. */
+  set fade(v: number) {
+    v = v < 0.02 ? 0 : v > 0.98 ? 1 : v; if (v === this.shown) return; this.shown = v; this.u.uFade.value = v; const part = v > 0 && v < 1;
+    if (part && !this.ghost.length) for (const g of [this.a.body, this.a.kit]) { const m = g === this.a.body ? this.depth('skin') : this.depth('kit'); m.colorWrite = false; m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2; m.side = THREE.DoubleSide; this.ghost.push(this.add(g, m, false)); }
+    if (!this.solid.length) for (const o of this.group.children as THREE.Mesh[]) if (!this.ghost.includes(o)) { const m = o.material as THREE.Material; this.solid.push({ m, write: m.depthWrite }); }
+    for (const q of this.solid) { q.m.colorWrite = v > 0; q.m.depthWrite = v > 0 && q.write; }
+    // in front of everything while he fades, because that is the only reason he does
+    for (const o of this.group.children as THREE.Mesh[]) { const g = this.ghost.includes(o); if (g) o.visible = part; o.renderOrder = (part ? 3 : 1) + (g ? 0 : o === this.hairMesh ? 0.7 : 0.5); }
+  }
+  setLayers(n: number): void { if (!this.hairGeo) return; const l = new Float32Array(n); for (let i = 0; i < n; i++) l[i] = (i + 0.5) / n; this.hairGeo.setAttribute('layer', new THREE.InstancedBufferAttribute(l, 1)); this.hairGeo.instanceCount = n; this.u.uLayers.value = n; if (this.hairMesh) this.hairMesh.visible = n > 0; }
 
   /** Push a pose and the visible condition. */
   update(p: Pose, dt: number, f: FighterState | null, look: Look, face: { jaw: number; lids: number; effort: number; pain: number; up?: number }): void {
@@ -115,8 +130,6 @@ export class FighterMesh {
     if (f) { const S = u.uSwell.value as THREE.Vector4[]; FACE_SPOTS.forEach((s, i) => { S[i].w = Math.min(1, f.swelling[s]) * (i < 2 ? 0.011 : i === 2 ? 0.006 : i === 3 ? 0.006 : 0.009); }); sl = f.swelling[Spot.LeftEye]; sr = f.swelling[Spot.RightEye]; this.paint?.update(f); }
     const shut = (s: number): number => Math.min(1, Math.max(bl, s * 0.95, Math.max(face.lids, 0.06 + face.effort * 0.2 + face.pain * 0.6) - (face.up ?? 0) * 0.6 - 0.1)); (u.uFace.value as THREE.Vector4).set(shut(sl), shut(sr), 0.35 + 0.65 * Math.max(face.effort, face.pain), Math.max(face.effort * 0.6, face.pain * 0.9));
   }
-  /** 1 solid .. 0 gone. Shadows stay. */
-  set fade(v: number) { this.u.uFade.value = v; this.group.visible = v > 0.02; }
   dispose(): void { this.bones.dispose(); this.paint?.dispose(); for (const m of this.mats) m.dispose(); this.hairGeo?.dispose(); }
 }
 /** Tiling field of hair tips: R = strand height at this texel, G = per-strand shade. */

@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mh
-from skins import BONES, ID, META, NB, QUADS, ROOT, W, beard_region, earzone, hexc, landmarks, roster, scalp, sm
+from skins import BONES, ID, META, NB, QUADS, ROOT, W, beard_region, coverage, earzone, hexc, landmarks, roster, rows, scalp, sm
 OUT = f'{ROOT}/public/assets/kit'
 _, _, F = mh.base(); ALLW = np.load('/tmp/cagework_shared.npz')['W']
 fingers = lambda s, j=None: [b for b in BONES if b[0] == 'f' and b[1].isdigit() and b.endswith(s) and (j is None or b[2] == str(j))]
@@ -106,29 +106,28 @@ def eyes(B):
     return np.array(v), np.array(uv), np.array(t), np.array(side)
 
 HAIR = {  # shells: top length, side length (m), clump size, wave; the fragment shader turns these into strands
- 'bald': None, 'buzz': dict(top=.006, side=.004, kind=0), 'short': dict(top=.030, side=.008, kind=1), 'curly': dict(top=.045, side=.030, kind=2), 'cornrows': dict(top=.009, side=.009, kind=3), 'topknot': dict(top=.011, side=.009, kind=4), 'mohawk': dict(top=.052, side=.0035, kind=1), 'long-tied': dict(top=.011, side=.009, kind=4)}
+ 'bald': None, 'buzz': dict(top=.0055, side=.003, kind=0), 'short': dict(top=.024, side=.007, kind=1), 'curly': dict(top=.030, side=.015, kind=2), 'cornrows': dict(top=.008, side=.007, kind=3), 'topknot': dict(top=.010, side=.007, kind=4), 'mohawk': dict(top=.040, side=.002, kind=1), 'long-tied': dict(top=.010, side=.007, kind=4)}
 BEARD = {'none': 0, 'stubble': 0, 'goatee': .011, 'full': .013, 'moustache': .008}
 _SH = np.load('/tmp/cagework_shared.npz'); RV_POS, RV_UV, RV_INV = _SH['pos_of'], _SH['uv'], _SH['inv']
 def hair(L, B, J, b, n, A):
     """Scalp and beard patches with length per vertex. Drawn as shells."""
     hi = np.array(B['hi']); h = HAIR[L['hair']]; ln = np.zeros(NB); kind = np.zeros(NB); head = wsum(['head', 'neck', 'jaw']); noear = 1 - earzone(b, J, hi)
     if h:
-        sc, az, el = scalp(b, J, hi, L['hair']); den = sm(-.06, .1, sc) * head * noear; top = sm(.25, .75, el ); ln = den * (h['side'] + (h['top'] - h['side']) * top); kind[:] = h['kind']
-        if L['hair'] == 'mohawk': strip = sm(.036, .024, np.abs(b[:, 0])) * den * (el > -.3); ln = np.maximum(den * h['side'], strip * h['top'] * np.interp(az, [0, 1.5, 3.1], [.95, 1, .55]))
+        sc, az, el = scalp(b, J, hi, L['hair']); den = coverage(b, J, hi, L['hair']) * head * noear; top = sm(.1, .95, el); ln = den ** .8 * (h['side'] + (h['top'] - h['side']) * top); kind[:] = h['kind']  # hair starts at nothing on the hairline and gains its length inside it, so there is no step
+        if L['hair'] == 'mohawk': strip = sm(.050, .012, np.abs(b[:, 0])) * sm(0, .25, sc) * sm(-.5, .1, el) * head; ln = np.maximum(den * h['side'], strip * h['top'] * np.interp(az, [0, 1.5, 3.1], [.95, 1, .7]))
         if L['hair'] == 'short': ln *= np.interp(az, [0, .6, 1.4, 3.1], [1.0, .95, .8, .75])
     bl = BEARD[L['beard']]
     if bl:
         r = beard_region(b, J, hi, A)[L['beard']] * noear; q = r * bl * (1 + .55 * sm(A['jawY'] + .02, A['jawY'] - .004, b[:, 1])); sel = q > ln; kind[sel] = 5; ln = np.maximum(ln, q)
-    # the patch runs well past the hairline: the painted density map, not the mesh, decides where hair stops
-    def grow(m, k):
-        for _ in range(k): f = m[QUADS].max(1); m = m.copy(); np.maximum.at(m, QUADS.ravel(), np.repeat(f, 4))
-        return m
-    if h: ln = np.maximum(ln, .0025 * (grow((den > .02).astype(float), 2) * (head > .5) * (noear > .5)))
-    if bl: g = grow((r > .02).astype(float), 3) * (head > .5) * (noear > .5); ext = (g > 0) & (ln < .0025); kind[ext] = 5; ln[ext] = .0025
-    keep = (ln[QUADS].max(1) > .0012); q = RV_INV[keep]; b, n, ln, kind, WR = b[RV_POS], n[RV_POS], ln[RV_POS], kind[RV_POS], W[RV_POS]
+    ln = smooth_vals(ln, QUADS, NB, 2)
+    if bl:  # vertices round the beard belong to it, or its strands would change style along the edge
+        g = (q > .0002).astype(float)
+        for _ in range(2): f = g[QUADS].max(1); g = g.copy(); np.maximum.at(g, QUADS.ravel(), np.repeat(f, 4))
+        kind[(g > 0) & (ln < .0035)] = 5
+    keep = (ln[QUADS].max(1) > .0003); q = RV_INV[keep]; b, n, ln, kind, WR = b[RV_POS], n[RV_POS], ln[RV_POS], kind[RV_POS], W[RV_POS]
     if not len(q): return None
-    used, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); c = np.array([0, hi[1] - .098, J['head'][2] + .012]); d = b[used] - c; el = np.arccos(np.clip(d[:, 1] / np.linalg.norm(d, axis=1), -1, 1)); a = np.arctan2(d[:, 0], d[:, 2])
-    beard = kind[used] == 5; uv = np.where(beard[:, None], np.stack([d[:, 0] * 1.0, d[:, 1]], 1), np.stack([el * np.sin(a), el * np.cos(a)], 1) * .1)  # metres-ish over the scalp, equidistant from the crown
+    used, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); row, along = rows(b[used], J, hi); c = np.array([0, hi[1] - .098, J['head'][2] + .012]); d = b[used] - c; el = np.arccos(np.clip(d[:, 1] / np.linalg.norm(d, axis=1), -1, 1)); a = np.arctan2(d[:, 0], d[:, 2])
+    beard = kind[used] == 5; uv = np.where(beard[:, None], np.stack([d[:, 0] * 1.0, d[:, 1]], 1), np.where(kind[used][:, None] == 3, np.stack([row, along], 1), np.stack([el * np.sin(a), el * np.cos(a)], 1) * .1))  # metres-ish over the scalp, equidistant from the crown
     return dict(v=b[used], n=n[used], w=WR[used], uv=uv, uv2=RV_UV[used], len=ln[used], kind=kind[used], t=np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]))
 
 def bun(kit, B, J):
