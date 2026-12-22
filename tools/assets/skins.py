@@ -59,10 +59,10 @@ def scalp(P, J, hi, style):
     c = np.array([0, hi[1] - .098, J['head'][2] + .012]); d = P - c; az = np.abs(np.arctan2(d[:, 0], d[:, 2])); el = np.arctan2(d[:, 1], np.hypot(d[:, 0], d[:, 2]))
     recess = dict(short=.10, buzz=.05, curly=.0, cornrows=.02, topknot=.0, mohawk=.04, bald=.0).get(style, 0)
     # forehead, receding corner, temple point, sideburn in front of the ear, over the ear, nape. A smooth curve: straight pieces read as a cut-out.
-    line = _hairline(recess)(np.clip(az, 0, 3.15)); wob = (.20 * (fbm(P, 30, 3, 51) - .5) + .15 * (fbm(P, 130, 3, 52) - .5))
+    line = _hairline(recess)(np.clip(az, 0, 3.15)); wob = (.16 * (fbm(P, 30, 3, 51) - .5) + .22 * (fbm(P, 170, 3, 52) - .5))
     return el - line - wob, az, el
 @functools.lru_cache(None)
-def _hairline(recess): return PchipInterpolator([0, .34, .64, .86, 1.0, 1.10, 1.19, 1.28, 1.36, 1.62, 1.80, 2.15, 2.7, 3.15], [.47, .50 + recess * .8, .49 + recess, .38 + recess * .6, .17, -.06, -.28, -.33, -.12, -.12, -.34, -.50, -.56, -.54])
+def _hairline(recess): return PchipInterpolator([0, .30, .56, .74, .88, .98, 1.06, 1.14, 1.22, 1.30, 1.38, 1.62, 1.80, 2.15, 2.7, 3.15], [.36, .39 + recess * .8, .42 + recess, .38 + recess * .8, .24 + recess * .3, .08, -.06, -.17, -.30, -.40, -.12, -.12, -.36, -.54, -.62, -.60])
 HAIRCUT = {  # how the sides are cut: share of full density at three heights (elevation -.45, 0, .45) and width of the hairline's own fade, radians
  'short': ((.0, .42, 1), .38), 'buzz': ((.0, .40, .92), .42), 'mohawk': ((.0, .25, .42), .26), 'curly': ((.15, .75, 1), .34), 'cornrows': ((.6, 1, 1), .13), 'topknot': ((.05, .60, 1), .24), 'long-tied': ((.15, .80, 1), .20), 'bald': ((0, .3, .4), .3)}
 def coverage(P, J, hi, style):
@@ -89,6 +89,14 @@ def beard_region(P, J, hi, A):
     goat = sm(mw * 1.2, mw * .72, x) * sm(mo[1] - .004, mo[1] - .012, y) * sm(A['jawY'] - .03, A['jawY'] - .012, y) * front; goat = np.maximum(goat * sm(1.0, 1.3, lip), must * .9)
     return dict(full=np.maximum(full, must * phil), stubble=np.maximum(full, must * phil), goatee=goat, moustache=must * phil, none=full * 0)
 
+def brow_shape(sid, P, J, B, L):
+    """Density of the eyebrows 0..1 at points P, and the place along them (0 at the nose, 1 at the tail). Paint and single hairs both follow it."""
+    seed = sum(map(ord, sid)) % 97; ex, ey, ez = np.abs(J['eyeL'][0]), J['eyeL'][1], J['eyeL'][2]; r = B['eye']['L']['r']; X, Y = np.abs(P[:, 0]), P[:, 1]; asym = .0012 * np.sign(P[:, 0]) * (1 if seed % 2 else -1); t = (X - (ex - 1.12 * r)) / (2.75 * r); arch = {'obiora': .0045, 'rawhiti': .003, 'kobakhia': -.001, 'quintanal': .0005}.get(sid, .002)
+    yb = ey + 1.12 * r + asym + arch * np.sin(np.pi * np.clip(t, 0, 1)) * 1.6 + .0018 * np.clip(t, 0, 1) - .0045 * np.clip(t - .72, 0, 1) * 3; thick = {'kobakhia': .0062, 'rawhiti': .0050, 'quintanal': .0056, 'vaskelis': .0046, 'obiora': .0038, 'varnhagen': .0038}.get(sid, .0042) * np.interp(t, [-.05, .12, .6, 1.05], [.62, 1, .78, .2])
+    w = sm(1.25, .35, np.abs(Y - yb) / thick) * sm(-.10, .10, t) * sm(1.10, .85, t) * (P[:, 2] > ez - .02)
+    if sid == 'kobakhia': w = np.maximum(w, .22 * sm(.0050, .001, np.abs(Y - yb)) * (t <= .05) * (P[:, 2] > ez))
+    if sid == 'quintanal': w *= 1 - .95 * sm(.045, .02, np.abs(t - .66 - .25 * (Y - yb) / thick * .3)) * (P[:, 0] > 0)  # old scar through the left brow
+    return w, t
 LIP = tmask(['mouth/mouth-upperlip-volume-incr', 'mouth/mouth-lowerlip-volume-incr'], 1.6); NOSE = tmask(['nose/nose-volume-incr', 'nose/nose-point-width-incr'], 1.2); EAR = sm(.62, .86, np.maximum(tmask(['ears/l-ear-scale-incr']), tmask(['ears/r-ear-scale-incr']))); CHEEK = np.maximum(tmask(['cheek/l-cheek-volume-incr'], 1.1), tmask(['cheek/r-cheek-volume-incr'], 1.1)); BAG = np.maximum(tmask(['eyes/l-eye-bag-incr'], 1.2), tmask(['eyes/r-eye-bag-incr'], 1.2))
 
 def landmarks(v, J):
@@ -140,12 +148,14 @@ def tattoo(kind, P, J, N, S):
     return np.clip(a, 0, 1)
 
 hands_feet = lambda P: interp(sum(W[:, ID[x]] for x in BONES if x.startswith(('hand', 'foot', 'toe')) or x[0] == 'f' and x[1].isdigit()))
+AGE = {}
 # ------------------------------------------------------------------ one fighter
 def paint(sid, f, ao, v):
     B = META['bodies'][sid]; J = {n: np.array(B['joints'][i]) for i, n in enumerate(BONES)}; b = v[:NB]; n = mh.vnormals(b, QUADS); hi = np.array(B['hi']); A = landmarks(v, J); L = f['l'] if f else dict(skin=[.74, .56, .45], ethnicity=dict(african=.3, asian=.1, caucasian=.6), hair='short', hairColor=[.12, .1, .09], beard='none', tattoo='none', age=46); ph = f['p'] if f else dict(muscle=.4, fat=.4)
-    P = interp(b); N = interp(n); N /= np.linalg.norm(N, axis=1, keepdims=True); w = lambda *ns: interp(sum(W[:, ID[x]] for x in ns)); base = np.array(L['skin']); dark = 1 - base.mean(); seed = sum(map(ord, sid)) % 97
+    P = interp(b); N = interp(n); N /= np.linalg.norm(N, axis=1, keepdims=True); w = lambda *ns: interp(sum(W[:, ID[x]] for x in ns)); base = np.array(L['skin']); base = base * (1 - .15 * np.clip((base.mean() - .45) / .3, 0, 1)); dark = 1 - base.mean();  # pale skin gives back about 0.6 of red light, not 0.8: brighter than that it burns out under the rig
+    seed = sum(map(ord, sid)) % 97
     lum = base.mean(); pale = np.clip((lum - .45) / .3, 0, 1); red = np.zeros(len(P)); val = np.ones(len(P)); head = w('head', 'jaw', 'eyeL', 'eyeR'); body = 1 - head
-    relief(sid, P, N, J, b, n, ph, w, body)
+    AGE[sid] = L.get('age', 30); relief(sid, P, N, J, b, n, ph, w, body)
     if '--relief' in sys.argv: return
     # large and small mottling
     val *= 1 + .10 * (fbm(P, 14, 4, seed) - .5) + .05 * (fbm(P, 90, 3, seed + 5) - .5); red += .3 * (fbm(P, 22, 4, seed + 9) - .5)
@@ -157,9 +167,9 @@ def paint(sid, f, ao, v):
     # muscle definition: ridges catch light, the grooves between them do not. Leaner men are cut deeper.
     q = QUADS; e = np.concatenate([q[:, [i, (i + 1) % 4]] for i in range(4)]); e = np.concatenate([e, e[:, ::-1]]); cnt = np.bincount(e[:, 0], minlength=NB); sv = b.copy()
     for _ in range(14): acc = np.zeros_like(sv); np.add.at(acc, e[:, 0], sv[e[:, 1]]); sv = .5 * sv + .5 * acc / cnt[:, None]
-    ridge = np.clip(((b - sv) * n).sum(1) / .0032, -1, 1); cut = (.20 - .22 * ph['fat']) * body * (1 - hands_feet(P)); val *= 1 + interp(ridge) * np.where(interp(ridge) < 0, cut * 1.25, cut * .55)
+    ridge = np.clip(((b - sv) * n).sum(1) / .0032, -1, 1); cut = .28 * (.20 - .22 * ph['fat']) * body * (1 - hands_feet(P)); val *= 1 + interp(ridge) * np.where(interp(ridge) < 0, cut * 1.25, cut * .55)
     # crevices are darker and redder
-    cav = interp(ao); val *= 1 - .20 * (1 - np.clip(cav * 1.25, 0, 1)); red += .18 * (1 - np.clip(cav * 1.2, 0, 1))
+    cav = interp(ao); val *= 1 - .10 * (1 - np.clip(cav * 1.25, 0, 1)); red += .16 * (1 - np.clip(cav * 1.2, 0, 1))
     # palms and soles: paler, most visibly on dark skin
     palmN = np.zeros(NB)
     for s in 'LR': o = np.array(B['anchors']['hand' + s][1:]); o /= np.linalg.norm(o); palmN += np.clip(n @ o - .15, 0, 1) * sum(W[:, ID[x]] for x in BONES if x.endswith(s) and (x.startswith('hand') or x[0] == 'f' and x[1].isdigit()))
@@ -190,13 +200,9 @@ def paint(sid, f, ao, v):
         for fi in range(1, 6):
             j3, j2 = J[f'f{fi}3{s}'], J[f'f{fi}2{s}']; ax = (j3 - j2) / np.linalg.norm(j3 - j2); c = j3 + ax * .016 - o * (.0065 if fi > 1 else .007); d = P - c; al = d @ ax; la = np.linalg.norm(np.cross(d, ax), axis=1); k = sm(.0062, .005, la) * sm(.0085, .007, np.abs(al)) * (N @ o < -.25); col = col * (1 - .6 * k[:, None]) + (base * .5 + [.45, .36, .33]) * .6 * k[:, None]
     # ------------- hair painted on the skin: brows, stubble, scalp shadow, body hair
-    hc = np.array(L['hairColor']); ex, ey, ez = np.abs(J['eyeL'][0]), J['eyeL'][1], J['eyeL'][2]; X, Y = np.abs(P[:, 0]), P[:, 1]; r = B['eye']['L']['r']; asym = .0012 * np.sign(P[:, 0]) * (1 if seed % 2 else -1)
-    t = (X - (ex - 1.12 * r)) / (2.75 * r); arch = {'obiora': .0045, 'rawhiti': .003, 'kobakhia': -.001, 'quintanal': .0005}.get(sid, .002); yb = ey + 1.12 * r + asym + arch * np.sin(np.pi * np.clip(t, 0, 1)) * 1.6 + .0018 * np.clip(t, 0, 1) - .0045 * np.clip(t - .72, 0, 1) * 3
-    thick = {'kobakhia': .0056, 'rawhiti': .0048, 'quintanal': .0052, 'vaskelis': .0044, 'obiora': .0036, 'varnhagen': .0036}.get(sid, .0040) * np.interp(t, [-.05, .12, .6, 1.05], [.55, 1, .8, .12]); stroke = noise(np.stack([P[:, 0] * np.sign(P[:, 0]) * .8 - Y * 1.1, Y * .35, P[:, 2] * .3], 1), 1500, 3)
-    brow = sm(1.15, .55, np.abs(Y - yb) / thick) * (t > -.04) * (t < 1.06) * head * (P[:, 2] > ez - .02) * np.clip(.45 + 1.1 * stroke, 0, 1)
-    if sid == 'kobakhia': brow = np.maximum(brow,   .16 * sm(.0045, .001, np.abs(Y - yb)) * (t <= 0) * (P[:, 2] > ez) * stroke * 1.4)
-    if sid == 'quintanal': brow *= 1 - .9 * sm(.05, .02, np.abs(t - .66 - .25 * (Y - yb) / thick * .3)) * (P[:, 0] > 0)  # old scar through the left brow
-    hair_c = np.minimum(hc * .75, base * .8); col = col * (1 - .8 * brow[:, None]) + hair_c * .8 * brow[:, None]
+    hc = np.array(L['hairColor']); ex, ey, ez = np.abs(J['eyeL'][0]), J['eyeL'][1], J['eyeL'][2]; X, Y = np.abs(P[:, 0]), P[:, 1]; r = B['eye']['L']['r']; 
+    brow, _ = brow_shape(sid, P, J, B, L); brow = brow * head * np.clip(.35 + .9 * noise(np.stack([P[:, 0] * np.sign(P[:, 0]) * .8 - Y * 1.1, Y * .35, P[:, 2] * .3], 1), 1500, 3), 0, 1)  # the shade under the brow: the hairs themselves are geometry
+    hair_c = np.minimum(hc * .75, base * .8); col = col * (1 - .5 * brow[:, None]) + hair_c * .5 * brow[:, None]
     follicle = np.clip(1.5 * sm(.52, .8, noise(P, 1150, 7)) + .22, 0, 1); br = beard_region(P, J, hi, A)[L['beard'] if L['beard'] != 'none' else 'stubble']; br = np.clip(br * (1.12 - .5 * fbm(P, 60, 3, 21)) * head, 0, 1)
     k = {'none': .16, 'stubble': .55, 'goatee': .86, 'full': .84, 'moustache': .82}[L['beard']] * br ** 1.25 * (follicle * .6 + .4); shadow = base * [.62, .60, .62] * .55 + hc * .45; col = col * (1 - k[:, None]) + shadow * k[:, None]
     if L['beard'] in ('goatee',): s2 = beard_region(P, J, hi, A)['stubble'] * head * .22 * follicle; col = col * (1 - s2[:, None]) + shadow * s2[:, None]
@@ -204,13 +210,13 @@ def paint(sid, f, ao, v):
     if L['hair'] == 'cornrows': rw = np.abs((rows(P, J, hi)[0] + .5) % 1 - .5) * 2; shade_ *= .22 + .78 * sm(.86, .62, rw)
     amt = dict(bald=.22, buzz=.86, short=.9, curly=.95, cornrows=.62, topknot=.93, mohawk=.72, **{'long-tied': .93}).get(L['hair'], .9); k = shade_ * amt * (.8 + .2 * follicle); col = col * (1 - k[:, None]) + (hc * .8 + base * [.12, .11, .11]) * k[:, None]
     chest = np.exp(-(((P - np.array([0, J['uarmL'][1] - .09, J['upper'][2] + .16])) / [.10, .09, .09]) ** 2).sum(1)); low = np.exp(-(((P - np.array([0, J['spine2'][1] - .02, J['spine2'][2] + .16])) / [.022, .10, .06]) ** 2).sum(1)); legs = w('shinL', 'shinR') * .8 + w('thighL', 'thighR') * .35 + w('farmTL', 'farmTR', 'farmL', 'farmR') * .5
-    hairy = {'kobakhia': 1.0, 'vaskelis': .55, 'quintanal': .6, 'achterberg': .3, 'referee': .3}.get(sid, .12); strands = sm(.60, .78, noise(P * [1, .28, 1], 900, 13)); k = np.clip(hairy * strands * (chest + low + legs * .5), 0, .62); col = col * (1 - k[:, None]) + hair_c * k[:, None]
+    hairy = {'kobakhia': 1.0, 'vaskelis': .55, 'quintanal': .6, 'achterberg': .3, 'referee': .3}.get(sid, .12); strands = .35 + .65 * sm(.55, .8, noise(P * [1, .35, 1], 1100, 13)); k = np.clip(hairy * strands * (chest + low + legs * .4) * .30, 0, .30); col = col * (1 - k[:, None]) + hair_c * k[:, None]
     # ------------- ink sits under the top layer of skin, so it is never pure black
     ink = tattoo(L['tattoo'], P, J, N, SIZE) * (.86 + .14 * fbm(P, 200, 2, 4)); inkc = np.array([.10, .125, .15]) * (.6 + .5 * lum); col = col * (1 - ink[:, None]) + (inkc * .82 + col * .18) * ink[:, None]
     # inside the mouth it is dark and wet, or an open mouth shows cheek-coloured walls
     cavity = interp(inner_mouth(v, b)); col = col * (1 - cavity[:, None]) + np.array([.075, .02, .02]) * cavity[:, None]; cav = cav * (1 - cavity)
     col = np.clip(col, .012, .98)
-    oil = np.clip(.42 + .35 * interp(NOSE) + .22 * head * sm(ey + .02, ey + .05, Y) + .12 * w('upper', 'chest', 'deltL', 'deltR') - .25 * pale_m + .35 * lip + .16 * (fbm(P, 40, 3, 70) - .5) - .2 * ink, 0, 1); hairm = np.clip(np.maximum(den * (L['hair'] != 'bald'), br * {'none': 0, 'stubble': .4}.get(L['beard'], .85)) + brow * .8, 0, 1)
+    oil = np.clip(.40 + .42 * interp(NOSE) + .36 * head * sm(ey + .02, ey + .05, Y) + .10 * interp(CHEEK) + .20 * w('deltL', 'deltR') + .10 * w('upper') - .25 * pale_m + .35 * lip + .16 * (fbm(P, 40, 3, 70) - .5) - .2 * ink, 0, 1); hairm = np.clip(np.maximum(den * (L['hair'] != 'bald'), br * {'none': 0, 'stubble': .4}.get(L['beard'], .85)) + brow * .8, 0, 1)
     os.makedirs(OUT, exist_ok=True); im = image(col); Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/{sid}_a.webp', quality=82 if f else 70, method=6)
     m = image(np.stack([np.clip(cav * 1.15, 0, 1), oil, hairm], 1)); m = np.stack([gaussian_filter(m[..., i], .8) for i in range(3)], -1); Image.fromarray((np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f'{OUT}/{sid}_m.webp', quality=78, method=6)
     print(sid, [os.path.getsize(f'{OUT}/{sid}_{x}.webp') // 1024 for x in 'amn'], 'KB')
@@ -229,11 +235,15 @@ def relief(sid, P, N, J, b, n, ph, w, body):
     for i, t in enumerate((.30, .58, .84)): G += ab * .8 * line(Y - (y0 + (y1 - y0) * t) - .10 * X * (1 if i else .3), .0055 * k) * sm(.066 * k, .052 * k, X) * sm(.0, .008, X)
     side = w('chest', 'spine3', 'upper') * np.clip(np.abs(N[:, 0]) * 1.5 - .3, 0, 1) * sm(J['upper'][2] - .02, J['upper'][2] + .05, Z); u = (Y - J['chest'][1]) / (.034 * k) + (Z - J['upper'][2]) * 14; G += .55 * side * sm(-.5, .3, u) * sm(4.4, 3.4, u) * np.clip(np.cos(u * 2 * np.pi) - .1, 0, 1)
     pec = J['chest'][1] + .115 * k; G += .8 * w('chest', 'upper') * np.clip(N[:, 2] * 2, 0, 1) * line(Y - pec + .35 * np.clip(X - .10 * k, -.1, .02), .009 * k) * sm(.155 * k, .12 * k, X) * sm(.0, .03, X); G += .6 * w('chest', 'upper') * np.clip(N[:, 2] * 2, 0, 1) * line(P[:, 0], .007 * k) * sm(pec - .02, pec + .02, Y)
-    G += .42 * w('spine1', 'spine2', 'spine3', 'chest', 'upper') * np.clip(-N[:, 2] * 2, 0, 1) * line(P[:, 0], .017 * k)
+    G += .30 * w('spine1', 'spine2', 'spine3', 'chest', 'upper') * np.clip(-N[:, 2] * 2, 0, 1) * line(P[:, 0], .010 * k)
     for s in 'LR':
         sg = 1 if s == 'L' else -1; a, c = J['uarm' + s], J['farm' + s]; ax = (c - a) / np.linalg.norm(c - a); q_ = P - a; t = q_ @ ax / np.linalg.norm(c - a); r = q_ - (q_ @ ax)[:, None] * ax; lat = r @ np.cross(ax, [0, 0, 1]) * sg; arm = w('uarm' + s, 'uarmT' + s, 'delt' + s); G += arm * (.7 * line(t - .46 - .9 * np.abs(lat), .035) * sm(.05, .3, t) + .7 * line(r[:, 2], .006 * k) * sm(.42, .55, t) * sm(.98, .85, t))
         a, c = J['thigh' + s], J['shin' + s]; t = (a[1] - Y) / (a[1] - c[1]); cx = a[0] + (c[0] - a[0]) * t; dx = (P[:, 0] - cx) * sg; th = w('thigh' + s) * np.clip(N[:, 2] * 1.6, 0, 1); G += th * .6 * (line(dx - .028 * k + .03 * t, .007 * k) * sm(.35, .6, t) + line(dx + .030 * k - .02 * t, .007 * k) * sm(.45, .7, t)) * sm(1.0, .92, t); calf = w('shin' + s) * np.clip(-N[:, 2] * 1.8, 0, 1); tc = (c[1] - Y) / (c[1] - J['foot' + s][1]); G += calf * .7 * (line(P[:, 0] - (c[0] + (J['foot' + s][0] - c[0]) * tc), .006 * k) * sm(.5, .3, tc) + line(tc - .46 - 3 * np.abs(P[:, 0] - c[0]) ** 1.2, .03))
-    G = np.clip(G, 0, 1.4) * lean * body; T = 1024; hi = gaussian_filter(image(h), 8) * 1.25 - .0021 * gaussian_filter(image(G), 2.4); gi = gaussian_filter(image(G), 2.0)
+    # veins stand out on the arms of lean men; lines settle in the forehead and beside the mouth with the years
+    seed = sum(map(ord, sid)) % 97; V = sm(.050, .0, np.abs(fbm(P * [1, .5, 1], 22, 2, 40 + seed) - .5)) * (w('farmL', 'farmR', 'farmTL', 'farmTR') + .55 * w('uarmTL', 'uarmTR', 'uarmL', 'uarmR') + .5 * hands_feet(P) + .25 * w('shinL', 'shinR')) * np.clip(1.4 * ph['muscle'] - 1.7 * ph['fat'], .05, 1)
+    years = np.clip((AGE.get(sid, 30) - 24) / 14, .15, 1.2); eye = J['eyeL']; hd = w('head') * np.clip(N[:, 2] * 1.5, 0, 1); up = Y - eye[1]; wav = up + .004 * np.sin(P[:, 0] * 55 + seed) + .10 * X ** 1.5
+    F = hd * years * (sum(line(wav - q, .0011) for q in (.040, .050, .061)) * sm(.050, .030, X) * (.5 + .7 * noise(P, 90, 4)) + .8 * line(X - .006 - .1 * np.clip(up - .022, 0, 1), .0010) * sm(.014, .019, up) * sm(.034, .027, up)) + hd * years * .7 * sum(line((up + .001) - q - .35 * (X - eye[0] - .017), .0008) for q in (-.004, .002, .008)) * sm(eye[0] + .016, eye[0] + .019, X) * sm(eye[0] + .034, eye[0] + .024, X)
+    G = np.clip(G, 0, 1.4) * lean * body; T = 1024; hi = gaussian_filter(image(h), 9) * .80 - .0012 * gaussian_filter(image(G), 3.6) + .00055 * gaussian_filter(image(V), 1.6) - .00042 * gaussian_filter(image(F), 1.5); gi = gaussian_filter(image(G), 2.0)
     A3 = b[TRI]; ar3 = np.linalg.norm(np.cross(A3[:, 1] - A3[:, 0], A3[:, 2] - A3[:, 0]), axis=1); U3 = UV[TUV]; d1, d2 = U3[:, 1] - U3[:, 0], U3[:, 2] - U3[:, 0]; arU = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]); per = np.sqrt(np.maximum(arU, 1e-12) / np.maximum(ar3, 1e-12)); vs = np.zeros(NB); vc = np.zeros(NB); np.add.at(vs, TRI.ravel(), np.repeat(per, 3)); np.add.at(vc, TRI.ravel(), 1); uvm = gaussian_filter(image(interp(vs / np.maximum(vc, 1))), 4)
     gx = (np.roll(hi, -1, 1) - np.roll(hi, 1, 1)) * .5 * SIZE * uvm; gy = (np.roll(hi, -1, 0) - np.roll(hi, 1, 0)) * .5 * SIZE * uvm; m = np.zeros((SIZE, SIZE), np.float32); m[YS, XS] = 1; m = np.clip(gaussian_filter(m, 3) * 2 - 1, 0, 1)
     o = np.stack([np.clip(-gx * m * .8, -.5, .5) + .5, np.clip(-gy * m * .8, -.5, .5) + .5, np.clip(gi, 0, 1)], -1); Image.fromarray((np.clip(o, 0, 1) * 255 + .5).astype(np.uint8)).resize((T, T), Image.LANCZOS).save(f'{OUT}/{sid}_n.webp', quality=90, method=6)

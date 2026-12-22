@@ -6,18 +6,19 @@ import { ClipLibrary } from '../anim/clips';
 import { fetchAsset } from './download';
 
 export const REFEREE = 'referee';
-export interface KitMeta { kv: number; kt: number; ev: number; et: number; hv: number; ht: number; drop: number }
+export interface KitMeta { kv: number; kt: number; ev: number; et: number; hv: number; ht: number; drop: number; /** single hairs */ sn: number }
 export interface FighterAssets {
   id: string; rig: Rig; body: THREE.BufferGeometry; kit: THREE.BufferGeometry; eyes: THREE.BufferGeometry; hair: THREE.BufferGeometry | null;
   albedo: THREE.Texture; relief: THREE.Texture; masks: THREE.Texture; kitMap: THREE.Texture;
   /** Skin vertex each hair vertex grows from. */ roots: Uint16Array | null;
+  /** Single hairs over the shells: beard, brows, lashes, the edge of a haircut, a chest. One instance each. */ strands: THREE.InstancedBufferGeometry; strandRoots: Uint16Array;
 }
 const url = (p: string): string => `${import.meta.env.BASE_URL}assets/${p}`;
 
 class Reader { o = 0; constructor(readonly b: ArrayBuffer) {}
   private cut(n: number): ArrayBuffer { const r = this.b.slice(this.o, this.o + n); this.o += n; return r; }
   f32(n: number): Float32Array { return new Float32Array(this.cut(n * 4)); } u32(n: number): Uint32Array { return new Uint32Array(this.cut(n * 4)); }
-  u16(n: number): Uint16Array { return new Uint16Array(this.cut(n * 2)); } u8(n: number): Uint8Array { return new Uint8Array(this.cut(n)); } i8(n: number): Int8Array { return new Int8Array(this.cut(n)); } }
+  u16(n: number): Uint16Array { return new Uint16Array(this.cut(n * 2)); } u8(n: number): Uint8Array { return new Uint8Array(this.cut(n)); } i8(n: number): Int8Array { return new Int8Array(this.cut(n)); } i16(n: number): Int16Array { return new Int16Array(this.cut(n * 2)); } }
 
 interface Shared { raw: RawBodies; index: Uint16Array; of: Uint16Array; uv: Uint16Array; bi: Uint8Array; bw: Uint8Array; kit: Record<string, KitMeta>; clips: ClipLibrary; detail: THREE.Texture }
 const bin = async (p: string): Promise<ArrayBuffer> => (await fetchAsset(url(p), p)).buffer as ArrayBuffer;
@@ -93,16 +94,20 @@ export function loadFighter(id: string): Promise<FighterAssets> {
     const drop = R.u8(Math.ceil(raw(S) / 8)), quads = raw(S), keep = new Uint16Array((quads - M.drop) * 6); let o = 0;
     for (let f = 0; f < quads; f++) if (!(drop[f >> 3] & (128 >> (f & 7)))) for (const t of [f * 2, f * 2 + 1]) for (let c = 0; c < 3; c++) keep[o++] = S.index[t * 3 + c];
     const body = new THREE.BufferGeometry(); body.setAttribute('position', attr(pos, 3)); const nor = weldedNormals(pos, S.index, S.of); body.setAttribute('normal', attr(nor, 3)); const tan = tangents(pos, nor, S.uv, S.index), rep = poreScale(pos, S.uv, S.index); for (let i = 0; i < V; i++) tan[i * 4 + 3] *= rep[i]; /* the sign is the side, the size is how often pores repeat */ body.setAttribute('aTan', attr(tan, 4)); body.setAttribute('uv', attr(S.uv, 2, true)); bones(body, S.bi, S.bw); ['mLid', 'mBrow', 'mLip', 'mPain', 'mRaise', 'mBlow'].forEach((n, i) => body.setAttribute(n, attr(face[i], 4, true))); body.setIndex(new THREE.BufferAttribute(keep, 1)); body.boundingSphere = big;
+    const sn = M.sn, sr = R.u16(sn), so = R.i16(sn * 3), sd = R.i8(sn * 3), sh = R.u8(sn * 4), sk = R.u8(sn), iRoot = new Float32Array(sn * 4), iDir = new Float32Array(sn * 4), iHow = new Float32Array(sn * 4), iN = new Float32Array(sn * 3), sbi = new Uint8Array(sn * 4), sbw = new Uint8Array(sn * 4), strands = new THREE.InstancedBufferGeometry();
+    for (let i = 0; i < sn; i++) { const v = sr[i]; for (let c = 0; c < 3; c++) { iRoot[i * 4 + c] = pos[v * 3 + c] + (so[i * 3 + c] / 32767) * 0.02; iDir[i * 4 + c] = sd[i * 3 + c] / 127; iN[i * 3 + c] = nor[v * 3 + c]; } iRoot[i * 4 + 3] = (sh[i * 4] / 255) * 0.05; iDir[i * 4 + 3] = (sh[i * 4 + 3] / 255) * 1.6; iHow[i * 4] = (sh[i * 4 + 1] / 255) * 0.0004; iHow[i * 4 + 1] = (sh[i * 4 + 2] / 255) * 1.2; iHow[i * 4 + 2] = sk[i]; iHow[i * 4 + 3] = ((i * 0.618034) % 1); for (let c = 0; c < 4; c++) { sbi[i * 4 + c] = S.bi[v * 4 + c]; sbw[i * 4 + c] = S.bw[v * 4 + c]; } }
+    const inst = (a: ArrayLike<number> & ArrayBufferView, n: number, norm = false): THREE.InstancedBufferAttribute => new THREE.InstancedBufferAttribute(a as unknown as Float32Array, n, norm); strands.setAttribute('position', attr(new Float32Array([-1, 0, 0, 1, 0, 0, -0.8, 0.5, 0, 0.8, 0.5, 0, 0, 1, 0]), 3)); strands.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4]); strands.setAttribute('normal', inst(iN, 3)); strands.setAttribute('iRoot', inst(iRoot, 4)); strands.setAttribute('iDir', inst(iDir, 4)); strands.setAttribute('iHow', inst(iHow, 4)); strands.setAttribute('skI', inst(sbi, 4)); strands.setAttribute('skW', inst(sbw, 4, true));
+    ['mLid', 'mBrow', 'mLip', 'mPain', 'mRaise', 'mBlow'].forEach((n, e) => { const o = new Int8Array(sn * 4); for (let i = 0; i < sn; i++) for (let c = 0; c < 3; c++) o[i * 4 + c] = face[e][sr[i] * 4 + c]; strands.setAttribute(n, inst(o, 4, true)); }); strands.instanceCount = sn; strands.boundingSphere = big;
     let roots: Uint16Array | null = null;
     if (hair && grown) { // hair grows out of skin vertices: knowing which, whiskers can follow the lips and a swelling
       const at = new Map<number, number>(); for (let i = 0; i < V; i++) at.set(S.uv[i * 2] * 65536 + S.uv[i * 2 + 1], i); roots = new Uint16Array(M.hv); for (let i = 0; i < M.hv; i++) { const u = Math.round(grown[i * 4 + 2] * 65535), v = Math.round(grown[i * 4 + 3] * 65535); let r: number | undefined; for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if ((r = at.get((u + a) * 65536 + v + b)) !== undefined) break; /* one side was rounded from a shorter number */ if (r === undefined) throw new Error(`${id}: hair ${i} grows from no skin`); roots[i] = r; }
       ['mLid', 'mBrow', 'mLip', 'mPain', 'mRaise', 'mBlow'].forEach((n, e) => { const o = new Int8Array(M.hv * 4); for (let i = 0; i < M.hv; i++) for (let c = 0; c < 3; c++) o[i * 4 + c] = face[e][roots![i] * 4 + c]; hair!.setAttribute(n, attr(o, 4, true)); });
     }
-    const kin = S.raw.bones.map((q) => (/^(hand|f\d\d)L$|^farmT?L$/.test(q.name) ? 1 : /^(hand|f\d\d)R$|^farmT?R$/.test(q.name) ? 2 : /^(shin|foot|toe)/.test(q.name) ? 4 : 3)); for (let i = 0; i < M.kv; i++) km[i * 4 + 3] = kin[kbi[i * 4]] * 50; // which garment this is: left glove, right glove, shorts, sleeve
+    const kin = S.raw.bones.map((q) => (/^(hand|f\d\d)L$|^farmT?L$/.test(q.name) ? 1 : /^(hand|f\d\d)R$|^farmT?R$/.test(q.name) ? 2 : /^(shin|foot|toe)/.test(q.name) ? 4 : 3)); for (let i = 0; i < M.kv; i++) km[i * 4 + 3] += kin[kbi[i * 4]] * 50; // which garment this is: left glove, right glove, shorts, sleeve; the rest under fifty is how loosely it hangs
     const kit = new THREE.BufferGeometry(); kit.setAttribute('position', attr(kv, 3)); kit.setAttribute('normal', attr(weldedNormals(kv, kt, weld(kv)), 3)); kit.setAttribute('uv', attr(kuv, 2)); kit.setAttribute('mat2p', attr(km, 4, true)); bones(kit, kbi, kbw); kit.setIndex(new THREE.BufferAttribute(kt, 1)); kit.boundingSphere = big;
     const eyes = new THREE.BufferGeometry(), rig = new Rig(S.raw, rb), eb = new Uint8Array(M.ev * 4), ew = new Uint8Array(M.ev * 4); for (let i = 0; i < M.ev; i++) { eb[i * 4] = rig.id[es[i] ? 'eyeR' : 'eyeL']; ew[i * 4] = 255; }
     eyes.setAttribute('position', attr(ev, 3)); eyes.setAttribute('normal', attr(weldedNormals(ev, et), 3)); eyes.setAttribute('uv', attr(euv, 2)); bones(eyes, eb, ew); eyes.setIndex(new THREE.BufferAttribute(et, 1)); eyes.boundingSphere = big;
-    return { id, rig, body, kit, eyes, hair, albedo, masks, relief, kitMap, roots };
+    return { id, rig, body, kit, eyes, hair, albedo, masks, relief, kitMap, roots, strands, strandRoots: sr };
   })();
   cache.set(id, p); p.catch(() => cache.delete(id)); return p;
 }

@@ -32,11 +32,11 @@ mat2x4 dqBlend(){
 vec3 dqRot(vec4 q, vec3 v){ return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec3 dqPt(mat2x4 d, vec3 v){ return dqRot(d[0], v) + 2. * (d[0].w * d[1].xyz - d[1].w * d[0].xyz + cross(d[0].xyz, d[1].xyz)); }
 `;
-export interface SkinHooks { pars?: string; /** edits `transformed` (and may read `objectNormal`) in bind space */ bind?: string; /** edits `bindN`, the normal in bind space, before it is turned; lit materials only */ normal?: string }
+export interface SkinHooks { pars?: string; /** declarations that use the skinning functions */ more?: string; /** edits `transformed` (and may read `objectNormal`) in bind space */ bind?: string; /** edits `bindN`, the normal in bind space, before it is turned; lit materials only */ normal?: string }
 /** Patch a vertex shader so it skins. Works for lit, depth and basic materials. */
 export function skinVertex(src: string, h: SkinHooks = {}): string {
   const lit = src.includes('#include <defaultnormal_vertex>') && !src.includes('#ifdef USE_DISPLACEMENTMAP\n\n\t\t#include <beginnormal_vertex>');
-  src = src.replace('#include <common>', `#include <common>\n${DQ_PARS}\n${h.pars ?? ''}`);
+  src = src.replace('#include <common>', `#include <common>\n${h.pars ?? ''}\n${DQ_PARS}\n${h.more ?? ''}`);
   if (lit) src = src.replace('#include <skinnormal_vertex>', 'mat2x4 dqM = dqBlend(); vec3 bindN = objectNormal; ' + (h.normal ?? '') + ' objectNormal = dqRot(dqM[0], objectNormal);');
   else src = src.replace('#include <begin_vertex>', 'mat2x4 dqM = dqBlend(); vec3 bindN = normal;\n#include <begin_vertex>');
   return src.replace('#include <skinning_vertex>', `${h.bind ?? ''}\ntransformed = dqPt(dqM, transformed);`);
