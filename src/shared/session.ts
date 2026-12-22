@@ -26,4 +26,8 @@ export interface SessionStatus {
   /** Opponent link: 'ok' | 'unstable' | 'gone' with seconds left to come back */
   opponent: 'ok' | 'unstable' | 'gone'; graceSeconds: number;
   self: 'ok' | 'reconnecting' | 'closed';
+  /** Online only. 'loading': someone has not called update() yet. 'countdown': about to start or resume. 'paused': a player is missing. */
+  phase?: 'loading' | 'countdown' | 'live' | 'paused' | 'ended';
+  /** Seconds until the fight (re)starts while phase = 'countdown'. */
+  countdownSeconds?: number;
 }

@@ -11,6 +11,8 @@ export interface LobbyView {
   stage: 'waiting' | 'select' | 'confirm' | 'fighting' | 'results';
   /** wins per player in this room */
   score: [number, number];
+  /** Set from stage 'results' until the next fight. winner -1 = draw. Survives a page refresh. */
+  lastResult?: { finish: number; winner: number; round: number; clock: number };
 }
 export type LobbyError = 'room-not-found' | 'room-full' | 'server-unreachable' | 'version-mismatch' | 'kicked-idle' | 'opponent-left';
 export interface LobbyClient {
@@ -25,6 +27,8 @@ export interface LobbyClient {
   backToSelect(): void;
   forfeit(): void;
   leave(): void;
+  /** Room code of a seat this browser can still take back (page refresh, dropped connection), else null. join(code) resumes it. */
+  resumable?(): string | null;
   on(ev: 'view', f: (v: LobbyView) => void): () => void;
   on(ev: 'match', f: (s: MatchSession) => void): () => void;
   on(ev: 'error', f: (e: LobbyError) => void): () => void;
