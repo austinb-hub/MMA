@@ -6,7 +6,8 @@ type Lib = typeof import('node-datachannel');
 let lib: Lib | null = null;
 export async function loadRtc(): Promise<boolean> {
   if (process.env.CAGEWORK_RTC === '0') return false;
-  try { lib = await import('node-datachannel'); lib.initLogger('Fatal'); return true; } catch { return false; }
+  try { const l = await import('node-datachannel'); l.initLogger('Fatal', () => {}); lib = l; return true; }
+  catch (e) { console.warn(`WebRTC unavailable, using WebSocket only: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`); return false; }
 }
 export function stopRtc(): void { try { lib?.cleanup(); } catch { /* exiting anyway */ } }
 

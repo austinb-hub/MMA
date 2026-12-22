@@ -1,5 +1,9 @@
 import type { InputFrame } from '../../../src/shared/input';
-import { Prng } from './world';
+export class Prng {
+  constructor(private s: number) {}
+  next(): number { this.s = (this.s + 0x6d2b79f5) | 0; let t = Math.imul(this.s ^ (this.s >>> 15), 1 | this.s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  int(n: number): number { return Math.floor(this.next() * n); }
+}
 /** Human-shaped button mashing: directions held for a while, taps of 3-10 ticks, long holds of guard and modifiers. */
 export function fuzzer(seed: number): () => InputFrame {
   const r = new Prng(seed * 7919); let mx = 0, mz = 0, move = 0; const until = new Array(14).fill(0) as number[]; let t = 0;

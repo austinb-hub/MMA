@@ -6,6 +6,7 @@ import { GameServer, type Client, type GameServerOptions } from '../../../src/se
 import { NetLobby, type Link, type LinkEvents } from '../../../src/net/lobby';
 import type { OnlineSession } from '../../../src/net/session';
 import type { S2C } from '../../../src/net/protocol';
+import { Prng } from './bots';
 import { simFingerprint } from '../../../src/net/authority';
 import type { InputFrame } from '../../../src/shared/input';
 import type { SimEvent } from '../../../src/shared/state';
@@ -25,11 +26,6 @@ export interface NetProfile {
 }
 export const net = (rttMs: number, loss = 0, more: Partial<NetProfile> = {}): NetProfile => ({ up: rttMs / 2, down: rttMs / 2, jitter: rttMs / 20, loss, dup: 0, reorder: 0, burst: 0, burstMs: 0, bandwidth: 0, reliable: false, ...more });
 
-export class Prng {
-  constructor(private s: number) {}
-  next(): number { this.s = (this.s + 0x6d2b79f5) | 0; let t = Math.imul(this.s ^ (this.s >>> 15), 1 | this.s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
-  int(n: number): number { return Math.floor(this.next() * n); }
-}
 /** Typical overhead of one packet on the wire: IP + UDP + DTLS + SCTP. */
 const OVERHEAD = 28 + 37 + 28;
 
