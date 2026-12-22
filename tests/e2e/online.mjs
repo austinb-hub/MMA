@@ -1,10 +1,10 @@
 /**
  * Two browsers, one room: create, join by link, lock in, accept, fight, result, rematch, back to select, leave.
- * Only what a player can see and press. --base=URL --out=DIR --secs=10 --rounds=1
+ * Only what a player can see and press. --out=DIR --secs=10 --rounds=1
  */
 import { mkdirSync } from 'node:fs';
-import { args, launch, openPage } from './lib.mjs';
-const base = args.base ?? 'http://localhost:8080', out = args.out ?? '/tmp/online', errors = [];
+import { args, launch, openPage, serve } from './lib.mjs';
+const base = await serve(), out = args.out ?? '/tmp/online', errors = [];
 mkdirSync(out, { recursive: true });
 const b = await launch(), size = { width: Number(args.w ?? 960), height: Number(args.h ?? 540) };
 const A = await openPage(b, 'host', errors, size), B = await openPage(b, 'guest', errors, size);

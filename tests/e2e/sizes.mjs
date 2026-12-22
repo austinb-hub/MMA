@@ -1,10 +1,10 @@
 /**
  * Every menu screen at awkward window sizes. A control that is off the screen, or covered by something else, fails.
- * --base=URL --out=DIR
+ * --out=DIR
  */
 import { mkdirSync } from 'node:fs';
-import { args, launch, openPage } from './lib.mjs';
-const base = args.base ?? 'http://localhost:8080', out = args.out ?? '/tmp/sizes', errors = [];
+import { args, launch, openPage, serve } from './lib.mjs';
+const base = await serve(), out = args.out ?? '/tmp/sizes', errors = [];
 mkdirSync(out, { recursive: true });
 const SIZES = (args.sizes ?? '1280x720,1366x650,800x450,1024x768,3440x1440,3840x2160').split(',').map((s) => s.split('x').map(Number));
 const b = await launch(), p = await openPage(b, 'sizes', errors), button = (t) => p.getByRole('button', { name: t }).first();

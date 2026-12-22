@@ -10,6 +10,7 @@
     "build": "vite build && node tools/build-server.mjs",
     "start": "node dist/server/index.js",
     "host": "tsx tools/host.ts",
+    "test:e2e": "tools/browser-lock.sh sh -c 'for t in cpu-fight tour player sizes online; do echo \"== $t\"; node tests/e2e/$t.mjs || exit 1; done'",
     "test:browser": "tools/browser-lock.sh tsx tests/integration/net/realBrowser.ts",
     "net:report": "tsx tests/integration/net/report.ts",
     "typecheck": "tsc --noEmit",

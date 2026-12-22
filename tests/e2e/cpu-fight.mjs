@@ -1,10 +1,10 @@
 /**
  * CPU against CPU in the real page, start to official result, then a rematch. Fails on any console error.
- *   --base=URL --cpu=2,3 --level=2 --speed=16 --secs=60 --rounds=3 --out=DIR
+ *   --cpu=2,3 --level=2 --speed=16 --secs=60 --rounds=3 --out=DIR
  */
 import { mkdirSync } from 'node:fs';
-import { args, launch, openPage } from './lib.mjs';
-const base = args.base ?? 'http://localhost:5150', out = args.out ?? '/tmp/cpufight', errors = [], got = new Set();
+import { args, launch, openPage, serve } from './lib.mjs';
+const base = await serve(), out = args.out ?? '/tmp/cpufight', errors = [], got = new Set();
 mkdirSync(out, { recursive: true });
 const b = await launch(), p = await openPage(b, 'fight', errors, { width: Number(args.w ?? 1280), height: Number(args.h ?? 720) });
 const state = () => p.evaluate(() => { const s = window.cagework?.view().curr; return s && { tick: s.tick, phase: s.phase, t: s.phaseT, round: s.round, pos: s.grapple.pos, sub: s.grapple.sub.stage, finish: s.finish, winner: s.winner, stun: Math.max(...s.fighters.map((f) => f.body.stun)) }; });
@@ -30,7 +30,7 @@ const play = async (limitMs) => {
 };
 if (!(await play(Number(args.limit ?? 240000)))) errors.push(`no result in time: ${JSON.stringify(await state())}`);
 else {
-  await shot('results'); console.log((await p.locator('.verdict').innerText()).replace(/\n+/g, ' | '));
+  await p.waitForTimeout(900); await shot('results'); console.log((await p.locator('.verdict').innerText()).replace(/\n+/g, ' | '));
   await p.keyboard.press('Enter');
   await p.waitForSelector('.hud', { state: 'attached', timeout: 60000 }).catch(() => errors.push('rematch did not start'));
   const s = await state(); if (!s || s.finish) errors.push(`rematch state wrong: ${JSON.stringify(s)}`);

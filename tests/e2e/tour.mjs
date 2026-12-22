@@ -1,7 +1,7 @@
-/** Walk through every offline screen with real keys and take a picture of each. --base=URL --out=DIR --w= --h= */
+/** Walk through every offline screen with real keys and take a picture of each. --out=DIR --w= --h= */
 import { mkdirSync } from 'node:fs';
-import { args, launch, openPage } from './lib.mjs';
-const base = args.base ?? 'http://localhost:5150', out = args.out ?? '/tmp/tour', errors = [];
+import { args, launch, openPage, serve } from './lib.mjs';
+const base = await serve(), out = args.out ?? '/tmp/tour', errors = [];
 mkdirSync(out, { recursive: true });
 const b = await launch(), p = await openPage(b, 'tour', errors, { width: Number(args.w ?? 1280), height: Number(args.h ?? 720) });
 const shot = async (n, wait = 500) => { await p.waitForTimeout(wait); await p.screenshot({ path: `${out}/${n}.png` }); };

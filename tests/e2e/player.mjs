@@ -1,7 +1,7 @@
-/** What one person does with a keyboard, a pad and a phone. --base=URL --out=DIR */
+/** What one person does with a keyboard, a pad and a phone. --out=DIR */
 import { mkdirSync } from 'node:fs';
-import { args, launch, openPage } from './lib.mjs';
-const base = args.base ?? 'http://localhost:8080', out = args.out ?? '/tmp/player', errors = [], soft = 'res=0.3&drawms=1500';
+import { args, launch, openPage, serve } from './lib.mjs';
+const base = await serve(), out = args.out ?? '/tmp/player', errors = [], soft = 'res=0.3&drawms=1500';
 mkdirSync(out, { recursive: true });
 const b = await launch(), ok = (cond, what) => { console.log(`${cond ? 'pass' : 'FAIL'}  ${what}`); if (!cond) errors.push(what); };
 const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: 60000 }).catch(() => {});
