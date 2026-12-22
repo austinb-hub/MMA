@@ -24,7 +24,9 @@ export function subAdvice(s: MatchState, me: number): SubAdvice {
       const ax = Math.abs(q.dx) >= Math.abs(q.dy) ? -(sg(q.dx, 0.05) || 1) : 0, az = ax ? 0 : -sg(q.dy, 0.05);
       return { say: 'move', mx: ax, mz: az };
     }
-    return { say: q.still < ST.set ? 'hold' : q.tightness > 0.02 && (s.fighters[me].prevButtons & Btn.Sub) !== 0 ? 'squeezing' : 'squeeze', mx: sg(q.ax, 0.4), mz: sg(q.ay, 0.4) };
+    // On its way across the middle a grip points nowhere: keep it going away from the ring, or it springs back into it.
+    const far = Math.abs(ex) >= Math.abs(ey), mx = Math.abs(q.ax) > 0.4 || Math.abs(q.ay) > 0.4 ? sg(q.ax, 0.4) : far ? sg(ex, 0) : 0, mz = Math.abs(q.ax) > 0.4 || Math.abs(q.ay) > 0.4 ? sg(q.ay, 0.4) : far ? 0 : sg(ey, 0);
+    return { say: q.still < ST.set ? 'hold' : (s.fighters[me].prevButtons & Btn.Sub) !== 0 ? 'squeezing' : 'squeeze', mx, mz };
   }
   if (q.stage === SubStage.Setup) return { say: q.cdD === 0 && q.t >= ST.tooEarly ? 'early' : 'stay', mx: 0, mz: 0 };
   const mx = sg(q.ax, 0.4), mz = sg(q.ay, 0.4);
@@ -63,7 +65,7 @@ export function subPad(): { el: HTMLElement; update(s: MatchState, me: number, i
     const K = (n: string): HTMLElement => h('kbd', {}, n), sub = K(keyFor(input, 'sub')), burst = K(keyFor(input, 'burst')), guard = K(keyFor(input, 'guard'));
     const pad = input.device === 'gamepad'; arrow.up.textContent = pad ? '▲' : keyFor(input, 'up'); arrow.down.textContent = pad ? '▼' : keyFor(input, 'down'); arrow.left.textContent = pad ? '◀' : keyFor(input, 'left'); arrow.right.textContent = pad ? '▶' : keyFor(input, 'right');
     const words: Record<Say, (string | HTMLElement)[]> = {
-      reach: ['Hold ', sub, ' while you work for the grip'], move: ['He has you covered. Move away'], hold: ['Good. Keep holding that way'], squeeze: ['Clear. Squeeze: hold ', sub], squeezing: ['Keep squeezing'],
+      reach: ['Hold ', sub, ' while you work for the grip'], move: ['He has you covered. Move away'], hold: ['Good. Keep holding that way'], squeeze: ['Clear. Squeeze: hold ', sub], squeezing: ['Tightening. Keep ', sub, ' held'],
       early: ['Tap ', burst, ' now, before he locks it'], cover: ['Get your ring onto the square'], centre: ['Let go: the ring comes back to the middle'], now: ['Now! Tap ', burst], stay: q.stage === SubStage.Setup ? ['Hold ', guard, ' and fight his hands'] : ['Stay on it'],
     };
     tell.className = `tell ${last}`; tell.replaceChildren(...words[last!]);

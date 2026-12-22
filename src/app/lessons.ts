@@ -23,6 +23,8 @@ interface Step {
   partner?: (s: MatchState) => InputFrame;
   /** Seen in the events of this tick or in the state after it. `n` counts what `tally` has seen this step. */
   done: (s: MatchState, e: SimEvent[], memo: { n: number; t: number }) => boolean;
+  /** What to say when the keys were right and something else came out. Empty when there is nothing to put right. */
+  wrong?: (s: MatchState, e: SimEvent[]) => string;
 }
 export interface Lesson { id: string; title: string; about: string; fighters: [number, number]; steps: Step[] }
 
@@ -37,6 +39,8 @@ const thrower = (b: number, every: number) => (s: MatchState): InputFrame => {
   const [me, him] = s.fighters, d = Math.hypot(me.x - him.x, me.z - him.z), k = s.phaseT % every;
   return { b: k === 0 && d < 1.7 ? b : 0, mx: d > 1.25 ? 90 : d < 1.05 ? -60 : 0, mz: 0 };
 };
+const apart = (s: MatchState): number => Math.hypot(s.fighters[0].x - s.fighters[1].x, s.fighters[0].z - s.fighters[1].z);
+const threw = (e: SimEvent[], ...ids: S[]): boolean => e.some((x) => x.type === 'strike' && x.who === 0 && ids.includes(x.strike));
 const metHis = (e: SimEvent[], r: HitResult[]): boolean => e.some((x) => x.type === 'contact' && x.who === 1 && r.includes(x.result));
 const moved = (e: SimEvent[], who: number, move?: Move): boolean => e.some((x) => x.type === 'grapple' && x.who === who && x.outcome === 'success' && (move === undefined || x.move === move));
 
@@ -48,8 +52,8 @@ export const LESSONS: readonly Lesson[] = [
     { say: 'Bend the arm for a hook. Up close the same keys give you an elbow.', keys: [[M | LP]], partner: still, done: (_s, e) => landed(e, S.LeadHook) || landed(e, S.LeadElbow) },
     { say: 'Go to the body. It empties his lungs and takes his legs in the later rounds.', keys: [[B | RP]], partner: still, done: (_s, e, m) => count(m, e.some((x) => x.type === 'contact' && x.who === 0 && x.region === Region.Body), 2) },
     { say: 'Kick the leg. Two or three are nothing. Ten are a problem.', keys: [[RK]], partner: still, done: (_s, e, m) => count(m, landed(e, S.RearLowKick) || landed(e, S.CalfKick), 2) },
-    { say: 'A straight front kick keeps him where you want him.', keys: [[M | RK]], partner: (s) => ({ b: 0, mx: Math.hypot(s.fighters[0].x - s.fighters[1].x, s.fighters[0].z - s.fighters[1].z) > 1.2 ? 70 : 0, mz: 0 }), scene: close(1.4), done: (_s, e) => landed(e, S.RearTeep) || landed(e, S.LeadTeep) },
-    { say: 'Now commit. Holding power up high throws a head kick. Miss it and you will feel it.', keys: [[P | RK]], partner: still, scene: close(0.7), done: (_s, e) => landed(e, S.RearHeadKick) },
+    { say: 'A straight front kick keeps him where you want him. Throw it from a step away.', keys: [[M | RK]], partner: (s) => { const d = apart(s); return { b: 0, mx: d > 1.45 ? 70 : d < 1.25 ? -90 : 0, mz: 0 }; }, scene: close(1), wrong: (_s, e) => (threw(e, S.RearKnee, S.LeadKnee) ? 'Too close: the same keys gave you a knee. Step back and try again.' : ''), done: (_s, e) => landed(e, S.RearTeep) || landed(e, S.LeadTeep) },
+    { say: 'Now commit. Holding power up high throws a head kick. Miss it and you will feel it.', keys: [[P | RK]], wrong: (_s, e) => (threw(e, S.RearLowKick, S.CalfKick) ? 'That one went low. Hold the first key before you kick, and keep it down.' : ''), partner: still, scene: close(0.7), done: (_s, e) => landed(e, S.RearHeadKick) },
   ] },
   { id: 'defence', title: 'Not getting hit', about: 'Guard, parries, slips and checks. Everything here is about when.', fighters: [0, 1], steps: [
     { say: 'Hold your guard up and let three punches hit your arms.', keys: [[G]], partner: thrower(RP, 90), scene: close(0.8), done: (_s, e, m) => count(m, metHis(e, [HitResult.Blocked, HitResult.Parried]), 3) },
@@ -93,20 +97,22 @@ export const LESSONS: readonly Lesson[] = [
 export interface LessonFlow { finished(): void; next: (() => void) | null; nextTitle: string; list(): void }
 export function runLesson(host: PracticeHost, l: Lesson, flow: LessonFlow): Promise<void> {
   const config: MatchConfig = { seed: 23, weightClass: ROSTER[l.fighters[0]].weightClass, fighters: l.fighters, rounds: 1, roundSeconds: 300 };
-  let at = 0, memo = { n: 0, t: 0 }, hold = 0, over = false, session: LocalSession, dirty = true, lost = 0;
+  let at = 0, memo = { n: 0, t: 0 }, hold = 0, note = '', over = false, session: LocalSession, dirty = true, lost = 0;
   const build = (): void => { const s = createMatch(config), st = l.steps[Math.min(at, l.steps.length - 1)]; (st.scene ?? ((x: MatchState): void => standApart(x, 0.85)))(s); session.replace(s); lost = 0; };
-  const restart = (): void => { memo = { n: 0, t: 0 }; hold = 0; build(); dirty = true; };
+  const restart = (): void => { memo = { n: 0, t: 0 }; hold = 0; note = ''; build(); dirty = true; };
   const make = (): LocalSession => {
     session = new LocalSession(config, {
       opponent: (s) => { const st = l.steps[at]; return over || hold > 0 || !st ? NEUTRAL_INPUT : (st.partner ?? still)(s); },
       afterTick: (s, e) => {
         s.clock = s.rules.roundTicks;
+        s.grapple.stall = s.grapple.clinchT = 0; // no referee hurries anyone in here
         if (over) return;
         const st = l.steps[at];
-        if (hold > 0) { if (--hold === 0) { at++; memo = { n: 0, t: 0 }; dirty = true; if (at >= l.steps.length) { over = true; flow.finished(); return; } build(); } return; }
+        if (hold > 0) { if (--hold === 0) { at++; memo = { n: 0, t: 0 }; note = ''; dirty = true; if (at >= l.steps.length) { over = true; flow.finished(); return; } build(); } return; }
         const before = memo.n;
         if (st.done(s, e, memo)) { hold = secs(1.1); dirty = true; return; }
         if (memo.n !== before) dirty = true;
+        const put = st.wrong?.(s, e); if (put && put !== note) { note = put; dirty = true; }
         // Nothing in a lesson should wear anyone out or end the session.
         if (s.tick % 120 === 0) heal(s);
         if (s.phase !== MatchPhase.Fighting) { if (s.phaseT > secs(2)) restart(); return; }
@@ -124,12 +130,13 @@ export function runLesson(host: PracticeHost, l: Lesson, flow: LessonFlow): Prom
     const box = h('section', { class: 'lesson' }), draw = (input: InputManager): void => {
       if (over) {
         const go = flow.next ? button(`Next: ${flow.nextTitle}`, flow.next, { class: 'main', data: { first: 1 } }) : button('Fight the CPU', () => host.title(), { class: 'main', data: { first: 1 } });
-        box.replaceChildren(h('h2', {}, 'That is the lot'), h('p', {}, 'You can come back to any of these. The gym is open whenever you want to drill it.'), h('div', { class: 'row', style: 'margin-top:0.9rem' }, go, button('All lessons', flow.list)));
+        box.replaceChildren(h('h2', {}, flow.next ? `${l.title}: done` : 'That is all six'), h('p', {}, flow.next ? 'You can come back to it any time, or drill it in the open gym.' : 'You know everything the game has. The rest is practice.'), h('div', { class: 'row', style: 'margin-top:0.9rem' }, go, button('All lessons', flow.list)));
         box.style.pointerEvents = 'auto'; return;
       }
       const st = l.steps[at];
       box.replaceChildren(h('h2', {}, l.title), h('p', { style: 'font-weight:600' }, hold > 0 ? 'Good.' : st.say),
         h('p', { class: 'lkeys' }, (st.keys ?? []).map(([b, mx, mz], i) => [i > 0 && h('span', { class: 'soft' }, ' then '), keys(comboKeys(input, b, mx ?? 0, mz ?? 0))])),
+        ...(note && hold === 0 ? [h('p', { class: 'wrong', role: 'status' }, note)] : []),
         h('p', { class: 'soft num' }, `Step ${at + 1} of ${l.steps.length}`), h('div', { class: 'steps', 'aria-hidden': 'true' }, l.steps.map((_, i) => h('i', { class: i < at || (i === at && hold > 0) ? 'done' : i === at ? 'now' : '' }))));
     };
     el.append(box);

@@ -22,9 +22,11 @@ export interface DebugOptions {
   fight: LocalFight | null;
   /** Rounds to ask the server for after opening a room. */
   ask: { roundSeconds: number; rounds?: 1 | 3 | 5 } | null;
+  /** Put the running local session on `window.cagework`, for the browser tests. */
+  probe: boolean;
 }
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/;
-const NONE: DebugOptions = { res: 1, drawGap: 0, fight: null, ask: null };
+const NONE: DebugOptions = { res: 1, drawGap: 0, fight: null, ask: null, probe: false };
 
 export function readDebug(search: string, hostname: string, fighters: number): DebugOptions {
   if (!LOOPBACK.test(hostname)) return NONE;
@@ -33,7 +35,7 @@ export function readDebug(search: string, hostname: string, fighters: number): D
   const wanted = Number(q.get('rounds')), rounds = wanted === 1 || wanted === 3 || wanted === 5 ? wanted : undefined, secs = num('secs', 0, 0, 300);
   const pair = (q.get('cpu') ?? '').split(',').map(Number), ok = pair.length === 2 && pair.every((i) => Number.isInteger(i) && i >= 0 && i < fighters);
   return {
-    res: num('res', 1, 0.05, 1), drawGap: num('drawms', 0, 0, 60000),
+    probe: true, res: num('res', 1, 0.05, 1), drawGap: num('drawms', 0, 0, 60000),
     ask: secs > 0 && !ok ? { roundSeconds: secs, rounds } : null,
     fight: ok ? { fighters: [pair[0], pair[1]], auto: q.has('auto'), intro: q.has('intro'), level: Math.round(num('level', 1, 0, 3)) as Level, rounds: rounds ?? 3, roundSeconds: Math.max(5, secs || 300), speed: num('speed', 1, 0.1, 40), seed: num('seed', 7, 0, 0xffffffff) >>> 0 } : null,
   };

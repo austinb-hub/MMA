@@ -226,6 +226,7 @@ export class App {
   }
   private runFight(session: MatchSession, x: FightExtras): void {
     const { canvas, renderer } = this.stage!, el = h('main', { class: 'fight' }, canvas);
+    if (this.debug.probe && session instanceof LocalSession) (window as unknown as { cagework: unknown }).cagework = session;
     const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: x.hints ?? this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice });
     el.append(hud.el);
     const extra = x.overlay?.(el);
@@ -272,8 +273,6 @@ export class App {
       const red = createCpu(1, this.cpu.level, seed ^ 0x5bd1e995);
       const blue = o.auto ? createCpu(0, this.cpu.level, seed) : null;
       const session = new LocalSession(config, { opponent: (s) => red.think(s), speed: o.speed, self: blue ? (s) => blue.think(s) : undefined });
-      // Tests read the state on screen. Only ever set for fights started from the debug address.
-      if (this.debug.fight) (window as unknown as { cagework: unknown }).cagework = session;
       return session;
     };
     const back = (): void => this.pickBoth(() => this.cpuSetup(), 'The CPU', (x) => this.cpuTape(x));

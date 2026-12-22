@@ -85,6 +85,11 @@ describe('coaching in a submission', () => {
     let n = 0; for (let i = 0; i < 10; i++) if (contest(40 + i, pupil(0), mash) === 'finish') n++;
     expect(n).toBeGreaterThanOrEqual(9);
   });
+  it('an attacker who follows it beats a man who chases every grip, as the last lesson asks', () => {
+    const chase = (s: MatchState): InputFrame => ({ b: 0, mx: Math.round(s.grapple.sub.ax * 80), mz: Math.round(s.grapple.sub.ay * 80) });
+    let n = 0; for (let i = 0; i < 10; i++) if (contest(20 + i, pupil(0), chase) === 'finish') n++;
+    expect(n).toBeGreaterThanOrEqual(8);
+  });
   it('a defender who follows it escapes a man who squeezes without thinking', () => {
     const plod = (s: MatchState): InputFrame => ({ b: Btn.Sub, mx: Math.floor(s.tick / 150) % 2 ? 127 : -127, mz: 0 });
     let n = 0; for (let i = 0; i < 10; i++) if (contest(60 + i, plod, pupil(1)) === 'escape') n++;
