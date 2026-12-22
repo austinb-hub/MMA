@@ -278,7 +278,7 @@ def atlas(sid, L):
     r = np.random.default_rng(3); px = np.asarray(im).astype(float); hp = np.asarray(hh.filter(ImageFilter.GaussianBlur(.7 * Q))).astype(float)
     if L:
         wv = 640 * Q; soft = {'board': 22, 'muayThai': 18, 'vale': 6}[cut]; c1 = gaussian_filter(r.normal(size=(512 * Q, wv)), (6 * Q, 22 * Q), mode='wrap'); c2 = gaussian_filter(r.normal(size=(512 * Q, wv)), (22 * Q, 5 * Q), mode='wrap'); fade = np.clip((np.arange(512 * Q) / Q - top - bh) / 40, 0, 1)[:, None]; hp[:, :wv] += fade * soft * (c1 / c1.std() * .6 + c2 / c2.std())  # soft creases, across at the hip and down the leg
-        Image.fromarray(np.clip(np.dstack([px, hp]), 0, 255).astype(np.uint8), 'RGBA').save(f'{OUT}/{sid}_k.webp', quality=78, alpha_quality=45, method=6); return
+        Image.fromarray(np.clip(np.dstack([px, hp]), 0, 255).astype(np.uint8), 'RGBA').save(f'{OUT}/{sid}_k.webp', quality=78, alpha_quality=100, method=6); return
     Image.fromarray(np.clip(px, 0, 255).astype(np.uint8)).save(f'{OUT}/{sid}_k.webp', quality=84, method=6)
 
 def shoe(kit, B, J, b, s):
