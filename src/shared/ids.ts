@@ -16,6 +16,8 @@ export enum Mode {
 export enum ActionKind {
   None = 0, Strike = 1, SwitchStance = 2, Burst = 3, HitReact = 4, Stunned = 5,
   Parry = 6, CheckKick = 7, CatchKick = 8, Shoot = 9, Sprawl = 10, Stumble = 11, Taunt = 12,
+  /** Reaching for a tie-up (combat owns the reach; grappling takes over on contact). */
+  TieUp = 13,
 }
 export enum Phase { None = 0, Startup = 1, Active = 2, Recovery = 3 }
 
@@ -96,4 +98,4 @@ export enum SubStage { None = 0, Setup = 1, Locked = 2, Finishing = 3 }
 
 export enum MatchPhase { Intro = 0, Fighting = 1, RoundBreak = 2, Stopped = 3, Decision = 4, Over = 5 }
 export enum Finish { None = 0, KO, TKO, Submission, TechnicalSubmission, DoctorStoppage, CornerStoppage, UnanimousDecision, SplitDecision, MajorityDecision, Draw, Disconnect, Forfeit }
-export enum RefSignal { None = 0, Fight, Stop, StandUp, Watching, Separate, WaveOff }
+export enum RefSignal { None = 0, Fight, Stop, StandUp, Watching, Separate, WaveOff, /** Verbal: get busy or I stand you up. */ Work, /** Asking a hurt fighter to show something. */ FightBack }

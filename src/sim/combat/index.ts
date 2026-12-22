@@ -9,6 +9,12 @@ import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
 import { tryEnterGrapple } from '../grapple';
 import { constrainToCage } from '../cage';
 
+export { STRIKES, STANDING_STRIKES, isKick, isLegStrike } from './strikes';
+export { STRIKE_MAP, mapStrike } from './strikemap';
+export { neutralHeadY, neutralHeadForward, rangeScale, strikePoint } from './body';
+export { StrikeOutcome, applyStrike, clearAction, fatigueOf, knockDown, legGone, mobility, recoverBetweenRounds, resolveStrikeTiming, spendStamina, stepCondition, vision } from './condition';
+export type { StrikeOpts, Timing } from './condition';
+
 export function createFighterState(def: number, corner: number): FighterState {
   const zeros = (): number[] => new Array(Spot.COUNT).fill(0);
   return {
@@ -21,6 +27,7 @@ export function createFighterState(def: number, corner: number): FighterState {
     cuts: zeros(), swelling: zeros(), bruises: zeros(),
     react: { t: 9999, dur: 0, region: 0, spot: 0, strike: 0, result: 0, mag: 0, dx: 0, dy: 0, dz: 1 },
     prevButtons: 0, buffer: 0, bufferT: 0,
+    yawV: 0, guardWear: 0, guardCd: 0, evade: 0, repeatId: 0, repeatN: 0, repeatT: 0, stagger: 0, crumpleT: 0, crumple: 0, downT: 0,
     stats: { thrown: 0, landed: 0, sigLanded: 0, headLanded: 0, bodyLanded: 0, legLanded: 0, damage: 0, knockdowns: 0, tdAttempts: 0, tdLanded: 0, subAttempts: 0, controlTicks: 0, aggression: 0 },
   };
 }

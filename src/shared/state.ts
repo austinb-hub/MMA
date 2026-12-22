@@ -75,6 +75,16 @@ export interface FighterState {
   prevButtons: number; // last tick's buttons, for edge detection
   buffer: number;      // buffered command bits
   bufferT: number;     // ticks left on buffer
+  // --- combat bookkeeping (Agent 1) ---
+  yawV: number;        // turning speed, rad/s: lets the renderer step the feet through a pivot
+  guardWear: number;   // 0..1 guard beaten open by recent blocked shots
+  guardCd: number;     // ticks until another guard tap can parry or catch
+  evade: number;       // 0..1 head movement overuse: slower, shallower, readable
+  repeatId: number; repeatN: number; repeatT: number; // same strike over and over: easier to read, less snap
+  stagger: number;     // 0..1 recent hit-stun: makes the next one shorter, so nobody can be stunlocked
+  crumpleT: number;    // ticks until a liver/solar shot folds them (0 = none pending)
+  crumple: number;     // how bad that will be
+  downT: number;       // ticks they must stay down before they can stand
   // --- stats for the results screen and judges ---
   stats: FighterStats;
 }
@@ -94,6 +104,8 @@ export interface SubState {
   /** Lane contest: attacker's angle and defender's answer, -1..1 on two axes. See GRAPPLING.md */
   ax: number; ay: number; dx: number; dy: number;
   danger: number;      // 0..1 toward tap / sleep / injury
+  still: number;       // ticks the attacker's grip has been still; a squeeze only bites once it is set
+  cdA: number; cdD: number; // cooldown ticks: attacker's next switch, defender's next escape commit
 }
 export interface GrappleState {
   pos: number;         // Pos (None when fighters are apart)
@@ -115,10 +127,34 @@ export interface GrappleState {
   pressure: number;    // 0..1 top's weight on bottom
   fence: number;       // 0..1 against the fence
   stall: number;       // ticks without meaningful work; the referee reads this
+  // --- contest bookkeeping (sim/grapple only) ---
+  edge: number;        // advantage fixed when the move began: attributes, set-up, timing, seeded roll
+  burst: number;       // 1 when the move is the explosive version
+  hold: number;        // ticks the move has been contested, including time spent stalled or going backwards
+  // Per fighter index: [0], [1]
+  cd: number[];        // ticks until this fighter may start another move
+  cmd: number[];       // buffered command, 0 = none
+  cmdT: number[];      // ticks left on it
+  unanswered: number[];// consecutive strikes taken without defending; the referee reads this
   sub: SubState;
 }
 export interface RoundScore { a: number; b: number }
-export interface RefState { x: number; z: number; yaw: number; signal: number; t: number }
+export interface RefState { x: number; z: number; yaw: number; signal: number; /** ticks since the signal began */ t: number; vx: number; vz: number; /** angle around the fighters the referee is heading for */ goal: number }
+/** Bookkeeping for rounds, judging and stoppages. Owned by sim/match. Pairs are indexed by fighter. */
+export interface RulesState {
+  roundTicks: number;  // full length of a round
+  intro: number;       // 1 = the fight opened with introductions
+  worry: number[];     // 0..1 how close the referee is to stopping it to save this fighter
+  sigSeen: number[];   // stats.sigLanded already accounted for
+  hurtTicks: number[]; // this round: ticks spent badly stunned or down
+  subThreat: number[]; // this round: accumulated danger from this fighter's submissions
+  mark: number[];      // stats at the start of the round, MARKS per fighter
+  towel: number[];     // ticks the fighter has asked their corner to stop it, between rounds
+  doctor: number;      // break: 0 not needed, 1 checked and cleared, 2 will stop it, +4 = fighter 1 is the patient
+  warned: number;      // referee has told the grapplers to work
+  idle: number;        // ticks since either standing fighter threw anything
+  stopIn: number;      // referee is on the way in to stop it: ticks until the wave-off, 0 = not stopping
+}
 export interface MatchState {
   tick: number;
   rng: number;
@@ -138,6 +174,7 @@ export interface MatchState {
   scoreA: number[]; scoreB: number[];
   intelligentDefense: number; // ref's worry about the hurt fighter, 0..1 -> TKO
   readyMask: number;   // both players skipping intro/break
+  rules: RulesState;
 }
 export const MAX_ROUNDS = 5;
 export const JUDGES = 3;
