@@ -23,14 +23,13 @@ export function cpuScreen(s: CpuSetup, change: (s: CpuSetup) => void, next: () =
       h('dt', {}), h('dd', { style: 'margin-top:1rem' }, button('Choose fighters', next, { class: 'main', data: { first: 1 } })))) };
 }
 
-export interface LoadingScreen extends Screen { progress(p: number): void; note(t: string): void; fail(text: string, retry: () => void, back: () => void): void }
+export interface LoadingScreen extends Screen { progress(p: number): void; fail(text: string, retry: () => void, back: () => void): void }
 export function loadingScreen(title: string, tip: string): LoadingScreen {
   const bar = h('div', { class: 'pull' }), text = h('p', { role: 'status', style: 'margin-top:0.8rem' }, 'Getting both fighters ready');
   const box = h('div', {}, h('h1', {}, title), bar, text, h('p', { class: 'note', style: 'margin-top:1.6rem' }, tip));
   return {
     el: h('main', { class: 'screen loading' }, mat(), box),
-    progress(p) { bar.style.setProperty('--len', String(Math.round(Math.max(0, Math.min(1, p)) * 100))); },
-    note(t) { text.textContent = t; },
+    progress(p) { bar.style.setProperty('--len', String(Math.round(Math.max(0, Math.min(1, p)) * 100))); if (p >= 0.89) text.textContent = 'Setting up the cage'; },
     fail(t, retry, back) {
       box.replaceChildren(h('h1', {}, 'The fight could not load'), h('p', { class: 'alert', role: 'alert' }, t), h('div', { class: 'row', style: 'margin-top:1.2rem' }, button('Try again', retry, { class: 'main', data: { first: 1 } }), button('Back to menu', back)));
       box.querySelector('button')?.focus();
