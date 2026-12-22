@@ -96,7 +96,7 @@ function watchFighter(s: MatchState, i: number): boolean {
     const risk = (down ? 0.75 : 0) + (under ? 0.22 : 0) + (badly ? 0.55 : 0) + clamp01(f.body.stun) * 0.25;
     r.worry[i] += Math.min(1, risk) * landed * (WORRY.base + WORRY.force * Math.min(1.5, f.react.mag));
   }
-  const fighting = (f.action.kind === ActionKind.Strike && f.action.phase !== Phase.None) || f.mode === Mode.GettingUp || (g.pos !== 0 && g.move !== 0 && g.mover === i);
+  const fighting = (f.action.kind === ActionKind.Strike && f.action.phase !== Phase.None) || f.mode === Mode.GettingUp || (g.pos !== 0 && ((g.move !== 0 && g.mover === i) || (g.sub.id !== 0 && g.sub.attacker === i))); // attacking a limb or a neck from underneath is fighting back
   const covering = f.guard !== Guard.None || f.headMove !== 0;
   // A rocked man swinging from his back is not defending himself, and no referee is fooled by it for long.
   const decay = fighting ? (badly && (down || under) ? 0.003 : 0.012) : !down && !under && !badly ? 0.01 : covering ? (badly ? 0.002 : 0.0045) : 0.0012;

@@ -145,8 +145,10 @@ describe('what the player sees', () => {
   it('nobody is ever shown falling, tapping or being waved off unless it really happened', async () => {
     const down = (s: MatchState, i: number): boolean => s.fighters[i].mode === Mode.KnockedDown || s.fighters[i].mode === Mode.Unconscious || s.fighters[i].mode === Mode.Tapped;
     let falls = 0, finishes = 0;
-    for (let g = 0; g < 5; g++) {
-      const f = await fight(net(220, 0.05), 400 + g, { rounds: 1, roundSeconds: 60, fighters: [g % 4, (g + 1) % 4] });
+    let games = 0;
+    // As many one-round fights as it takes to see enough men go down: how often that happens is a matter of balance, not of networking.
+    for (let g = 0; g < 5 || (falls <= 20 && g < 20); g++, games++) {
+      const w = (g & 1) * 4, f = await fight(net(220, 0.05), 400 + g, { rounds: 1, roundSeconds: 60, weightClass: (g & 1) as 0 | 1, fighters: [w + (g % 4), w + ((g + 1) % 4)] });
       const real = new Set<string>(); let finishTick = 0;
       for (const [k, m] of [[0, f.a], [1, f.b]] as const) { const cpu = createCpu(k, 3, g * 2 + k); m.sample = () => cpu.think(m.session!.rb.pred); }
       f.a.onFrame = () => {
@@ -157,7 +159,7 @@ describe('what the player sees', () => {
       };
       await finishAndCompare(f);
     }
-    expect(falls).toBeGreaterThan(20); expect(finishes).toBe(5);
+    expect(falls).toBeGreaterThan(20); expect(finishes).toBe(games);
   });
 });
 
@@ -180,16 +182,16 @@ describe('disconnects', () => {
     ['cable pulled for 4 s', (m) => { m.unplugged = true; }, (m) => { m.unplugged = false; }],
   ];
   /** Fuzz different fights until the wanted moment turns up. */
-  async function reach(when: (s: MatchState) => boolean, intro: boolean): Promise<Fight> {
+  async function reach(when: (s: MatchState) => boolean, intro: boolean, rounds: 1 | 3 = 3): Promise<Fight> {
     for (let seed = 100; seed < 140; seed++) {
-      const f = await fight(net(60, 0.02), seed, { rounds: 3, roundSeconds: 20, intro, fighters: [2, 3] });
+      const f = await fight(net(60, 0.02), seed, { rounds, roundSeconds: 20, intro, fighters: [2, 3] });
       try { await f.w.until(() => f.host.mode === 'live' && f.host.tick > 60 && when(f.host.state), 60000, 'moment'); return f; } catch { f.a.kill(); f.b.kill(); }
     }
     throw new Error('moment never came up');
   }
   for (const [moment, when] of moments) it(`${moment}: the same fight continues`, async () => {
     for (const [how, drop, back] of ways) {
-      const f = await reach(when, moment === 'during the walkout');
+      const f = await reach(when, moment === 'during the walkout', moment === 'after the finish' ? 1 : 3); // one round: the decision is then never more than 20 s away
       drop(f.b); await f.w.until(() => f.host.mode === 'paused', 2500, `${how}: pause`);
       const frozen = hashState(f.host.state), tick = f.host.tick;
       if (how !== 'connection reset') { // that one heals by itself, at once

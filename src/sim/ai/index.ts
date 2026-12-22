@@ -5,7 +5,7 @@
 import type { InputFrame } from '../../shared/input';
 import { Btn } from '../../shared/input';
 import type { MatchState } from '../../shared/state';
-import { MatchPhase, Mode } from '../../shared/ids';
+import { MatchPhase, Mode, Region } from '../../shared/ids';
 import { hypot2 } from '../../shared/math';
 import { ROSTER } from '../../data/roster';
 import { Dice, Senses } from './senses';
@@ -67,7 +67,8 @@ export function createCpu(who: 0 | 1, level: Level, seed: number): Cpu {
     const me = s.fighters[who], o = senses.ago(k.delay), st = ROSTER[me.def].style, dist = hypot2(o.x - me.x, o.z - me.z);
     if (me.downT > 0) return dist < 1.4 && me.modeT > 30 && me.body.stun < 0.5 && dice.chance(0.02 * k.pace) ? out(Btn.RearKick) : out(Btn.Guard);
     // A guard player is in no hurry to give the floor back.
-    if (st.subBias > 0.8 && me.modeT < 260 && me.body.stun < 0.4) return dice.chance(0.015) ? out(Btn.RearKick) : out(Btn.Guard);
+    // ...unless a body shot put him there: the referee gives a man folded by one four seconds to get up.
+    if (st.subBias > 0.8 && me.modeT < 260 && me.body.stun < 0.4 && me.react.region !== Region.Body) return dice.chance(0.015) ? out(Btn.RearKick) : out(Btn.Guard);
     return out(Btn.Guard | Btn.Disengage, -127);
   }
 }
