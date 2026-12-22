@@ -51,7 +51,7 @@ export function stepMovement(s: MatchState, who: number, inp: InputFrame): void 
   let mx = inp.mx / 127, mz = inp.mz / 127;
   const ml = Math.sqrt(mx * mx + mz * mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const top = wc.moveSpeed * (1 + 0.14 * foot) * mob;
-  let vf = mx * (mx >= 0 ? 1 : 0.72) * top, vr = mz * 0.8 * top, acc = wc.accel * (0.85 + 0.3 * clamp01(foot)) * (0.6 + 0.4 * mob), planted = 1;
+  let vf = mx * (mx >= 0 ? 1 : 0.72) * top, vr = mz * 0.7 * top, acc = wc.accel * (0.85 + 0.3 * clamp01(foot)) * (0.6 + 0.4 * mob), planted = 1;
   if (f.mode === Mode.KnockedDown) planted = 0.14;
   else if (f.mode === Mode.GettingUp) planted = 0.12;
   else if (f.mode !== Mode.Standing) planted = 0;
@@ -75,7 +75,7 @@ export function stepMovement(s: MatchState, who: number, inp: InputFrame): void 
       case ActionKind.Burst:
         if (a.dir === FEINT_DIR) planted *= 0.5;
         else if (a.t <= BURST_DRIVE) {
-          const v = wc.moveSpeed * (1.75 + 0.75 * at.explosiveness * 0.01) * mob, c = dcos(a.dir), sn = dsin(a.dir);
+          const v = wc.moveSpeed * (1.75 + 0.8 * at.explosiveness * 0.01) * mob, c = dcos(a.dir), sn = dsin(a.dir);
           vf = v * c * (c < 0 ? 0.86 : 1); vr = v * sn * 0.86; acc = wc.accel * 4.2; planted = 1;
         } else planted *= 0.5;
         break;

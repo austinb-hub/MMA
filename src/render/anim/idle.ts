@@ -47,11 +47,11 @@ export class Idle {
     const ph = 6.2832 * m.hz * time + 1.1 * drift(time * 0.6, s + 2); this.bounce = m.lift * (0.35 + 0.65 * live) * (1 - 0.75 * tired) * (1 - 0.6 * moving) * (0.35 + 0.65 * quiet); this.beat = m.both * Math.sin(ph) + (1 - m.both) * Math.abs(Math.sin(ph / 2)) * 1.4 - (1 - m.both) * 0.7; this.step = (1 - m.both) * Math.sin(ph / 2);
     const w = time / m.sway; this.sway = m.reach * (0.65 * Math.sin(3.1416 * w + 0.9 * drift(w * 0.5, s + 3)) + 0.6 * drift(w * 0.45, s + 4)) * (1 - 0.6 * moving) * quiet + m.reach * 0.7 * this.step * this.bounce;
     this.turn = 0.055 * m.turn * (0.7 * drift(time * 1.1, s + 5) + 0.5 * drift(time * 2.6, s + 6)); this.pitch = 0.025 * drift(time * 0.8, s + 7); this.roll = 0.035 * m.turn * drift(time * 0.9, s + 8);
-    for (let i = 0; i < 2; i++) { const a = 0.016 * m.hands * k * (0.4 + 0.6 * quiet); vset(this.hand[i], a * drift(time * 1.5, s + 11 + i), a * 1.2 * drift(time * 1.9, s + 13 + i), a * 1.4 * (i ? 0.6 : 1) * drift(time * 1.3, s + 15 + i)); }
+    for (let i = 0; i < 2; i++) { const a = 0.026 * m.hands * k * (0.4 + 0.6 * quiet); vset(this.hand[i], a * drift(time * 1.5, s + 11 + i), a * 1.2 * drift(time * 1.9, s + 13 + i), a * 1.4 * (i ? 0.6 : 1) * drift(time * 1.3, s + 15 + i)); }
     // one habit at a time: his minute is cut into as many places as he has habits, and each is taken or left
-    const every = 60 / (m.rate * 1.45), n = Math.floor(time / every); for (let q = n - 1; q <= n; q++) {
+    const every = 60 / (m.rate * 0.6), n = Math.floor(time / every); for (let q = n - 1; q <= n; q++) {
       if (pick(q, s + 21) > Math.min(1, 0.69 * (1 - 0.6 * tired) * (1 + 0.45 * keen))) continue; let r = pick(q, s + 22) * this.sum, h = 0; while (h < m.odds.length - 1 && (r -= m.odds[h]) > 0) h++;
-      const long = LENGTH[h as Habit] * (1 + 0.35 * tired) * mix(0.88, 1.2, pick(q, s + 23)), t0 = (q + pick(q, s + 24) * Math.max(0, 1 - long / every)) * every, u = (time - t0) / long; if (u <= 0 || u >= 1) continue; this.do(h, u, quiet * (0.75 + 0.5 * pick(q, s + 25)), k, near, pick(q, s + 26));
+      const long = LENGTH[h as Habit] * (1 + 0.35 * tired) * 1.25 * mix(0.9, 1.2, pick(q, s + 23)), t0 = (q + pick(q, s + 24) * Math.max(0, 1 - long / every)) * every, u = (time - t0) / long; if (u <= 0 || u >= 1) continue; this.do(h, u, quiet * (0.55 + 0.4 * pick(q, s + 25)), k, near, pick(q, s + 26));
     }
   }
   private do(h: Habit, u: number, w: number, k: number, near: number, x: number): void {

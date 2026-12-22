@@ -26,7 +26,7 @@ const OFF = v3();
  * happened before, both feet are in the same stride on every screen a beat or two later. First the foot on the side he travels to, then the other.
  */
 export interface Cadence { /** ticks from one pair of steps to the next */ every: number; seed: number }
-/** Ticks for which a beat stays open. */ const OPEN = 5;
+/** Ticks for which a beat stays open. */ const OPEN = 9;
 const chance = (a: number, b: number): number => { let h = Math.imul(a ^ 0x5bd1e995, 0x9e3779b1) ^ Math.imul(b + 0x7f4a7c15, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
 /** 0: the first foot may go, 1: the second, -1: neither has its turn. */
 export const stepBeat = (c: Cadence, tick: number): number => {
@@ -62,23 +62,23 @@ export class Feet {
       const f = this.f[i]; f.since += dt; if (f.held || f.down) continue;
       f.t += dt; const u = sat(f.t / f.dur), left = Math.max(0, f.dur - f.t);
       // aim at the stance as it will be shortly after landing, so the foot is useful for the whole of its stance phase
-      const ahead = left + Math.min(0.16, 0.09 + 0.05 * sp) * (1 + 0.8 * stroll), gy = this.home(i, x + vx * ahead, z + vz * ahead, yaw + yawV * left, s, OFF);
-      if (!f.set && (Number.isNaN(f.gx) || u < 0.65)) { f.gx = OFF[0]; f.gz = OFF[2]; f.gyaw = gy; }
+      const ahead = left + Math.min(0.16, 0.09 + 0.05 * sp) * (1 + 0.8 * stroll), far = sp * ahead, lead = far > 1e-6 ? (0.26 * k * Math.tanh(far / (0.26 * k))) / sp : 0 /* nobody keeps up a dash: by the time the foot lands he has braked */, gy = this.home(i, x + vx * lead, z + vz * lead, yaw + yawV * left, s, OFF);
+      if (!f.set) { if (Number.isNaN(f.gx)) { f.gx = OFF[0]; f.gz = OFF[2]; f.gyaw = gy; } else { const c = 1 - Math.exp(-dt * 24 * (1 - smooth(0.6, 1, u))); f.gx += (OFF[0] - f.gx) * c; f.gz += (OFF[2] - f.gz) * c; f.gyaw += wrap(gy - f.gyaw) * c; } }
       if (f.free) { // a kicked leg comes down with the swing it still has
         const e = u * u * (3 - 2 * u), c = u * (1 - u) * (1 - u) * f.dur; f.x = f.fx + (f.gx - f.fx) * e + f.vx * c; f.z = f.fz + (f.gz - f.fz) * e + f.vz * c; f.yaw = f.fyaw + wrap(f.gyaw - f.fyaw) * e; f.y = Math.max(0, f.lift * (1 - e) + f.vy * c + 0.03 * Math.sin(Math.PI * u) * k); f.pitch = 0;
       } else {
         // One step: the heel peels off while the ball still pushes, the foot swings through low, and it comes down heel first when it walks forward, on the ball when it goes back or sideways. No part of it starts or stops with a jolt.
-        const h = sat((u - 0.06) / (0.8)), e = h * h * h * (10 - 15 * h + 6 * h * h), dx = f.gx - f.fx, dz = f.gz - f.fz, far = Math.sqrt(dx * dx + dz * dz), fwd = far > 0.02 ? ((dx * Math.sin(f.gyaw) + dz * Math.cos(f.gyaw)) / far) * sat(far / (0.16 * k)) : 0; f.x = f.fx + dx * e; f.z = f.fz + dz * e; f.yaw = f.fyaw + wrap(f.gyaw - f.fyaw) * e;
+        const h = sat((u - 0.05) / (0.88)), e = h * h * h * (10 - 15 * h + 6 * h * h), dx = f.gx - f.fx, dz = f.gz - f.fz, far = Math.sqrt(dx * dx + dz * dz), fwd = far > 0.02 ? ((dx * Math.sin(f.gyaw) + dz * Math.cos(f.gyaw)) / far) * sat(far / (0.16 * k)) : 0; f.x = f.fx + dx * e; f.z = f.fz + dz * e; f.yaw = f.fyaw + wrap(f.gyaw - f.fyaw) * e;
         const walk = sat((fwd - 0.35) / 0.4) * (1 - f.crisp), peel = smooth(0, 0.35, u) * (1 - smooth(0.35, 0.85, u)), strike = walk * smooth(0.3, 0.76, u) * (1 - smooth(0.76, 1, u)), a = Math.sin(Math.PI * sat(u / (0.8 + 0.2 * (1 - walk))));
         const time = sat((f.dur - 0.13) / 0.2), roll = 0.34 * time * strike; f.pitch = (0.12 + 0.34 * time) * peel - roll; f.y = f.lift * a * a + 0.165 * k * Math.sin(roll); // a hurried step has no time to roll over the foot
       }
       if (u >= 1) { f.down = true; f.free = false; f.pitch = 0; f.set = false; f.y = 0; f.t = 0; f.since = 0; }
     }
     // a body thrown forward drags the feet off the canvas whether they were ready or not
-    if (!locked || hurry > 0.9) for (let i = 0; i < 2; i++) { const f = this.f[i]; if (!f.down || f.held) continue; this.home(i, x, z, yaw, s, OFF); if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > 0.34 * k) this.lift(i, 0.13, 0.05 * k); }
+    if (!locked || hurry > 0.9) for (let i = 0; i < 2; i++) { const f = this.f[i]; if (!f.down || f.held) continue; this.home(i, x, z, yaw, s, OFF); if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > 0.4 * k) this.lift(i, 0.19, 0.045 * k); }
     // who steps next
     if (!locked) {
-      let best = -1, score = 0; const fast = sp > 0.9 || hurry > 0.5;
+      let best = -1, score = 0, way = 0; const fast = sp > 0.7 || hurry > 0.5;
       for (let i = 0; i < 2; i++) {
         const f = this.f[i], o = this.f[1 - i]; if (!f.down || f.held || o.held) continue;
         if (!o.down && !(fast && o.t > o.dur * 0.55)) continue;
@@ -87,11 +87,11 @@ export class Feet {
         // the foot on the side we are travelling toward goes first
         const lead = sp > 0.15 ? Math.sign(((f.x - o.x) * vx + (f.z - o.z) * vz) / sp) * 0.05 : 0;
         const turn = beat >= 0 && (sp > 0.05 ? (f.x - o.x) * vx + (f.z - o.z) * vz >= 0 : i === s.lead) === (beat === 0), full = (0.1 + 0.05 * Math.min(1, sp / 1.5)) * k * (1 + 1.3 * stroll * Math.min(1, sp));
-        const need = beat === -2 ? Math.min(f.since > 0.45 && sp < 0.12 ? 0.055 * k : 1e9, full) : turn ? Math.max(0.03 * k, full * 0.15) : full * 2.4;
-        const sc = Math.max(err, along) / need + ye / 0.55 + lead * 6; if ((err > need || ye > 0.5) && sc > score) { score = sc; best = i; }
+        const need = beat === -2 ? Math.min(f.since > 0.45 && sp < 0.12 ? 0.055 * k : 1e9, full) : turn ? Math.max(0.03 * k, full * 0.15) : full * 1.8;
+        const sc = Math.max(err, along) / need + ye / 0.55 + lead * 6; if ((err > need || ye > 0.5) && sc > score) { score = sc; best = i; way = Math.max(err, along); }
       }
       if (best >= 0) {
-        this.lift(best, (Math.max(0.145, 0.25 - 0.09 * Math.min(2, sp) - 0.05 * hurry + 0.05 * heavy) + 0.2 * stroll * Math.min(1, sp * 1.5)) * (1 + 0.25 * lame[best]) * (0.92 + 0.08 * k) + (sp < 0.12 ? 0.05 : 0), (0.03 + 0.016 * Math.min(1.5, sp)) * k * (1 - 0.55 * heavy) * (1 - 0.4 * lame[best]));
+        this.lift(best, (Math.max(0.19, 0.33 - 0.04 * Math.min(2, sp) - 0.2 * Math.min(0.7, hurry) + 0.05 * heavy) + 0.2 * stroll * Math.min(1, sp * 1.5)) * (1 + 0.25 * lame[best]) * (0.92 + 0.08 * k) + (sp < 0.12 ? 0.03 : 0) + 0.5 * (Math.min(0.5, way) - 0.2) * (1 - Math.min(1, 1.7 * hurry)), (0.03 + 0.016 * Math.min(1.5, sp)) * k * (1 - 0.55 * heavy) * (1 - 0.4 * lame[best]));
       }
     }
     for (let i = 0; i < 2; i++) { const f = this.f[i], want = f.held ? 0.3 : f.down ? heel[i] : heel[i] * (0.55 + 0.25 * f.crisp); f.heel += (want - f.heel) * (1 - Math.exp(-dt * 22)); this.place(i); }

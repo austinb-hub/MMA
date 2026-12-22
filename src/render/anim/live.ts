@@ -118,7 +118,7 @@ export class Live {
     for (let i = 0; i < 2; i++) S.hang(i, this.end[2 + i], this.turn[2 + i], this.mid[2 + i]);
     S.caps.update();
   }
-  private readonly hand = [v3(), v3()]; private readonly go = [v3(), v3()]; private readonly out = [v3(), v3()]; private readonly palm = [q4(), q4()]; private known = 0;
+  private readonly hand = [v3(), v3()]; private readonly go = [v3(), v3()]; private readonly goal = [v3(), v3()]; private readonly out = [v3(), v3()]; private readonly palm = [q4(), q4()]; private known = 0;
   /**
    * An arm has mass too: a hand gains no more speed in a tick than muscles can give it (some 200 m/s2), and an elbow does not change
    * sides between two pictures. Where a solve finds two answers and takes them in turn, a jammed uppercut in close, he keeps to one.
@@ -126,8 +126,12 @@ export class Live {
   steady(S: BodySolver): void {
     const P = S.pose, R = this.rig, W = P.W; for (let i = 0; i < 2; i++) {
       const l = R.arm[i], root = P.P[l.root], end = P.P[l.end], to = this.end[i], o = this.mid[i], b = this.exact[i]; S.kneeOf(o, X, i); vsub(to, end, root); let fix = false; qcopy(QH, W[l.end]);
+      if (this.known < 2) vcopy(this.goal[i], to);
       if (this.known > 1) {
-        vsub(A, to, this.hand[i]); vsub(B, A, this.go[i]); const a = len(B), most = 0.055 * R.k; if (a > most && b < 1) { fix = true; vmad(to, to, B, (most / a - 1) * (1 - b)); const L = len(to), far = (l.a + l.b) * 0.998; if (L > far) vmul(to, to, far / L); vcopy(X, to); norm(X); }
+        // where he wants the hand moves, and he moves with it; what separates him from it he closes no faster than he can still brake.
+        // Without the braking a hand that is late flies past its guard, turns round and flies past again: a windmill.
+        const most = 0.055 * R.k; vsub(X, to, this.goal[i]); vcopy(this.goal[i], to); vadd(Y, this.hand[i], X); vsub(A, to, Y); const e = len(A), close = Math.min(e, Math.sqrt(1.1 * most * e)); if (e > 1e-6) vmul(A, A, close / e); vadd(A, A, X); vsub(B, A, this.go[i]); const a = len(B);
+        if ((a > most || close < e) && b < 1) { fix = true; if (a > most) vmad(A, A, B, most / a - 1); vadd(A, A, this.hand[i]); vlerp(to, A, to, b); const L = len(to), far = (l.a + l.b) * 0.998, near = Math.abs(l.a - l.b) + 0.09; if (L > far) vmul(to, to, far / L); else if (L < near && L > 1e-4) vmul(to, to, near / L); } S.kneeOf(o, X, i); vcopy(X, to); norm(X); perp(o, X);
         vcopy(C, this.out[i]); if (perp(C, X) > 0.2 && perp(o, X) > 0.2) { const c = Math.max(-1, Math.min(1, C[0] * o[0] + C[1] * o[1] + C[2] * o[2])), turn = Math.acos(c); if (turn > 0.45) { fix = true; if (turn > 3) vlerp(o, C, o, 0.02); else { cross(Y, C, o); norm(Y); vmul(Y, Y, 0.45); qexp(QA, Y); qrot(o, QA, C); } } }
       }
       if (this.known > 1 && b < 1) { qrel(QA, this.palm[i], QH); const a = 2 * Math.acos(Math.min(1, Math.abs(QA[3]))); if (a > 0.7) { fix = true; qslerp(QH, this.palm[i], QH, 0.7 / a + (1 - 0.7 / a) * b); } }

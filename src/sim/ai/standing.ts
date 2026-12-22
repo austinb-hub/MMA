@@ -27,7 +27,7 @@ export class Standing {
   private react: Reaction | null = null; private readStrike = -1; private readT = 0;
   /** How much this fighter wants to stay out of the other one's hands, 0..1. */
   private wary = 0;
-  private want = 1.6; private circle = 1; private feetT = 0; private bob = 0; private cover = 0;
+  private want = 1.6; private circle = 1; private feetT = 0; /** ticks left of standing set, or (negative) of moving */ private set = 0; private bob = 0; private cover = 0;
   /** What he has thrown at us so far, by zone. Better opponents remember. */
   private readonly habit = [3, 1, 2];
   /** How often each technique has come lately, and which one he leans on. */
@@ -298,8 +298,11 @@ export class Standing {
     this.bob += (0.05 + 0.09 * st.bounce) * st.rhythm;
     const want = this.want + dsin(this.bob) * (0.05 + 0.1 * st.bounce) + (this.exit > 0 && st.aggression < 0.85 ? 0.4 : 0) + (seen.tired === 0 && tired > 0.6 ? 0.25 : 0);
     const gap = dist - want;
-    out.mx = Math.trunc(clamp(gap * 420, -115, 115)); if (Math.abs(gap) < 0.05) out.mx = 0;
-    out.mz = Math.trunc(this.circle * (55 + 45 * this.def.attr.footwork * 0.01));
+    // Nobody circles without end. Two or three steps, then he sets his feet and looks; a dancer for a moment, a flat-footed man for longer.
+    if (this.set > 0) { if (--this.set === 0) this.set = -Math.round(dice.range(26, 62) * (0.7 + 0.5 * st.rhythm)); } else if (++this.set >= 0) this.set = Math.round(dice.range(18, 58) * (1.35 - 0.7 * st.rhythm) * (1 + 0.8 * tired));
+    const held = this.set > 0;
+    out.mx = Math.trunc(clamp(gap * (held ? 260 : 340), -115, 115)); if (Math.abs(gap) < (held ? 0.22 : 0.08)) out.mx = 0;
+    out.mz = held ? 0 : Math.trunc(this.circle * (55 + 40 * this.def.attr.footwork * 0.01));
     // Back to the fence: get off it sideways rather than walking further into it.
     const back = fenceDistance(me.x, me.z).dist;
     if (back < 0.95 && dist < 2.2) { const side = this.roomSide(s); out.mz = side * 127; if (out.mx < 0) out.mx = 0; }

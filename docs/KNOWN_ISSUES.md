@@ -108,3 +108,5 @@ Figures: `tools/grapple-audit.ts` on phase 4's code. All 24 pairings, both sides
 - The mass layer (`live.ts`) works standing only. Clinch, ground and falls keep the systems they had.
 - A rear uppercut thrown from under about 0.7 m still flicks the upper arm or the hand for a frame now and then: the fist has no room and the solver finds two answers.
 - Blows are about 30% slower than before. Balance was checked CPU against CPU (192 fights per class: win rates within noise, same number landed per minute). Defence windows were left as they were, so parries and slips are a little easier for people. How it feels in the hands is untested.
+- Knees still shake about twice as much as those of captured boxers while stepping, and elbows rise higher in hooks and overhands (p90 14 cm over the shoulder against 4). A quick hand comes home a little faster than theirs (0.23 s against 0.32).
+- Steps no longer land on exactly the same spot on both players' screens after a disturbance: median about 4 cm apart. Hits are not affected.
