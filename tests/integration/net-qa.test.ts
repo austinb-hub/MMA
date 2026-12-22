@@ -1,4 +1,10 @@
 /** Found by multiplayer QA: what goes wrong around a fight, on hosts, links and machines that are not ideal. */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { brotliCompressSync } from 'node:zlib';
+import { WebSocket } from 'ws';
 import { describe, expect, it, vi } from 'vitest';
 import { Btn, NEUTRAL_INPUT } from '../../src/shared/input';
 import { Finish } from '../../src/shared/ids';
@@ -8,6 +14,7 @@ import { Smoother } from '../../src/net/smoothing';
 import { GameServer, type Conn } from '../../src/server/game';
 import { PROTOCOL, Pkt } from '../../src/net/protocol';
 import { clientAddress, isPrivate, limitKey, splitHost } from '../../src/server/address';
+import { startServer } from '../../src/server/start';
 import { fuzzer } from './net/bots';
 import { Machine, World, net, startFight } from './net/world';
 
@@ -147,6 +154,24 @@ describe('who is connecting', () => {
     expect(limitKey('2001:DB8:0:1::5')).toBe(limitKey('2001:db8:0:1:ffff::9')); expect(limitKey('2001:db8:0:1::5')).not.toBe(limitKey('2001:db8:0:2::5'));
     expect(limitKey('::ffff:1.2.3.4')).toBe('1.2.3.4'); expect(isPrivate('fd12::1')).toBe(true); expect(isPrivate('172.32.0.1')).toBe(false);
     expect(splitHost('[::1]:8080')).toEqual({ name: '[::1]', port: '8080' }); expect(splitHost('localhost')).toEqual({ name: 'localhost', port: null });
+  });
+});
+
+describe('the real front door', () => {
+  it('sends what the build compressed, stays inside its folder, and drops a reader who never reads', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cagework-')), text = 'const x = 1;\n'.repeat(400), br = brotliCompressSync(`${text}// from the build`); mkdirSync(join(dir, 'assets'));
+    writeFileSync(join(dir, 'index.html'), '<p>game'); writeFileSync(join(dir, 'assets/a.js'), text); writeFileSync(join(dir, 'assets/b.js'), text); writeFileSync(join(dir, 'assets/a.js.br'), br); writeFileSync(join(tmpdir(), 'cagework-secret.txt'), 'secret');
+    const s = await startServer({ port: 0, host: '127.0.0.1', clientDir: dir, log: () => {} });
+    const get = (path: string, headers: Record<string, string> = {}): Promise<{ code: number; enc?: string; etag?: string; size: number; text: string }> => new Promise((ok, bad) => http.get({ port: s.port, host: '127.0.0.1', path, headers }, (r) => { const b: Buffer[] = []; r.on('data', (d: Buffer) => b.push(d)); r.on('end', () => ok({ code: r.statusCode!, enc: r.headers['content-encoding'], etag: r.headers.etag, size: Buffer.concat(b).length, text: Buffer.concat(b).toString() })); }).on('error', bad));
+    try {
+      const a = await get('/assets/a.js', { 'accept-encoding': 'gzip, br' }); expect(a).toMatchObject({ code: 200, enc: 'br', size: br.length });
+      expect(await get('/assets/b.js', { 'accept-encoding': 'gzip, br' })).toMatchObject({ code: 200, enc: 'br' }); expect((await get('/assets/a.js')).text).toBe(text); expect((await get('/assets/a.js', { 'if-none-match': a.etag! })).code).toBe(304);
+      for (const p of ['/../cagework-secret.txt', '/..%2fcagework-secret.txt', '/%2e%2e/cagework-secret.txt', '/assets/..%5c..%5ccagework-secret.txt', '/%00', '/%']) expect((await get(p)).text).not.toContain('secret');
+      // A modified client that keeps asking for snapshots and never reads one.
+      const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`); await new Promise((ok) => ws.once('open', ok)); ws.send(JSON.stringify(hello(s.game))); ws.send('{"k":"create","name":"A"}'); await vi.waitFor(() => expect(s.game.rooms.size).toBe(1));
+      (ws as unknown as { _socket: { pause(): void } })._socket.pause(); const c = [...s.game.clients][0], big = { k: 'snap', tag: 0, snap: 'x'.repeat(100000) } as const;
+      for (let i = 0; i < 200 && s.game.clients.size; i++) { c.send(big); await new Promise((ok) => setTimeout(ok, 2)); } expect(s.game.clients.size).toBe(0); ws.terminate();
+    } finally { await s.stop(); rmSync(dir, { recursive: true, force: true }); rmSync(join(tmpdir(), 'cagework-secret.txt'), { force: true }); }
   });
 });
 

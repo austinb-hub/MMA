@@ -1,4 +1,4 @@
-/** Serves the built client. Text assets are compressed once and kept, so a free-tier CPU never compresses twice. */
+/** Serves the built client. Files compressed by the build (tools/precompress.mjs) are sent as they are; without them each is compressed once and kept. */
 import { createReadStream, promises as fs } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
@@ -20,7 +20,7 @@ export function staticHandler(root: string): (req: IncomingMessage, res: ServerR
     const key = `${enc}:${mtime}:${file}`;
     let p = cache.get(key);
     if (!p) cache.set(key, p = fs.readFile(file).then(async (b) => {
-      const out = enc === 'br' ? await br(b, { params: { [constants.BROTLI_PARAM_QUALITY]: b.length > 4e6 ? 5 : 9 } }) : await gz(b);
+      const out = enc === 'br' ? await br(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }) : await gz(b);
       return out.length < b.length * 0.92 ? out : null; // not worth the client's time
     }));
     return p;
@@ -45,6 +45,12 @@ export function staticHandler(root: string): (req: IncomingMessage, res: ServerR
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, head).end(); return; }
     const accept = String(req.headers['accept-encoding'] ?? '');
     const enc = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : null;
+    const ready = enc && COMPRESSIBLE.has(ext) ? await fs.stat(`${file}.${enc === 'br' ? 'br' : 'gz'}`).catch(() => null) : null;
+    if (ready && ready.mtimeMs >= st.mtimeMs) {
+      res.writeHead(200, { ...head, 'content-encoding': enc!, 'content-length': ready.size });
+      if (req.method === 'HEAD') { res.end(); return; }
+      createReadStream(`${file}.${enc === 'br' ? 'br' : 'gz'}`).on('error', () => res.destroy()).pipe(res); return;
+    }
     if (enc && COMPRESSIBLE.has(ext) && st.size > 1024 && st.size < MAX_COMPRESS) {
       const body = await compressed(file, enc, st.mtimeMs);
       if (body) { res.writeHead(200, { ...head, 'content-encoding': enc, 'content-length': body.length }); res.end(req.method === 'HEAD' ? undefined : body); return; }

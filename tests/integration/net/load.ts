@@ -47,6 +47,7 @@ if (CPU) group('cpu', 'cpu.cfs_quota_us', Math.round(CPU * 100000));
 if (MB) group('memory', 'memory.limit_in_bytes', MB * 1048576);
 const born = performance.now();
 const srv = spawn('sh', ['-c', `${groups.map((g) => `echo $$ > ${g}/cgroup.procs; `).join('')}exec "$0" "$1"`, process.execPath, join(DIST, 'server/index.js')], { env: { ...process.env, PORT: String(PORT), TRUST_PROXY: '1', CAGEWORK_RTC: process.env.RTC ?? '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
+process.on('exit', () => { srv.kill('SIGKILL'); });
 srv.on('exit', (c, s) => { console.log(`the server stopped: ${c ?? s}`); process.exit(1); });
 while (!(await fetch(`http://127.0.0.1:${PORT}/healthz`).then((r) => r.ok, () => false))) await sleep(50);
 console.log(`Server answers ${((performance.now() - born) / 1000).toFixed(1)} s after being started${CPU ? `, with ${CPU} of a core` : ''}.`);
@@ -64,7 +65,8 @@ const bots: Bot[] = []; const loop = setInterval(() => { for (const b of bots) b
 console.log('| fights | server CPU (one core = 100%) | per fight | memory | packet spacing p50 / p99 / max |\n|---|---|---|---|---|');
 for (const n of sizes.length ? sizes : [1, 10, 40]) {
   while (bots.length < n * 2) {
-    const i = bots.length, a = new Bot(`10.1.${i >> 8}.${i & 255}`), b = new Bot(`10.2.${i >> 8}.${i & 255}`); await sleep(40);
+    const i = bots.length, a = new Bot(`10.1.${i >> 8}.${i & 255}`), b = new Bot(`10.2.${i >> 8}.${i & 255}`); while (a.ws.readyState !== 1 || b.ws.readyState !== 1) await sleep(10);
+    await sleep(40);
     a.say({ k: 'create', name: 'A' }); while (!a.code) await sleep(5); b.say({ k: 'join', code: a.code, name: 'B' }); while (b.stage !== 'select') await sleep(5);
     a.say({ k: 'configure', rounds: 5, roundSeconds: 300 });
     for (const x of [a, b]) { x.say({ k: 'pick', fighter: 1 }); x.say({ k: 'ready', on: true }); } while ([a, b].some((x) => x.stage !== 'confirm')) await sleep(5);

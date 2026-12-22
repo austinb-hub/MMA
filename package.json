@@ -4,10 +4,10 @@
   "private": true,
   "description": "CAGEWORK - a realistic online 1v1 MMA simulation",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": { "node": "^20.19.0 || >=22.12.0" },
   "scripts": {
     "dev": "tsx tools/dev.ts",
-    "build": "vite build && node tools/build-server.mjs",
+    "build": "vite build && node tools/build-server.mjs && node tools/precompress.mjs",
     "start": "node dist/server/index.js",
     "host": "tsx tools/host.ts",
     "test:e2e": "tools/browser-lock.sh sh -c 'for t in cpu-fight tour player sizes online dropout; do echo \"== $t\"; node tests/e2e/$t.mjs || exit 1; done'",
