@@ -202,7 +202,7 @@ def paint(sid, f, ao, v):
     # ------------- hair painted on the skin: brows, stubble, scalp shadow, body hair
     hc = np.array(L['hairColor']); ex, ey, ez = np.abs(J['eyeL'][0]), J['eyeL'][1], J['eyeL'][2]; X, Y = np.abs(P[:, 0]), P[:, 1]; r = B['eye']['L']['r']; 
     brow, _ = brow_shape(sid, P, J, B, L); brow = brow * head * np.clip(.35 + .9 * noise(np.stack([P[:, 0] * np.sign(P[:, 0]) * .8 - Y * 1.1, Y * .35, P[:, 2] * .3], 1), 1500, 3), 0, 1)  # the shade under the brow: the hairs themselves are geometry
-    hair_c = np.minimum(hc * .75, base * .8); col = col * (1 - .5 * brow[:, None]) + hair_c * .5 * brow[:, None]
+    hair_c = np.minimum(hc * .75, base * .8); col = col * (1 - .66 * brow[:, None]) + (hair_c * .7 + base * .16) * .66 * brow[:, None]
     follicle = np.clip(1.5 * sm(.52, .8, noise(P, 1150, 7)) + .22, 0, 1); br = beard_region(P, J, hi, A)[L['beard'] if L['beard'] != 'none' else 'stubble']; br = np.clip(br * (1.12 - .5 * fbm(P, 60, 3, 21)) * head, 0, 1)
     k = {'none': .16, 'stubble': .55, 'goatee': .86, 'full': .84, 'moustache': .82}[L['beard']] * br ** 1.25 * (follicle * .6 + .4); shadow = base * [.62, .60, .62] * .55 + hc * .45; col = col * (1 - k[:, None]) + shadow * k[:, None]
     if L['beard'] in ('goatee',): s2 = beard_region(P, J, hi, A)['stubble'] * head * .22 * follicle; col = col * (1 - s2[:, None]) + shadow * s2[:, None]

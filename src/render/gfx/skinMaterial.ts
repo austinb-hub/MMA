@@ -24,6 +24,11 @@ vec3 skinShape(vec3 p, vec3 n){
   return bodyShape(p, n);
 }
 vec3 skinNormal(vec3 n){ return normalize(n + aSwell.yzw * 2.); }`;
+/** The trunk only: with an arm up the folds of the armpit are drawn in and the lat stretches (tools/assets/bodies.py, `lifted`). */
+export const LIFT_PARS = /* glsl */`
+attribute vec4 mLift, mLiftN; uniform vec2 uLift;
+vec3 liftShape(vec3 p){ return p + mLift.xyz * .13 * mix(uLift.y, uLift.x, step(0., p.x)); }
+vec3 liftNormal(vec3 n, float x){ return normalize(n + mLiftN.xyz * 2. * mix(uLift.y, uLift.x, step(0., x))); }`;
 
 /** Direct light on skin. Diffuse has a softened, reddened terminator; the highlight is two lobes, a broad one from the skin and a tight one from the film of oil and sweat on it. */
 const LIGHT = /* glsl */`

@@ -139,7 +139,7 @@ export class SkinPaint {
     const add = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; this.scene.add(o); return o; };
     this.wash = add(this.flat(geo, geo.index!), T.wash); this.wash.renderOrder = 0;
     for (let s = 0; s < Spot.COUNT; s++) { const o = add(this.flat(geo, this.around(geo, rig.body.spots[s].p, s < HEAD ? 0.075 : 0.17)), T.blow); o.renderOrder = 1; o.visible = false; this.spots.push(o); }
-    this.lines = add(new THREE.BufferGeometry(), T.line); this.lines.renderOrder = 2;
+    const none = new THREE.BufferGeometry(); none.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); none.setAttribute('aLine', new THREE.BufferAttribute(new Float32Array(12), 4)); none.setAttribute('aHow', new THREE.BufferAttribute(new Float32Array(9), 3)); this.lines = add(none, T.line); this.lines.renderOrder = 2;
   }
   private flat(geo: THREE.BufferGeometry, index: THREE.BufferAttribute): THREE.BufferGeometry { const g = new THREE.BufferGeometry(); g.setAttribute('position', geo.attributes.position); g.setAttribute('normal', geo.attributes.normal); g.setAttribute('uv', geo.attributes.uv); g.setIndex(index); return g; }
   private around(geo: THREE.BufferGeometry, p: readonly number[], r: number): THREE.BufferAttribute { const ix = geo.index!.array, P = geo.attributes.position.array, o: number[] = [], near = (i: number): boolean => (P[i * 3] - p[0]) ** 2 + (P[i * 3 + 1] - p[1]) ** 2 + (P[i * 3 + 2] - p[2]) ** 2 < r * r; for (let t = 0; t < ix.length; t += 3) if (near(ix[t]) || near(ix[t + 1]) || near(ix[t + 2])) o.push(ix[t], ix[t + 1], ix[t + 2]); return new THREE.BufferAttribute(new Uint16Array(o), 1); }
@@ -152,12 +152,14 @@ export class SkinPaint {
     const T = Math.floor(tick / STEP); let k = `${T}.${this.blood}.${w ? w.rev : -1}`; for (let i = 0; i < Spot.COUNT; i++) k += `,${Math.round(f.bruises[i] * 24)}.${Math.round(f.cuts[i] * 24)}`; if (soak) for (const v of soak) k += `;${Math.round(v * 12)}`;
     if (k === this.key) return; this.key = k; this.dirty = true; this.compose(f, (T + 1) * STEP, w, soak);
   }
+  private fresh = true;
   /** Called while the main picture is being drawn (Mesh.onBeforeRender); three.js allows that and puts its own state back. */
   draw(gl: THREE.WebGLRenderer): void {
     if (!this.dirty) return; this.dirty = false; const T = tools(), was = gl.getRenderTarget(), auto = gl.autoClear, shadows = gl.shadowMap.autoUpdate, xr = gl.xr.enabled, clear = gl.getClearAlpha(); gl.setClearAlpha(0); gl.shadowMap.autoUpdate = false; gl.xr.enabled = false; gl.autoClear = true;
     T.blow.uniforms.uSeed.value = T.wash.uniforms.uSeed.value = this.id * 3.7 + 1; T.line.uniforms.uBlood.value = this.blood;
+    const spot = this.spots[0]!, shown = [spot.visible, this.lines.visible]; if (this.fresh) spot.visible = this.lines.visible = true; // the first picture draws one of each, so that no shader is made when the first punch lands
     for (const [target, r] of [[this.body, WHOLE], [this.face, FACE_RECT]] as const) { (T.wash.uniforms.uRect.value as THREE.Vector4).set(r[0], r[1], r[2], r[3]); gl.setRenderTarget(target); gl.render(this.scene, T.cam); }
-    gl.setRenderTarget(was); gl.setClearAlpha(clear); gl.autoClear = auto; gl.shadowMap.autoUpdate = shadows; gl.xr.enabled = xr;
+    if (this.fresh) { this.fresh = false; [spot.visible, this.lines.visible] = shown; } gl.setRenderTarget(was); gl.setClearAlpha(clear); gl.autoClear = auto; gl.shadowMap.autoUpdate = shadows; gl.xr.enabled = xr;
   }
 
   private compose(f: FighterState, now: number, w: Body | null, soak: readonly number[] | null): void {

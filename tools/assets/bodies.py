@@ -294,6 +294,33 @@ def expressions(sc):
     for t, k, w in FACE: i, d = mh.target('expression/units/' + t); m = i < NB; np.add.at(out[k], i[m], d[m] * sc * w)
     return np.clip(out / .025 * 127, -127, 127).round().astype(np.int8)
 
+LIFT = 0.13  # metres, full scale of the packed shoulder correction
+_RAISE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raise.json')
+def lifted(v, J, W):
+    """What a raised arm does that bones cannot: the folds of the armpit are modelled for hanging arms and stay behind as a wing. Pose the man with his arms up (`raise.json`: world rotations taken from the game's own
+    introduction), draw flank, armpit and chest in to where a ribcage and a stretched lat would be, and carry the difference back into the bind pose. One offset and one normal per vertex, blended in with the height of the arm."""
+    w = np.array(json.load(open(_RAISE))).reshape(-1, 4); par = [-1 if p is None else ID[p] for _, p, _ in RIG]; p = J.copy(); qr = lambda q, x: x + 2 * np.cross(q[:, :3], np.cross(q[:, :3], x) + q[:, 3:] * x)
+    for i, k in enumerate(par):
+        if k >= 0: p[i] = p[k] + qr(w[k:k + 1], (J[i] - J[k])[None])[0]
+    x, y, z, s = w.T; t = p - qr(w, J); d = np.stack([.5 * (t[:, 0] * s + t[:, 1] * z - t[:, 2] * y), .5 * (-t[:, 0] * z + t[:, 1] * s + t[:, 2] * x), .5 * (t[:, 0] * y - t[:, 1] * x + t[:, 2] * s), -.5 * (t * w[:, :3]).sum(1)], 1)
+    i = np.argsort(-W[:NB], 1)[:, :4]; k = np.take_along_axis(W[:NB], i, 1); k /= k.sum(1, keepdims=True); sg = np.where((w[i] * w[i[:, :1]]).sum(-1) < 0, -1, 1) * k; r = (w[i] * sg[..., None]).sum(1); e = (d[i] * sg[..., None]).sum(1); l = np.linalg.norm(r, axis=1, keepdims=True); r /= l; e /= l
+    b = v[:NB]; P = qr(r, b) + 2 * (r[:, 3:] * e[:, :3] - e[:, 3:] * r[:, :3] + np.cross(r[:, :3], e[:, :3])); up = ID['upper']; inv = w[up:up + 1] * [-1, -1, -1, 1]; loc = lambda a: qr(np.repeat(inv, len(a), 0), a - p[up]); X = loc(P); jo = loc(p); ss = lambda a, c, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (c - a), 0, 1)); T = X.copy(); size = np.ptp(b[:, 1]) / 1.8; reg = np.zeros(NB)
+    arm = sum(W[:NB, ID[a + s_]] for a in ('farm', 'farmT', 'hand') for s_ in 'LR')
+    for s_, sgn in (('L', 1), ('R', -1)):
+        sh, el = jo[ID['uarm' + s_]], jo[ID['farm' + s_]]; u = (el - sh) / np.linalg.norm(el - sh); q = X - sh; a = q @ u; off = q - a[:, None] * u; out = X[:, 0] * sgn; y = X[:, 1]
+        # half the width of the trunk from the lowest rib up to the shoulder, as a straight line: the outline of a man with his arms up
+        y0 = jo[ID['spine3']][1] + .02 * size; ring = np.abs(y - y0) < .02 * size; w0 = np.quantile(np.abs(X[ring & (arm < .1), 0]), .96); w1 = abs(sh[0]) * .97; lim = w0 + (w1 - w0) * np.clip((y - y0) / (sh[1] - .035 * size - y0), 0, 1) ** 1.25; over = np.maximum(0, out - lim); body = ss(.055, -.01, a) * ss(y0 - .03, y0 + .05, y) * ss(sh[1] + .03 * size, sh[1] - .04 * size, y)
+        T[:, 0] -= sgn * over * .82 * body
+        # the underside of the upper arm thins toward the armpit instead of hanging from it
+        R = np.linalg.norm(off, axis=1); low = ss(.0, .05 * size, -(off[:, 1])); near = ss(-.05, .02, a) * ss(.20 * size, .06 * size, a) * low * (out > 0); T -= off * (np.clip(1 - .062 * size / np.maximum(R, 1e-6), 0, .55) * near)[:, None]; reg = np.maximum(reg, np.maximum(body * (over > 0), near) + 0.)
+    M, ni = neighbours(); g = reg.copy()
+    for _ in range(4): g = np.maximum(g, .9 * (M @ g) * ni)
+    g *= 1 - np.clip(arm * 3, 0, 1); D = T - X
+    for _ in range(10): D = D * (1 - .5 * g[:, None]) + (M @ D) * ni[:, None] * .5 * g[:, None]
+    lap = X + D
+    for _ in range(6): lap = lap * (1 - .5 * g[:, None]) + (M @ lap) * ni[:, None] * .5 * g[:, None]
+    D = lap - X; qd = mh.base()[2]['body'][:, :, 0]; back = lambda a: qr(r * [-1, -1, -1, 1], qr(np.repeat(w[up:up + 1], NB, 0), a)); return back(D), back(mh.vnormals(X + D, qd)) - back(mh.vnormals(X, qd))
+
 def mass(v):
     """Kilograms from the enclosed volume at 1.03 kg per litre: keeps the shapes honest against the roster."""
     b = v[:NB]; q = mh.base()[2]['body'][:, :, 0]; t = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); return float((b[t[:, 0]] * np.cross(b[t[:, 1]], b[t[:, 2]])).sum() / 6 * 1030)
@@ -319,10 +346,10 @@ def main():
         J = joints(v); b = v[:NB]; lo, hi = b.min(0), b.max(0)
         with open(f'{OUT}/{sid}.bin', 'wb') as fh:
             fh.write(((b - lo) / (hi - lo) * 65535).round().astype(np.uint16).tobytes())
-            fh.write(expressions((b[:, 1].max() - b[:, 1].min()) / 17.4).transpose(1, 0, 2).tobytes())
+            fh.write(expressions((b[:, 1].max() - b[:, 1].min()) / 17.4).transpose(1, 0, 2).tobytes()); up_, un_ = lifted(v, J, W); fh.write(np.clip(up_ / LIFT * 127, -127, 127).round().astype(np.int8).tobytes()); fh.write(np.clip(un_ / 2 * 127, -127, 127).round().astype(np.int8).tobytes())
         eye = {s: dict(c=mh.joint(v, f'eye.{s}').round(5).tolist(), r=round(float(np.ptp(v[np.unique(F[f'helper-{s.lower()}-eye'][:, :, 0]), 0]) / 2), 5)) for s in 'LR'}
         meta['bodies'][sid] = dict(lo=lo.round(6).tolist(), hi=hi.round(6).tolist(), joints=J.round(5).tolist(), eye=eye, anchors=anchors(v, J, W), spots=spots(v, J, eye, quads[:, :, 0], inv, uv), capsules=capsules(v, J, W),
                                    tip={s: mh.joint(v, f'finger3-3.{s}', 'tail').round(5).tolist() for s in 'LR'}, toeTip={s: mh.joint(v, f'toe1-2.{s}', 'tail').round(5).tolist() for s in 'LR'})
         np.save(f'/tmp/cagework_{sid}.npy', v)
     json.dump(meta, open(f'{OUT}/bodies.json', 'w'), separators=(',', ':'))
-main()
+if __name__ == '__main__': main()
