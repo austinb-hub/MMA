@@ -16,9 +16,9 @@ export const vec3 = (): Vec3 => ({ x: 0, y: 0, z: 0 });
 
 export const HEAD_R = 0.115;
 /** Centre of the head above the canvas in the fighter's own stance, with hx = hy = hz = 0. The renderer must agree. */
-export const neutralHeadY = (d: FighterDef): number => d.physique.heightM * 0.915 - d.style.crouch * 0.1 - d.style.stanceWidth * 0.03;
+export const neutralHeadY = (d: FighterDef): number => d.physique.heightM * 0.89 - d.style.crouch * 0.11 - d.style.stanceWidth * 0.03;
 /** How far the head leads the hips in stance. */
-export const neutralHeadForward = (d: FighterDef): number => 0.06 + 0.08 * d.style.crouch;
+export const neutralHeadForward = (d: FighterDef): number => 0.09 + 0.09 * d.style.crouch;
 /** Range multiplier for this fighter's hands / legs against the 1.83 m reach, 0.99 m leg the strike table is written for. */
 export const rangeScale = (d: FighterDef, leg: boolean): number => (leg ? 0.35 + (0.65 * d.physique.legM) / 0.99 : 0.35 + (0.65 * d.physique.reachM) / 1.83);
 /** +1 when the limb is on the fighter's own right side, -1 left. */

@@ -16,7 +16,7 @@ import { STRIKES, isKick, isLegStrike } from './strikes';
 import { STRIKE_BUTTONS, mapStrike } from './strikemap';
 import { Vol, buildVolumes, isDown, limbSide, rangeScale, strikePoint, sweep, sweepVolume, vec3, volRadius, weaponPath, weaponRadius } from './body';
 import { BURST_TICKS, FEINT_DIR, fenceGap, lockTick, wantsStanceChange } from './move';
-import { StrikeOutcome, applyStrike, armDamage, clearAction, fatigueOf, knockDown, legDamage, resolveStrikeTiming, setHitAction, skill, spendStamina, vision, lastHit } from './condition';
+import { StrikeOutcome, applyStrike, armDamage, clearAction, fatigueOf, knockDown, legDamage, resolveStrikeTiming, setHitAction, spendStamina, vision, lastHit } from './condition';
 import type { StrikeOpts } from './condition';
 
 const MODS = Btn.Body | Btn.Mod | Btn.Power | Btn.Burst;
@@ -220,7 +220,7 @@ function track(s: MatchState, who: number): void {
   a.tx += (tp.x - a.tx) * k; a.ty += (tp.y - a.ty) * k; a.tz += (tp.z - a.tz) * k;
   if (a.t === lock) {
     // Nobody is a machine: aim error grows with tiredness, blood in the eyes, being rocked, and swinging for the fences.
-    const e = (0.115 - 0.075 * acc) * (1 + 0.7 * fatigueOf(f)) * (f.body.stunTicks > 0 ? 1.8 : 1) * (1 + 0.6 * d.commit) * (1 + 0.5 * Math.max(0, a.power - 0.5)) * (1.25 - 0.25 * f.balance);
+    const e = (0.15 - 0.09 * acc) * (1 + 0.7 * fatigueOf(f)) * (f.body.stunTicks > 0 ? 1.8 : 1) * (1 + 0.6 * d.commit) * (1 + 0.5 * Math.max(0, a.power - 0.5)) * (1.25 - 0.25 * f.balance);
     const lat = randRange(s, -e, e), fx = dsin(f.yaw), fz = dcos(f.yaw);
     a.tx -= fz * lat; a.tz += fx * lat; a.ty += randRange(s, -e, e) * 0.7;
   }
@@ -317,11 +317,11 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
   const closing = (f.vx - v.vx) * nx + (f.vz - v.vz) * nz;
   let boost = 1 + clamp(closing * 0.1, -0.2, 0.3), unseen = Math.abs(bearing) > 1.15, flush = 0.015 + 0.05 * ROSTER[f.def].attr.accuracy * 0.01;
   if (v.mode === Mode.Standing) {
-    if (va.kind === ActionKind.Strike && (va.phase !== Phase.Recovery || va.resolved <= HitResult.Miss || va.resolved === HitResult.Slipped)) flush += 0.16; // timed
-    if (va.kind === ActionKind.Strike) boost *= va.phase !== Phase.Recovery ? 1.32 : va.resolved <= HitResult.Miss || va.resolved === HitResult.Slipped ? 1.24 : 1.08;
+    if (va.kind === ActionKind.Strike && (va.phase !== Phase.Recovery || va.resolved <= HitResult.Miss || va.resolved === HitResult.Slipped)) flush += 0.05 + 0.2 * STRIKES[va.strike].commit; // timed: the more he put into his, the more yours is worth
+    if (va.kind === ActionKind.Strike) boost *= va.phase !== Phase.Recovery ? 1.13 + 0.38 * STRIKES[va.strike].commit : va.resolved <= HitResult.Miss || va.resolved === HitResult.Slipped ? 1.08 + 0.34 * STRIKES[va.strike].commit : 1.05;
     else if (va.kind === ActionKind.Shoot || va.kind === ActionKind.TieUp) boost *= 1.25;
     else if (va.kind === ActionKind.SwitchStance) boost *= 1.15;
-    if (d.arcUp >= 0.3 && zone === Zone.Head && v.hy < -0.2) { boost *= d.zone === Zone.Body ? 1.35 : 1.4; unseen = true; quality = Math.max(quality, 0.85); flush += 0.25; } // ducked into it
+    if (d.arcUp >= 0.3 && zone === Zone.Head && v.hy < -0.2) { boost *= d.zone === Zone.Body ? 1.35 : 1.4; unseen = true; quality = Math.max(quality, 0.85); flush += 0.14; } // ducked into it
     if (fenceGap(v) < 0.12 && zone !== Zone.Legs) boost *= 1.07; // nowhere for the head to go
   }
   if (unseen) flush += 0.12;
@@ -383,7 +383,7 @@ export function stepHurt(s: MatchState, who: number, inp: InputFrame, emit: Emit
   const f = s.fighters[who], at = ROSTER[f.def].attr;
   if (f.mode === Mode.Standing) {
     if (f.crumpleT > 0 && --f.crumpleT === 0) {
-      if (f.crumple > 1.22) { knockDown(s, 1 - who, who, Math.round(80 + 70 * (f.crumple - 1)), emit); f.react.region = 1; f.body.wind = 1; f.stamina *= 0.5; }
+      if (f.crumple > 1.22) { knockDown(s, 1 - who, who, Math.round(150 + 150 * (f.crumple - 1)), emit); f.react.region = 1; f.body.wind = 1; f.stamina *= 0.5; }
       else { setHitAction(f, ActionKind.Stunned, 38); f.action.dir = -1; f.stamina *= 0.75; f.body.wind = clamp01(f.body.wind + 0.4); }
     }
   } else if (f.mode === Mode.KnockedDown) {

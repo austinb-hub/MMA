@@ -32,3 +32,51 @@ Four strike buttons, four modifiers, one idea each:
 - `Burst` then a strike within the burst step counts the same as both together.
 - Switch distances (centre to centre, average fighter, scaled by reach or leg length): elbow < 0.84 m, spinning elbow < 0.95 m, knee < 1.00 m, calf kick > 1.36 m.
 - The table is data: `STRIKE_MAP` in `strikemap.ts`. UI, AI and tests read it; nobody copies it.
+
+## DEFENCE MAP
+
+| Input | Result |
+|---|---|
+| hold `Guard` | High guard. Stops straights and hooks, leaks uppercuts and front kicks, elbows cover some of the body, nothing for the legs |
+| hold `Guard`+`Body` | Low guard. Stops body shots, leaves the head open |
+| `Guard` pressed up to 7 ticks before a jab, cross or superman punch to the head lands | **Parry.** Attacker stuck and turned. Needs 34 ticks since the last press, so mashing never parries |
+| `Guard`+`Body` pressed the same way against a body kick, teep or front kick to the body | **Catch.** Grappling takes over (`caughtKick`) |
+| `Guard`+`LeadKick` or `RearKick` | **Shin check.** Up from tick 4 to 19. The kicker's shin takes the damage |
+| `Head`+sideways | Slip |
+| `Head`+back | Pull (short with the fence behind you) |
+| `Head`+forward, or no direction | Duck. Under hooks and head kicks, into knees and uppercuts |
+| `Head`+forward diagonal | Roll |
+| `Disengage` during the first 60% of your own startup | Feint: the strike is pulled |
+| `Burst`+direction | Dash, 10 driving ticks and 9 recovering. No direction: a feint on the spot (`action.dir = FEINT_DIR`) |
+| `SwitchStance` | About 18 ticks; the stance flips halfway |
+
+Clinch entries while standing: `Grapple` ties up in close and shoots a double from range or with the stick forward; +`Body` double; +`Body`+`Mod` single; +`Mod` Thai clinch; `Sub` guillotine. Combat shows a 5-tick reach or level change, then calls `tryEnterGrapple`; `false` is a whiff.
+
+Knocked down: hold `Guard` to cover, kick to upkick, move or `Disengage` to get up once `downT` is 0. The standing man punches down (`Body` body shot, `Mod` hammerfist), kicks the legs, or presses `Grapple` to follow.
+
+## HOW A STRIKE WORKS
+
+1. **Press.** Starts on the same tick if he is free, else it waits in a 13-tick buffer. Out of a strike's recovery it starts at the *flow point*: 30% for the other hand, 36% into the opposite leg, 60 to 92% for the same hand, 100% after spins and jumps. A chained strike starts 13% faster.
+2. **Startup.** The target point follows the opponent for 60% of startup, then locks with an aim error (accuracy, fatigue, blood and swelling in the eyes, being rocked). Leaving the line after the lock beats it.
+3. **Active.** The weapon is swept along `weaponPath` against capsules for head, torso, shoulders, thighs and shins. Those follow `hx, hy, hz`.
+4. **Contact.** Quality = how central x range falloff x repetition. Under 0.17 it is a miss. Multipliers: closing speed, counters (scaled by what the other man had committed), unseen angles beyond 66 degrees, ducking into something rising, fence behind.
+5. **Defence.** Check, parry, catch, then arm coverage. The remainder goes to `applyStrike`.
+6. **Miss.** Extra recovery, lost balance and carried rotation, all scaled by `commit`.
+
+`applyStrike` is the only place damage happens. Head impact is divided by chin, multiplied by trauma, stun and fatigue, spread by +-13%, and compared with four thresholds (`TUNE.buzz / rock / drop / ko`). A clean shot has a small chance to find the button (x1.6): 1.5 to 6.5% cold, up to about 25% on a well-timed counter.
+
+Other consequences: legs lose mobility, kick power and balance, and at 1.0 the leg is gone; body shots drain both stamina pools, and a hard liver or solar shot folds him 10 to 24 ticks later; blocking damages arms and wears the guard open; cuts bleed into the eyes; swelling follows bruising over minutes.
+
+Anti-stunlock: `stagger` shortens each successive hit reaction. Anti-spam: `repeatN` (less quality, more readable, wider parry window), stamina escalation inside a combination, `evade` for head movement.
+
+Stamina has a short pool (`stamina`) and a ceiling (`staminaMax`) that falls with everything spent, faster when already empty. `recoverBetweenRounds(s, who, seconds)` gives part of it back.
+
+## API (`src/sim/combat`)
+
+`stepCombat`, `createFighterState`, `applyStrike`, `StrikeOutcome`, `StrikeOpts`, `spendStamina`, `stepCondition`, `recoverBetweenRounds`, `resolveStrikeTiming`, `knockDown`, `clearAction`, `strikePoint`, `strikeFor`, `mapStrike`, `STRIKES`, `STRIKE_MAP`, `STANDING_STRIKES`, `neutralHeadY`, `neutralHeadForward`, `rangeScale`, `fatigueOf`, `mobility`, `vision`, `legDamage`, `legGone`, `fenceGap`, `TUNE`. `body.ts` also has `weaponPath`, `limbSide` for the renderer.
+
+## TOOLS
+
+- `npx tsx tools/balance.ts` striking only, scripted bots. `--ai` CPU v CPU, whole game. `--ai --standing` CPU with takedowns taped over. `--spam` degenerate strategies. `--n=`, `--level=`, `--pace=`, `--set=ko:3,rock:1.5`.
+- `npx tsx tools/balance-lab.ts` every standing strike at fifteen distances.
+- `tools/browser-lock.sh node tools/audio-check/run.mjs out.png` renders every sound offline, prints level, centroid and decay, draws spectrograms, then plays a live fight through `createAudio()`.

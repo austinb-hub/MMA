@@ -15,7 +15,7 @@ import { limbSide, strikePoint, vec3 } from './body';
 /** Every global dial in one place. tools/balance.ts sweeps these; nothing else writes them. */
 export const TUNE = {
   /** Head impact (after chin, trauma, fatigue) needed to buzz / rock / drop / switch off. */
-  buzz: 0.95, rock: 1.55, drop: 2.05, ko: 3.1,
+  buzz: 0.95, rock: 1.6, drop: 2.3, ko: 3.1,
   /** Seeded spread on head impact, +-. */
   noise: 0.13,
   /** What finding the button is worth. */
@@ -155,7 +155,7 @@ const lerpAttr = (v: number, lo: number, hi: number): number => lo + (hi - lo) *
  */
 export function applyStrike(s: MatchState, attacker: number, strike: number, o: StrikeOpts, emit: Emit): StrikeOutcome {
   const a = s.fighters[attacker], victim = 1 - attacker, v = s.fighters[victim], def = STRIKES[strike];
-  const da = ROSTER[a.def], dv = ROSTER[v.def], wc = WEIGHT_CLASSES[s.weightClass], leg = isLegStrike(def), b = v.body;
+  const da = ROSTER[a.def], wc = WEIGHT_CLASSES[s.weightClass], leg = isLegStrike(def), b = v.body;
   const power = o.power ?? 0.5, quality = clamp01(o.quality ?? 1), defended = clamp01(o.defended ?? 0);
   const zone = o.zone ?? def.zone, wside = limbSide(a, def.limb), grappling = s.grapple.pos !== 0;
   const side = o.side ?? (def.arcSide > 0.15 ? -wside : 0);
@@ -264,7 +264,7 @@ function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDe
   if (x >= TUNE.ko) { knockOut(s, attacker, victim, def.id, emit); return StrikeOutcome.Out; }
   const down = v.mode === Mode.KnockedDown || v.mode === Mode.GettingUp;
   if (x >= TUNE.drop) {
-    b.stun = clamp01(b.stun + 0.6); b.stunTicks = Math.max(b.stunTicks, Math.round(210 * (1.3 - at.recovery * 0.006)));
+    b.stun = clamp01(b.stun + 0.8); b.stunTicks = Math.max(b.stunTicks, Math.round(400 * (1.3 - at.recovery * 0.006)));
     b.trauma = clamp01(b.trauma + 0.05);
     if (!grappling && !down) knockDown(s, attacker, victim, Math.round(95 + 80 * (x - TUNE.drop) / (TUNE.ko - TUNE.drop) + 50 * b.trauma), emit);
     else if (b.stunTicks > 0) emit({ type: 'rocked', tick: s.tick, who: victim });

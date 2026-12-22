@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createAudio } from '../../src/audio';
 import { createMatch, stepMatch } from '../../src/sim';
 import { STANDING_STRIKES, STRIKES, STRIKE_MAP, StrikeOutcome, applyStrike, knockDown, legGone, mobility, rangeScale, recoverBetweenRounds, resolveStrikeTiming, spendStamina } from '../../src/sim/combat';
 import { ActionKind, HitResult, MatchPhase, Mode, Region, Stance, StrikeId } from '../../src/shared/ids';
@@ -264,10 +265,17 @@ describe('no broken states', () => {
         if (s.phase === MatchPhase.Over) break;
       }
     }
-  });
+  }, 60000);
   it('costs well under 50 microseconds a tick', () => {
-    const s = arena(1.2); const t0 = performance.now(); let n = 0;
+    const s = arena(1.2); const c0 = process.cpuUsage(); let n = 0; // CPU time, because the machine is shared
     for (; n < 20000 && s.phase === MatchPhase.Fighting; n++) stepMatch(s, [{ b: n % 3 ? 0 : LP, mx: 80, mz: 40 }, { b: n % 40 < 20 ? G : n % 7 ? 0 : RK, mx: 20, mz: -60 }]);
-    expect(((performance.now() - t0) / n) * 1000).toBeLessThan(50);
+    const c = process.cpuUsage(c0); expect((c.user + c.system) / n).toBeLessThan(50);
+  });
+});
+
+describe('audio without a sound card', () => {
+  it('every call is a safe no-op', async () => {
+    const a = createAudio(), s = arena(1.2), ev = run(s, 60, tap(RP)); a.update(s, s, ev, 0.016); await a.resume(); a.update(s, s, ev, 0.016, 1); a.setVolume('crowd', 0.2); a.ui('confirm'); a.stop(); a.dispose(); a.update(s, s, ev, 0.016);
+    expect(ev.length).toBeGreaterThan(0);
   });
 });

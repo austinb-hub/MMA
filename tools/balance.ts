@@ -9,6 +9,8 @@ import { createMatch, stepMatch } from '../src/sim';
 import { TUNE } from '../src/sim/combat';
 import { ROSTER, fightersIn } from '../src/data/roster';
 import { Finish, HitResult, MatchPhase, Region } from '../src/shared/ids';
+import { Btn } from '../src/shared/input';
+import type { InputFrame } from '../src/shared/input';
 import type { MatchState, SimEvent } from '../src/shared/state';
 import { DEGENERATE, strikeName, styled } from './balance-bots';
 import type { Bot, BotTuning } from './balance-bots';
@@ -29,7 +31,8 @@ export function fight(a: number, b: number, botA: Bot, botB: Bot, seed: number, 
   const emit = (e: SimEvent): void => { if (e.type === 'contact') { t.results[e.result]++; if (e.result === HitResult.Clean || e.result === HitResult.Partial) { bump(t.by, strikeName(e.strike)); t.regions[e.region]++; } } };
   while (s.phase !== MatchPhase.Decision && s.phase !== MatchPhase.Over && s.phase !== MatchPhase.Stopped) {
     if (s.phase === MatchPhase.Fighting) { fightTicks++; if (s.grapple.pos !== 0) t.ground++; }
-    stepMatch(s, [botA(s, 0), botB(s, 1)], emit);
+    const ia = botA(s, 0), ib = botB(s, 1);
+    stepMatch(s, flag('standing') ? [noGrab(ia), noGrab(ib)] : [ia, ib], emit);
   }
   while (s.finish === 0 && s.phase !== MatchPhase.Over) stepMatch(s, [{ b: 0, mx: 0, mz: 0 }, { b: 0, mx: 0, mz: 0 }], emit);
   t.fights++; t.min += fightTicks / 3600;
@@ -40,6 +43,8 @@ export function fight(a: number, b: number, botA: Bot, botB: Bot, seed: number, 
   else if (s.winner < 0) t.draw++; else t.dec++;
   return s.winner;
 }
+/** --standing: same fighters, clinch and takedown buttons taped over, to judge the striking alone. */
+const noGrab = (i: InputFrame): InputFrame => ({ b: i.b & ~(Btn.Grapple | Btn.Sub), mx: i.mx, mz: i.mz });
 const cpu = (seed: number, level: number): Bot => { let c: ReturnType<typeof createCpu> | null = null; return (s, me) => (c ??= createCpu(me as 0 | 1, level as Level, seed)).think(s); };
 const pc = (a: number, b: number): string => `${((100 * a) / Math.max(1, b)).toFixed(0)}%`;
 export function report(name: string, t: Tally): void {
