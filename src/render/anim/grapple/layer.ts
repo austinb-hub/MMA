@@ -11,6 +11,7 @@ import type { FView, FighterAnim } from '../fighter';
 import { FL, Goals, HUNCH } from '../goals';
 import { type Frame, PairPlayer, type PairKeyGoals, toWorld } from '../pair';
 import { Blows } from './blows';
+import { Effort } from './effort';
 import { type PoseStore, poseStore } from './poseStore';
 import { POSES, POSES_UP, SUBS, SUBS_AT, clipFor } from './poses';
 
@@ -23,7 +24,7 @@ const X = v3(), Q: Quat = q4(), Q2: Quat = q4(), B = v3();
 
 export class GrappleLayer {
   private readonly pp: PairPlayer; private readonly stand: [Goals, Goals] = [new Goals(), new Goals()]; private readonly fs: Frame = { x: 0, z: 0, yaw: 0 }; private readonly fe: Frame = { x: 0, z: 0, yaw: 0 }; 
-  private strain = 0; /** how far the top man has postured up */ private up = 0; private dt = 1 / 60; private was = false; private readonly blows = [new Blows(), new Blows()];
+  /** how far the top man has postured up */ private up = 0; private dt = 1 / 60; private was = false; private readonly blows = [new Blows(), new Blows()];
   private readonly store: PoseStore;
   constructor(private readonly f: [FighterAnim, FighterAnim]) { this.store = poseStore(f[0].rig, f[1].rig); this.pp = new PairPlayer([f[0].solver, f[1].solver], [f[0].g, f[1].g], this.store.cache); }
   /** For the checks: poses that had to be solved in the middle of a frame. */ get late(): number { return this.pp.late; }
@@ -69,20 +70,14 @@ export class GrappleLayer {
     const u = POSES_UP[g.pos as Pos], want = u ? smooth(0.6, 0.15, g.pressure) : 0; // he only sits up when he has stopped driving his weight in
     this.up += (want - this.up) * (1 - Math.exp(-this.dt * 5)); const k = u && this.up > 0.01 ? pp.key('', u, g.top, m) : null; this.away = k && this.up > 0.5 ? k : null; if (k) pp.mix(from, this.fs, k, this.fs, smooth(0, 1, this.up)); else pp.mix(from, this.fs, from, this.fs, 0);
   }
-  /** Weight, posture and strain on top of the authored pose. */
+  /** Posture and work on top of the authored pose: see effort.ts for the work. */
   private flesh(s: MatchState, dt: number, v: [FView, FView], moving: boolean, p: number): void {
-    const g = s.grapple, work = moving ? 0.6 + 0.6 * Math.abs(g.contest) : g.sub.id ? 0.35 + 0.6 * g.sub.danger + 0.3 * g.sub.defense : 0.22 + 0.25 * g.pressure; this.strain += (work - this.strain) * Math.min(1, dt * 6);
-    for (let i = 0; i < 2; i++) {
-      const G = this.f[i].g, top = i === g.top, t = v[i].tick / 60, k = this.f[i].rig.k, q = this.strain * (top ? 0.8 : 1.15) * (0.6 + 0.4 * v[i].s.stamina), ph = i * 2.4; // two men never strain in time
-      const n = (f: number, o: number): number => Math.sin(t * f + o + ph) * 0.55 + Math.sin(t * f * 1.83 + o * 2.1 + ph) * 0.45, quiver = this.strain > 0.7 ? Math.sin(t * 47 + ph) * 0.0025 * (this.strain - 0.7) : 0;
-      G.pelvis[0] += (0.016 * n(3.1, 0) + quiver) * q * k; G.pelvis[2] += 0.016 * n(2.6, 1.3) * q * k; G.pelvis[1] += 0.008 * n(3.7, 2) * q * k - (top && !POSITIONS[g.pos].standing ? 0.04 * g.pressure : 0);
-      const tilt = (o: Quat, ax: number, ay: number, az: number): void => { vset(X, ax, ay, az); const l = Math.hypot(ax, ay, az); if (l < 1e-5) return; vset(X, ax / l, ay / l, az / l); qrot(X, o, X); qaxis(Q, X[0], X[1], X[2], l); qmul(Q2, Q, o); o.set(Q2); };
-      tilt(G.pelvisQ, 0.05 * n(2.3, 0.4) * q, 0.05 * n(1.9, 3) * q, 0); tilt(G.chestQ, 0.06 * n(2.9, 0.7) * q, 0.07 * n(2.2, 2.2) * q, 0.05 * n(2.6, 4) * q); tilt(G.headQ, 0.06 * n(2.1, 5) * q, 0.09 * n(1.7, 1) * q, 0);
-      // broken posture folds a man, good frames open him
-      if (!POSITIONS[g.pos].neutral) { const po = top ? (isGuardLike(g.pos) ? -g.posture * 0.16 : -0.06 * (1 - g.pressure)) : -g.posture * 0.08; if (!moving || p < 0.5) { tilt(G.chestQ, top ? po : -po, 0, 0); G.d[HUNCH] += top ? po * 0.4 : 0; } }
-      for (let h = 0; h < 2; h++) { G.pole[h][0] += 0.12 * n(2.4, h * 3) * q; G.pole[h][2] += 0.12 * n(2.8, h * 2 + 1) * q; }
+    const g = s.grapple; if (!POSITIONS[g.pos].neutral && (!moving || p < 0.5)) for (let i = 0; i < 2; i++) { // broken posture folds a man, good frames open him
+      const G = this.f[i].g, top = i === g.top, po = (top ? (isGuardLike(g.pos) ? -g.posture * 0.16 : -0.06 * (1 - g.pressure)) : g.posture * 0.08) * (moving ? 1 - smooth(0.2, 0.5, p) : 1); vset(X, 1, 0, 0); qrot(X, G.chestQ, X); qaxis(Q, X[0], X[1], X[2], po); qmul(Q2, Q, G.chestQ); G.chestQ.set(Q2); if (top) G.d[HUNCH] += po * 0.4;
     }
+    this.effort.apply(s, this.f, v, dt, moving, p); this.pp.nudge = this.effort.nudge;
   }
+  private readonly effort = new Effort();
   /** Where the ball of each foot belongs in the pose they are heading for: [x, z, yaw]. */
   private spots(G: Goals, R: FighterAnim['rig']): [number, number, number][] { return [0, 1].map((j) => { const l = FL + j, t = R.id[j ? 'toeR' : 'toeL'] * 3, a = R.leg[j].end * 3; vset(X, R.rest[t] - R.rest[a], 0, R.rest[t + 2] - R.rest[a + 2]); qrot(X, G.q[l], X); vset(B, 0, 0, 1); qrot(B, G.q[l], B); return [G.pos[l][0] + X[0], G.pos[l][2] + X[2], Math.atan2(B[0], B[2])]; }); }
   /** Coming together the standing layer walks: this is where to. Known from the second frame on. */
@@ -92,13 +87,13 @@ export class GrappleLayer {
     const g = s.grapple, exit = moving && g.to === Pos.None, there = moving && !exit ? g.to : g.pos, here = POSITIONS[g.pos].standing && (!moving || exit || POSITIONS[g.to].standing); for (const f of this.f) { f.solver.plant.fill(false); f.walks = false; } this.ahead[0] = this.ahead[1] = null; if (!here) { this.pp.feet = null; return; }
     if (entry) { const to = this.base(there as Pos, g.toTop, g.toSide)!; for (let i = 0; i < 2; i++) { toWorld(to.by[i].g, this.fe, this.tmp); this.ahead[i] = this.spots(this.tmp, this.f[i].rig); } }
     this.pp.feet = [0, 1].map((i) => {
-      const f = this.f[i], G = f.g, R = f.rig, over = this.spots(G, R), up = [0, 1].map((j) => G.pos[FL + j][1] > 0.2 * R.k && !(entry || exit) || (entry || exit) && f.feet.f[j].held), a = v[i].s.action; f.walks = true;
+      const f = this.f[i], G = f.g, R = f.rig, over = this.spots(G, R), sh = this.effort.shift[i], up = [0, 1].map((j) => G.pos[FL + j][1] > 0.2 * R.k && !(entry || exit) || (entry || exit) && f.feet.f[j].held), a = v[i].s.action; f.walks = true; for (const q of over) { q[0] += sh[0]; q[1] += sh[2]; }
       if (!entry && !exit) { f.feet.over = over; for (let j = 0; j < 2; j++) if (f.feet.f[j].held !== up[j]) f.feet.hold(j, up[j]); f.feet.update(dt, v[i].x, v[i].z, v[i].yaw, 0, 0, 0, f.spot, 0.5, 0.2, [v[i].s.body.leftLeg, v[i].s.body.rightLeg], [0.12, 0.12], a.kind === 1 && a.strike >= 28); f.feet.over = null; }
       return [0, 1].map((j) => (up[j] ? null : (o: Goals): void => { const q = f.feet.f[j]; o.pos[FL + j].set(q.ankle); o.q[FL + j].set(q.q); o.d[15 + (FL + j) * 11 + 10] = 1; f.solver.plant[j] = q.down; }));
     });
   }
   private readonly tmp = new Goals();
   /** Called when nobody is holding anybody. */
-  rest(): void { if (this.was) { this.pp.forget(); this.at = -1; this.hold = null; this.away = null; this.up = 0; for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.strain = 0; this.pp.feet = null; } }
+  rest(): void { if (this.was) { this.pp.forget(); this.at = -1; this.hold = null; this.away = null; this.up = 0; for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.effort.forget(); this.pp.feet = null; } }
 }
 const isGuardLike = (p: Pos): boolean => p === Pos.FullGuard || p === Pos.ClosedGuard || p === Pos.HalfGuard || p === Pos.ButterflyGuard;

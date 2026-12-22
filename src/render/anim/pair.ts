@@ -163,7 +163,7 @@ export class PairPlayer {
   finish(top: number, passes = 3, dt = 0): void {
     const S = this.s, G = this.out, P = this.press; void top;
     for (let i = 0; i < 2; i++) { S[i].trunk(G[i]); S[i].caps.update(); }
-    const aim = (i: number): void => { this.aim(i); for (let s = 0; s < 2; s++) if (this.feet?.[i][s]) this.feet[i][s]!(G[i]); roomy(G[i], S[i]); }, u = this.u;
+    const aim = (i: number): void => { this.aim(i); if (this.nudge) for (let l = 0; l < 4; l++) { const n = this.nudge[i][l]; if (n[0] || n[1] || n[2]) { vadd(G[i].pos[l], G[i].pos[l], n); if (l >= FL && G[i].pos[l][1] < 0.06) G[i].pos[l][1] = 0.06; } } for (let s = 0; s < 2; s++) if (this.feet?.[i][s]) this.feet[i][s]!(G[i]); roomy(G[i], S[i]); }, u = this.u;
     for (let i = 0; i < 2; i++) { aim(i); S[i].led.fill(true); S[i].limbs(G[i], S[1 - i].caps); for (let l = 0; l < 4; l++) this.tight[i][l] = l >= FL && this.feet?.[i][l - FL] ? 1 : firmness(this.wa[i].hold[l], l, this.wa[i].g.pos[l]) * (1 - u) + firmness(this.wb[i].hold[l], l, this.wb[i].g.pos[l]) * u; }
     P.play(G, aim, this.tight, dt);
     for (let p = 1; p < passes; p++) for (let i = 0; i < 2; i++) { aim(i); this.bend(G[i], P, i, S[i]); S[i].limbs(G[i], S[1 - i].caps); }
@@ -172,6 +172,7 @@ export class PairPlayer {
   private readonly tight = [[0, 0, 0, 0], [0, 0, 0, 0]];
   /** A man who has leaned into a blow, taken back out of the man he hits. */
   clear(i: 0 | 1): number { return this.press.clear(i, this.out[i]); }
+  /** Metres added to each hand and foot after it has been aimed (grapple/effort.ts). */ nudge: readonly (readonly Vec[])[] | null = null;
   /** Overrides for planted feet: [fighter][foot] writes the foot goal after grips are aimed. */
   feet: (((g: Goals) => void) | null)[][] | null = null;
   /**
