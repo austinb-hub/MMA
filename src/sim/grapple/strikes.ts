@@ -48,6 +48,8 @@ const LEVERAGE: readonly number[] = (() => {
   return t;
 })();
 
+/** Chance that a clean, uncovered head shot from on top finds the button. */
+const FINISHING: readonly number[] = (() => { const t: number[] = new Array(P.COUNT).fill(0.05); t[P.Mount] = 0.16; t[P.BackMount] = 0.16; t[P.KneeOnBelly] = 0.12; t[P.SeatedFence] = 0.1; t[P.HalfGuard] = 0.08; return t; })();
 const tm: Timing = { startup: 0, active: 0, recovery: 0 };
 export function startStrike(s: MatchState, who: number, id: S, power: number, emit: Emit): void {
   const f = s.fighters[who], a = f.action, d = STRIKES[id];
@@ -123,6 +125,8 @@ function land(s: MatchState, who: number, emit: Emit): StrikeOutcome {
   opts.result = missed ? HitResult.Slipped : undefined; opts.x = a.tx; opts.y = a.ty; opts.z = a.tz;
   opts.unseen = g.pos === P.BackMount || g.pos === P.BackControl || g.pos === P.RearStanding;
   opts.dx = undefined; opts.dy = undefined; opts.dz = undefined;
+  // Room to load up over a pinned head: this is where fights end on the floor.
+  opts.flush = !st && top && def < 0.3 ? FINISHING[g.pos] * (1.2 - g.pressure) : undefined;
   if (!st && top) { const sx = dsin(f.yaw) * 0.3, sz = dcos(f.yaw) * 0.3; opts.dx = sx; opts.dz = sz; opts.dy = -0.954; }
   if (d.limb >= Limb.LeadLeg && d.zone === Zone.Legs) opts.side = undefined;
   const out = missed ? StrikeOutcome.None : applyStrike(s, who, a.strike, opts, emit);

@@ -24,8 +24,8 @@ export const ST = {
   /** Grip must be still this long before a squeeze bites. */
   set: 5,
   tighten: 0.0068, loosen: 0.0008, strain: 0.003,
-  escape: 0.0112, leak: 0.0014,
-  commitGood: 0.165, commitBad: 0.09, commitCd: 42,
+  escape: 0.0125, leak: 0.0014,
+  commitGood: 0.185, commitBad: 0.09, commitCd: 42,
   finishing: 0.72,
 };
 /** Attacker's edge in a submission, -1..1 or so. */
