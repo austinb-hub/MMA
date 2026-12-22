@@ -27,16 +27,17 @@
 - Judging, doctor and referee thresholds were set by reasoning and CPU fights, not compared with real scorecards.
 
 ## Animation and picture (A3)
-- Frame rate on a real GPU is unmeasured: every picture came from headless Chromium with software rendering. The budget was held by counts only (45 to 56 draw calls and about 240,000 to 266,000 triangles at medium).
-- Weapon to target at contact: under 1 cm for 188 of 248 fighter and strike pairs. The worst are spinning backfists and elbows (up to 11 cm) and Kobakhia's lead knee (9 cm).
-- Spinning strikes push the striker's own limbs into each other by up to 17 cm, and spinning elbows overlap the opponent by up to 17 cm.
-- Fast limb snaps remain: an arm up to 68 and a leg up to 93 degrees in one tick in the strike audit (Vaskelis's spinning heel kick), a leg up to 87 degrees in half guard and kneebar changes.
-- Body overlap in grapple transitions reaches about 16 cm (half guard to side control is the worst seen).
-- Faces do not talk or change expression beyond jaw, lids, brow and lips, and eyes look staring from straight in front.
-- Close up, hair edges show a dot pattern and long shorts have slightly ragged hems. Cornrows merge into one dark cap at broadcast distance.
-- A knocked-out body passes through some contorted shapes in the first half second of the fall. It is not solved against the winner or the referee, who can stand inside its legs.
+Brought up to date by animation QA (phase 3). Numbers: `tools/assets/check.ts`, `tools/probe/contact.ts`, `falls.ts`, `framing.ts`, `transfer.ts`.
+- Frame rate on a real GPU is unmeasured, and nothing was seen moving: all judgement is from numbers, stills and film strips in headless Chromium or Node with software rendering. Counts at medium: 41 to 42 draw calls and 196,000 to 213,000 triangles (two pairs, standing).
+- Standing blows: 0.8% of contacts in CPU fights are still more than 10 cm from the body as drawn, up to 21 cm: teeps at the end of their range (over 1.5 m apart).
+- Spinning elbows overlap the opponent by up to 15 cm, and spinning heel kicks the striker's own body by up to 15 cm. An arm still turns up to 84 degrees in one tick (rear uppercuts), a leg up to 52.
+- Hips travel 21 to 32 cm into a round kick; the motion capture has about 45. Lead-hand punches turn hips and shoulders less than the capture, partly because our men start more side-on.
+- Falls: an arm turns over 100 degrees in one tick in 6 of 88 knockdowns and knockouts. Some knocked-out men come to rest folded over their own knees. A body can still overlap the winner or the referee by up to 15 cm.
+- Raised arms: the shoulders no longer break into facets, but chest and flank look very broad. The skin beside the armpit still folds.
+- Faces do not talk. The beard is a separate shell and does not follow the lips, so bearded mouths move less than half as far.
+- Hair close up: dark hair still meets the forehead with strong contrast. Seen at all three quality levels at broadcast distance only.
+- Fence flex was not judged: the one picture taken does not show whether it moves.
 - The crowd is painted cards. Nobody but the referee is in the cage: no cornermen, doctor or ring announcer is modelled.
-- `tests/unit/render-anim.test.ts` now holds what was reached (10 cm, 12.5 cm spinning, 32 degrees of trunk a tick), which still guards against regressions, not against ugliness.
 
 ## Found or left open at integration (phase 2)
 Numbers are from `tools/probe` and `tools/assets/fight.ts audit` on 22 December.
@@ -45,7 +46,7 @@ Numbers are from `tools/probe` and `tools/assets/fight.ts audit` on 22 December.
 - Knockdowns: 1.6 to 1.7 a fight in CPU fights, several times the real rate. Flash knockdowns are common and most are survived.
 - A duck drops the head 44 cm in five ticks (about 5 m/s). It has to beat a nine-tick jab, but it reads as a snap.
 - The whoosh of a strike is scheduled from the technique's nominal startup, not the resolved one, and still sounds when the strike is feinted.
-- `ActionKind.CatchKick`, `Sprawl` and `Taunt` are never set by any code, and `Stumble` did not occur once in 144 CPU fights.
+- `ActionKind.CatchKick` and `Taunt` are never set by any code. (`Stumble` and `Sprawl` are, since phase 3.)
 - Checks, parries and catches are 3% of contacts; `Miss` never appears as a contact event (a clean miss emits nothing), so nothing but the swing is heard for it.
 
 ### Grappling
@@ -53,14 +54,6 @@ Numbers are from `tools/probe` and `tools/assets/fight.ts audit` on 22 December.
 - Leg and trunk snaps in transitions remain: knee to the body from side control 142 degrees, half guard to side control 99, rear trip to back mount 81 (leg) and 32 (trunk), take the back from half guard 77.
 - Bodies overlap by 17 to 20 cm in half guard to back control, scramble to side control, the omoplata, and underhook get-ups.
 - The CPU does not use a third of the position graph (see `docs/AI.md`); those routes are covered only by the scripted unit tests.
-
-### Animation and picture
-- Drawn weapon to drawn body at contact, CPU fights: median 2.6 cm standing and under 1 cm in the clinch and on the floor, but 7% of standing and 12% of grappling contacts are still more than 10 cm apart. Worst: teeps at the end of their range (hips still jump on the landing frame when the target is over 1.45 m away), knees to the thigh in the clinch, elbows on the floor, body hooks and body jabs (11 to 12 cm typical).
-- The referee is still inside one of the two side-on camera lines 14% of standing time; the renderer then fades him with a screen-door pattern, which is visible as a pattern.
-- With both arms raised the shoulders still deform badly; the celebration pose was lowered to arms wide to hide it.
-- When the fight is over (`Over`) the broadcast camera can end up outside the fence. The results screen covers it in the game.
-- Switching stance does not move a foot for 8 to 10 ticks after the press.
-- Nothing here was seen moving: every judgement of animation is from film strips and stills at 1 to 15 tick intervals, software-rendered.
 
 ### Overall and performance
 - Animation costs about 1 ms of processor time a frame while grappling and 0.2 standing (`tools/perf/anim.ts --ahead`, busy machine). Frame rate on a GPU is still unmeasured.

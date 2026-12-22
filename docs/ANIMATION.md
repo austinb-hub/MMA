@@ -18,6 +18,10 @@ Owner: Agent 3. Code in `src/render`, asset pipeline in `tools/assets`, output i
 | Falling, lying, getting up | `anim/ragdoll.ts`, `anim/solo.ts` | 17 masses, Verlet at 120 Hz, canvas, fence and opponent collisions, muscle tone from "out" to "putting his hands down"; hips are drawn to where the sim says he is |
 | Referee | `anim/referee.ts` | same footwork; one gesture per `RefSignal` |
 
+Contact: `landOn` (`anim/fighter.ts`) moves the landing point from the simulation's simplified man onto the skin that is drawn, or onto the arms that stopped the blow. A man out of reach steps in (`stepIn`): the lead foot with a punch, the standing foot with a kick; the back foot is dragged up when the hips outrun it. Repeated strikes differ a little (`vary`), drawn from the number thrown, so both players see the same.
+
+`anim/face.ts` runs last, whoever posed the body, and owns lids, brows, mouth, jaw and eyes. Expressions are read from state; blinks and darting eyes are remembered. Falls (`ragdoll.ts`): gravity sets the pace, ties across the joints let go over the first half second, an unconscious man is slid to his spot in one piece and stays as he landed. `MatchAnim.others` lists who else he can land on.
+
 Blow reactions while standing are closed-form damped oscillations of `react.t`, scaled by `react.mag` and pushed along the blow's direction. They are not a simulation; falls are.
 
 ### Solver
@@ -35,7 +39,7 @@ python3 tools/assets/kit.py      # gloves, shorts, sleeves, mouthguard, eyes, ha
 python3 tools/assets/clips.py    # strikes cut from motion capture
 ```
 `MH_DATA` and `CMU_DATA` point at the sources. One shared topology (26,756 triangles, 65 bones). Per-fighter looks live in `shapes.py` and in `src/data/roster.ts` (`physique`, `look`).
-Skinning is dual-quaternion (`gfx/dqs.ts`). Skin (`gfx/fighterMesh.ts`): softened terminator, anatomical relief map, two scales of pores, oil and sweat, exertion flush, swelling as geometry; bruises, cuts and blood are painted from state into one texture per fighter (`gfx/damage.ts`). Hair is shells whose edge comes from a painted density map.
+Skinning is dual-quaternion (`gfx/dqs.ts`). Skin (`gfx/fighterMesh.ts`): softened terminator, anatomical relief map, two scales of pores, oil and sweat, exertion flush, swelling as geometry; bruises, cuts and blood are painted from state into one texture per fighter (`gfx/damage.ts`). Hair is blended shells: length grows from zero at the hairline, density comes from a painted map, opacity follows the path of the eye through the hair.
 
 ## Tools
 | | |
@@ -46,11 +50,14 @@ Skinning is dual-quaternion (`gfx/dqs.ts`). Skin (`gfx/fighterMesh.ts`): softene
 | `npx tsx tools/assets/fight.ts audit --fighters 2,3` | CPU fight, worst moments with tick numbers; `film --at <tick>` shows one; `moves` lists grapples |
 | `npx tsx tools/assets/silhouettes.ts`, `fit.ts` | body shapes; do the clothes fit when he moves |
 | `tools/browser-lock.sh node tools/assets/shot.mjs plan.mjs --sheet out.png` | the real renderer in any situation; `lab('cpu', ticks)` plays a CPU fight with the app's camera cuts |
+| `npx tsx tools/probe/framing.ts` | does the camera keep both men clear of the graphics, over CPU fights |
+| `npx tsx tools/probe/falls.ts --film out.png` | every man knocked down and out from every side |
+| `npx tsx tools/probe/transfer.ts` | hip travel and turn per strike against the motion capture |
 | `npx tsx tools/probe/contact.ts` | at every contact in CPU fights: drawn weapon to drawn body, by technique |
 | `npx tsx tools/probe/latency.ts` | ticks from a press to visible movement |
 
 ## Camera
-`gfx/camera.ts`. Broadcast keeps the local fighter on screen-left and side-on; on the floor it puts the longest body across the picture from whichever side it is already on. The referee is faded out (screen-door, shadows kept) whenever he stands between the lens and the fight. `setCamera('replay')` after a finish plays the last 105 ticks before it and 60 after at half speed from the recorded states, then returns to live.
+`gfx/camera.ts`. Broadcast keeps the local fighter on screen-left and side-on; on the floor it puts the longest body across the picture from whichever side it is already on. Distance and centre are solved from the projected joints so that both men stay inside `SAFE_AREA` (`src/shared/renderer.ts`); the bottom edge is a hard limit. The referee is faded with real transparency (his depth is laid down first), shadow kept, whenever he stands between the lens and the fight. `setCamera('replay')` after a finish plays the last 105 ticks before it and 60 after at half speed from the recorded states, then returns to live.
 
 ## Quality levels
 `LEVELS` in `gfx/renderer.ts`: pixel ratio 1 / 1.25 / 2, shadow map 1024 / 1536 / 2048, hair shells 6 / 10 / 16, crowd half or full. The renderer steps down by itself when frames take longer than 1/48 s for a while, then lowers resolution. It never steps back up by itself.
