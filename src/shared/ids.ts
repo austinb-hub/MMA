@@ -15,7 +15,12 @@ export enum Mode {
 
 export enum ActionKind {
   None = 0, Strike = 1, SwitchStance = 2, Burst = 3, HitReact = 4, Stunned = 5,
-  Parry = 6, CheckKick = 7, CatchKick = 8, Shoot = 9, Sprawl = 10, Stumble = 11, Taunt = 12,
+  Parry = 6, CheckKick = 7,
+  /** Reserved, never set: grappling takes over on the tick a kick is caught, so there is nothing for combat to show. */
+  CatchKick = 8,
+  Shoot = 9, Sprawl = 10, Stumble = 11,
+  /** Reserved, never set: no button for it. */
+  Taunt = 12,
   /** Reaching for a tie-up (combat owns the reach; grappling takes over on contact). */
   TieUp = 13,
 }

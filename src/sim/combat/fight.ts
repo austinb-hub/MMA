@@ -354,7 +354,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
   if (!downed && frontal && zone === Zone.Legs && va.kind === ActionKind.CheckKick && va.t >= 3 && va.t <= 19 && isKick(d)) opts.result = HitResult.Checked;
   else if (!downed && frontal && fresh && v.guard === Guard.High && PARRYABLE(d) && zone === Zone.Head) opts.result = HitResult.Parried;
   else if (!downed && frontal && fresh && v.guard === Guard.Low && zone === Zone.Body && isKick(d) && !d.spinning) opts.result = HitResult.Caught;
-  else if (h.vol === Vol.Shoulders) { opts.defended = 0.8; opts.zone = Zone.Head; }
+  else if (h.vol === Vol.Shoulders) { if (!frontal) return; opts.defended = 0.8; opts.zone = Zone.Head; } // a shoulder rolled into it is a block; the back of one is just a miss
   else {
     opts.defended = coverage(s, victim, d, zone, side, bearing);
     if (zone === Zone.Body && va.kind === ActionKind.CheckKick && isKick(d) && frontal) opts.defended = Math.max(opts.defended, 0.55);

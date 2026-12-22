@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createAudio } from '../../src/audio';
+import { SwingCues, swingTick } from '../../src/audio/cues';
 import { createMatch, stepMatch } from '../../src/sim';
 import { STANDING_STRIKES, STRIKES, STRIKE_MAP, StrikeOutcome, applyStrike, knockDown, legGone, mobility, rangeScale, recoverBetweenRounds, resolveStrikeTiming, spendStamina } from '../../src/sim/combat';
-import { ActionKind, HitResult, MatchPhase, Mode, Region, Stance, StrikeId } from '../../src/shared/ids';
+import { ActionKind, HitResult, MatchPhase, Mode, Region, Spot, Stance, StrikeId } from '../../src/shared/ids';
 import { Btn } from '../../src/shared/input';
 import type { InputFrame } from '../../src/shared/input';
 import type { MatchState, SimEvent } from '../../src/shared/state';
@@ -176,6 +177,53 @@ describe('defence', () => {
   });
 });
 
+describe('phase 3: what QA found', () => {
+  const contact1 = (s: MatchState, n: number, a: Script, b: Script): Contact | undefined => contacts(run(s, n, a, b))[0];
+  it('guard comes up as soon as a hand could have thrown again, not when the whole punch is over', () => {
+    let at = -1; const full = STRIKES[StrikeId.Cross].startup + STRIKES[StrikeId.Cross].active + STRIKES[StrikeId.Cross].recovery;
+    const q = arena(1.15); run(q, 60, (t) => (t === 0 ? { b: RP, mx: 0, mz: 0 } : t >= 13 ? { b: G, mx: 0, mz: 0 } : IDLE), idle, (st) => { if (at < 0 && st.fighters[0].guard) at = st.tick; return at > 0; });
+    expect(at).toBeGreaterThan(12); expect(at).toBeLessThan(full - 6);
+    const k = arena(2.6); let kick = -1; run(k, 120, (t) => (t === 0 ? { b: RK | P, mx: 0, mz: 0 } : t >= 13 ? { b: G, mx: 0, mz: 0 } : IDLE), idle, (st) => { if (kick < 0 && st.fighters[0].guard) kick = st.tick; return kick > 0; });
+    expect(kick).toBeGreaterThan(at + 20); // a head kick has to come back first
+  });
+  it('pressing guard after a queued strike cancels it; a kick pressed under guard stays a check', () => {
+    const s = arena(1.4), ev = run(s, 60, (t) => (t === 0 ? { b: RP, mx: 0, mz: 0 } : t === 14 ? { b: RP, mx: 0, mz: 0 } : t >= 16 ? { b: G, mx: 0, mz: 0 } : IDLE));
+    expect(ev.filter((e) => e.type === 'strike' && e.who === 0)).toHaveLength(1);
+    const c = arena(1.4); run(c, 3, (t) => ({ b: t === 0 ? G : G | LK, mx: 0, mz: 0 })); expect(c.fighters[0].action.kind).toBe(ActionKind.CheckKick);
+  });
+  it('Disengage while free is a sprawl, and it helps against a shot', () => {
+    const s = arena(1.8); run(s, 8, tap(Btn.Disengage)); expect(s.fighters[0].action.kind).toBe(ActionKind.Sprawl); expect(s.fighters[0].hy).toBeLessThan(-0.25);
+    const edge = (sprawl: boolean): number => { let sum = 0; for (let i = 0; i < 30; i++) { const m = arena(1.3, 2, 0, i * 7 + 1); run(m, 20, tap(Btn.Grapple | B, 6), sprawl ? tap(Btn.Disengage, 3) : idle, (st) => st.grapple.pos !== 0); expect(m.grapple.pos).not.toBe(0); sum += m.grapple.edge; } return sum / 30; };
+    expect(edge(true)).toBeLessThan(edge(false) - 0.2);
+  });
+  it('a badly rocked man can lose his legs and stay up, carried the way he was hit', () => {
+    let stumbled = 0; for (let i = 0; i < 80; i++) { const s = arena(1, 0, 1, i); applyStrike(s, 0, StrikeId.Overhand, { boost: 1.75, flush: 0 }, () => {}); const v = s.fighters[1]; if (v.action.kind !== ActionKind.Stumble) continue; stumbled++; const z = v.z; run(s, 20, idle); expect(v.mode).toBe(Mode.Standing); expect(v.z).toBeGreaterThan(z + 0.05); }
+    expect(stumbled).toBeGreaterThan(10);
+  });
+  it('a favourite is remembered through a pause, and variety wears the memory down', () => {
+    const s = arena(3); run(s, 1500, (t) => ({ b: t % 250 === 0 ? RK | X : 0, mx: 0, mz: 0 }), hold(0, -127, 60)); const spam = s.fighters[0].repeatN; expect(spam).toBeGreaterThanOrEqual(2);
+    const m = arena(3); run(m, 1500, (t) => ({ b: t % 250 === 0 ? RK | X : t % 125 === 0 ? RP : 0, mx: 0, mz: 0 }), hold(0, -127, 60)); expect(m.fighters[0].repeatN).toBeLessThan(spam);
+  });
+  it('a parried man is open: the answer comes sooner and harder', () => {
+    const at = (parry: boolean): number => { const s = arena(1.15); let n = -1; run(s, 60, tap(RP), (t) => (t >= 7 && t < 14 ? { b: parry ? G : 0, mx: 0, mz: 0 } : t === 17 ? { b: RP, mx: 0, mz: 0 } : IDLE), (st) => { const a = st.fighters[1].action; if (a.kind === ActionKind.Strike) n = a.startup; return n >= 0; }); return n; };
+    expect(at(true)).toBeLessThan(at(false));
+  });
+  it('nothing is blocked from behind', () => {
+    for (const b of [LP, RP, LP | M, RK | P, RK | M | P]) for (let i = 0; i < 12; i++) { const s = arena(1.2, 0, 1, i * 9 + 1); s.fighters[1].yaw = 0.15; const c = contact1(s, 40, tap(b), hold(G)); if (c && s.tick < 30) expect(c.result, String(b)).not.toBe(HitResult.Blocked); }
+  });
+  it('marks are left where the blows arrive: the arm that blocked, the side a hook came round, the shin that was checked', () => {
+    const s = arena(1.1); for (let i = 0; i < 6; i++) { s.fighters[1].action.kind = 0; applyStrike(s, 0, StrikeId.RearHook, { side: -1, defended: 0.75 }, () => {}); }
+    const v = s.fighters[1]; expect(v.bruises[Spot.LeftForearm]).toBeGreaterThan(0.05); expect(v.bruises[Spot.RightForearm]).toBe(0); expect(v.bruises[Spot.LeftEye] + v.bruises[Spot.LeftCheek] + v.bruises[Spot.LeftEar] + v.bruises[Spot.Mouth]).toBeGreaterThan(0.02);
+    const left = [Spot.LeftEye, Spot.LeftCheek, Spot.LeftEar], right = [Spot.RightEye, Spot.RightCheek, Spot.RightEar], sum = (f: { bruises: number[] }, k: number[]): number => k.reduce((x, q) => x + f.bruises[q], 0); let l = 0, r = 0;
+    for (let i = 0; i < 40; i++) { const m = arena(0.95, 0, 1, i * 5 + 2); run(m, 40, tap(LP | M)); l += sum(m.fighters[1], left); r += sum(m.fighters[1], right); } expect(r).toBeGreaterThan(l * 5); // a lead hook from an orthodox man lands on the other man's right side
+    const c = arena(1.2, 0, 1, 3); applyStrike(c, 0, StrikeId.RearLowKick, { result: HitResult.Checked }, () => {}); expect(c.fighters[0].bruises[Spot.RightCalf]).toBeGreaterThan(0); expect(c.fighters[0].body.rightLeg).toBeGreaterThan(c.fighters[1].body.leftLeg);
+  });
+  it('a head never moves faster than a neck can move it, and a clean miss near a man is reported', () => {
+    for (const [mx, mz] of [[0, 0], [0, 127], [-127, 0], [127, 127]]) { const s = arena(2.5); let p = [0, 0, 0], v0 = 0; run(s, 60, (t) => (t < 14 ? { b: H, mx, mz } : IDLE), idle, (st) => { const f = st.fighters[0], q = [f.hx, f.hy, f.hz], v = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) * 60; expect(v).toBeLessThan(4.2); expect(Math.abs(v - v0)).toBeLessThan(2.2); p = q; v0 = v; return false; }); }
+    const s = arena(1.95), ev = contacts(run(s, 60, tap(RP))); expect(ev.map((e) => e.result)).toEqual([HitResult.Miss]); expect(contacts(run(arena(4), 60, tap(RP)))).toHaveLength(0);
+  });
+});
+
 describe('footwork', () => {
   it('has mass: it takes time to get going, back is slower than forward, heavyweights slower than lightweights', () => {
     const reach = (mx: number, mz: number, a: number, n: number): number => { const s = arena(5, a, a === 0 ? 1 : 5), x0 = s.fighters[0].x, z0 = s.fighters[0].z; run(s, n, hold(0, mx, mz)); return Math.hypot(s.fighters[0].x - x0, s.fighters[0].z - z0); };
@@ -270,6 +318,20 @@ describe('no broken states', () => {
     const s = arena(1.2); const c0 = process.cpuUsage(); let n = 0; // CPU time, because the machine is shared
     for (; n < 20000 && s.phase === MatchPhase.Fighting; n++) stepMatch(s, [{ b: n % 3 ? 0 : LP, mx: 80, mz: 40 }, { b: n % 40 < 20 ? G : n % 7 ? 0 : RK, mx: 20, mz: -60 }]);
     const c = process.cpuUsage(c0); expect((c.user + c.system) / n).toBeLessThan(50);
+  });
+});
+
+describe('swing sounds', () => {
+  const heard = (a: Script): number => { const s = arena(1.6), c = new SwingCues(); let n = 0; for (let t = 0; t < 70; t++) { stepMatch(s, [a(t, s), IDLE]); n += c.step(s).length; } return n; };
+  it('a thrown strike is heard once, a pulled one not at all, whenever it is pulled', () => {
+    for (const b of [LP, RP, RK, RK | P, LK | M]) {
+      expect(heard(tap(b))).toBe(1);
+      for (let at = 1; at < 20; at++) { const s = arena(1.6), c = new SwingCues(); let n = 0, pulled = false; for (let t = 0; t < 70; t++) { const was = s.fighters[0].action.kind; stepMatch(s, [t === 0 ? { b, mx: 0, mz: 0 } : t === at ? { b: Btn.Disengage, mx: 0, mz: 0 } : IDLE, IDLE]); if (t === at && was === ActionKind.Strike && s.fighters[0].action.kind === ActionKind.None) pulled = true; n += c.step(s).length; } expect(n, `${b} pulled at ${at}`).toBe(pulled ? 0 : 1); }
+    }
+  });
+  it('is heard just before the strike arrives and is not repeated by a small correction or a slow frame', () => {
+    expect(swingTick(9)).toBeLessThan(9); expect(swingTick(25)).toBe(21);
+    const s = arena(1.6), c = new SwingCues(); let n = 0; for (let t = 0; t < 30; t++) { stepMatch(s, [tap(RP)(t, s), IDLE]); if (t % 4 === 0) n += c.step(s).length; if (t === 12) { s.tick += 2; n += c.step(s).length; } } expect(n).toBe(1);
   });
 });
 

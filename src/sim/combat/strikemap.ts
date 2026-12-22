@@ -22,7 +22,7 @@ export interface StrikeMapEntry {
 }
 const { LeadPunch: LP, RearPunch: RP, LeadKick: LK, RearKick: RK, Body: B, Mod: M, Power: P, Burst: X } = Btn;
 /** Distances (m) that switch technique, for average-sized fighters. mapStrike() expects distance already divided by range scale. */
-export const ELBOW_RANGE = 0.84, KNEE_RANGE = 1.0, CALF_RANGE = 1.36, SPIN_ELBOW_RANGE = 0.95;
+export const ELBOW_RANGE = 0.84, KNEE_RANGE = 1.0, CALF_RANGE = 1.3, SPIN_ELBOW_RANGE = 0.95;
 
 export const STRIKE_MAP: readonly StrikeMapEntry[] = [
   { button: LP, mods: 0, strike: S.Jab },

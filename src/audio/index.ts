@@ -8,6 +8,7 @@ import { STRIKES } from '../sim/combat';
 import { bark, burst, clapper, fence, horn, impact, makeNoise, makeRoom, scuff, slam, swing, thump } from './synth';
 import type { Bus } from './synth';
 import { createCrowd } from './crowd';
+import { SwingCues } from './cues';
 import type { Crowd } from './crowd';
 
 export type AudioChannel = 'master' | 'crowd' | 'effects' | 'ui';
@@ -30,6 +31,7 @@ export function createAudio(): GameAudio {
   const Ctor = typeof window === 'undefined' ? undefined : window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   const vol: Record<AudioChannel, number> = { master: 0.8, crowd: 0.7, effects: 1, ui: 0.6 };
   let g: Graph | null = null, dead = false;
+  const cues = new SwingCues();
   const stride = [0, 0]; // metres since the last footfall we voiced
 
   const build = (): Graph => {
@@ -63,11 +65,12 @@ export function createAudio(): GameAudio {
         if (voices > 14) break; // a correction can deliver a pile at once; nobody needs to hear all of it
         const who = 'who' in e ? curr.fighters[e.who] : null, pan = who ? panAt(who.x, localIndex) : 0;
         switch (e.type) {
-          case 'strike': { const d = STRIKES[e.strike]; swing(bus, now + d.startup / 90, d.limb >= 2, d.commit, pan); voices++; break; }
           case 'contact': {
             impact(bus, now, STRIKES[e.strike].weapon, e.region, e.result, e.power, panAt(e.x, localIndex)); voices++;
             if (e.result === HitResult.Clean || e.result === HitResult.Partial) { crowd.excite(0.05 + 0.16 * Math.min(1.5, e.power)); if (e.power > 1.05) crowd.react('ooh', Math.min(0.75, 0.25 + 0.25 * e.power)); }
             else crowd.excite(0.03);
+            // A big one that found nothing: the building breathes in.
+            if ((e.result === HitResult.Miss || e.result === HitResult.Slipped) && STRIKES[e.strike].commit > 0.55) crowd.react('ooh', 0.3);
             break;
           }
           case 'rocked': crowd.excite(0.5); crowd.react('roar', 0.5); break;
@@ -85,6 +88,7 @@ export function createAudio(): GameAudio {
           case 'finish': crowd.excite(1); crowd.react('roar', 1); break;
         }
       }
+      for (const i of cues.step(curr)) { const d = STRIKES[curr.fighters[i].action.strike]; swing(bus, now, d.limb >= 2, d.commit, panAt(curr.fighters[i].x, localIndex)); }
       for (let i = 0; i < 2; i++) {
         const f = curr.fighters[i], sp = Math.hypot(f.vx, f.vz), heavy = curr.weightClass === WeightClass.Heavyweight, pan = panAt(f.x, localIndex);
         if (f.mode === Mode.Standing && curr.grapple.pos === 0) {
@@ -105,7 +109,7 @@ export function createAudio(): GameAudio {
       if (kind === 'move') burst(a.ui, { at: t, type: 'bandpass', freq: 1500, q: 2, gain: 0.14, decay: 0.006, wet: 0 });
       else { thump(a.ui, t, kind === 'confirm' ? 170 : 130, kind === 'confirm' ? 90 : 60, 0.4, 0.035, 0, 0.1); burst(a.ui, { at: t, type: 'bandpass', freq: kind === 'confirm' ? 1200 : 700, q: 0.8, gain: 0.25, decay: 0.014, wet: 0.1 }); }
     },
-    stop() { if (!g) return; const t = g.ctx.currentTime; for (const b of g.breath) b.gain.gain.setTargetAtTime(0, t, 0.05); stride[0] = stride[1] = 0; },
+    stop() { if (!g) return; const t = g.ctx.currentTime; for (const b of g.breath) b.gain.gain.setTargetAtTime(0, t, 0.05); stride[0] = stride[1] = 0; cues.reset(); },
     dispose() { dead = true; const c = g?.ctx; g = null; if (c && c.state !== 'closed') void c.close(); },
   };
 }
