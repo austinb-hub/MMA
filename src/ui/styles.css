@@ -85,8 +85,8 @@ div + div > .fit { margin-left: auto; }
 @keyframes slide { from { transform: translateX(var(--from, -3rem)); opacity: 0; } }
 
 /* --- a man standing beside a plain screen */
-.beside { position: absolute; z-index: -1; right: 0; top: 0; bottom: 0; width: 30rem; background: radial-gradient(ellipse 13rem 1.1rem at 58% calc(100% - 2.3rem), rgb(24 35 52 / 0.32), transparent 70%), radial-gradient(ellipse 22rem 34rem at 58% 52%, rgb(255 255 255 / 0.6), transparent 72%); }
-.beside .preview { inset: 1.2rem 0 0.9rem; left: 4.8rem; height: auto; width: auto; }
+.beside { position: absolute; z-index: -1; right: 0; top: 0; bottom: 0; width: 30rem; background: radial-gradient(ellipse 13rem 1.1rem at 61% calc(100% - 4.3rem), rgb(24 35 52 / 0.32), transparent 70%), radial-gradient(ellipse 22rem 34rem at 61% 52%, rgb(255 255 255 / 0.6), transparent 72%); }
+.beside > div { position: absolute; inset: 1.4rem 0 1.2rem 6.6rem; }
 @media (max-aspect-ratio: 5/4) { .beside { display: none; } }
 
 /* --- fighter select */
@@ -169,7 +169,7 @@ input[type='range']::-moz-range-thumb { width: 0.7rem; height: 1.8rem; backgroun
 .moves td { padding: 0.24rem 0.5rem 0.24rem 0; border-bottom: 0.06rem solid var(--canvas-worn); font-size: 0.92rem; vertical-align: middle; }
 .moves td:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
 
-.lobby { display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; max-width: 64rem; }
+.lobby { display: grid; grid-template-columns: 1fr 1fr; gap: 2.6rem; max-width: 53rem; }
 .roomcode { font-size: 6rem; font-weight: 900; font-stretch: 118%; letter-spacing: 0.04em; line-height: 1; }
 .seats { display: grid; gap: 0.6rem; }
 .seat { background: var(--chalk); padding: 0.9rem 1rem; border-left: 0.5rem solid var(--blue); display: flex; justify-content: space-between; gap: 1rem; }
