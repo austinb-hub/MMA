@@ -5,7 +5,7 @@
  */
 import { Move as M, Pos as P } from '../../../../shared/ids';
 import type { BodyPose, PairClip, PairKey, PairPose } from '../poseSpec';
-import { L, edit, flip, move, opp, pair, spin, tweak, turn } from './dsl';
+import { L, edit, move, opp, pair, tweak, turn } from './dsl';
 import type { Edit } from './dsl';
 import { POSES } from './positions';
 import { crouch, fours, kneel, landing, lunge, onSide, sit, supine, topple } from './postures';
@@ -17,7 +17,6 @@ const clip = (by: 'top' | 'bottom', ...ks: K[]): PairClip => ({ by, keys: ks.map
 /** Body faces -Z and stands / kneels at z. */
 const back = (b: BodyPose, z: number, x = 0, y = 0): BodyPose => move(b, Math.PI, x, y, z);
 const at = (b: BodyPose, x: number, z: number, yaw = 0, y = 0): BodyPose => move(b, yaw, x, y, z);
-const both = (h: 'hL' | 'hR', l: ReturnType<typeof L>): Edit => ({ [h]: l });
 
 // ------------------------------------------------------------------------------------------------ shared pieces
 /** He is being driven or tipped over backward: facing -Z, falls toward +Z. */
@@ -51,7 +50,7 @@ const shootKey: PairPose = pair(
   edit(at(lunge, 0.02, -0.72), { p: [[0.02, 0.58, -0.74], [0, -0.35, 1], [0, 1, 0.7]], c: [[0, -0.55, 1], [0.1, 0.85, 0.85]], look: [0, 0.3, 1], hL: L([0.26, 0.55, -0.2], [0.8, -0.5, 0], 'open'), hR: L([-0.26, 0.55, -0.2], [-0.8, -0.5, 0], 'open'), fL: L([0.14, 0.08, -0.36], [0.2, 0.5, 1], undefined, [0.1, 0, 1]), fR: L([-0.18, 0.08, -1.15], [-0.2, -0.2, 1], undefined, [-0.1, -0.4, 1]) }),
   edit(back(crouch, 0.26), { p: [[0, 0.8, 0.28], [0, -0.35, -1], [0, 1, -0.3]], hL: L([-0.26, 0.95, -0.12], [-0.7, -0.6, 0.2], 'open', [0, -0.6, -1]), hR: L([0.26, 0.95, -0.12], [0.7, -0.6, 0.2], 'open', [0, -0.6, -1]), look: [0, -0.6, -1] }));
 
-export const MOVES: Partial<Record<M, PairClip>> = {
+export const TAKEDOWNS: Partial<Record<M, PairClip>> = {
   [M.EnterCollarTie]: clip('top', [0.5, tweak(pos(P.CollarTie), { hR: L(opp('shoulderL', 0, 0.05, 0), [-0.7, -0.7, 0], 'open'), hL: L(opp('wristR'), [0.7, -0.7, 0], 'cup') })]),
   [M.EnterOverUnder]: clip('top', [0.5, cl.pummel]),
   [M.EnterThai]: clip('top', [0.5, cl.plumReach]),
@@ -122,5 +121,4 @@ export const MOVES: Partial<Record<M, PairClip>> = {
     [0.4, pair(edit(at(topple, 0, -0.5), { p: [[0, 0.42, -0.44], [0, 0.3, 1], [0, 1, -0.25]], c: [[0, -0.1, 1], [0.1, 1, 0.1]], hR: L(opp('chin', 0, -0.03, 0.02), [-0.8, -0.3, 0], 'hook'), hL: L(opp('neckBack', 0.02), [0.8, -0.3, 0], 'clasp'), look: [0, 0.2, 1], fL: L([0.24, 0.3, 0.0], [0.4, 0.8, 0.6], undefined, [0, 0.4, 1]), fR: L([-0.22, 0.08, 0.02], [-0.3, 0.8, 0.8], undefined, [-0.2, 0, 1]) }), edit(back(crouch, 0.42), { p: [[0, 0.68, 0.36], [0, -0.9, -0.9], [0, 0.75, -1]], c: [[0, -1, -0.5], [0, 0.4, -1]], look: [0, -0.8, -0.8], hu: [0, 0.6, -1], hL: L(opp('hipR', 0, 0.04), [-0.8, 0, 0.3], 'cup'), hR: L(opp('wristR'), [0.7, -0.4, 0], 'cup') }))],
     [0.72, pair(edit(back(supine, -0.14), { p: [[0, 0.17, -0.12], [0, 0.9, 0.45], [0, 0.4, -1]], c: [[0, 1, 0.4], [0, 0.45, -1]], hR: L(opp('chin', 0, -0.03, 0.02), [-0.8, 0, -0.3], 'hook'), hL: L(opp('neckBack', 0.02), [0.8, 0, -0.3], 'clasp'), look: [0, 1, 0.6], fL: L([0.36, 0.5, 0.38], [0.9, 0.7, 0], undefined, [0, 0.4, 1]), fR: L([-0.36, 0.5, 0.38], [-0.9, 0.7, 0], undefined, [0, 0.4, 1]) }), edit(back(kneel, 0.36), { p: [[0, 0.44, 0.34], [0, -0.7, -1], [0, 0.7, -0.9]], c: [[0, -1, -0.6], [0, 0.5, -1]], hL: L([-0.32, 0.05, -0.18], [-0.7, 0.3, 0.5], 'post', [0, -1, 0]), hR: L([0.32, 0.05, -0.18], [0.7, 0.3, 0.5], 'post', [0, -1, 0]), look: [0, -0.8, -1] }))]),
 };
-export const MOVES_AT: Record<string, PairClip> = {};
-export { back, at, both, tip, land, follow, beside, clip, cl, pos, HALF, flip, spin };
+export { back, at, beside, clip, cl, pos, HALF };

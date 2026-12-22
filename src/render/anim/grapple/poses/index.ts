@@ -2,9 +2,12 @@
 import type { Move, Pos, Sub } from '../../../../shared/ids';
 import type { PairClip, PairPose } from '../poseSpec';
 import { flip, spin } from './dsl';
-import { MOVES, MOVES_AT } from './moves';
+import { TAKEDOWNS } from './moves';
+import { GROUND, GROUND_AT } from './ground';
 export { POSES } from './positions';
-export { MOVES, MOVES_AT };
+export const MOVES: Partial<Record<Move, PairClip>> = { ...TAKEDOWNS, ...GROUND };
+/** Where the same move is a different movement: key `${Move}:${Pos}`, looked up first. */
+export const MOVES_AT: Record<string, PairClip> = GROUND_AT;
 export interface SubPoses { by: 'top' | 'bottom'; setup: PairPose; locked: PairPose; finishing: PairPose }
 export const SUBS: Partial<Record<Sub, SubPoses>> = {};
 export const SUBS_AT: Record<string, SubPoses> = {};
