@@ -322,10 +322,11 @@ export class FighterAnim {
   }
 
   // ------------------------------------------------------------------ strikes
+  /** The blow is on its way in or just arrived. Afterwards the limb is only going home and is smoothed like any other. */ private landing = false;
   private flying = false; private readonly tgt = v3(); private shinAt = 0.68;
   private strike(v: FView, sp: StrikeSpec, clip: Clip, tau: number, s: number, kick: boolean, env: number, over: number, m: boolean, opp: CapsuleSet | undefined, e: number): void {
     const g = this.g, S = this.solver, P = S.pose, R = this.rig, k = R.k, d = g.d, sd = s ? -1 : 1, limb = kick ? FL + s : HL + s, L = s ? 'R' : 'L', a = v.s.action, sdg = STRIKES[a.strike];
-    S.trunk(g); const def = kick ? R.leg[s] : R.arm[s], reach = kick ? R.legLen : R.armLen, root = P.P[def.root];
+    this.landing = tau < 0.12; S.trunk(g); const def = kick ? R.leg[s] : R.arm[s], reach = kick ? R.legLen : R.armLen, root = P.P[def.root];
     // the free path: the captured limb, hung on this body
     const kk = kick ? ('f' + L) as 'fL' : ('h' + L) as 'hL', pk = kick ? ('fp' + L) as 'fpL' : ('hp' + L) as 'hpL', we = kick ? smooth(-0.92, -0.5, tau) * (1 - smooth(0.3, 0.75, tau)) : smooth(-0.9, -0.4, tau) * (1 - smooth(0.3, 0.85, tau));
     const tc = tau < 0 ? Math.max(-1, tau) * (kick ? 0.52 : 0.78) : kick ? Math.min(1, tau * 1.5) : tau; clip.vec(A, kk, sp.spin ? Math.max(tc, -0.55) : tc, m); vmul(A, A, reach); qrot(A, QH, A); vadd(A, A, root); clip.vec(B, pk, tc, m); qrot(B, QH, B);
@@ -363,7 +364,7 @@ export class FighterAnim {
     const h = R.ankleH; vset(o, 0, -h, sp.tip === 'ball' ? 0.14 * R.k : -0.03 * R.k); return P.point(o, l.end, o);
   }
   private aim(sp: StrikeSpec, s: number, kick: boolean, limb: number, T: Vec, c: number, opp: CapsuleSet | undefined, standing = true): void {
-    const g = this.g, S = this.solver, P = S.pose, R = this.rig, l = kick ? R.leg[s] : R.arm[s], sd = s ? -1 : 1, two = (): void => { S.loose[limb] = true; if (kick) S.leg(g, s, undefined); else S.arm(g, s, undefined); };
+    const g = this.g, S = this.solver, P = S.pose, R = this.rig, l = kick ? R.leg[s] : R.arm[s], sd = s ? -1 : 1, two = (): void => { S.loose[limb] = this.landing || !standing; if (kick) S.leg(g, s, undefined); else S.arm(g, s, undefined); };
     if (sp.tip === 'elbow' || sp.tip === 'knee') { this.aimJoint(sp, s, limb, T, c, opp, standing); return; }
     if (sp.tip === 'shin' && sp.shin) {
       // choose where the knee goes, then lay the shin across the target the way the technique wants it
@@ -400,7 +401,7 @@ export class FighterAnim {
       // the rest of the distance comes from folding the trunk over the blow
       vsub(D, P.P[l.root], g.pelvis); const lv = Math.max(0.3, len(D)); vset(E3, 0, 1, 0); cross(D, E3, C); vmul(D, D, (mv * lean) / lv); if (!arm) vmul(D, D, -1); qexp(Q1, D); qmul(g.chestQ, Q1, g.chestQ);
     }
-    if (standing) this.keepLegs(arm ? -1 : s); S.trunk(g); S.loose[limb] = true; S.caps.update(); if (!arm) P.fk(l.root); vsub(C, T, P.P[l.root]); norm(C); vcopy(F4, F3); S.joint(g, limb, C, F4, c); S.limbs(g, opp, limb); this.tip(A, sp, s); this.weaponError = dist(A, T);
+    if (standing) this.keepLegs(arm ? -1 : s); S.trunk(g); S.loose[limb] = this.landing || !standing; S.caps.update(); if (!arm) P.fk(l.root); vsub(C, T, P.P[l.root]); norm(C); vcopy(F4, F3); S.joint(g, limb, C, F4, c); S.limbs(g, opp, limb); this.tip(A, sp, s); this.weaponError = dist(A, T);
   }
 
   // ------------------------------------------------------------------ being hit

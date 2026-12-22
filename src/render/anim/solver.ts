@@ -119,7 +119,7 @@ export class BodySolver {
    * the joint swings round at a human speed instead of flipping. begin() once per frame; without it there is no limit.
    */
   private readonly ref = [v3(), v3(), v3(), v3()]; private readonly now = [v3(), v3(), v3(), v3()]; private known = false; private turn = 0;
-  /** Limbs exempt this frame: the one doing the hitting goes where the technique says. */ readonly loose = [false, false, false, false];
+  /** Limbs that are hitting this frame: allowed to turn faster, and never mistaken for a seam. */ readonly loose = [false, false, false, false];
   begin(dt: number): void { this.loose.fill(false); if (this.turn > 0) { for (let i = 0; i < 4; i++) vcopy(this.ref[i], this.now[i]); this.known = true; } else this.known = false; this.turn = dt; }
   forget(): void { this.known = false; this.turn = 0; }
   /** Shared two-bone solve. Writes mid joint, end joint and both segment rotations; returns the reach error. */
@@ -129,8 +129,8 @@ export class BodySolver {
     if (perp(p, D) < 1e-5) { vset(p, 0, 0, 1); if (perp(p, D) < 1e-3) { vset(p, 1, 0, 0); perp(p, D); } }
     const x = (c * c + l.a * l.a - l.b * l.b) / (2 * c), h = Math.sqrt(Math.max(0, l.a * l.a - x * x));
     const leg = limb > 1;
-    if (this.known && this.turn > 0 && !this.loose[limb]) { // speed limit
-      vcopy(T3, this.ref[limb]); if (perp(T3, D) > 0.2) { const c0 = clampN(dot(T3, p), -1, 1), a = Math.acos(c0), mx = (leg ? 20 : 30) * this.turn; if (a > mx) { cross(T4, T3, p); const sg = dot(T4, D) >= 0 ? 1 : -1; cross(T4, D, T3); for (let i = 0; i < 3; i++) p[i] = T3[i] * Math.cos(mx) + T4[i] * sg * Math.sin(mx); } }
+    if (this.known && this.turn > 0) { // speed limit: a striking joint whips round faster than a guarding one, but it still goes round, it never jumps
+      vcopy(T3, this.ref[limb]); if (perp(T3, D) > 0.2) { const c0 = clampN(dot(T3, p), -1, 1), a = Math.acos(c0), mx = (leg ? 20 : 30) * (this.loose[limb] ? 1.6 : 1) * this.turn; if (a > mx) { cross(T4, T3, p); const sg = dot(T4, D) >= 0 ? 1 : -1; cross(T4, D, T3); for (let i = 0; i < 3; i++) p[i] = T3[i] * Math.cos(mx) + T4[i] * sg * Math.sin(mx); } }
     }
     { // the joint stays above the canvas: turn the pole up just far enough
       const low = (leg ? 0.058 : 0.045) - S[1] - D[1] * x; if (h > 0.01 && p[1] * h < low) { vset(T3, 0, 1, 0); const uy = perp(T3, D); if (uy > 0.05) { const q = Math.min(1, low / (h * uy)), sn = Math.sqrt(1 - q * q); cross(T4, D, T3); const sg = dot(T4, p) >= 0 ? 1 : -1; for (let i = 0; i < 3; i++) p[i] = T3[i] * q + T4[i] * sg * sn; } }
@@ -201,7 +201,7 @@ export class BodySolver {
   /** Degrees of arm raise past which roll about its own axis stops meaning anything (the rest pose hangs down). */
   private raised(s: number): number { const l = this.rig.arm[s]; vsub(V3, this.pose.P[l.mid], this.pose.P[l.root]); norm(V3); qconj(QA, this.pose.W[this.ids[s ? 'clavR' : 'clavL']]); qrot(V3, QA, V3); return Math.acos(clampN(dot(V3, l.dUp), -1, 1)); }
   /** How far the upper arm is rolled about its own axis from rest, relative to the shoulder blade. */
-  roll(s: number): number { if (this.raised(s) > 1.9) return 0; const l = this.rig.arm[s]; qrel(QA, this.pose.W[this.ids[s ? 'clavR' : 'clavL']], this.pose.W[l.root]); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1; return twistAngle(QA, l.dUp); }
+  roll(s: number): number { const w = 1 - smooth(1.45, 1.9, this.raised(s)); if (w <= 0) return 0; const l = this.rig.arm[s]; qrel(QA, this.pose.W[this.ids[s ? 'clavR' : 'clavL']], this.pose.W[l.root]); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1; return w * twistAngle(QA, l.dUp); }
   /** A shoulder rolls about a right angle each way and no further; past that the elbow has to come round. */
   private shoulder(l: LimbDef, T: Vec, s: number): void {
     const P = this.pose;
