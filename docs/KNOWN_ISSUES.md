@@ -54,10 +54,15 @@ Phase 3 fixed the knockdown rate, the duck, the feint whoosh, `Stumble`, `Sprawl
 - All of this is CPU against CPU or scripts. Nobody has played it, and nobody has listened to the new swing timing.
 
 ### Grappling
-- Ground strikes look improvised: the top man in mount sits bolt upright with the idle arm raised, and hooks and elbows on the floor still turn the upper arm 130 to 177 degrees in one tick (`GnpHook` in the sprawl, `GnpElbow` in turtle, half guard and mount). Straight and body punches were fixed.
-- Leg and trunk snaps in transitions remain: knee to the body from side control 142 degrees, half guard to side control 99, rear trip to back mount 81 (leg) and 32 (trunk), take the back from half guard 77.
-- Bodies overlap by 17 to 20 cm in half guard to back control, scramble to side control, the omoplata, and underhook get-ups.
-- The CPU does not use a third of the position graph (see `docs/AI.md`); those routes are covered only by the scripted unit tests.
+Figures: `tools/grapple-audit.ts`, fighters 2 v 0 and 5 v 7 only (the most mismatched pair in each class); the other 22 pairings were not swept after phase 3.
+- A limb still turns more than 75 degrees in one tick in 26 of 1,300 transition cases (12 before phase 3, although cases over 40 degrees halved): mostly the leg in closed guard to the back, sprawl to the back, the north-south bridge, the suplex from behind, and the arm in north-south to turtle. The solved limb is smooth; the drawn one is held up by the canvas after smoothing and catches up at once. Two attempts to fix that made it worse and were taken out.
+- Trunks overlap by more than 15 cm for a moment in 38 of 1,300 transition cases (84 before), worst in spins to the back and the north-south bridge, and in 97 of 2,960 blows (60 before): men lean into elbows and knees further than they did.
+- Legs in the first half second of a shot or tie-up are no better than before (p95 54 degrees a tick, was 49).
+- The man on his back under an open guard floats about 9 cm; in both guards 7 to 8 cm.
+- Limbs press into the other man's trunk by 10 to 20 cm in most transitions (capsules, not skin). It reads as contact in the pictures.
+- 26 of the 40 most frequent CPU transitions were looked at as film strips and seven from the game's own camera. Nobody has watched them move.
+- Double underhooks and what follows from them are almost never reached by the CPU.
+- Submissions were tuned with scripted people (250 ms to react, 80 to 150 ms of network). No real person has tried them. Against the champion CPU an average fighter still finishes only 2% of attempts.
 
 ### Overall and performance
 - Animation costs about 1 ms of processor time a frame while grappling and 0.2 standing (`tools/perf/anim.ts --ahead`, busy machine). Frame rate on a GPU is still unmeasured.

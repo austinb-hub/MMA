@@ -101,7 +101,7 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 ## Known weak spots
 
-- Pose library: the underhook get-ups (top man folds over the rising man, up to 14 cm of torso overlap for the tallest pairs), the hip slide, side control and mount transitions out of back control (17 to 19 cm for 1.83 m against 1.97 m), the north-south bridge, the mounted triangle's setup hand, the americana from half guard (grip 7 to 10 cm short on short arms), and the armbar from back mount (turns him over by blending, there is no key for it).
+- Pose library: see `docs/KNOWN_ISSUES.md`. Numbers for any case: `npx tsx tools/grapple-audit.ts moves|fails|subs|strikes|entries|holds --pairs 2-0,5-7 [--only text]`; pictures of the same cases: `npx tsx tools/grapple-film.ts moves "HalfGuard>PassToSide" --views side,three,top`.
 - Lone shots by poor wrestlers against good ones land 0 to 10% of the time. That is intended, but nothing in the interface says so.
 - Submission success is sensitive: small changes to `ST.escape` or `ST.commitGood` move the finish share by 10 points or more. Skill and position add up on a curve (`ST.attrBend`, `ST.bend`), so nobody is certain to finish and nobody is hopeless.
 

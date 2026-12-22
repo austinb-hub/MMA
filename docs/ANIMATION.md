@@ -15,6 +15,7 @@ Owner: Agent 3. Code in `src/render`, asset pipeline in `tools/assets`, output i
 | Footwork | `anim/feet.ts` | each foot is nailed by the ball until a trained man would step; heel lift and pivots turn about the ball |
 | Strikes | `anim/strikeSpecs.ts`, `anim/clips.ts` | one row per technique: capture, striking surface, extra hip and shoulder turn, pivots, folds, spins. Elbows and knees are landed by moving the body (`aimJoint`) |
 | Grappling | `anim/grapple/layer.ts`, `anim/pair.ts` | plays Agent 2's pair poses and transitions in the start/end frames of `moveFrames`, re-aims grips at the live bodies, adds steps, strain, posture, breath, ground strikes |
+| Clinch and floor blows | `anim/grapple/blows.ts` | one row per technique: chamber, elbow or knee, which side of the target, trunk turn and drop. Lands on the other man as drawn; elbows and knees aim for a place exactly one upper arm or thigh away |
 | Falling, lying, getting up | `anim/ragdoll.ts`, `anim/solo.ts` | 17 masses, Verlet at 120 Hz, canvas, fence and opponent collisions, muscle tone from "out" to "putting his hands down"; hips are drawn to where the sim says he is |
 | Referee | `anim/referee.ts` | same footwork; one gesture per `RefSignal` |
 
@@ -25,7 +26,7 @@ Contact: `landOn` (`anim/fighter.ts`) moves the landing point from the simulatio
 Blow reactions while standing are closed-form damped oscillations of `react.t`, scaled by `react.mag` and pushed along the blow's direction. They are not a simulation; falls are.
 
 ### Solver
-Spine bend and twist are shared over five joints and limited (75 and 50 degrees). The shoulder girdle follows the hand. Arms and legs are two-bone IK with an elbow/knee direction ("pole") that swings round bodies (capsules), stays above the canvas, and cannot turn faster than a person's (30 and 20 rad/s) except on the striking limb. Limits: shoulder roll 105 degrees, wrist 62, forearm twist 95/85, ankle 32 up and 55 down. A planted foot keeps its ball exactly; if the ankle runs out of range the heel moves.
+Spine bend and twist are shared over five joints and limited (75 and 50 degrees). The shoulder girdle follows the hand. Arms and legs are two-bone IK with an elbow/knee direction ("pole") that swings round bodies (capsules), stays above the canvas, and cannot turn faster than a person's (30 and 20 rad/s) except on the striking limb. While two men hold each other (`close`) elbows and knees are not solved outright: each angle runs downhill from last frame's on one cost (overlap, shoulder range, canvas, authored direction), because two men pushing each other's limbs aside never settle otherwise. Limits: shoulder roll 105 degrees, wrist 62, forearm twist 95/85, ankle 32 up and 55 down. A planted foot keeps its ball exactly; if the ankle runs out of range the heel moves.
 
 ### Grapple pose conventions
 See the header of `anim/grapple/poseSpec.ts`. `at` for a hand is the palm centre, for a foot the ankle joint. Offsets are in the bone's bind frame.

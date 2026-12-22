@@ -212,6 +212,8 @@ export class BodySolver {
   /** Take and give back a limb's memory: a limb that is hitting is solved in its resting grip first every frame, and must not start from there. */
   remember(limb: number, m: { at: Vec; palm: Quat; known: boolean }): void { m.known = this.swings[limb]; vcopy(m.at, this.at[limb]); if (limb < 2) qcopy(m.palm, this.palmQ[limb]); }
   recall(limb: number, m: { at: Vec; palm: Quat; known: boolean }): void { if (!m.known) return; this.swings[limb] = true; vcopy(this.at[limb], m.at); if (limb < 2) qcopy(this.palmQ[limb], m.palm); }
+  /** They have just taken hold of each other: every limb carries on from where the standing man had it, not from the last clinch. */
+  closeUp(): void { if (this.close) return; this.close = true; if (this.turn > 0) for (let l = 0; l < 4; l++) { this.swings[l] = true; vcopy(this.at[l], this.now[l]); if (l < 2) qcopy(this.palmQ[l], this.pose.W[this.rig.arm[l].end]); } }
   /** Has this limb been placed at close quarters since the last cut? Then where it is now is worth remembering. */
   placed(limb: number): boolean { return this.close && this.swings[limb]; }
   private armClose(g: Goals, s: number, opp?: CapsuleSet): void {
