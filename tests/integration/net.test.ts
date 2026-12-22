@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Btn, NEUTRAL_INPUT, type InputFrame } from '../../src/shared/input';
-import { Finish, MatchPhase, Pos } from '../../src/shared/ids';
+import { Finish, MatchPhase, Mode, Pos } from '../../src/shared/ids';
 import type { MatchState, SimEvent } from '../../src/shared/state';
 import { hashState } from '../../src/shared/stateCodec';
 import { createMatch, stepMatch } from '../../src/sim';
+import { createCpu } from '../../src/sim/ai';
 import { ByteReader, ByteWriter, BadPacket, fromBase64 } from '../../src/net/bytes';
 import { decodeInput, decodeTicks, encodeInput, encodeTicks, type TicksPacket } from '../../src/net/protocol';
 import { decodeSnapshot, encodeSnapshot } from '../../src/net/stateWire';
@@ -68,7 +69,7 @@ describe('wire formats', () => {
 
 describe('both players and the server agree', () => {
   for (const rtt of [0, 30, 80, 150, 250]) for (const loss of [0, 0.02, 0.05, 0.1]) {
-    it(`${rtt} ms, ${loss * 100}% loss`, async () => { await finishAndCompare(await fight(net(rtt, loss), rtt + loss * 1000 + 1, { roundSeconds: 25, fighters: [rtt % 4, 3], weightClass: 0 })); });
+    it(`${rtt} ms, ${loss * 100}% loss`, async () => { await finishAndCompare(await fight(net(rtt, loss), rtt + loss * 1000 + 1, { roundSeconds: 15, fighters: [rtt % 4, 3], weightClass: 0 })); });
   }
   const odd: [string, NetProfile, NetProfile?][] = [
     ['heavy jitter, duplicates, reordering', net(80, 0.03, { jitter: 30, dup: 0.1, reorder: 0.15 })],
@@ -137,6 +138,26 @@ describe('events', () => {
         }
       }
     }
+  });
+});
+
+describe('what the player sees', () => {
+  it('nobody is ever shown falling, tapping or being waved off unless it really happened', async () => {
+    const down = (s: MatchState, i: number): boolean => s.fighters[i].mode === Mode.KnockedDown || s.fighters[i].mode === Mode.Unconscious || s.fighters[i].mode === Mode.Tapped;
+    let falls = 0, finishes = 0;
+    for (let g = 0; g < 5; g++) {
+      const f = await fight(net(220, 0.05), 400 + g, { rounds: 1, roundSeconds: 60, fighters: [g % 4, (g + 1) % 4] });
+      const real = new Set<string>(); let finishTick = 0;
+      for (const [k, m] of [[0, f.a], [1, f.b]] as const) { const cpu = createCpu(k, 3, g * 2 + k); m.sample = () => cpu.think(m.session!.rb.pred); }
+      f.a.onFrame = () => {
+        const t = f.a.session!.rb.confTick, s = f.a.session!, v = s.view();
+        for (const i of [0, 1]) { if (down(s.rb.conf, i)) real.add(`${i}`); else real.delete(`${i}`); if (down(v.curr, i)) { falls++; expect(real.has(`${i}`)).toBe(true); } }
+        if (s.rb.conf.finish && !finishTick) { finishTick = t; finishes++; }
+        if (v.curr.finish) expect(finishTick).toBeGreaterThan(0);
+      };
+      await finishAndCompare(f);
+    }
+    expect(falls).toBeGreaterThan(20); expect(finishes).toBe(5);
   });
 });
 

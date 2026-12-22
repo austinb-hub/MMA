@@ -10,6 +10,7 @@ import { MAX_PREDICT, encodeInput, newer8, type TicksPacket } from './protocol';
 import { Rollback } from './rollback';
 import { Smoother } from './smoothing';
 import { decodeSnapshot } from './stateWire';
+import { Verdicts } from './verdicts';
 
 export interface SessionPort {
   now(): number;
@@ -32,6 +33,7 @@ export class OnlineSession implements MatchSession {
   readonly ledger = new EventLedger();
   rb: Rollback;
   private smooth: Smoother;
+  readonly verdicts = new Verdicts();
   private w = new ByteWriter();
   private epoch: number;
   private base: number;
@@ -83,7 +85,7 @@ export class OnlineSession implements MatchSession {
     this.advance(now, now - this.lastFrame > HIDDEN_AFTER_MS ? () => NEUTRAL_INPUT : this.lastSample);
   }
   view(): { prev: MatchState; curr: MatchState; alpha: number } {
-    if (!this.viewFresh) { this.smooth.render(this.rb.prev, this.rb.pred); this.viewFresh = true; }
+    if (!this.viewFresh) { this.smooth.render(this.rb.prev, this.rb.pred); this.verdicts.apply(this.smooth.prev, this.smooth.curr, this.rb.conf, this.rb.predTick); this.viewFresh = true; }
     return { prev: this.smooth.prev, curr: this.smooth.curr, alpha: this.alpha };
   }
   drainEvents(): SimEvent[] { return this.ledger.drain(); }

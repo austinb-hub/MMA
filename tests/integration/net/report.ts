@@ -3,7 +3,7 @@
  * Virtual time, real client and server code, simulated network.
  */
 import { hashState } from '../../../src/shared/stateCodec';
-import { fuzzer } from './bots';
+import { createCpu } from '../../../src/sim/ai';
 import { Machine, World, net, startFight, type NetProfile } from './world';
 
 const fights = Number(process.argv[2] ?? 4), seconds = 45;
@@ -16,7 +16,9 @@ async function row(p: NetProfile, seedBase: number): Promise<Row> {
     const w = new World(seedBase + g), a = new Machine(w, p, 'Anna'), b = new Machine(w, p, 'Benno'), heavy = (g & 1) as 0 | 1;
     const code = await startFight(w, a, b, { roundSeconds: seconds, weightClass: heavy, fighters: heavy ? [4 + (g % 4), 4 + ((g + 1) % 4)] : [g % 4, (g + 1) % 4] });
     const host = w.server.rooms.get(code)!.match!, sa = a.session!, sb = b.session!;
-    a.sample = fuzzer(g * 2 + 11); b.sample = fuzzer(g * 2 + 12);
+    // The hardest CPU level plays both sides, seeing only what a player would: the predicted fight on its own machine.
+    const ca = createCpu(0, 3, g * 2 + 11), cb = createCpu(1, 3, g * 2 + 12);
+    a.sample = () => ca.think(sa.rb.pred); b.sample = () => cb.think(sb.rb.pred);
     // Press to picture: when was the input for a tick sampled, and when was that tick first drawn?
     const bot = a.sample, born = new Map<number, number>(); let drawn = 0;
     a.sample = () => { born.set(sa.rb.predTick + 1 + sa.clock.inputDelay, w.now); return bot(); };
