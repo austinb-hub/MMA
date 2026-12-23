@@ -42,7 +42,7 @@ export function answer(kind: Kind, f: FighterDef, now: number, lands: number, kn
     case Kind.Upper: pull(1.3); slip(0.5, 127); back(0.9); break;
     case Kind.Over: pull(1); duck(0.9); cover(); back(0.6); break;
     case Kind.BodyPunch: cover(true); back(0.5 + 0.5 * known); dash(0.5 * known, -127, side * 70); break;
-    case Kind.Low: put(G | Btn.LeadKick, 0, 0, 14, -12, 1.2 + 1.4 * known, true, 4); back(0.75 * (1 - 0.6 * known)); break;
+    case Kind.Low: put(G | Btn.LeadKick, 0, 0, 14, -12, 0.45 + 2.1 * known, true, 4); back(0.75 * (1 - 0.6 * known)); break;
     case Kind.BodyKick: caught(); cover(true); back(0.5); break;
     case Kind.HeadKick: cover(); pull(0.8); duck(0.6); back(0.5); break;
     case Kind.Teep: caught(); put(G | Btn.LeadKick, 0, 0, 14, -12, 0.35, false, 4); dash(0.5, 0, side * 127); break;

@@ -191,6 +191,9 @@ export class Opponent {
   /** How sure it is of `top`. Somebody who keeps pulling his strikes is believed less. */
   get sure(): number { return this.bet(this.topP) * (1 - 0.5 * this.ways[6]); }
   get wasSure(): number { return this.bet(this.wasP) * (1 - 0.5 * this.ways[6]); }
+  /** 0/1: he has thrown the last one of his combination, if he does what he does. */
+  get over(): boolean { return this.chain && this.p[NONE] > 0.5 && this.p[NONE] > this.topP; }
+  get lastKind(): Kind { return this.last; }
   /** When the next strike of the combination should start and land. */
   nextStart(): number { const l = this.lag[this.last * K + this.top]; return this.began + (l || 26); }
   nextLands(): number { return this.nextStart() + this.startup[this.top]; }
