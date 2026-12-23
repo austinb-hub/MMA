@@ -6,6 +6,7 @@
  */
 import { type Quat, type Vec, clampN, cross, len, q4, qbasis, qconj, qcopy, qexp, qlog, qmul, qrot, v3, vcopy, vset } from '../../core/q';
 import { Offset, absorb } from '../inertia';
+import { R2D, armCost, legCost, socket } from '../anatomy';
 
 /** How fast a limb may carry on through a seam, rad/s. Little: past the seam it is another man it would carry on into. */ const COAST = 4;
 /**
@@ -13,7 +14,7 @@ import { Offset, absorb } from '../inertia';
  * (BodySolver.aboveCanvas) lifts it over. The way round by the top would take the thigh once round in its socket. Beyond this much by the top, radians, it goes underneath.
  */
 const ROUND = Math.PI;
-const F: Quat = q4(), Q: Quat = q4(), R: Quat = q4(), V = v3(), X = v3(), Y = v3(), D = v3(), J = v3();
+const F: Quat = q4(), Q: Quat = q4(), R: Quat = q4(), V = v3(), X = v3(), Y = v3(), D = v3(), J = v3(), V2 = v3(), V3 = v3();
 /**
  * V = how far a target has turned from `was` to `now`, measured so that taking it off the offset `x` leaves exactly what was on the screen.
  * Turns do not add up like distances: with an offset of half a turn the plain difference would put the limb on another side.
@@ -25,7 +26,17 @@ export class HeldLimb {
   /** As in LimbSeam. In: where the solver put it, seen from `root` in the same axes. Out: the same with jumps smoothed. */ readonly end = v3(); readonly knee = v3(); readonly turn = q4(); busy = false;
   private readonly of = new Offset(); private readonly or = new Offset(); private readonly ot = new Offset(); private readonly wf = q4(); private readonly wt = q4(); private wr = 0; private known = false;
   /** Gains of speed that are still movement: the limb rad/s2, its reach m/s2, hand or foot rad/s2. */
-  constructor(private readonly most: readonly [number, number, number]) {}
+  constructor(private readonly most: readonly [number, number, number], /** left arm, right arm, left leg, right leg */ private readonly limb: number) {}
+  /** Smoothing turns the limb as a whole and knows nothing of sockets: what it has made is brought back into this one, in the world, before the elbow or knee finds its way (route). `trunk`: chest or hips; `a`, `b`: upper and lower bone. */
+  human(trunk: Quat, a: number, b: number): void {
+    const arm = this.limb < 2, e = this.limb & 1 ? -1 : 1, r = len(this.end), c = clampN(r, Math.abs(a - b) + 1e-3, (a + b) * 0.9985); if (r < 1e-3) return; for (let k = 0; k < 3; k++) V[k] = this.end[k] / r; vcopy(Y, this.knee); const t = V[0] * Y[0] + V[1] * Y[1] + V[2] * Y[2]; for (let k = 0; k < 3; k++) Y[k] -= V[k] * t; const n = len(Y); if (n < 0.02) return;
+    const x = (c * c + a * a - b * b) / (2 * c), h = Math.sqrt(Math.max(0, a * a - x * x)), bend = Math.acos(clampN((c * c - a * a - b * b) / (2 * a * b), -1, 1)); this.bend = bend * R2D; this.a = a; this.b = b; if (h < 0.01) return; for (let k = 0; k < 3; k++) { X[k] = (V[k] * x + (Y[k] / n) * h) / a; J[k] = V[k] * h - (Y[k] / n) * x; } // upper bone, and across it the way the lower one folds
+    qconj(Q, trunk); qrot(X, Q, X); qrot(J, Q, J); const jl = len(J) || 1; for (let k = 0; k < 3; k++) J[k] /= jl; let any = false; for (let i = 0; i < 4; i++) any = socket(arm, X, J, e, this.bend, 1) || any; if (!any) return;
+    qrot(X, trunk, X); qrot(J, trunk, J); const cs = a + b * Math.cos(bend), sn = b * Math.sin(bend); for (let k = 0; k < 3; k++) { this.end[k] = X[k] * cs + J[k] * sn; this.knee[k] = X[k] * a; }
+  }
+  private bend = 90; private a = 0.3; private b = 0.3;
+  /** What it would cost the socket to have the elbow or knee at angle `g` round the line to the hand or foot (frame of `set`). */
+  private strain(g: number, axis: Vec, trunk: Quat, x: number, h: number): number { const l = Math.hypot(x, h) || 1; this.set(J, g); for (let k = 0; k < 3; k++) { V2[k] = (axis[k] * x + J[k] * h) / l; V3[k] = (axis[k] * h - J[k] * x) / l; } qconj(Q, trunk); qrot(V2, Q, V2); qrot(V3, Q, V3); const e = this.limb & 1 ? -1 : 1; return this.limb < 2 ? armCost(V2, V3, e, 1) : legCost(V2, V3, e, this.bend, 1); }
   clear(): void { this.known = false; this.shown = false; this.of.clear(); this.or.clear(); this.ot.clear(); this.busy = false; }
   private frame(): number { const r = len(this.end); if (r < 1e-3) return 0; vset(D, this.end[0] / r, this.end[1] / r, this.end[2] / r); cross(X, this.knee, D); const l = len(X); if (l < 1e-3) return 0; for (let k = 0; k < 3; k++) X[k] /= l; cross(Y, D, X); qbasis(F, X, Y, D); return r; }
   /** `down`: how far below the root the canvas is for this end, or null where it does not matter. */
@@ -54,8 +65,10 @@ export class HeldLimb {
     const ang = (v: Vec): number => Math.atan2(v[0] * Y[0] + v[1] * Y[1] + v[2] * Y[2], v[0] * X[0] + v[1] * X[1] + v[2] * X[2]), most = !sure || room >= 1 ? Math.PI : Math.PI / 2 + Math.asin(clampN(room, -1, 1)); // measured from straight up
     let to = sure ? ang(knee) : 0; if (sure) to = clampN(to, -most, most); if (!this.shown) { this.shown = true; if (sure) this.set(knee, to); qconj(Q, trunk); qrot(this.at, Q, knee); return; }
     qrot(V, trunk, this.at); const d = V[0] * axis[0] + V[1] * axis[1] + V[2] * axis[2]; for (let k = 0; k < 3; k++) V[k] -= axis[k] * d; const l = len(V); if (l > 0.1) for (let k = 0; k < 3; k++) V[k] /= l;
-    if (l > 0.1 && sure) { let from = ang(V), a = to - from; if (Math.abs(a) > (most > Math.PI - 0.02 ? Math.PI : ROUND)) a -= 2 * Math.PI * Math.sign(a); else { from = clampN(from, -most, most); a = to - from; } this.set(knee, from + clampN(a * (1 - Math.exp(-dt * 40)), -speed * dt, speed * dt)); }
+    if (l > 0.1 && sure) { let from = ang(V), a = to - from; if (Math.abs(a) > (most > Math.PI - 0.02 ? Math.PI : ROUND)) a -= 2 * Math.PI * Math.sign(a); else { from = clampN(from, -most, most); a = to - from; }
+      if (Math.abs(a) > 1 && h > 0.02) { const o = a - 2 * Math.PI * Math.sign(a), here = this.strain(from + a / 2, axis, trunk, x, h), there = this.strain(from + o / 2, axis, trunk, x, h); if (there < here * 0.5 - 50) a = o; } /* a joint goes back the way it can go */ this.set(knee, from + clampN(a * (1 - Math.exp(-dt * 40)), -speed * dt, speed * dt)); }
     else if (l > 0.1) { cross(J, V, knee); const a = Math.atan2(J[0] * axis[0] + J[1] * axis[1] + J[2] * axis[2], V[0] * knee[0] + V[1] * knee[1] + V[2] * knee[2]), b = clampN(a * (1 - Math.exp(-dt * 40)), -speed * dt, speed * dt); cross(J, axis, V); for (let k = 0; k < 3; k++) knee[k] = V[k] * Math.cos(b) + J[k] * Math.sin(b); }
+    if (h > 0.02) { vcopy(this.knee, knee); this.human(trunk, this.a, this.b); vcopy(knee, this.knee); } // on its way it may not leave the socket either: then hand or foot comes along
     qconj(Q, trunk); qrot(this.at, Q, knee);
   }
   private set(o: Vec, a: number): void { const c = Math.cos(a), s = Math.sin(a); for (let k = 0; k < 3; k++) o[k] = X[k] * c + Y[k] * s; }
