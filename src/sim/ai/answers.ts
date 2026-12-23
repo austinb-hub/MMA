@@ -31,7 +31,7 @@ export function answer(kind: Kind, f: FighterDef, now: number, lands: number, kn
   const a = f.attr, left = lands - now, head = a.headMovement * 0.01, block = a.blocking * 0.01, feet = a.footwork * 0.01, list: Option[] = [];
   const put = (b: number, mx: number, mz: number, lead: number, hold: number, w: number, sharp = false, least = lead - 3): void => { if (left >= least && w > 0) list.push({ b, mx, mz, lead, hold, w, sharp }); };
   // Slips and parries belong to people who know what is coming; everyone else covers.
-  const sharp = (0.35 + 0.9 * known) * (0.4 + 0.8 * nerve), z = dice.chance(0.5) ? 127 : -127;
+  const sharp = (0.2 + 1.05 * known) * (0.4 + 0.8 * nerve), z = dice.chance(0.5) ? 127 : -127;
   const cover = (low = false): void => put(low ? G | B : G, 0, 0, Math.min(left, 14), Math.round(7 - 5 * known), 1.1 * block), parry = (): void => put(G, 0, 0, 3, 2, 1.1 * sharp * block, true), caught = (): void => put(G | B, 0, 0, 5, 3, 1.3 * sharp * block, true);
   const slip = (w: number, r = z): void => put(H, 0, r, 7, 5, w * sharp * head, true), duck = (w: number): void => put(H, 127, 0, 10, 5, w * sharp * head, true), pull = (w: number): void => put(H, -127, 0, 13, 4, w * sharp * head * (room > 0.5 ? 1 : 0.2), true);
   const back = (w: number): void => put(0, -127, side * 40, Math.max(12, Math.min(left, 24)), 3, w * feet * (room > 0.9 ? 1 : 0.1)), dash = (w: number, mx: number, mz: number): void => put(X, mx, mz, Math.min(left, 17), 0, w * feet * (0.3 + 0.7 * known) * (room > 0.9 || mx === 0 ? 1 : 0));

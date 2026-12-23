@@ -11,8 +11,8 @@ import { ROSTER } from '../../data/roster';
 import { Dice, Senses } from './senses';
 import { Standing } from './standing';
 import { Ground } from './ground';
-import { Opponent, type Learned } from './model';
-export type { Learned } from './model';
+import { Opponent, insights, type Insight, type Learned } from './model';
+export type { Insight, Learned } from './model';
 
 /** 0 sparring, 1 regional, 2 contender, 3 champion. */
 export type Level = 0 | 1 | 2 | 3;
@@ -43,13 +43,15 @@ export interface Skill {
 export const SKILLS: readonly Skill[] = [
   { delay: 24, defend: 0.12, timing: 0, combo: 2, pace: 0.36, range: 0.16, feint: 0, punish: 0.08, grapple: 0.08, reads: 0, learn: 0.12, fooled: 0.5, best: 0.4 },
   { delay: 20, defend: 0.4, timing: 0.2, combo: 2, pace: 0.6, range: 0.09, feint: 0.02, punish: 0.2, grapple: 0.35, reads: 0.3, learn: 0.45, fooled: 0.8, best: 0.65 },
-  { delay: 14, defend: 0.75, timing: 0.5, combo: 3, pace: 0.86, range: 0.05, feint: 0.06, punish: 0.62, grapple: 0.7, reads: 0.65, learn: 0.8, fooled: 0.9, best: 0.84 },
-  { delay: 12, defend: 0.95, timing: 0.8, combo: 4, pace: 1, range: 0.02, feint: 0.1, punish: 0.88, grapple: 0.95, reads: 1, learn: 1, fooled: 0.85, best: 0.92 },
+  { delay: 14, defend: 0.75, timing: 0.5, combo: 3, pace: 0.9, range: 0.05, feint: 0.06, punish: 0.68, grapple: 0.7, reads: 0.65, learn: 0.8, fooled: 0.9, best: 0.84 },
+  { delay: 12, defend: 0.84, timing: 0.8, combo: 4, pace: 0.93, range: 0.02, feint: 0.1, punish: 0.8, grapple: 0.95, reads: 1, learn: 1, fooled: 0.85, best: 0.92 },
 ];
 export interface Cpu {
   think(s: MatchState): InputFrame;
   /** What it knows about the other man by now, as plain numbers. Give it to the next `createCpu` for a rematch against the same person. */
   remember(): Learned;
+  /** What it has worked out, in words for the other corner, best known first. For the panel between rounds. */
+  insight(): Insight[];
 }
 
 export function createCpu(who: 0 | 1, level: Level, seed: number, learned?: Learned | null): Cpu {
@@ -57,7 +59,7 @@ export function createCpu(who: 0 | 1, level: Level, seed: number, learned?: Lear
   let standing: Standing | null = null, ground: Ground | null = null, mode = -1, phase = -1;
   const out = (b: number, mx = 0, mz = 0): InputFrame => ({ b, mx, mz });
   return {
-    remember: () => opp.remember(),
+    remember: () => opp.remember(), insight: () => insights(opp),
     think(s) {
       const me = s.fighters[who], seen = senses.look(s);
       standing ??= new Standing(who, me.def, s.fighters[1 - who].def, k, dice, opp); ground ??= new Ground(who, me.def, k, dice, opp);
