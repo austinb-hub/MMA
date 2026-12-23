@@ -53,6 +53,26 @@ Order for one tick: key poses (solved once per couple, `poseStore.ts`) are blend
 ### Grapple pose conventions
 See the header of `anim/grapple/poseSpec.ts`. `at` for a hand is the palm centre, for a foot the ankle joint. Offsets are in the bone's bind frame.
 
+## Joints
+`anim/anatomy.ts` is the one table of what a human joint can do, and reads a drawn body in the same terms (flexion, abduction, rotation). The solver keeps to it with soft stops, the falling body has hinges for elbows and knees and end stops for shoulders and hips, and `anim/joints.ts` runs after every other layer on both fighters as the last net: it moves the neighbours (blade, trunk, pelvis, foot) before it gives up the hand or foot. The referee does not pass through it. `npx tsx tools/probe/joints.ts` measures everything the bodies ever do, `tests/unit/joints.test.ts` a sample.
+
+Degrees. "Norms" are what the sources give for ordinary healthy adults; "here" is what a fighter does by himself; "forced" is what another man or the canvas may add.
+
+| Joint | Norms | Here | Forced |
+|---|---|---|---|
+| Neck bend / back / side / turn | 45-60 / 45-75 / 45 / 80 | 60 / 60 / 45 / 80 | +8 |
+| Trunk bend / back / side / turn | 90 / 25-30 / 25-30 / 30 | 85 / 32 / 38 / 48 (spine and hips read together) | +8 |
+| Shoulder raise, in / out rotation | 150-180, 40-90 / 90 | 180, depends on where the arm points | +10 roll |
+| Elbow bend / over-stretch | 140-150 / 0 | 148 / 4 | +5 |
+| Forearm palm down / up | 80 / 80 | 85 / 90 | +8 |
+| Wrist bend / back / thumb side / little finger side | 60 / 60 / 20 / 20-30 | 75 / 68 / 22 / 34 | +6 |
+| Hip bend / back / out / across | 100 / 30 / 40 / 20 | 132 (115 with a straight knee) / 28 / 55 (78 bent) / 28 (42 bent) | +8 |
+| Hip roll in / out | 40 / 50 | 42 / 52 (72 bent) | +8 |
+| Knee bend / over-stretch | 150 / 0 | 145 / 3 | +7 |
+| Ankle toes up / down, sole in / out | 20-30 / 40, 30 / 20 | 20 (34 with a bent knee) / 55, 32 / 18 | +6 |
+
+Norms: CDC joint range of motion study (archive.cdc.gov/www_cdc_gov/ncbddd/jointrom), Australian DVA table 3.5.1 (clik.dva.gov.au), PMC9218764 table 1, Physiopedia "Range of Motion Normative Values". Where we allow more, mostly at the hip, it is a judgement for people who kick heads for a living, not a measured figure.
+
 ## Bodies
 `tools/assets` rebuilds everything from the CC0 MakeHuman files and CMU takes, in this order:
 ```
