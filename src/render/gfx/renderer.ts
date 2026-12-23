@@ -88,7 +88,7 @@ class Renderer implements MatchRenderer {
     while (ms > EASY * 1.8 && this.q !== 'low') { this.setQuality(this.q === 'high' ? 'medium' : 'low'); ms = this.time(); }
   }
   frame(view: FightView, events: SimEvent[], dt: number, local: 0 | 1): void {
-    const A = this.arena; if (!this.anim || !A) return; if (this.probe.on && this.seen++ >= CHECKED) { this.probe.on = false; this.note('first pictures checked', { things: this.probe.draws }); } this.gl.info.reset(); if (!this.skipDraw && !this.probe.left('portraits')) { this.photo.take(this.meshes, (view.conf ?? view.curr).fighters, this.op.cam, A.key); this.probe.at('portraits'); } const night = this.night ?? this.keepNight(view.curr, events); this.onEvents(events, view.curr); if (!view.reel) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
+    const A = this.arena; if (!this.anim || !A) return; if (this.probe.on && this.seen++ >= CHECKED) { this.probe.on = false; this.note('first pictures checked', { things: this.probe.draws }); } this.gl.info.reset(); if (!this.skipDraw && !this.probe.left('portraits')) { this.photo.take(this.meshes, (view.conf ?? view.curr).fighters, this.op.cam, A.key, () => { this.probe.at('portraits'); return !this.probe.fell; }); } const night = this.night ?? this.keepNight(view.curr, events); this.onEvents(events, view.curr); if (!view.reel) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
     if (again) this.anim.update(view.prev, view.curr, view.alpha, dt); an.update(prev, curr, alpha, again ? dt * TAKES[again.take].speed : dt);
     let ground = 0;
     for (let i = 0; i < 2; i++) {

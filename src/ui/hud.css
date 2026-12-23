@@ -1,5 +1,7 @@
 /* Broadcast graphics: strips of athletic tape laid over the picture. Solid, so they read over any action. */
 .fight { position: absolute; inset: 0; background: #59636b; }
+/* Controls and settings from the pause menu: a layer of their own, or their ground lies under the fight and only the words are on top. */
+.fight > .screen { z-index: 4; }
 .fight > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; font-size: 1rem; }
 .prompt kbd { margin: 0 0.3em; } .hud kbd, .lesson kbd { background: var(--ink); color: var(--chalk); border-color: #0c1320; }

@@ -135,13 +135,26 @@ export function loadFighter(id: string): Promise<FighterAssets> {
     const [S, b, k, albedo, masks, relief, kitMap] = await Promise.all([loadShared(), bin(`bodies/${id}.bin`), bin(`kit/${id}.bin`), texture(`skin/${id}_a.webp`, true), texture(`skin/${id}_m.webp`, false), texture(`skin/${id}_n.webp`, false), texture(`kit/${id}_k.webp`, true)]);
     const rb = S.raw.bodies[id], NP = S.raw.positions, r = new Reader(b), q = r.u16(NP * 3), face = r.i8(NP * 18), lift = r.i8(NP * 3), liftN = r.i8(NP * 3), pos = new Float32Array(NP * 3); for (let i = 0; i < NP * 3; i++) pos[i] = rb.lo[i % 3] + (q[i] / 65535) * (rb.hi[i % 3] - rb.lo[i % 3]);
     const M = S.kit[id], R = new Reader(k), kit = { v: R.f32(M.kv * 3), uv: R.f32(M.kv * 2), bi: R.u8(M.kv * 4), bw: R.u8(M.kv * 4), mat: R.u8(M.kv * 4), tri: R.u32(M.kt * 3) }, eyes = { v: R.f32(M.ev * 3), uv: R.f32(M.ev * 2), tri: R.u32(M.et * 3), right: R.u32(M.ev) };
-    if (id !== 'referee') insideLegs(kit.v, kit.uv, kit.tri); const hair = M.hv ? { v: R.f32(M.hv * 3), n: R.f32(M.hv * 3), uv: R.f32(M.hv * 2), len: R.f32(M.hv * 4), bi: R.u8(M.hv * 4), bw: R.u8(M.hv * 4), tri: R.u32(M.ht * 3) } : null, drop = R.u8(Math.ceil(raw(S) / 8)), sn = M.sn, strands = { n: sn, root: R.u16(sn), off: R.i16(sn * 3), dir: R.i8(sn * 3), how: R.u8(sn * 4), kind: R.u8(sn) };
+    if (id === 'referee') fitShirt(kit, pos, S, new Rig(S.raw, rb)); else insideLegs(kit.v, kit.uv, kit.tri); const hair = M.hv ? { v: R.f32(M.hv * 3), n: R.f32(M.hv * 3), uv: R.f32(M.hv * 2), len: R.f32(M.hv * 4), bi: R.u8(M.hv * 4), bw: R.u8(M.hv * 4), tri: R.u32(M.ht * 3) } : null, drop = R.u8(Math.ceil(raw(S) / 8)), sn = M.sn, strands = { n: sn, root: R.u16(sn), off: R.i16(sn * 3), dir: R.i8(sn * 3), how: R.u8(sn * 4), kind: R.u8(sn) };
     return assemble(S, id, { rb, pos, face, lift, liftN, kit, eyes, hair, drop, strands, shorts: M.shorts }, { albedo, masks, relief, kitMap });
   })();
   cache.set(id, p); p.catch(() => cache.delete(id)); return p;
 }
 /** Anybody who stands in ROSTER. Whoever was made in the creator is built from his numbers; the parts for that are fetched the first time. */
 export const loadMan = async (i: number): Promise<FighterAssets> => { const f = ROSTER[i]; return f.code ? (await import('./own')).loadOwn(f.code) : loadFighter(f.id); };
+/**
+ * The referee's shirt was cut with his arms held out. When they hang, dual quaternions blow the shoulder up like a balloon, so its cap is taken in
+ * beforehand; and what the shirt covers of shoulders and neck lies deeper, or it comes through beside the collar.
+ */
+function fitShirt(kit: { v: Float32Array; bi: Uint8Array; bw: Uint8Array }, skin: Float32Array, S: Shared, rig: Rig): void {
+  const step = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, J = (n: string): number[] => [0, 1, 2].map((c) => rig.rest[rig.id[n] * 3 + c]), neck = J('neck'), sh = [J('uarmL'), J('uarmR')], el = [J('farmL'), J('farmR')];
+  for (let i = 0; i < kit.v.length / 3; i++) {
+    const p = [kit.v[i * 3], kit.v[i * 3 + 1], kit.v[i * 3 + 2]], s = p[0] > 0 ? 0 : 1, a = sh[s], d = [0, 1, 2].map((c) => el[s][c] - a[c]), L = Math.hypot(d[0], d[1], d[2]), t = [0, 1, 2].reduce((m, c) => m + ((p[c] - a[c]) * d[c]) / L, 0); if (p[1] < a[1] - 0.32 || t > L * 0.95) continue;
+    const q = [0, 1, 2].map((c) => p[c] - a[c] - (d[c] / L) * t), far = Math.hypot(q[0], q[1], q[2]), w = step(-0.075, 0.0, t) * (1 - 0.45 * step(0.09, 0.22, t)) * step(0.17, 0.12, far); if (w <= 0) continue; for (let c = 0; c < 3; c++) kit.v[i * 3 + c] -= q[c] * 0.2 * w;
+  }
+  const own = S.raw.bones.map((b) => /^(upper|chest|clav|uarm|spine)/.test(b.name)), seen = new Uint8Array(skin.length / 3); // towards the middle of him
+  for (let v = 0; v < S.raw.verts; v++) { const i = S.of[v]; if (seen[i]) continue; seen[i] = 1; let w = 0; for (let c = 0; c < 4; c++) if (own[S.bi[v * 4 + c]]) w += S.bw[v * 4 + c] / 255; const x = skin[i * 3], y = skin[i * 3 + 1], z = skin[i * 3 + 2] - neck[2] + 0.01, k = 0.02 * Math.min(1, w * 1.6) * step(neck[1] + 0.05, neck[1] + 0.015, y) * step(neck[1] - 0.35, neck[1] - 0.2, y), l = Math.hypot(x, z) || 1; if (k > 0) { skin[i * 3] -= (x / l) * k * 0.6; skin[i * 3 + 2] -= (z / l) * k * 0.6; skin[i * 3 + 1] -= k; } }
+}
 /** Skin under the shorts lies 14 mm deeper than it is, right up to each edge, where the band presses into him: what the cloth hides cannot come through it when a hip folds. */
 function tuck(pos: Float32Array, nor: Float32Array, S: Shared, [waist, hem]: readonly number[]): void {
   if (!waist) return; const own = S.raw.bones.map((b) => /^(hips|spine|glute|thigh|shin)/.test(b.name)), step = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

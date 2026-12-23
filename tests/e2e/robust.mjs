@@ -67,7 +67,7 @@ await section('evening', async (p) => {
   await count(p); const rounds = Number(args.fights ?? 14), heap = async () => { const c = await p.context().newCDPSession(p); await c.send('HeapProfiler.collectGarbage'); await c.send('HeapProfiler.collectGarbage'); const { usedSize } = await c.send('Runtime.getHeapUsage'), d = await c.send('Memory.getDOMCounters'); await c.detach(); return { mb: usedSize / 1e6, nodes: d.nodes, listeners: d.jsEventListeners }; }, seen = [];
   await p.goto(`${base}/?${soft}`);
   for (let k = 0; k < rounds; k++) {
-    await p.getByRole('button', { name: 'Choose fighters' }).click(); if (k & 1) await p.getByRole('button', { name: 'Heavyweight' }).click();
+    await p.getByRole('button', { name: 'Choose fighters' }).click(); if (k & 1) await p.getByRole('button', { name: 'Heavyweight', exact: true }).click();
     await p.locator('.tile').nth(k % 4).click(); await p.getByRole('button', { name: 'Computer', exact: true }).click(); await p.locator('.tile').nth(k % 4 ? 0 : 1).click(); await p.getByRole('button', { name: 'Fight', exact: true }).click();
     await there('.hud'); await p.waitForTimeout(900); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave the fight' }).click(); await there('.title'); await p.waitForTimeout(400);
     const h = await heap(); seen.push({ ...h, gl: await p.evaluate(() => window.__gl.size) });

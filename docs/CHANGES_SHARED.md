@@ -110,6 +110,9 @@ One line each: who, what, why.
 - `ids.ts`: `WeightClass` gains `Welterweight = 2`, `Middleweight = 3`, `LightHeavyweight = 4`. Order by weight: `CLASS_ORDER`.
 - `fighter.ts`: `FighterDef` gains optional `code` (made in the creator), `moves` (whose combinations), `manner`, `stage` (whose habits and entrances, 0 to 7).
 - `lobby.ts`: `LobbyPlayer.custom`, error `bad-fighter`, `pickCustom(code)`, event `refused` with a reason in words.
+- `lobby.ts`: error `friend-version`: somebody whose page has another version is at the door. The host gets it as well as the guest.
+- `renderer.ts`: `StudioView.progress`, 0 to 1.
+- `custom.ts`: `leftOut(text)`. `customBuild.ts`: `buildDef` leaves `record` empty; the stable fills it in.
 - `renderer.ts`: `StudioView`, `StudioFocus`, `StudioMove` (the creator's picture).
 - `net/protocol.ts`: version 5. `pick.custom`, `match.customs`, `refused`.
 - `ROSTER` can grow while the game runs (`data/registry.ts`). Do not loop over it to list the game's fighters: use `ROSTER.slice(0, PROS)` or `fightersIn`.

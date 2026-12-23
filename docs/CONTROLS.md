@@ -50,7 +50,9 @@ On the floor and in the clinch, keep the direction held down until the move is f
 Learn to fight, on the main menu, teaches all of this in six short sessions.
 
 ## Menus
-Arrow keys, W A S D or the d-pad move. Enter, Space or A confirms. Esc or B goes back. Q and E or the shoulder buttons change division on the select screen.
+Arrow keys, W A S D or the d-pad move. Enter, Space or A confirms. Esc or B goes back. Q and E or the shoulder buttons change division on the select screen and the page in the creator.
+
+In the creator, left and right move a slider by one step, and faster the longer they are held. Ctrl+Z takes back, Ctrl+Y or Ctrl+Shift+Z brings it again, Ctrl+S saves. Drag the fighter to turn him, scroll to come closer, double click to see all of him.
 
 ## Details
 - Input is sampled 60 times a second. A tap shorter than one sample is still delivered as one tick down and one tick up (`src/input/latch.ts`).
