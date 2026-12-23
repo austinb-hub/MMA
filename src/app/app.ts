@@ -256,7 +256,7 @@ export class App {
   }
   private async make(s: CustomSpec, n: number): Promise<void> {
     const trip = this.trip, [{ creatorScreen }, st] = await Promise.all([import('../ui/screens/creator'), this.mine(), this.preview.release()]); if (trip !== this.trip) return;
-    this.show(creatorScreen(s, n < 0, { studio: () => this.openBench(), dpr: () => this.dpr(), gap: this.debug.drawGap, back: () => void this.workshop(), save: (x) => { const o = st.save(x, n); if (!o) { this.say('You have as many fighters as there is room for. Delete one first.'); return; } n = o.n; this.remember({ fighter: o.index }); this.say(st.saved ? `${`${x.first} ${x.last}`.trim()}${o.tag} is saved.` : 'This browser does not let the game save anything. Copy his code in My fighters before you close the page.'); } }), false, true);
+    this.show(creatorScreen(s, n < 0, { studio: () => this.openBench(), dpr: () => this.dpr(), gap: this.debug.drawGap, back: () => void this.workshop(), save: (x) => { const o = st.save(x, n); if (!o) { this.say('You have as many fighters as there is room for. Delete one first.'); return false; } n = o.n; this.remember({ fighter: o.index }); this.say(st.saved ? `${`${x.first} ${x.last}`.trim()}${o.tag} is saved.` : 'This browser does not let the game save anything. Copy his code in My fighters before you close the page.'); return true; }, fight: () => this.cpuSetup() }), false, true);
   }
   private title(notice?: string): void {
     this.closeRoom();
