@@ -96,6 +96,8 @@ export class Feet {
     }
     for (let i = 0; i < 2; i++) { const f = this.f[i], want = f.held ? 0.3 : f.down ? heel[i] : heel[i] * (0.55 + 0.25 * f.crisp); f.heel += (want - f.heel) * (1 - Math.exp(-dt * 22)); this.place(i); }
   }
+  /** The hip above this foot has no more room behind it: the foot cannot stay, whatever he is doing. */
+  peel(i: number): void { const f = this.f[i], o = this.f[1 - i]; if (f.down && !f.held && !o.held && (o.down || o.t > o.dur * 0.6)) this.lift(i, 0.17, 0.03 * this.rig.k); }
   /** Step to a chosen spot: the foot that carries a man into range as he strikes. Skims the canvas. */
   step(i: number, dx: number, dz: number, dur: number): void { const f = this.f[i]; if (f.held) return; /* already in the air: this is where it goes instead */ this.lift(i, dur, Math.max(f.y, 0.022 * this.rig.k)); f.set = true; f.gx = f.x + dx; f.gz = f.z + dz; f.gyaw = f.yaw; }
   /** A kick takes the foot from under him: it is off at once with the speed of the blow (`v` m/s along x, z, and up), swings, and is put down again (dx, dz) from where it stood. */
