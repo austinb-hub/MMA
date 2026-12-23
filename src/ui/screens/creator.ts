@@ -4,7 +4,7 @@ import type { Screen } from '../../app/screen';
 import { WEIGHT_CLASSES } from '../../data/roster';
 import { DRAFT, putFighter } from '../../data/registry';
 import { CLASS_ORDER, CUSTOM_TEXT, LIMIT, LONGEST, RANGE, TEXTS, classOf, cleanText, encodeCustom, type CustomSpec, type Text } from '../../shared/custom';
-import { buildDef, checkCustom, spendFor, spentOf, budgetOf } from '../../shared/customBuild';
+import { SKILLS, buildDef, checkCustom, spendFor, spentOf, budgetOf } from '../../shared/customBuild';
 import type { StudioFocus, StudioMove, StudioView } from '../../shared/renderer';
 import { button, h } from '../dom';
 import { mat, rulers } from '../parts';
@@ -18,6 +18,8 @@ const FIELD_NAME: Record<Text, string> = { first: 'First name', last: 'Last name
 /** Where the pointer of the class ruler stands: every class gets the same width, or lightweight to middleweight would be a hand's breadth. */
 function onRuler(w: number): number { let from = RANGE.weight[0]; for (let i = 0; i < CLASS_ORDER.length; i++) { const to = LIMIT[CLASS_ORDER[i]]; if (w <= to) return ((i + (w - from) / (to - from)) / CLASS_ORDER.length) * 100; from = to; } return 100; }
 
+/** What his points depend on. As long as he has not spent any himself, they are spent again for the new body: nobody wants to be told off for making a man two centimetres taller. */
+const BODY = ['height', 'ape', 'weight'] as const, untouched = (s: CustomSpec): boolean => { const o = spendFor(s); return SKILLS.every((k) => o[k] === s[k]); };
 const PAGE_FIELDS = PAGES as unknown as Record<string, readonly string[]>;
 
 export function creatorScreen(first: CustomSpec, isNew: boolean, act: CreatorActions): Screen {
@@ -25,7 +27,7 @@ export function creatorScreen(first: CustomSpec, isNew: boolean, act: CreatorAct
   const stage = h('div', { class: 'studio', role: 'img', 'aria-label': 'Your fighter. Drag to turn him, scroll to come closer.' }), bar = h('div', { class: 'pull' }), wait = h('div', { class: 'wait', role: 'status' }, h('p', {}, 'Getting your fighter ready'), bar), panel = h('div', { class: 'panel', role: 'tabpanel' }), title = h('h1', {}), verdict = h('p', { class: 'verdictline', role: 'status' });
   let controls: Control[] = [], owed = 0, lastDraw = -1e9;
   const set = (p: Partial<CustomSpec>, key: string): void => {
-    const n = { ...s, ...p }; if ((Object.keys(p) as (keyof CustomSpec)[]).every((k) => n[k] === s[k])) return; const now = performance.now(); if (key !== lastKey || now - lastAt > 900) { past.push(s); if (past.length > 200) past.shift(); } lastKey = key; lastAt = now; ahead.length = 0; s = n; changed();
+    const n = { ...s, ...p }; if (BODY.some((k) => n[k] !== s[k]) && untouched(s)) Object.assign(n, spendFor(n)); if ((Object.keys(p) as (keyof CustomSpec)[]).every((k) => n[k] === s[k])) return; const now = performance.now(); if (key !== lastKey || now - lastAt > 900) { past.push(s); if (past.length > 200) past.shift(); } lastKey = key; lastAt = now; ahead.length = 0; s = n; changed();
   };
   const bench: Bench = { get: () => s, set };
   const jump = (to: CustomSpec): void => { past.push(s); ahead.length = 0; lastKey = ''; s = { ...to }; changed(); };

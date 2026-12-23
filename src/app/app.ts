@@ -283,7 +283,7 @@ export class App {
     const start = this.me >= 0 ? this.me : fightersIn(WeightClass.Lightweight)[0], rival = (i: number): number => pickOne(fightersIn(ROSTER[i].weightClass).filter((x) => x !== i));
     const m: SelectModel = { weightClass: ROSTER[start].weightClass, picks: [start, rival(start)], active: 0, who: ['You', other], empty: ['', ''], heading: '', canChangeWeight: true, own: this.own, confirm: 'Fight', back: 'Back' };
     const turns = pick('Who to choose', [[0, 'You'], [1, other]] as const, 0, (v) => { m.active = v; draw(); });
-    const draw = (): void => { m.heading = m.active ? `Choose the ${other.toLowerCase()}’s fighter` : 'Choose your fighter'; s.update(m); };
+    const draw = (): void => { m.heading = m.active ? `The ${other.toLowerCase()}’s fighter` : 'Choose your fighter'; s.update(m); };
     const s = selectScreen(m, {
       weight: (w) => { m.weightClass = w; m.picks[0] = fightersIn(w)[0]; m.picks[1] = rival(m.picks[0]); draw(); },
       choose: (i) => { m.picks[m.active!] = i; draw(); },

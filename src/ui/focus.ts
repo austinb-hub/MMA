@@ -1,7 +1,7 @@
 import type { NavIntent } from '../input';
 
 const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), a[href], input:not([disabled]), select:not([disabled]), summary, [tabindex="0"]';
-const list = (root: Element): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((e) => e.offsetParent !== null || e.getClientRects().length > 0);
+const list = (root: Element): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((e) => (e.tagName === 'SUMMARY' || !e.closest('details:not([open])')) && (e.offsetParent !== null || e.getClientRects().length > 0)); // what is in a closed group has a place on the page, but cannot be focused
 
 /** Arrow keys and the d-pad move to the nearest control in that direction, judged by what is on screen. */
 export function moveFocus(root: Element, dir: NavIntent): boolean {
