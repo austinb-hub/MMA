@@ -24,7 +24,7 @@ import { Shock } from './shock';
 import { type Cadence, Feet, stepBeat, type StanceSpot } from './feet';
 import { CLAV, CURL, FL, Goals, HL, HUNCH, JAW, LID, L_QW, THUMB, lo } from './goals';
 import { type BodyGoals, handFromPalm, newBodyGoals, poseToGoals, toWorld, updateHolds } from './pair';
-import { BodySolver, type CapsuleSet, Pose } from './solver';
+import { BodySolver, CapsuleSet, Pose } from './solver';
 import { HeldLimb } from './grapple/seam';
 import { Inertia, LimbSeam } from './inertia';
 import { Fall } from './fall';
@@ -60,11 +60,11 @@ export class FighterAnim {
   weaponError = 0;
   readonly inertia: Inertia; private readonly last: Pose; private readonly last2: Pose; private readonly soloG = [new Map<BodyPose, BodyGoals>(), new Map<BodyPose, BodyGoals>()]; private readonly gA = newBodyGoals(); private readonly gB = new Goals(); private readonly aimPose: BodySolver;
   /** Bodies besides the other fighter that a falling man may land on. */ others: readonly CapsuleSet[] = [];
-  private key = -1; private lastT = 0; private relax = 0; private lastDt = 1 / 60;
+  /** Him as he was last drawn, blows and all: that is what the other man aims at. */ readonly seen: CapsuleSet; private key = -1; private lastT = 0; private relax = 0; private lastDt = 1 / 60;
   /** Set by whoever stages the scene: 0 fighting .. 1 standing easy; arms raised in victory; seated. */
   /** 1: he is on his way in to the legs and stays down (grapple/layer.ts). */ shot = 0;
   mood = { ease: 0, sit: 0, /** what he does with himself while nobody is fighting (stage.ts) */ act: null as Act | null, /** he is looking the other man in the eye */ stare: 0, /** glove touch 0..1 and where */ touch: 0, /** one arm lifted by the referee: 0 left, 1 right, -1 none */ lifted: -1 }; readonly touchAt = v3();
-  constructor(rig: Rig, readonly roster: number, private readonly lib: ClipLibrary) { this.rig = rig; this.solver = new BodySolver(rig); this.joints = new Joints(this.solver); this.muscles = new Muscles(this.solver); this.live = new Live(rig); this.feet = new Feet(rig); this.def = ROSTER[roster]; this.shock.gives = clampN(Math.pow(REF_MASS / this.def.physique.massKg, 0.7), 0.6, 1.2); this.seed = roster * 1.7; this.idle = new Idle(roster); this.cadence = { every: 26 + 2 * (roster % 4), seed: roster + 1 }; this.inertia = new Inertia(rig); this.last = new Pose(rig); this.last2 = new Pose(rig); this.aimPose = new BodySolver(rig); }
+  constructor(rig: Rig, readonly roster: number, private readonly lib: ClipLibrary) { this.rig = rig; this.solver = new BodySolver(rig); this.joints = new Joints(this.solver); this.muscles = new Muscles(this.solver); this.live = new Live(rig); this.feet = new Feet(rig); this.def = ROSTER[roster]; this.shock.gives = clampN(Math.pow(REF_MASS / this.def.physique.massKg, 0.7), 0.6, 1.2); this.seed = roster * 1.7; this.idle = new Idle(roster); this.cadence = { every: 26 + 2 * (roster % 4), seed: roster + 1 }; this.inertia = new Inertia(rig); this.last = new Pose(rig); this.seen = new CapsuleSet(this.last); this.last2 = new Pose(rig); this.aimPose = new BodySolver(rig); }
   /** His weight, his muscles and what knocks him about while he stands (live.ts). */ readonly live: Live; private braced = 9;
   /** No joint is drawn outside its range (joints.ts), and everything later goes on from what is drawn. */ human(again = false): void { const F = this.feet.f; STAND[0] = !this.grounded && this.solver.plant[0] && F[0].down; STAND[1] = !this.grounded && this.solver.plant[1] && F[1].down; for (let i = 0; i < 2; i++) TRAIL[i] = !this.grounded && !F[i].held && !this.flying; this.joints.limit(STAND, TRAIL, this.solver.forced, again); if (this.grounded && !this.solver.close) this.solver.onShoulders(); this.solver.caps.update(); this.last.copy(this.solver.pose); } private readonly joints: Joints;
   /** The way from one thing to the next, joint by joint (muscle.ts). */ readonly muscles: Muscles; private readonly stood = [0, 0]; private readonly pinAt = v3(); private readonly pinQ = q4();
@@ -80,7 +80,7 @@ export class FighterAnim {
     vcopy(BALL, p); BALL[1] -= this.rig.rest[this.rig.id.toeL * 3 + 1]; this.feet.drop(i, BALL, S.pose.W[this.rig.leg[i].end]); this.muscles.adopt(2 + i); return true;
   }
   /** For flesh.ts: feet that stand, limbs that are landing a blow. */ readonly stands = [false, false]; readonly lands = new Float64Array(4);
-  /** What is drawn in the end is what everything later goes on from. */ drew(): void { this.soles(); this.human(true); this.soles(); this.solver.caps.update(); this.last.copy(this.solver.pose); }
+  /** What is drawn in the end is what everything later goes on from. */ drew(): void { this.soles(); this.human(true); this.soles(); this.solver.caps.update(); this.last.copy(this.solver.pose); this.seen.update(); }
   /** A foot on its way comes down on the canvas, not through it. */
   private soles(): void { if (this.grounded) return; const S = this.solver, P = S.pose; for (let i = 0; i < 2; i++) { if (this.stands[i] && this.stood[i] > 0.3) continue; const e = this.rig.leg[i].end; vcopy(BALL, P.P[e]); S.sole(i, P.W[e], BALL); if (BALL[1] - P.P[e][1] < 5e-4) continue; S.kneeOf(this.axis, F3, 2 + i); qcopy(this.pinQ, P.W[e]); S.hang(i, BALL, this.pinQ, this.axis); } }
   /** After the masses have moved: what is drawn is what everything later goes on from, and a man pushed past his feet takes a step. */
@@ -521,7 +521,7 @@ export class FighterAnim {
     if (sp.tip === 'shin') { this.roundKick(v, sp, clip, s, tc, at, T, u, stopped, reach, opp, m); return; }
     if (sp.tip === 'ball' || sp.tip === 'heel') { this.pushKick(sp, clip, s, tc, at, T, u, stopped, reach, opp, m); return; }
     // hands, elbows and knees: an arc from where the thing is to where it lands, with its corner on the side the blow comes from
-    const joint = sp.tip !== 'fist', usual = sdg.limb === Limb.LeadHand && sdg.arcSide < 0.05 && sdg.arcUp < 0.1 ? 0.34 : kick ? 0.12 : sp.spin ? 0.45 : 0.52, end = kick || sdg.commit < 0.2 ? 2 : 2.5, from = joint || sp.spin || usual < 0.4 ? usual : this.leave(usual, end, dist(T, P.P[l.end]), b), p = windUp(u, from, end), H0 = this.roadA, C0 = this.roadC, Q0 = this.roadP, T0 = this.roadT; vcopy(T0, T);
+    const joint = sp.tip !== 'fist', usual = sdg.limb === Limb.LeadHand && sdg.arcSide < 0.05 && sdg.arcUp < 0.1 ? 0.34 : kick ? 0.12 : sp.spin ? 0.45 : 0.52, end = kick || sdg.commit < 0.2 ? 2 : 2.5, from = joint || sp.spin || kick ? usual : this.leave(usual, end, dist(T, P.P[l.end]), b), p = windUp(u, from, end), H0 = this.roadA, C0 = this.roadC, Q0 = this.roadP, T0 = this.roadT; vcopy(T0, T);
     if (!kick && !sp.spin && b.past <= 0) { vsub(D, T0, root); norm(D); vmad(H0_, ZERO, D, -(0.03 + 0.1 * sdg.commit) * k * Math.sin(Math.PI * sat(u / (from + 0.22))) ** 2); } else H0_.fill(0); // a hand that is going to hit is drawn back a little first, and stays back while the body is already on its way
     if (sp.spin && !(stopped && b.past > 0)) { // seen from a turning body the target comes round to meet the arm: until then the arm is simply carried
       const y = this.turned - (this.spot.lead ? -1 : 1) * sp.spin, c = Math.cos(y), n = Math.sin(y); vsub(D, T, g.pelvis); T0[0] = g.pelvis[0] + D[0] * c + D[2] * n; T0[2] = g.pelvis[2] - D[0] * n + D[2] * c; }
@@ -640,7 +640,7 @@ export class FighterAnim {
    * that is drawn, or onto the arms that stopped it. Beyond a hand's breadth it is a miss and stays one.
    */
   private landOn(T: Vec, dir: Vec, zone: number, res: number, opp: CapsuleSet): void {
-    const stopped = res === HitResult.Blocked || res === HitResult.Parried, by = opp.by, set = stopped && zone !== Zone.Legs ? opp.arms : zone === Zone.Head ? [by.head] : zone === Zone.Body ? [by.chest, by.belly, by.pelvis] : opp.legs; let best = 9; vset(L1, 0, 0, 0);
+    const stopped = res === HitResult.Blocked || res === HitResult.Parried || res < 0 && (this.foeGuard === Guard.High && zone === Zone.Head || this.foeGuard === Guard.Low && zone === Zone.Body), by = opp.by, set = stopped && zone !== Zone.Legs ? opp.arms : zone === Zone.Head ? [by.head] : zone === Zone.Body ? [by.chest, by.belly, by.pelvis] : opp.legs; let best = 9; vset(L1, 0, 0, 0);
     for (const c of set) {
       vsub(L2, c.b, c.a); vsub(L3, T, c.a); const l = L2[0] * L2[0] + L2[1] * L2[1] + L2[2] * L2[2], u = l > 1e-9 ? sat((L2[0] * L3[0] + L2[1] * L3[1] + L2[2] * L3[2]) / l) : 0; vmad(L2, c.a, L2, u); vsub(L3, T, L2); const d = len(L3); if (d - c.r >= best) continue; best = d - c.r;
       // outside him: straight in to the nearest skin. Inside: back out the way the blow came.
@@ -699,7 +699,7 @@ export class FighterAnim {
 
   // ------------------------------------------------------------------ being hit
   /** What blows are doing to him (shock.ts), and that in the terms of the pose: each hand, each knee. */
-  private readonly idle: Idle; private quiet = 0; private keen = 0; /** 0..1 the other man is in trouble */ foeHurt = 0; /** he has just been hit and is still reeling from it: the next blow goes for where his head really is, and not where he would hold it */ shaken = false; /** the other man is throwing something: be where the simulation hits him */ threat = false;
+  private readonly idle: Idle; private quiet = 0; private keen = 0; /** 0..1 the other man is in trouble */ foeHurt = 0; /** he has just been hit and is still reeling from it: the next blow goes for where his head really is, and not where he would hold it */ shaken = false; /** the other man is throwing something: be where the simulation hits him */ threat = false; /** how he covers up: a blow is thrown at his arms then, before anybody says that they have stopped it */ foeGuard = 0;
   readonly shock = new Shock(); private readonly armKick = [v3(), v3()]; private readonly kneeKick = [v3(), v3()];
   private reactTrunk(v: FView, standing: boolean): void {
     const q = this.shock, g = this.g, k = this.rig.k; q.step(v.s, Math.round(v.tick), v.yaw, DT, this.stunW); this.inertia.jolt = q.jolt;

@@ -140,7 +140,7 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
     }
     tipOf(A, b, S0, s); vsub(C, T, A); f.weaponError = len(C); if (it && !bent && f.weaponError < 0.004) break;
   }
-  { const w = tr.want; vcopy(X, tr.give); w.fill(0); vsub(D, T, root); norm(D); if (c > 0.02 && carry(Q, S0, limb, P.W[leg ? R.id.hips : R.id.upper], b.fold ? D : undefined)) { qlog(w, Q); vadd(w, w, X); const l = len(w), most = 0.6; if (l > most) vmul(w, w, most / l); } else vcopy(w, X); vmul(w, w, smooth(0, 0.6, c)); } // for the next tick: what is still missing on top of what he has turned already
+  { const w = tr.want; vcopy(X, tr.give); w.fill(0); vsub(D, T, root); norm(D); const ready = tau < 0 ? Math.max(c, 0.75 * cock) : c; /* he knows where he is going before the arm leaves */ if (ready > 0.02 && carry(Q, S0, limb, P.W[leg ? R.id.hips : R.id.upper], b.fold ? D : undefined)) { qlog(w, Q); vadd(w, w, X); const l = len(w), most = 0.6; if (l > most) vmul(w, w, most / l); } else vcopy(w, X); vmul(w, w, smooth(0, 0.6, ready)); } // for the next tick: what is still missing on top of what he has turned already
   tr.w = cock > 0.02 || tau < 0 ? 1 : 0; local(tr.p, g.pos[limb]); this.keep(f); return true;
 }
 }

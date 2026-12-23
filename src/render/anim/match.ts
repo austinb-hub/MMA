@@ -4,7 +4,7 @@ import { DT } from '../../shared/constants';
 import { cloneState } from '../../shared/stateCodec';
 import { likeOf } from '../../data/roster';
 import { STRIKES } from '../../sim/combat/strikes';
-import { ActionKind, Limb, MatchPhase, Mode } from '../../shared/ids';
+import { ActionKind, Guard, Limb, MatchPhase, Mode } from '../../shared/ids';
 import { BREAK, DECISION, INTRO, STOPPED_TICKS } from '../../sim/match/timing';
 import { type Vec, smooth, v3, vset } from '../core/q';
 import type { Rig } from '../body/rig';
@@ -111,7 +111,7 @@ export class MatchAnim {
     for (let i = 0; i < 2; i++) { fillView(this.v[i], p, c, i, alpha); this.standClear(c, i, dt); }
     const cut = [0, 1].map((i) => !this.started || Math.hypot(this.v[i].x - this.lx[i], this.v[i].z - this.lz[i]) > 0.5);
     for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.v[i]; if (!this.started) vset(this.head[i], w.x, 1.6 * f.rig.k, w.z); else f.headCentre(this.head[i], f.solver.pose); }
-    for (let i = 0; i < 2; i++) { const o = c.fighters[1 - i]; this.f[i].threat = o.action.kind === ActionKind.Strike || o.action.kind === ActionKind.Shoot || o.action.kind === ActionKind.TieUp; this.f[i].shaken = (o.react.t < 32 || o.body.stunTicks > 0 || o.action.kind === ActionKind.Stunned || o.action.kind === ActionKind.Stumble) && o.headMove === 0; this.f[i].foeHurt = o.body.stunTicks > 0 ? 1 : Math.max(0, 0.6 * (o.body.head - c.fighters[i].body.head)); }
+    for (let i = 0; i < 2; i++) { const o = c.fighters[1 - i]; this.f[i].threat = o.action.kind === ActionKind.Strike || o.action.kind === ActionKind.Shoot || o.action.kind === ActionKind.TieUp; this.f[i].foeGuard = o.action.kind === ActionKind.Parry ? Guard.High : o.guard; this.f[i].shaken = (o.react.t < 32 || o.body.stunTicks > 0 || o.action.kind === ActionKind.Stunned || o.action.kind === ActionKind.Stumble) && o.headMove === 0; this.f[i].foeHurt = o.body.stunTicks > 0 ? 1 : Math.max(0, 0.6 * (o.body.head - c.fighters[i].body.head)); }
     this.stage(c); for (let i = 0; i < 2; i++) if (cut[i]) this.f[i].solver.forget(); else this.f[i].solver.begin(dt);
     if (GrappleLayer.active(c)) for (const f of this.f) f.solver.alone = false;
     const held = GrappleLayer.active(c) && this.pair.update(p, c, alpha, dt, this.v, (i) => this.f[i].update(this.v[i], dt, undefined, this.head[1 - i], cut[i]));
@@ -119,7 +119,7 @@ export class MatchAnim {
     for (let i = 0; i < 2; i++) { const act = this.v[i].s.action, t = act.kind === ActionKind.Strike ? this.v[i].t : 0; if (held && t > this.blow[i] + dt * 60 + 3) this.seam[i] ^= 1; this.blow[i] = t; }
     if (held) for (let i = 0; i < 2; i++) { this.f[i].grounded = true; const g = c.grapple; this.f[i].finish(this.v[i], dt, this.seam[i] * 2 ** 40 + 8 * 4096 + g.pos * 1024 + g.move * 8 + g.top * 2 + g.side + (g.sub.id * 16 + g.sub.stage) * 65536 * 4, 0, true); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
     else { this.pair.rest(); if (++this.n % 4 === 0) this.pair.prepare(); }
-    if (!held) for (let i = 0; i < 2; i++) { this.f[i].frame(this.v[i], dt, this.started ? this.f[1 - i].solver.caps : undefined, this.head[1 - i], cut[i]); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
+    if (!held) for (let i = 0; i < 2; i++) { this.f[i].frame(this.v[i], dt, this.started ? this.f[1 - i].seen : undefined, this.head[1 - i], cut[i]); this.lx[i] = this.v[i].x; this.lz[i] = this.v[i].z; }
     this.weigh(c, held, cut);
     for (let i = 0; i < 2; i++) this.face[i].update(this.f[i].solver.pose, c, i, dt, this.head[1 - i], this.v[i].reactT, /full|goatee|moustache/.test(this.f[i].def.look.beard) ? 0.45 : 1);
     if (cut[0] || cut[1]) this.touch.clear(); this.touch.update(c, dt);

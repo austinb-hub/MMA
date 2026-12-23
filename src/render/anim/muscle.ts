@@ -21,7 +21,7 @@ const MID = [v3(0.42, -0.38, 0.82), v3(0.2, -0.78, 0.59)]; for (const m of MID) 
 const AX = MID.map((m) => { const a = v3(1, 0, 0); perp(a, m); return a; }), AY = MID.map((m, i) => cross(v3(), m, AX[i]));
 /** What muscles can add to or take from the speed of each number in a tick and it is still a movement, radians per second squared: an arm that hits is allowed more. */
 const MOST = [[320, 320, 420, 520, 420, 420, 420], [260, 260, 300, 420, 320, 320, 320]], FREE = 2.6;
-/** Fastest any joint turns, rad/s: a hard punch opens the elbow at about 20. */ const TOP = 26;
+/** Fastest any joint turns, rad/s: a hard punch opens the elbow at about 20. */ const SLOW = 26; /** and that of a limb which is hitting */ const WHIP = 38;
 const D = v3(), F = v3(), U = v3(), V = v3(), Q = q4(), QB = q4(), R = q4(), UP = v3(0, 1, 0);
 
 /**
@@ -35,7 +35,7 @@ class Track {
   readonly r = new Float64Array(N); readonly y = new Float64Array(N); private readonly was = new Float64Array(N); private readonly v = new Float64Array(N); /** how fast the wanted limb moves, as far as that can be believed */ private readonly up = new Float64Array(N); private readonly odd = new Uint8Array(N); private known = 0; private sure = 0; late = 0;
   clear(): void { this.known = 0; this.sure = 0; this.v.fill(0); this.up.fill(0); }
   /** Somebody else has put it there, and has taken its speed. */ put(read: (o: Float64Array) => void): void { read(this.y); this.v.fill(0); }
-  step(dt: number, most: readonly number[], k: number, sure: number): boolean {
+  step(dt: number, most: readonly number[], k: number, sure: number): boolean { const TOP = k > 1 ? WHIP : SLOW;
     const { r, y, was, v, up, odd } = this; this.late = 0; if (this.known === 0) { y.set(r); was.set(r); this.known = 1; return false; } const keep = sure > this.sure ? (1 - sure) / Math.max(1e-6, 1 - this.sure) : 1; this.sure = sure;
     for (let i = 0; i < N; i++) {
       const A = most[i] * k, g = A * dt + 0.6, now = (r[i] - was[i]) / dt, jump = Math.abs(now - up[i]) > 1.6 * g && !odd[i], u = (up[i] = jump ? up[i] : clampN(clampN(now, up[i] - g, up[i] + g), -TOP, TOP)); odd[i] = jump ? 1 : 0; /* a plan that has jumped has not moved fast */ was[i] = r[i]; const y0 = y[i], left = r[i] - y[i] - u * dt, d0 = Math.abs(left), want = clampN(u + Math.sign(left) * Math.min(d0 * CLOSE / dt, Math.sqrt(0.9 * A * d0)), -TOP, TOP);
