@@ -8,7 +8,7 @@
  * technique is exactly the one that was authored, and two screens that once saw different things show the same men again a moment later.
  * One tick of the simulation is two steps of this, never the length of a frame.
  */
-import { type Quat, type Vec, cross, len, norm, perp, q4, qarc, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qslerp, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
+import { type Quat, type Vec, cross, len, norm, perp, q4, qarc, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qslerp, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
 import { HitResult, Region, Spot } from '../../shared/ids';
 import type { BodySolver, CapsuleSet, Pose } from './solver';
@@ -120,9 +120,20 @@ export class Live {
     vlerp(A, this.d[M.HL], this.d[M.HR], 0.5); vadd(hips, hips, A); vadd(hips, hips, G); this.hold(P, planted);
     qcopy(this.head0, W[id.head]);
     for (let i = 0; i < R.n; i++) { const q = this.part[i]; if (q === 3) qcopy(QA, QP); else if (q === 4) qcopy(QA, QC); else if (q === 2) { qslerp(QB, QC, QH, i === id.neck ? 1 : 0.62); qmul(QA, i === id.neck ? QN : QS, QB); } else qslerp(QA, QP, QC, q); qcopy(QI, W[i]); qmul(W[i], QA, QI); if (i === id.neck || i === id.head) this.neck(W[i], W[id.upper], i === id.neck ? 0.6 : 1); else if (q === 2) { qrel(QB, this.head0, QI); qmul(W[i], W[id.head], QB); } if (i) P.fk(i); }
-    for (let i = 0; i < 2; i++) { const b = this.busy[i]; vmad(this.end[i], this.end[i], this.d[M.WL + i], 1 - b); vmad(this.end[i], this.end[i], G, 1 - b * this.reach); this.bend(i, T[M.SL + i], T[M.EL + i], T[M.WL + i], x[M.SL + i], x[M.EL + i], x[M.WL + i]); S.hangArm(i, this.end[i], this.turn[i], this.mid[i]); }
+    for (let i = 0; i < 2; i++) { const b = this.busy[i]; vmad(this.end[i], this.end[i], this.d[M.WL + i], 1 - b); vmad(this.end[i], this.end[i], G, 1 - b * this.reach); if (this.into * b > 0.03) this.leanIn(P, i, this.into * b); this.bend(i, T[M.SL + i], T[M.EL + i], T[M.WL + i], x[M.SL + i], x[M.EL + i], x[M.WL + i]); S.hangArm(i, this.end[i], this.turn[i], this.mid[i]); }
     for (let i = 0; i < 2; i++) S.hang(i, this.end[2 + i], this.turn[2 + i], this.mid[2 + i]);
     for (let i = 0; i < M.N; i++) vadd(T[i], T[i], G); S.caps.update();
+  }
+  /** What he hits, when an arm is on its way to it; null when none is. */ aim: Vec | null = null; private readonly gone = v3(); private get going(): boolean { return this.push.going; }
+  /**
+   * What is still missing when a punch is due, because everything above comes a little late: the arm stretches out for it and the trunk leans in behind, a hand's
+   * breadth at most, growing with the punch and going with it.
+   */
+  private leanIn(P: Pose, i: number, w: number): void {
+    const R = this.rig, k = R.k, l = R.arm[i], sh = P.P[l.root], hips = P.P[0], e = this.end[i], m = this.gone;
+    if (this.going && !this.aim) m.fill(0); if (this.aim) { vsub(m, this.aim, e); const short = len(m) - 0.085 * k; norm(m); vmul(m, m, Math.max(0, Math.min(0.15 * k, short)) * smooth(0.6, 0.42, short)); /* what is out of reach stays out of reach */ }
+    vmad(e, e, m, w); vsub(B, e, sh); const over = len(B) - 0.985 * (l.a + l.b); if (over < 0.002) return; norm(B); vsub(A, sh, hips); vmul(B, B, Math.min(over, 0.09 * k)); B[1] = 0; vadd(B, A, B); norm(A); norm(B); qarc(QA, A, B);
+    for (let n = 1; n < R.n; n++) { const q = this.part[n]; if (q === 3) continue; qslerp(QB, QI0, QA, q === 2 ? 0.5 : q === 4 ? 1 : 0.5 + 0.5 * q); qcopy(QI, P.W[n]); qmul(P.W[n], QB, QI); P.fk(n); }
   }
   private readonly head0 = q4();
   /** Necks have an end to their travel, and come up against it softly. */

@@ -168,7 +168,8 @@ describe('what the player sees', () => {
 
 describe('blows whose outcome is still open', () => {
   it('contact is answered at once, the rest follows only when it is true, and at most once', async () => {
-    const f = await fight(net(150, 0.02), 86, { roundSeconds: 60 }), S = [f.a.session!, f.b.session!], heard: { e: Extract<SimEvent, { type: 'contact' }>; at: number }[][] = [[], []];
+    // Two minutes: a player has about six open blows a minute, and in 3 of 8 one-minute fights one of them had three or fewer, before and after blows got weight. The limits are the same.
+    const f = await fight(net(150, 0.02), 86, { roundSeconds: 120 }), S = [f.a.session!, f.b.session!], heard: { e: Extract<SimEvent, { type: 'contact' }>; at: number }[][] = [[], []];
     for (const [k, m] of [f.a, f.b].entries()) { const cpu = createCpu(k as 0 | 1, 3, 500 + k); m.sample = () => cpu.think(S[k].rb.pred); m.onFrame = () => { for (const e of m.events.splice(0)) if (e.type === 'contact') heard[k].push({ e: structuredClone(e), at: S[k].rb.predTick }); }; }
     await over(f); const blows = f.truth.filter((e) => e.type === 'contact'), good = (r: number): boolean => r === HitResult.Clean || r === HitResult.Partial; let late = 0;
     for (const k of [0, 1] as const) {

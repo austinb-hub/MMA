@@ -46,6 +46,7 @@ const A = v3(), B = v3(), C = v3(), D = v3(), E3 = v3(), F3 = v3(), N3 = v3(), Q
 
 
 const UP = v3(0, 1, 0), FIST = [1, 1] as const;
+/** Fastest a fist gets across the canvas in front of him, m/s. */ const HAND = 11;
 
 export class FighterAnim {
   readonly rig: Rig; readonly solver: BodySolver; readonly g = new Goals(); readonly feet: Feet; readonly def: FighterDef;
@@ -86,7 +87,7 @@ export class FighterAnim {
   /** What his legs may do in this tick, and what the simulation says somebody else has just done to him (ground.ts). */
   private stamp(v: FView): void {
     const p = this.live.push, f = v.s, a = f.action, B = this.B, g = this.gave, dx = f.kx - g[0], dz = f.kz - g[1]; if (dx * dx + dz * dz > 0.0036) { p.hit[0] += dx; p.hit[2] += dz; } g[0] = f.kx; g[1] = f.kz;
-    p.going = a.kind === ActionKind.Strike && !STRIKES[a.strike].spinning && B.u > 0 && B.past < 0; p.left = p.going ? Math.max(0, -B.past - 1) / 60 : 0; p.far = p.going ? clampN(this.ahead(v), 0, 0.4) : 0; p.way[0] = v.tx - v.x; p.way[2] = v.tz - v.z; norm(p.way); { const fist = a.kind === ActionKind.Strike && STRIKES[a.strike].limb <= Limb.RearHand && !STRIKES[a.strike].spinning && B.u > 0; this.live.reach = p.going ? smooth(0.72, 1, B.u) : 1; this.live.into = fist ? (B.past < 0 ? smooth(0.4, 1, B.u) : 1 - smooth(1, 17, B.past)) : this.live.into > 0.02 ? this.live.into - Math.min(this.live.into, 0.07) : 0; } p.most = p.going ? 16 + 8 * smooth(8, 3, -B.past) : a.kind === ActionKind.Burst || a.kind === ActionKind.Shoot || a.kind === ActionKind.Sprawl ? 16 : a.kind === ActionKind.Strike && B.past < 14 ? (STRIKES[a.strike].limb <= Limb.RearHand ? 13 : 10) /* the front leg is there to stop him */ : 8; p.top = p.going ? 2.7 : p.most > 15 ? 4.5 : 2.6;
+    p.going = a.kind === ActionKind.Strike && !STRIKES[a.strike].spinning && B.u > 0 && B.past < 0; p.left = p.going ? Math.max(0, -B.past - 1) / 60 : 0; p.far = p.going ? clampN(this.ahead(v), 0, 0.4) : 0; p.way[0] = v.tx - v.x; p.way[2] = v.tz - v.z; norm(p.way); { const fist = a.kind === ActionKind.Strike && STRIKES[a.strike].limb <= Limb.RearHand && !STRIKES[a.strike].spinning && B.u > 0; this.live.reach = p.going ? smooth(0.72, 1, B.u) : 1; this.live.aim = fist && SPECS[a.strike as StrikeId]?.tip === 'fist' && B.past <= 0 && a.resolved !== HitResult.Miss && this.aimed === this.thrown ? this.tgt : null; this.live.into = fist ? (B.past < 0 ? smooth(0.4, 1, B.u) : 1 - smooth(1, 17, B.past)) : this.live.into > 0.02 ? this.live.into - Math.min(this.live.into, 0.07) : 0; } p.most = p.going ? 16 + 8 * smooth(8, 3, -B.past) : a.kind === ActionKind.Burst || a.kind === ActionKind.Shoot || a.kind === ActionKind.Sprawl ? 16 : a.kind === ActionKind.Strike && B.past < 14 ? (STRIKES[a.strike].limb <= Limb.RearHand ? 13 : 10) /* the front leg is there to stop him */ : 8; p.top = p.going ? 2.7 : p.most > 15 ? 4.5 : 2.6;
   }
   /** What is drawn: between two ticks when MatchAnim is running him, else straight from the solver. */ get pose(): Pose { return this.drawn ?? this.solver.pose; } drawn: Pose | null = null;
   /** How far the feet carry the hips along (0..1), and by how much just now. */ private carry = 0; private readonly carried = [0, 0];
@@ -359,6 +360,12 @@ export class FighterAnim {
     const a = v.s.action, sp = SPECS[a.strike as StrikeId], sd = STRIKES[a.strike]; if (!sp || sd.limb > Limb.RearHand || sp.spin || sp.jump) return 0; const R = this.rig, l = R.arm[0], joint = sp.tip === 'elbow', rise = Math.abs(v.ty - R.height * 0.81), L = (joint ? l.a : l.a + l.b) + 0.05 * R.k + (sd.zone === Zone.Head ? 0.085 : 0.12) * R.k, P = this.solver.pose.P[0];
     return Math.hypot(v.tx - P[0], v.tz - P[2]) - Math.sqrt(Math.max(0.05, L * L - rise * rise)) - (joint ? 0.12 : 0.25) * R.k;
   }
+  /** The throw whose target has been found on the drawn man; and when the hand of this throw leaves (0..1 of the time there is). */ private aimed = -1; private left = 1; private leftOf = -1;
+  /** A hand leaves late, while the body is already under way. But it is no quicker than hands are: the further it has to go, the sooner it leaves. */
+  private leave(usual: number, end: number, way: number, b: Beat): number {
+    if (this.leftOf !== this.thrown) { this.leftOf = this.thrown; this.left = usual; } if (b.past > -2) return this.left;
+    const far = Math.max(0, way - 0.75 * Math.max(0, this.live.push.far)); this.left = Math.max(0.05, Math.min(this.left, 1 - (end * far * 60) / (HAND * b.S))); return this.left;
+  }
   /** Out of range, a man steps in behind the blow: the lead foot with a punch, the standing foot with a kick. Once per strike, before the hips commit. */
   private stepIn(v: FView, sp: StrikeSpec, tau: number, foot: number, kick: boolean, s: number): void {
     if (tau < -0.9) { this.stepped = false; return; } if (this.stepped || tau > -0.35 || (sp.spin && (kick || tau > -0.75)) || sp.jump) return; const R = this.rig, l = kick ? R.leg[s] : R.arm[s], dx = v.tx - v.x, dz = v.tz - v.z, far = Math.hypot(dx, dz), sd = STRIKES[v.s.action.strike], rise = Math.abs(v.ty - (kick ? R.legLen + R.ankleH : R.height * 0.81));
@@ -501,13 +508,13 @@ export class FighterAnim {
     const g = this.g, S = this.solver, P = S.pose, R = this.rig, k = R.k, d = g.d, sd = s ? -1 : 1, limb = kick ? FL + s : HL + s, a = v.s.action, sdg = STRIKES[a.strike], b = this.B, u = b.u, V = this.vary, l = kick ? R.leg[s] : R.arm[s], root = P.P[l.root];
     S.trunk(g); if (kick) P.fk(l.root); this.landing = b.past < 2; S.loose[limb] = b.past < 2.5;
     // where it lands: skin of the target, not its centre
-    const T = vset(this.tgt, v.tx, v.ty, v.tz), rad = sdg.zone === Zone.Head ? 0.085 : sdg.zone === Zone.Body ? 0.12 : 0.075, stopped = a.resolved !== HitResult.Miss && a.resolved >= 0 && a.resolved !== HitResult.Slipped; vsub(N3, T, root); norm(N3); vmad(T, T, N3, -rad * k); if (opp && (b.past <= 0 || stopped)) { if (b.past < 1.5) { this.landOn(T, N3, sdg.zone, a.resolved, opp); vcopy(this.struck, T); } else vcopy(T, this.struck); } // the hand lets go of him where it hit him: it does not go after a head that is on its way
+    const T = vset(this.tgt, v.tx, v.ty, v.tz), rad = sdg.zone === Zone.Head ? 0.085 : sdg.zone === Zone.Body ? 0.12 : 0.075, stopped = a.resolved !== HitResult.Miss && a.resolved >= 0 && a.resolved !== HitResult.Slipped; vsub(N3, T, root); norm(N3); vmad(T, T, N3, -rad * k); if (opp && (b.past <= 0 || stopped)) { if (b.past < 1.5) { this.landOn(T, N3, sdg.zone, a.resolved, opp); vcopy(this.struck, T); this.aimed = this.thrown; } else vcopy(T, this.struck); } // the hand lets go of him where it hit him: it does not go after a head that is on its way
     const quick = sp.tip === 'knee', back = Math.min(b.R * 0.98, sp.jump ? b.R * 0.55 /* in the air until then */ : quick ? 16 : 13 + 0.55 * b.S) /* a hand is home a third of a second after it has landed (captured boxers: 0.32), however long he needs to be ready again */, home = homeward(b.past, back + (stopped ? 0 : 2), stopped ? 0.5 : 2.5), hold = 1 - home, reach = smooth(0.3, 0.97, u) * hold;
     if (!kick) { const w = smooth(0, 0.3, u) * hold; d[CURL + s] = mix(d[CURL + s], FIST[0], w); d[THUMB + s] = mix(d[THUMB + s], FIST[1], w); }
     if (sp.tip === 'shin') { this.roundKick(v, sp, clip, s, tc, at, T, u, stopped, reach, opp, m); return; }
     if (sp.tip === 'ball' || sp.tip === 'heel') { this.pushKick(sp, clip, s, tc, at, T, u, stopped, reach, opp, m); return; }
     // hands, elbows and knees: an arc from where the thing is to where it lands, with its corner on the side the blow comes from
-    const joint = sp.tip !== 'fist', from = sdg.limb === Limb.LeadHand && sdg.arcSide < 0.05 && sdg.arcUp < 0.1 ? 0.34 : kick ? 0.12 : sp.spin ? 0.45 : 0.52, end = kick || sdg.commit < 0.2 ? 2 : 2.5, p = windUp(u, from, end), H0 = this.roadA, C0 = this.roadC, Q0 = this.roadP, T0 = this.roadT; vcopy(T0, T);
+    const joint = sp.tip !== 'fist', usual = sdg.limb === Limb.LeadHand && sdg.arcSide < 0.05 && sdg.arcUp < 0.1 ? 0.34 : kick ? 0.12 : sp.spin ? 0.45 : 0.52, end = kick || sdg.commit < 0.2 ? 2 : 2.5, from = joint || sp.spin || usual < 0.4 ? usual : this.leave(usual, end, dist(T, P.P[l.end]), b), p = windUp(u, from, end), H0 = this.roadA, C0 = this.roadC, Q0 = this.roadP, T0 = this.roadT; vcopy(T0, T);
     if (!kick && !sp.spin && b.past <= 0) { vsub(D, T0, root); norm(D); vmad(H0_, ZERO, D, -(0.03 + 0.1 * sdg.commit) * k * Math.sin(Math.PI * sat(u / (from + 0.22))) ** 2); } else H0_.fill(0); // a hand that is going to hit is drawn back a little first, and stays back while the body is already on its way
     if (sp.spin && !(stopped && b.past > 0)) { // seen from a turning body the target comes round to meet the arm: until then the arm is simply carried
       const y = this.turned - (this.spot.lead ? -1 : 1) * sp.spin, c = Math.cos(y), n = Math.sin(y); vsub(D, T, g.pelvis); T0[0] = g.pelvis[0] + D[0] * c + D[2] * n; T0[2] = g.pelvis[2] - D[0] * n + D[2] * c; }
