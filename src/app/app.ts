@@ -469,6 +469,8 @@ export class App {
   }
   /** The room is gone. Says why, with a way back in. */
   private outside(text: string, code: string): void { this.closeRoom(); const s = waitScreen('', '', () => this.title()); this.show(s); s.error(text, code ? () => this.openRoom(code) : undefined, () => this.enterCode()); }
+  /** Times in a row that this page was newer than the one it wanted to join. */
+  private knocks = 0;
   private async connect(s: WaitScreen, how: (l: LobbyClient) => Promise<LobbyView>, retry: () => void): Promise<void> {
     const trip = this.trip;
     let lobby: LobbyClient | null = null;
@@ -479,15 +481,20 @@ export class App {
         lobby.on('waking', () => { if (trip === this.trip) s.busy(this.peer ? 'Still looking. This can take half a minute, and your friend has to keep their game open.' : 'Waking the server up. It sleeps while nobody is playing and needs up to a minute.'); })];
       const v = await how(lobby);
       if (trip !== this.trip && this.lobby !== lobby) { lobby.leave(); return; }
-      this.onView(v);
+      this.knocks = 0; this.onView(v);
       // Tests ask for very short rounds. The server refuses unless it was started for development.
       if (this.debug.ask && v.you === 0) lobby.configure(this.debug.ask);
     } catch (e) {
-      if (this.lobby === lobby) { this.lobbyOff.forEach((f) => f()); this.lobbyOff = []; this.lobby = null; }
+      if (this.lobby === lobby) { this.lobbyOff.forEach((f) => f()); this.lobbyOff = []; this.lobby = null; lobby?.leave(); /* or the next try finds the meeting place still taken by this one */ }
       if (trip !== this.trip) return;
       const code = (e as { code?: LobbyError }).code;
       if (!code) console.error(e);
-      if (code === 'version-mismatch' && this.peer && await this.outdated() === false) { if (trip === this.trip) s.error(FRIEND_OLD, retry, () => this.enterCode()); return; }
+      if (code === 'version-mismatch' && this.peer && await this.outdated() === false) {
+        if (trip !== this.trip) return;
+        // His page has been told as well and fetches the new version by itself, if it is new enough to know how. Give it the time before asking anybody to do anything.
+        if (this.knocks++ < 6) { s.busy('Your friend’s page is an older version of the game. Waiting for it to load the new one.'); setTimeout(() => { if (trip === this.trip) retry(); }, 3500); } else { this.knocks = 0; s.error(FRIEND_OLD, retry, () => this.enterCode()); }
+        return;
+      }
       if (code === 'version-mismatch' || (!code && !lobby && await this.served())) { if (this.renew()) return; s.error(this.lobbyText('version-mismatch'), retry); return; }
       s.error(this.lobbyText(code ?? 'server-unreachable'), retry, () => this.enterCode());
     }
