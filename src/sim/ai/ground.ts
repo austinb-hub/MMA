@@ -6,6 +6,7 @@ import { Move, Pos, Sub, SubStage, Zone } from '../../shared/ids';
 import { clamp, hypot2 } from '../../shared/math';
 import { ROSTER } from '../../data/roster';
 import { Dir, EDGES, MOVE_DEFS, POSITIONS, availableMoves, isGuard, isRear, type AvailableMove } from '../grapple';
+import { ready } from '../grapple/strikes';
 import { STRIKES } from '../combat/strikes';
 import { fatigueOf } from '../combat/condition';
 import type { Dice, Sight } from './senses';
@@ -29,6 +30,8 @@ export class Ground {
   /** Ticks before he goes looking for another submission: a defended neck gets protected for a while. */
   private subWait = 0; private hadSub = false; /** this one will be let go before the tap (sparring only) */ private kind = false;
 
+  /** Punches still to come in this flurry from on top. */
+  private flurry = 0;
   /** His move has begun and this is the brace that was ready for it, before there was anything to see. */
   private guess: { move: number; answer: InputFrame } | null = null; private felt = 0; private late = 0; private know = 0;
 
@@ -53,12 +56,22 @@ export class Ground {
     // One tick of nothing between presses, so every press is a press.
     const hurt = seen.hurt === 1;
     if (this.pressNext) { this.pressNext = 0; return this.settle(s, out, hurt); }
+    if (this.flurry > 0 && (g.top !== this.who || POSITIONS[g.pos].standing)) this.flurry = 0;
+    if (this.flurry > 0) {
+      // One after the other, as fast as they come back: that is what opens a guard.
+      if (!ready(s, this.who)) return this.settle(s, out, true);
+      this.flurry--; const l = availableMoves(s, this.who).filter((m) => m.kind === 'strike' && STRIKES[m.id].damage > 0.4); if (!l.length) this.flurry = 0;
+      else { const m = l[this.dice.pick(l.map((x) => STRIKES[x.id].damage * (STRIKES[x.id].zone === Zone.Head || seen.guard === 1 ? 1 : 0.5)))]; this.pressNext = 1; out.b = m.b; out.mx = m.mx * 127; out.mz = m.mz * 127; return out; }
+    }
     if (--this.think > 0) return this.settle(s, out, hurt);
     // A hurt man underneath is the end of the fight if you hurry and the start of another round if you do not.
     const finish = this.k.reads > 0 && seen.hurt === 1 && g.top === this.who && !POSITIONS[g.pos].standing && this.dice.chance(0.4 + 0.6 * this.k.punish);
     const m = this.decide(s, seen, finish);
     this.think = finish ? Math.round(this.dice.range(9, 20)) : Math.round(this.dice.range(22, 74) * (1.7 - 0.8 * this.k.grapple) * (1 + 0.9 * fatigueOf(s.fighters[this.who])));
     if (!m) return this.settle(s, out);
+    if (m.kind === 'strike' && g.top === this.who && !POSITIONS[g.pos].standing && this.k.reads > 0) {
+      const air = s.fighters[this.who].stamina; if (air > 0.12) this.flurry = Math.round(this.dice.range(1, 2 + 5 * this.k.pace * Math.min(1, air + 0.35)) + 2 * seen.worn + 3 * seen.open);
+    }
     const burst = m.kind === 'move' && s.fighters[this.who].stamina > 0.5 && this.dice.chance(0.12 + 0.25 * (this.def.attr.explosiveness - 60) * 0.02);
     out.b = burst && (m.b & Btn.Grapple) !== 0 ? m.b | Btn.Burst : m.b; out.mx = m.mx * 127; out.mz = m.mz * (this.dice.chance(0.5) ? 127 : -127);
     this.held = { b: 0, mx: out.mx, mz: out.mz }; this.pressNext = 1;
@@ -103,7 +116,8 @@ export class Ground {
     const tired = fatigueOf(me), ground = !POSITIONS[g.pos].standing;
     // Good fighters rest where it is safe to rest, and hold a position while they get their breath.
     const breath = finish ? 0 : me.stamina < 0.18 ? 0.85 : me.stamina < 0.32 ? 0.6 : me.stamina < 0.45 ? 0.25 : 0;
-    if (here > -0.55 && this.dice.chance(breath * (0.4 + 0.6 * k.grapple))) return null;
+    // Nobody gets his breath back underneath somebody.
+    if (here > -0.55 && this.dice.chance(breath * (0.4 + 0.6 * k.grapple) * (ground && !top ? 0.4 : 1))) return null;
     // Underneath and flat: make space before trying anything clever.
     const pinned = ground && !top && here < -0.3;
     // The longer nothing happens the more anything looks better than this; and a pin that is being framed off is a pin to move on from.
@@ -120,6 +134,7 @@ export class Ground {
         // Trading knees with a clincher is his fight. Someone who does not belong there spends his effort leaving.
         if (!ground) v *= clamp(0.3 + 1.6 * Math.max(st.clinchBias, 0.6 * st.takedownBias), 0.3, 1.2);
         if (k.reads === 0) v *= seen.hurt ? 0.05 : 0.35; // sparring
+        if (ground && top && k.reads > 0) v *= 1 + 0.7 * seen.worn + 2 * seen.open; // his arms are going: this is when
         if (finish) return v * 5;
         return v * (1 - 0.5 * tired) * (ground && !top ? 0.45 : 1) * k.pace;
       }
@@ -141,7 +156,7 @@ export class Ground {
       const chance = k.grapple * m.chance + (1 - k.grapple) * 0.5;
       // Pinned, a poor chance is worth taking, but a hopeless one only feeds him: frame and wait for a better one.
       // Too tired to try is only true of poor chances: waiting for a second wind with a man on top is how rounds are lost.
-      const v = pinned ? (m.chance < 0.17 * k.grapple || me.stamina < 0.2 * k.grapple && m.chance < 0.5 - 0.25 * stale ? 0 : gain * (0.1 + chance) - m.cost * 2) : gain * chance - (1 - chance) * 0.3 * (m.danger ?? 0) * k.grapple - m.cost * (2 + 6 * tired);
+      const v = pinned ? (m.chance < 0.17 * k.grapple || me.stamina < 0.1 * k.grapple && m.chance < 0.4 - 0.3 * stale ? 0 : gain * (0.1 + chance) - m.cost) : gain * chance - (1 - chance) * 0.3 * (m.danger ?? 0) * k.grapple - m.cost * (1 + 3 * tired);
       return Math.max(0, v) * 1.5 * again(m.id) * this.opp.moveWorth(m.id);
     });
     // The settled strikers' instinct: if nothing is better than here, stay and work.
@@ -180,7 +195,8 @@ export class Ground {
       else if (work && (g.control < 0.6 || g.pressure < 0.45 || this.mood > 0.85)) { out.mx = 110; if (this.mood > 0.6) out.b = Btn.Guard; }
       return out;
     }
-    if (g.unanswered[this.who] > 0 && this.dice.chance(this.k.defend + 0.3)) out.b = Btn.Guard;
+    // Covering saves him now and costs him his guard later: once it is going he moves instead of hiding.
+    if (g.unanswered[this.who] > 0 && this.dice.chance((this.k.defend + 0.3) * (me.guardWear > 0.65 ? 1 - 0.6 * this.k.reads : 1))) out.b = Btn.Guard;
     if (g.posture < 0.4 && work) { out.b = Btn.Guard; out.mx = isGuard(g.pos) && this.mood < 0.3 ? 100 : -110; }
     return out;
   }

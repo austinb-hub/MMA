@@ -6,7 +6,7 @@ import { clamp01 } from '../../shared/math';
 import { STRIKES } from '../combat/strikes';
 import type { Edge } from './graph';
 import { Dir, Fam, MOVE_DEFS, POSITIONS, activeEdge, edgesFrom } from './graph';
-import { advantage, oddsFrom, roleOf } from './contest';
+import { advantage, labour, oddsFrom, roleOf } from './contest';
 import { ST, subAdvantage } from './subs';
 import { SUB_DEFS, chainTarget, subsFrom } from './subTable';
 import { ready, strikeFor } from './strikes';
@@ -69,7 +69,7 @@ export function availableMoves(s: MatchState, who: number): AvailableMove[] {
     if (!e || g.success === 1) return out;
     out.push({ kind: 'defend', id: g.move, label: `Stop it: ${e.label.toLowerCase()}`, b: Btn.Guard, mx: dx(e.stop), mz: dz(e.stop), hold: true, chance: clamp01(0.5 - 0.6 * (g.contest - 0.2)), cost: 0.02 });
     for (const c of edgesFrom(g.pos, role)) if (c.counter) {
-      out.push({ wait: g.cd[who], kind: 'move', id: c.move, label: c.label, b: famBtn(c.fam), mx: dx(c.dir), mz: dz(c.dir), hold: false, chance: oddsFrom(advantage(s, who, c) - 0.4 * g.contest), cost: MOVE_DEFS[c.move].cost * wc.staminaCost, danger: risk(c) });
+      out.push({ wait: g.cd[who], kind: 'move', id: c.move, label: c.label, b: famBtn(c.fam), mx: dx(c.dir), mz: dz(c.dir), hold: false, chance: oddsFrom(advantage(s, who, c) - 0.4 * g.contest), cost: labour(c) * wc.staminaCost, danger: risk(c) });
     }
     return out;
   }
@@ -80,7 +80,7 @@ export function availableMoves(s: MatchState, who: number): AvailableMove[] {
   for (const e of edgesFrom(g.pos, role)) {
     if (e.fence && !near) continue;
     if (e.fam === Fam.D) { if (scoot) continue; scoot = true; } // near the fence the first Disengage row wins
-    out.push({ wait, kind: 'move', id: e.move, label: e.label, b: famBtn(e.fam), mx: dx(e.dir), mz: dz(e.dir), hold: false, chance: oddsFrom(advantage(s, who, e)), cost: MOVE_DEFS[e.move].cost * wc.staminaCost, danger: risk(e) });
+    out.push({ wait, kind: 'move', id: e.move, label: e.label, b: famBtn(e.fam), mx: dx(e.dir), mz: dz(e.dir), hold: false, chance: oddsFrom(advantage(s, who, e)), cost: labour(e) * wc.staminaCost, danger: risk(e) });
   }
   for (const e of subsFrom(g.pos, role)) {
     out.push({ wait, kind: 'sub', id: e.sub, label: SUB_DEFS[e.sub].name, b: Btn.Sub | (e.alt ? Btn.Mod : 0), mx: dx(e.dir), mz: dz(e.dir), hold: false, chance: clamp01(0.3 + 0.55 * subAdvantage(s, who, e.sub, e.ease)), cost: 0.016 * wc.staminaCost, danger: e.out ? 0.6 : 0.25 });

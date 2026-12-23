@@ -136,7 +136,7 @@ export class Standing {
     if (--this.nextAttack <= 0) {
       // Swinging into the middle of his combination is how you get knocked out. Let it pass, then go.
       if (seen.kind === ActionKind.Strike && seen.phase !== Phase.Recovery && dist < 1.6 && dice.chance(this.k.reads)) { this.nextAttack = dice.range(8, 20); return out; }
-      const swarm = seen.hurt === 1 && !this.easy && dice.chance(this.k.heavy);
+      const swarm = !this.easy && (seen.hurt === 1 ? dice.chance(this.k.heavy) : seen.open === 1 ? dice.chance(0.3 + 0.7 * this.k.reads) : seen.worn === 1 && seen.guard !== 0 && dice.chance(0.5 * this.k.reads));
       this.begin(swarm ? this.choose(s, SWARM, dist) : smothered && dice.chance(0.3 + this.k.punish) ? this.choose(s, INSIDE, dist) : this.pickCombo(s, seen, dist, tired), now);
       this.nextAttack = this.interval(s, tired, swarm) * waiting;
       // Show him something first.

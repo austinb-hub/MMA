@@ -209,6 +209,8 @@ export type SimEvent =
   | { type: 'contact'; tick: number; who: number; victim: number; strike: StrikeId; result: HitResult; region: Region; spot: Spot; power: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; cut: boolean; /** Online: this blow was announced as a touch a moment ago, and this is the rest of it (net/doubts.ts). */ late?: boolean }
   | { type: 'knockdown'; tick: number; who: number }
   | { type: 'rocked'; tick: number; who: number }
+  /** `who` covered up once too often: his arms are down for `guardOut` ticks. */
+  | { type: 'guardBreak'; tick: number; who: number }
   | { type: 'grapple'; tick: number; who: number; move: number; from: number; to: number; outcome: 'start' | 'success' | 'fail' }
   | { type: 'slam'; tick: number; who: number; power: number; x: number; z: number }
   | { type: 'sub'; tick: number; who: number; sub: number; stage: number; outcome: 'attempt' | 'advance' | 'escaped' | 'finish' }

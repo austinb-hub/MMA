@@ -4,7 +4,7 @@
  */
 import type { Emit, FighterState, MatchState } from '../../shared/state';
 import type { StrikeDef } from '../../shared/strike';
-import { ActionKind, HitResult, Limb, Mode, Region, Spot, Stance, StrikeId, Weapon, Zone } from '../../shared/ids';
+import { ActionKind, Guard, HitResult, Limb, Mode, Pos, Region, Spot, Stance, StrikeId, Weapon, Zone } from '../../shared/ids';
 import { DT } from '../../shared/constants';
 import { clamp, clamp01, dcos, dsin, wrapAngle, yawTo } from '../../shared/math';
 import { chance, rand, randRange } from '../../shared/rng';
@@ -15,7 +15,7 @@ import { limbSide, strikePoint, vec3 } from './body';
 /** Every global dial in one place. tools/balance.ts sweeps these; nothing else writes them. */
 export const TUNE = {
   /** Head impact (after chin, trauma, fatigue) needed to buzz / rock / take the legs without dropping him / drop / switch off. */
-  buzz: 0.92, rock: 1.45, wobble: 1.85, drop: 2.45, ko: 2.98,
+  buzz: 0.95, rock: 1.51, wobble: 1.93, drop: 2.56, ko: 3.12,
   /** Seeded spread on head impact, +-. */
   noise: 0.13,
   /** What finding the button is worth. */
@@ -26,6 +26,21 @@ export const TUNE = {
   /** A liver or solar shot this hard folds a man after a beat. */
   crumple: 2.2,
   staminaCost: 1.6, regen: 0.024, longTerm: 0.045,
+  /** What an empty tank adds to every blow on the head: a tired man is rocked and put out by what he would have walked through. */
+  tiredChin: 0.45,
+};
+/**
+ * The guard is a second, smaller tank (guardWear: 0 full, 1 broken). Every blow the arms take empties it, by weight; parries and slips cost
+ * nothing. At 1 it breaks: the arms stay down for `out` ticks, then come back with part of it.
+ */
+export const GUARD = {
+  /** Wear per blocked blow: a little for any, the rest by what the arms took. No single one takes more than `most`. */
+  touch: 0.035, weight: 0.17, most: 0.3,
+  /** On his back he cannot give ground or turn away from it. */
+  floor: 2, tired: 0.7,
+  out: 58, outTired: 14, back: 0.5,
+  /** Ticks after the last blow before it comes back; per second with the arms down, covering, and covering on the canvas. */
+  wait: 45, free: 0.3, covering: 0.08, pinned: 0.03,
 };
 
 // ------------------------------------------------------------------------------------------------ reading condition
@@ -112,7 +127,8 @@ export function stepCondition(s: MatchState, who: number, effort: number): void 
   if (b.stunTicks > 0) b.stunTicks--;
   b.stun = Math.max(0, b.stun - DT * (0.09 + 0.1 * at.recovery * 0.01) * (b.stunTicks > 0 ? 0.5 : 1));
   if (b.bleed > 0) b.bleed = Math.max(0, b.bleed - DT * 0.0016);
-  f.guardWear = Math.max(0, f.guardWear - DT * 0.22);
+  if (f.guardOut > 0) { if (--f.guardOut === 0) f.guardWear = GUARD.back; }
+  else if (f.react.t > GUARD.wait) f.guardWear = Math.max(0, f.guardWear - DT * (f.guard === Guard.None ? GUARD.free : onCanvas(s, who) ? GUARD.pinned : GUARD.covering));
   f.evade = Math.max(0, f.evade - DT * 0.24);
   f.stagger = Math.max(0, f.stagger - DT * 0.42);
   if (f.guardCd > 0) f.guardCd--;
@@ -135,7 +151,7 @@ export function recoverBetweenRounds(s: MatchState, who: number, seconds: number
   b.bleed *= 1 - 0.7 * k;
   b.body = Math.max(0, b.body - 0.05 * k * rec); b.leftLeg = Math.max(0, b.leftLeg - 0.03 * k * rec); b.rightLeg = Math.max(0, b.rightLeg - 0.03 * k * rec);
   for (const e of [Spot.LeftEye, Spot.RightEye]) f.swelling[e] *= 1 - 0.18 * k;
-  f.guardWear = 0; f.evade = 0; f.stagger = 0; f.crumpleT = 0; f.repeatN = Math.floor(f.repeatN / 2); f.repeatN2 = Math.floor(f.repeatN2 / 2); f.balance = 1; f.downT = 0;
+  f.guardWear = 0; f.guardOut = 0; f.evade = 0; f.stagger = 0; f.crumpleT = 0; f.repeatN = Math.floor(f.repeatN / 2); f.repeatN2 = Math.floor(f.repeatN2 / 2); f.balance = 1; f.downT = 0;
 }
 
 // ------------------------------------------------------------------------------------------------ damage
@@ -241,7 +257,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
     if (side <= 0) b.leftArm = clamp01(b.leftArm + arm * (side === 0 ? 0.5 : 1));
     if (side >= 0) b.rightArm = clamp01(b.rightArm + arm * (side === 0 ? 0.5 : 1));
     if (result === HitResult.Blocked) v.bruises[spot] = clamp01(v.bruises[spot] + absorbed * (leg ? 0.075 : 0.035) * fresh(v.bruises[spot]));
-    v.guardWear = clamp01(v.guardWear + absorbed * 0.16);
+    if (v.guard !== Guard.None) wearGuard(s, victim, absorbed, emit);
     spendStamina(s, victim, absorbed * 0.006);
   }
   let outcome = StrikeOutcome.None, cut = false; const falls = v.fall.n;
@@ -294,12 +310,22 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
   return outcome;
 }
 
+/** Underneath somebody on the floor. */
+const onCanvas = (s: MatchState, who: number): boolean => s.grapple.pos >= Pos.FullGuard && s.grapple.top !== who;
+function wearGuard(s: MatchState, who: number, absorbed: number, emit: Emit): void {
+  const f = s.fighters[who], hold = 1.3 - 0.45 * ROSTER[f.def].attr.blocking * 0.01;
+  f.guardWear = clamp01(f.guardWear + Math.min(GUARD.most, (GUARD.touch + GUARD.weight * absorbed) * (onCanvas(s, who) ? GUARD.floor : 1) * (1 + GUARD.tired * fatigueOf(f)) * hold));
+  if (f.guardWear < 1) return;
+  f.guardOut = Math.round(GUARD.out + GUARD.outTired * fatigueOf(f)); f.guard = Guard.None; f.guardT = 0;
+  emit({ type: 'guardBreak', tick: s.tick, who });
+}
+
 function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDef, impact: number, unseen: boolean, flush: boolean, grappling: boolean, emit: Emit): StrikeOutcome {
   const v = s.fighters[victim], b = v.body, at = ROSTER[v.def].attr, wc = WEIGHT_CLASSES[s.weightClass];
   const conc = impact * Math.max(0.45, def.concussive) * (flush ? TUNE.flush : 1);
   const mass = wc.chin;
   const resist = (TUNE.chinBase + TUNE.chinSlope * at.chin) * mass;
-  const vuln = (1 + 1.15 * b.trauma) * (1 + 0.45 * b.stun) * (1 + 0.22 * fatigueOf(v)) * (unseen ? 1.22 : 1) * (1 + 0.15 * (1 - v.balance));
+  const vuln = (1 + 1.15 * b.trauma) * (1 + 0.45 * b.stun) * (1 + TUNE.tiredChin * fatigueOf(v)) * (unseen ? 1.22 : 1) * (1 + 0.15 * (1 - v.balance));
   const x = (conc * vuln / resist) * randRange(s, 1 - TUNE.noise, 1 + TUNE.noise);
   b.koRisk = clamp01(x / TUNE.ko);
   b.head = clamp01(b.head + (impact * TUNE.head) / mass);

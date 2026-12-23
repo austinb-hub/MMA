@@ -20,12 +20,20 @@ export const GT = {
   burst: 0.2, burstCost: 1.9, burstTime: 0.78,
   roll: 0.3,
   /** Defender's Guard + the right direction / wrong direction / no direction; right direction without Guard. */
-  match: 0.55, wrong: -0.1, guard: 0.14, lean: 0.24, asleep: 0.12,
+  match: 0.55, wrong: -0.06, guard: 0.22, lean: 0.24, asleep: 0.12,
   effort: 0.1,
   /** Lost for each time running the same move has just failed. */
   stale: 0.1,
   /** Scale on every stamina cost in grappling (strikes are priced by combat). */
   tire: 0.5,
+  /** Techniques on the canvas, takedowns and shots cost this many times more, and half of it again when they fail. */
+  labour: 2, shot: 1.6, failed: 0.5,
+  /** What a fuller tank than his is worth, per unit of difference: getting up and out, taking down, everything else. */
+  fresherUp: 0.6, fresherDown: 0.45, fresher: 0.25, fresherCap: 0.32,
+  /** The man on top has just tried something and failed, or lost a submission: the way up is open for a moment. */
+  opening: 0.3,
+  /** Held in the same bad place, he works out how it is done: most it adds, and from when until when (ticks). */
+  held: 0.26, heldFrom: 240, heldFull: 1200,
   /** Contest follows its target this fast per tick: about a quarter of a second to swing. */
   follow: 0.065,
 };
@@ -42,6 +50,10 @@ export function exposed(f: FighterState): number {
   if (f.action.kind !== ActionKind.Strike || f.action.strike === StrikeId.None) return 0;
   return isLegStrike(STRIKES[f.action.strike]) ? 0.5 : 0.22;
 }
+/** A way up, or out from under: what the bottom man does to stop being the bottom man. */
+export const isEscape = (e: Edge): boolean => { const m = e.move; return (m >= M.RecoverGuard && m <= M.ButterflySweep) || (m >= M.ToTurtle && m <= M.UnderhookGetUp); };
+/** What it costs to try, in grappling units. */
+export const labour = (e: Edge): number => MOVE_DEFS[e.move].cost * (e.move === M.LetUp || e.move === M.Stalemate ? 1 : e.takedown || e.move === M.ShootDouble || e.move === M.ShootSingle ? GT.shot : POSITIONS[e.from].standing ? 1 : GT.labour);
 /**
  * Advantage of `who` playing `e` right now, before luck. About -1..1; 0 is an even struggle, which a defender who
  * reads it wins and one who does not loses.
@@ -68,6 +80,10 @@ export function advantage(s: MatchState, who: number, e: Edge): number {
   if (e.to === P.Scramble || e.move === M.GranbyRoll) v -= (1 - wc.scramble) * 0.4;
   if (isGuard(e.from) && isTop && !e.takedown && e.move !== M.PostureUp) v -= Math.max(0, attrOf(s, 1 - who).guardWork - 80) * 0.004;
   v += (fatigueOf(op) - fatigueOf(me)) * GT.fatigueGap - fatigueOf(me) * GT.ownFatigue;
+  // The fresher man does not always win, but he starts ahead.
+  const up = ground && !isTop && isEscape(e);
+  v += clamp((me.stamina - op.stamina) * (up ? GT.fresherUp : e.takedown || e.move === M.ShootDouble || e.move === M.ShootSingle || e.move === M.SprawlDefend ? GT.fresherDown : GT.fresher), -GT.fresherCap, GT.fresherCap);
+  if (up) v += GT.opening * clamp01((g.cd[g.top] - 6) / 30) + GT.held * clamp01((g.t - GT.heldFrom) / (GT.heldFull - GT.heldFrom)) * clamp01(p.dominance * 1.5);
   v += op.body.stun * 0.5 + (op.body.stunTicks > 0 ? 0.15 : 0) - me.body.stun * 0.3;
   v += exposed(op) - exposed(me) * 0.5;
   if (p.standing) {
