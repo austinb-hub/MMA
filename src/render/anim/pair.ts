@@ -9,7 +9,7 @@ import { BodySolver, type CapsuleSet, LIMITS } from './solver';
 import { closest, segSeg } from './collide';
 import type { Rig } from '../body/rig';
 import { Press } from './grapple/press';
-import { R2D, RANGE, armCost, hipRange, legCost } from './anatomy';
+import { R2D, RANGE, armCost, hipRange, legCost, socket } from './anatomy';
 
 export interface Frame { x: number; z: number; yaw: number }
 /** A limb held to a point on a body: 0 none, 1 own body, 2 the opponent. */
@@ -238,8 +238,13 @@ function bearable(g: Goals, S: BodySolver, l: number): void {
   const x = (c * c + d.a * d.a - d.b * d.b) / (2 * c), h = Math.sqrt(Math.max(0, d.a * d.a - x * x)); if (h < 0.02) return; const bend = Math.acos(Math.max(-1, Math.min(1, (c * c - d.a * d.a - d.b * d.b) / (2 * d.a * d.b)))) * R2D, low = ((arm ? 0.045 : 0.06) - R0[1] - BD[1] * x) / h; const upY = BU[1]; cross(BV, BD, BU); const sideY = BV[1]; qrotInv(BD, base, BD); qrotInv(BU, base, BU); qrotInv(BV, base, BV);
   const cost = (a: number): number => { const cs = Math.cos(a), sn = Math.sin(a), y = (low - upY * cs - sideY * sn) * h * 100; for (let i = 0; i < 3; i++) { const m = BU[i] * cs + BV[i] * sn; BA[i] = (BD[i] * x + m * h) / d.a; BF[i] = -m; } perp(BF, BA); return (arm ? armCost(BA, BF, e, 1) : legCost(BA, BF, e, bend, 1)) + (y > 0 ? 2 * y * y : 0) + 60 * (1 - cs); };
   let k = cost(0), a = 0; if (k < 1) return; for (let i = 1; i < 24; i++) { const q = (i * Math.PI) / 12, w = cost(q); if (w < k) { k = w; a = q; } } for (let st = Math.PI / 24; st > 0.004; st /= 2) for (const q of [a - st, a + st]) { const w = cost(q); if (w < k) { k = w; a = q; } }
-  for (let i = 0; i < 3; i++) BA[i] = BU[i] * Math.cos(a) + BV[i] * Math.sin(a); qrot(g.pole[l], base, BA);
+  cost(a); vcopy(BG, BA); for (let i = 0; i < 3; i++) BA[i] = BU[i] * Math.cos(a) + BV[i] * Math.sin(a); qrot(g.pole[l], base, BA); const w = smooth(30, 200, k); if (w <= 0) return;
+  // no place for the elbow at all: then that is no place for the hand. It comes to where the arm, brought back into its socket and onto the mat, would have it
+  const bd = bend / R2D, drop = (arm ? 0.045 : 0.06) - R0[1]; for (let n = 0; n < 3; n++) { socket(arm, BG, BF, e, bend, 1); qrot(BD, base, BG); const y = Math.max(-1, Math.min(1, drop / d.a)); if (BD[1] >= y) break; const f = Math.sqrt(1 - y * y) / (Math.hypot(BD[0], BD[2]) || 1e-6); vset(BD, BD[0] * f, y, BD[2] * f); qrotInv(BG, base, BD); perp(BF, BG); }
+  qrot(BD, base, BG); qrot(BV, base, BF); for (let i = 0; i < 3; i++) BA[i] = R0[i] + BD[i] * (d.a + d.b * Math.cos(bd)) + BV[i] * d.b * Math.sin(bd) + (arm ? BO[i] : 0); if (BA[1] < 0.06) BA[1] = 0.06; for (let i = 0; i < 3; i++) { g.pos[l][i] += (BA[i] - g.pos[l][i]) * w; BU[i] = -BV[i]; }
+  vsub(BD, BA, R0); if (arm) vsub(BD, BD, BO); norm(BD); if (perp(BU, BD) > 0.05) { for (let i = 0; i < 3; i++) g.pole[l][i] += (BU[i] - g.pole[l][i]) * w; norm(g.pole[l]); }
 }
+const BG = v3();
 /** A grip that would need more wrist than there is: the forearm winds and the wrist bends as far as they go without strain, the palm lies as flat as that leaves it. */
 function easy(g: Goals, S: BodySolver, s: number): void {
   if (g.d[lo(s) + L_QW] <= 0.01) return; const F = S.fore[s], a = S.rig.arm[s].dLo, e = s ? -1 : 1, an = S.an, W = RANGE.wrist, T = RANGE.forearm; qrel(Q1, F, g.q[s]); if (Q1[3] < 0) for (let i = 0; i < 4; i++) Q1[i] *= -1; const raw = twistAngle(Q1, a); if (Math.abs(raw) > 2.4) return; // half a turn away there is no near side: the solver lets such a hand go
@@ -251,7 +256,7 @@ function easy(g: Goals, S: BodySolver, s: number): void {
 function tip(g: Goals, S: BodySolver): boolean {
   let back = 0, side = 0; const h = RANGE.hip, P = S.pose, W = P.W[S.rig.id.hips]; for (let s = 0; s < 2; s++) {
     const l = S.rig.leg[s], e = s ? -1 : 1; vsub(BD, P.P[l.mid], P.P[l.root]); norm(BD); vsub(BU, P.P[l.end], P.P[l.mid]); norm(BU); const knee = Math.acos(Math.max(-1, Math.min(1, dot(BD, BU)))) * R2D; qrotInv(BD, W, BD); hipRange(BD[0] * e, BD[1], BD[2], knee, HIP); const b = Math.asin(Math.max(-1, Math.min(1, -BD[2]))) * R2D - h.ext - 2, o = Math.asin(Math.max(-1, Math.min(1, BD[0] * e))) * R2D;
-    if (b > 0 && b > back) back = b; if (o > HIP.out) side += (o - HIP.out) * e; else if (o < -HIP.across) side += (o + HIP.across) * e;
+    if (b > 0 && b > back) back = b; const up = Math.acos(Math.max(-1, Math.min(1, -BD[1]))) * R2D - HIP.up - h.more; if (up > 0 && back <= 0) back = Math.min(back, -up); if (o > HIP.out) side += (o - HIP.out) * e; else if (o < -HIP.across) side += (o + HIP.across) * e;
   }
   if (Math.abs(back) + Math.abs(side) < 0.1) return false; const lim = (v: number): number => 24 * Math.tanh(v / 24); qaxis(Q1, 1, 0, 0, lim(back) / R2D); qaxis(Q2, 0, 0, 1, lim(side) / R2D); qmul(Q1, Q1, Q2); qmul(g.pelvisQ, g.pelvisQ, Q1); return true;
 }
