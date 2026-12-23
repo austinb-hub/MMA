@@ -29,7 +29,7 @@ const BREAK_WARNING = 8;
 export class Hud {
   readonly el: HTMLElement;
   private readonly me: 0 | 1;
-  private readonly sides: { stamina: (v: string) => void; lost: (v: string) => void; low: (on: boolean) => void; note: (t: string) => void; soft: (on: boolean) => void; cond: Condition; noteAt: number }[] = [];
+  private readonly sides: { stamina: (v: string) => void; lost: (v: string) => void; low: (on: boolean) => void; guard: (v: string) => void; thin: (on: boolean) => void; broken: (on: boolean) => void; note: (t: string) => void; soft: (on: boolean) => void; cond: Condition; noteAt: number }[] = [];
   private readonly clock: (t: string) => void; private readonly round: (t: string) => void; private readonly late: (on: boolean) => void;
   private readonly bugHidden: (on: boolean) => void;
   private readonly ref = h('p', { class: 'refsays', role: 'status' }); private refT = 0;
@@ -48,10 +48,10 @@ export class Hud {
     const clock = h('span', { class: 'clock num' }), round = h('span', { class: 'roundno' }), mid = h('div', { class: 'mid' }, clock, round);
     this.clock = live(clock); this.round = live(round); this.late = toggler(mid, 'late');
     const cards = order.map((i, k) => {
-      const f = ROSTER[session.config.fighters[i]], fill = h('i'), lost = h('b'), bar = h('div', { class: 'wind', role: 'img', 'aria-label': `${f.last} stamina` }, fill, lost), note = h('p', { class: 'cond' }), cond = condition(i as 0 | 1, this.o.photograph);
-      this.sides[i] = { stamina: styler(fill, 'width'), lost: styler(lost, 'width'), low: toggler(bar, 'low'), note: live(note), soft: toggler(note, 'soft'), cond, noteAt: -1 };
+      const f = ROSTER[session.config.fighters[i]], fill = h('i'), lost = h('b'), bar = h('div', { class: 'wind', role: 'img', 'aria-label': `${f.last} stamina` }, fill, lost), keep = h('i'), guard = h('div', { class: 'guardbar', role: 'img', 'aria-label': `${f.last} guard` }, keep), note = h('p', { class: 'cond' }), cond = condition(i as 0 | 1, this.o.photograph);
+      this.sides[i] = { stamina: styler(fill, 'width'), lost: styler(lost, 'width'), low: toggler(bar, 'low'), guard: styler(keep, 'width'), thin: toggler(guard, 'thin'), broken: toggler(guard, 'broken'), note: live(note), soft: toggler(note, 'soft'), cond, noteAt: -1 };
       return h('div', { class: `man ${i ? 'red' : 'blue'} ${k ? 'right' : 'left'}` }, h('div', { class: 'figure' }, cond.el),
-        h('div', { class: 'info' }, h('p', { class: 'name' }, f.last, this.o.tags && h('small', {}, this.o.tags[i])), bar, note));
+        h('div', { class: 'info' }, h('p', { class: 'name' }, f.last, this.o.tags && h('small', {}, this.o.tags[i])), bar, guard, note));
     });
     const bug = h('div', { class: 'bug' }, cards[0], mid, cards[1]);
     this.bugHidden = toggler(bug, 'away');
@@ -69,10 +69,10 @@ export class Hud {
     sure.fighters.forEach((c, i) => {
       const u = this.sides[i], f = s.fighters[i];
       const have = Math.round(f.stamina * 100);
-      u.stamina(`${have}%`); u.lost(`${100 - Math.round(f.staminaMax * 100)}%`); u.low(f.stamina < 0.25); u.cond.update(c, sure.tick, dt);
+      u.stamina(`${have}%`); u.lost(`${100 - Math.round(f.staminaMax * 100)}%`); u.low(f.stamina < 0.25); const open = f.guardOut > 0; u.guard(`${open ? 0 : Math.round((1 - f.guardWear) * 100)}%`); u.thin(!open && f.guardWear > 0.65); u.broken(open); u.cond.update(c, sure.tick, dt);
       // With nothing to report the line names the bar above it, which is how a newcomer learns what it is.
       // It changes on the beat of the fight's clock, so both players read the same words at the same moment.
-      const beat = Math.floor(sure.tick / 48), n = beat === u.noteAt ? this.notes[i] : (this.notes[i] = conditionNote(c, c.stance === Stance.Orthodox)); u.noteAt = beat; u.note(n || `Stamina ${have}%`); u.soft(!n);
+      const beat = Math.floor(sure.tick / 48), n = beat === u.noteAt ? this.notes[i] : (this.notes[i] = conditionNote(c, c.stance === Stance.Orthodox)); u.noteAt = beat; u.note(open ? 'Guard broken' : n || `Stamina ${have}%`); u.soft(!open && !n);
     });
     this.refSays(events, dt);
     this.breakSoon(s);

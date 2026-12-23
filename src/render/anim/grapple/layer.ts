@@ -3,7 +3,7 @@
  * poses, which frame and how far along all come from state; this file only adds what flesh does in between -
  * steps in the clinch, weight, strain, breath, blows and the closing of a submission.
  */
-import { ActionKind, Limb, Move, Pos, SubStage } from '../../../shared/ids';
+import { ActionKind, Guard, Limb, Move, Pos, SubStage } from '../../../shared/ids';
 import { STRIKES } from '../../../sim/combat/strikes';
 import type { MatchState } from '../../../shared/state';
 import { LANDING, POSITIONS, moveFrames } from '../../../sim/grapple';
@@ -52,7 +52,7 @@ export class GrappleLayer {
     for (const f of this.f) f.laid = onMat;
     if (onMat) {
       for (const f of this.f) f.lying = false; if (way && laid) { this.hold = null; this.up = g.move === Move.PostureUp && POSES_UP[g.pos as Pos] ? p : 0; this.mat.lay(`${way.id}${g.side}`, laid, p, this.fs, dt); } else this.lie(curr, dt);
-      this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); this.mat.place(this.effort.nudge); this.pp.adopt();
+      this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); this.shield(curr, dt); this.mat.place(this.effort.nudge); this.pp.adopt();
       for (let i = 0; i < 2; i++) this.blows[i].play(this.f[i], v[i], this.f[1 - i].solver, true, dt, () => { /* flesh.ts parts them, a little every tick */ }, POSITIONS[g.pos].standing ? 1 - smooth(0.08, 0.3, p) : 1); this.was = true; return true;
     } this.mat.off();
     if (moving) {
@@ -106,6 +106,10 @@ export class GrappleLayer {
     v.pelvis[1] -= 0.015 * blow; v.d[HUNCH] += 0.12 * blow; turn(v.headQ, (supine ? -0.4 : 0.3) * whip); turn(v.chestQ, (supine ? -0.09 : 0.08) * whip); for (let l = 0; l < 4; l++) { N[l][1] += (l < 2 ? 0.07 : 0.12) * fly * (l & 1 ? 0.8 : 1); qrot(X, v.chestQ, vset(X, (l & 1 ? -1 : 1) * 0.09, 0, 0)); N[l][0] += X[0] * fly; N[l][2] += X[2] * fly; }
     { const on = smooth(0, 0.12, t) * (1 - smooth(0.35, 1.5, t)) * Math.min(1, this.hitBy); turn(a.chestQ, 0.12 * on); turn(a.headQ, 0.1 * on); a.pelvis[1] -= 0.01 * on; } // he stays where he has come down, his weight on the other, and sits up when he has his breath
     turn(a.chestQ, 0.08 * whip); a.pelvis[1] -= 0.012 * blow; turn(a.headQ, 0.12 * whip);
+  }
+  /** Underneath and under fire: hands up, or elbows down, for as long as he holds his guard; and when it is beaten open his arms are out of the way. */
+  private shield(s: MatchState, dt: number): void {
+    const g = s.grapple; for (let i = 0; i < 2; i++) { const f = s.fighters[i], c = this.mat.cover[i], under = i !== g.top && !g.sub.id && f.action.kind !== ActionKind.Strike && g.move === Move.None, want = [under && f.guard === Guard.High ? 1 : 0, under && f.guard === Guard.Low ? 1 : 0, under && f.guardOut > 0 ? 0.9 * smooth(0, 16, f.guardOut) : 0]; if (want[2] > 0) want[0] = want[1] = 0; for (let q = 0; q < 3; q++) c[q] += (want[q] - c[q]) * (1 - Math.exp(-dt * (q === 2 && want[q] > c[q] ? 20 : 12))); }
   }
   private readonly effort = new Effort();
   /** Where the ball of each foot belongs in the pose they are heading for: [x, z, yaw]. */

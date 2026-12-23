@@ -24,10 +24,13 @@
 .man .name { font-weight: 820; font-stretch: 112%; font-size: 1.24rem; line-height: 1; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 0.08em; }
 .man .name small { font-size: 0.8rem; font-weight: 500; font-stretch: 100%; letter-spacing: 0; margin: 0 0.5rem; color: var(--ink-soft); }
 /* Wind: what is in the tank now. The hatched end is what the fight has taken for good. */
-.wind { position: relative; height: 0.72rem; margin: 0.3rem 0 0.24rem; background: var(--canvas-worn); overflow: hidden; }
+.wind { position: relative; height: 0.66rem; margin: 0.26rem 0 0.14rem; background: var(--canvas-worn); overflow: hidden; }
 .man.right .wind { transform: scaleX(-1); }
 .wind i, .wind b { position: absolute; top: 0; bottom: 0; } .wind i { left: 0; background: var(--ink); } .wind.low i { background: var(--red); }
 .wind b { right: 0; background: repeating-linear-gradient(-45deg, var(--ink-soft) 0 0.1rem, var(--chalk) 0.1rem 0.36rem); }
+/* Guard: how much more his arms will take. Thinner than the tank, shorter, and in his corner's colour; it flashes when it is beaten open. */
+.guardbar { position: relative; height: 0.3rem; width: 62%; margin: 0 0 0.16rem; background: var(--canvas-worn); overflow: hidden; } .man.right .guardbar { margin-left: auto; transform: scaleX(-1); }
+.guardbar i { position: absolute; inset: 0 auto 0 0; background: var(--blue); } .guardbar.thin i { background: var(--red); } .guardbar.broken { background: var(--red); animation: broken 0.24s steps(2, jump-none) 4; } @keyframes broken { from { background: var(--red); } to { background: var(--chalk); } } @media (prefers-reduced-motion: reduce) { .guardbar.broken { animation: none; } }
 .cond { font-size: 0.88rem; font-weight: 620; line-height: 1.1; min-height: 1.1em; white-space: nowrap; } .cond.soft { font-weight: 450; }
 
 .refsays { position: absolute; top: 1.1rem; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--chalk); font-weight: 700; font-size: 1.3rem; padding: 0.4rem 1.1rem 0.46rem; opacity: 0; transition: opacity 0.12s; } .refsays.on { opacity: 1; }
