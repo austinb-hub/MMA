@@ -9,6 +9,7 @@ import { BodySolver, type CapsuleSet, LIMITS } from './solver';
 import { closest, segSeg } from './collide';
 import type { Rig } from '../body/rig';
 import { Press } from './grapple/press';
+import { R2D, armCost, legCost } from './anatomy';
 
 export interface Frame { x: number; z: number; yaw: number }
 /** A limb held to a point on a body: 0 none, 1 own body, 2 the opponent. */
@@ -149,7 +150,7 @@ export class PairPlayer {
     for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) if (!by[i].hold[l].who) { vadd(G[i].pos[l], G[i].pos[l], P.off[i][l]); P.off[i][l].fill(0); }
     for (let p = 0; p < 3; p++) for (let i = 0; i < 2; i++) { aim(i); this.bend(G[i], P, i, K[i]); K[i].limbs(G[i], K[1 - i].caps); } r.sides = P.sides(); for (const k of K) k.led.fill(false);
   }
-  private bend(g: Goals, P: Press, i: number, s: BodySolver): void { for (let l = 0; l < 4; l++) { vadd(g.pos[l], g.pos[l], P.off[i][l]); const b = P.bend[i][l], on = b[0] !== 0 || b[1] !== 0 || b[2] !== 0; s.led[l] = on; if (on) vcopy(g.pole[l], b); } roomy(g, s); }
+  private bend(g: Goals, P: Press, i: number, s: BodySolver): void { for (let l = 0; l < 4; l++) { vadd(g.pos[l], g.pos[l], P.off[i][l]); const b = P.bend[i][l], on = b[0] !== 0 || b[1] !== 0 || b[2] !== 0; s.led[l] = on; if (on) vcopy(g.pole[l], b); } roomy(g, s); for (let l = 0; l < 4; l++) bearable(g, s, l); }
   /** Goals only: u = 0 at a, 1 at b. Call finish() afterwards (possibly after adding motion on top). */
   mix(a: PairKeyGoals, fa: Frame, b: PairKeyGoals, fb: Frame, u: number): void {
     for (let i = 0; i < 2; i++) { toWorld(a.by[i].g, fa, this.wa[i].g); this.wa[i].hold = a.by[i].hold; toWorld(b.by[i].g, fb, this.wb[i].g); this.wb[i].hold = b.by[i].hold; }
@@ -227,6 +228,19 @@ function roomy(g: Goals, S: BodySolver): void {
     if (arm) vset(PB, 0.25 * e, -0.3, 0.92); else vset(PB, 0.15 * e, -0.6, 0.78); qrot(PB, q, PB); norm(PB); const c = PA[0] * PB[0] + PA[1] * PB[1] + PA[2] * PB[2]; vmad(g.pos[l], g.pos[l], PB, -c + Math.sqrt(Math.max(0, m * m - r2 + c * c)));
   }
 }
+/**
+ * An elbow or a knee that no shoulder or hip could hold out there: it swings round the line from the root to the hand or foot, no further than it must,
+ * to where one can. The hand stays on its grip. Left to the net at the end (joints.ts) the arm is unrolled instead, and from half a turn away either way round.
+ */
+function bearable(g: Goals, S: BodySolver, l: number): void {
+  const arm = l < 2, s = l & 1, e = s ? -1 : 1, d = arm ? S.rig.arm[s] : S.rig.leg[s], P = S.pose, R0 = P.P[d.root], base = P.W[arm ? S.rig.id.upper : S.rig.id.hips];
+  vsub(BD, g.pos[l], R0); if (arm) { P.point(BO, d.end, S.rig.palmPoint[s]); vsub(BO, BO, P.P[d.end]); vsub(BD, BD, BO); } const c = Math.max((d.a + d.b) * 0.3, Math.min(norm(BD), (d.a + d.b) * 0.9985)); vcopy(BU, g.pole[l]); if (perp(BU, BD) < 0.05) return;
+  const x = (c * c + d.a * d.a - d.b * d.b) / (2 * c), h = Math.sqrt(Math.max(0, d.a * d.a - x * x)); if (h < 0.02) return; const bend = Math.acos(Math.max(-1, Math.min(1, (c * c - d.a * d.a - d.b * d.b) / (2 * d.a * d.b)))) * R2D, low = ((arm ? 0.045 : 0.06) - R0[1] - BD[1] * x) / h; const upY = BU[1]; cross(BV, BD, BU); const sideY = BV[1]; qrotInv(BD, base, BD); qrotInv(BU, base, BU); qrotInv(BV, base, BV);
+  const cost = (a: number): number => { const cs = Math.cos(a), sn = Math.sin(a), y = (low - upY * cs - sideY * sn) * h * 100; for (let i = 0; i < 3; i++) { const m = BU[i] * cs + BV[i] * sn; BA[i] = (BD[i] * x + m * h) / d.a; BF[i] = -m; } perp(BF, BA); return (arm ? armCost(BA, BF, e, 1) : legCost(BA, BF, e, bend, 1)) + (y > 0 ? 2 * y * y : 0) + 60 * (1 - cs); };
+  let k = cost(0), a = 0; if (k < 1) return; for (let i = 1; i < 24; i++) { const q = (i * Math.PI) / 12, w = cost(q); if (w < k) { k = w; a = q; } } for (let st = Math.PI / 24; st > 0.004; st /= 2) for (const q of [a - st, a + st]) { const w = cost(q); if (w < k) { k = w; a = q; } }
+  for (let i = 0; i < 3; i++) BA[i] = BU[i] * Math.cos(a) + BV[i] * Math.sin(a); qrot(g.pole[l], base, BA);
+}
+const BD = v3(), BU = v3(), BV = v3(), BA = v3(), BF = v3(), BO = v3();
 const PA = v3(), PB = v3(), PC = v3(), PD = v3();
 /**
  * A direction between two others, both unit. The further apart they are the more it goes by way of `via`: between opposites every way
