@@ -83,6 +83,13 @@ describe('a slow machine costs only its owner', () => {
     await w.until(() => a.lobby.view?.stage === 'results' && b.lobby.view?.stage === 'results', 120000, 'results');
     expect(hashState(sa.rb.conf)).toBe(hashState(host.state)); expect(hashState(sb.rb.conf)).toBe(hashState(host.state)); expect(host.seats[1].pauses).toBe(0);
   });
+  it('waking up from it is not a divergence: what lay in the queue is played as it was, however long it was', async () => {
+    for (const [seed, ms] of [[21, 5500], [22, 6000], [23, 7000], [24, 8000]] as const) {
+      const w = new World(seed), a = new Machine(w, net(60, 0.02), 'Anna'), b = new Machine(w, net(60, 0.02), 'Benno'), code = await startFight(w, a, b, { roundSeconds: 25 }); a.sample = fuzzer(seed); b.sample = fuzzer(seed + 50);
+      const host = w.server.rooms.get(code)!.match!, sb = b.session!; await w.run(4000); b.frozenUntil = w.now + ms; await w.run(ms + 3000); expect(sb.rb.stats.desyncs, `${ms} ms`).toBe(0); expect(host.tick - sb.rb.confTick, `${ms} ms`).toBeLessThan(40);
+      a.kill(); b.kill();
+    }
+  });
   it('frozen for good, it does count as gone', async () => {
     const w = new World(7), a = new Machine(w, net(60), 'Anna'), b = new Machine(w, net(60), 'Benno'); await startFight(w, a, b, { roundSeconds: 120 }); await w.run(3000);
     b.frozenUntil = w.now + 1e9; await w.run(12000); expect(a.session!.status.opponent).toBe('gone');

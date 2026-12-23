@@ -151,9 +151,10 @@ export class OnlineSession implements MatchSession {
     for (const d of p.directives) rb.addDirective(d);
     if (p.opp.length) {
       if (p.first > rb.authTick + 1) this.askSync(now);
-      const own = p.own ?? p.opp.map((_, i) => rb.getLocal(p.first + i));
-      const me = this.localIndex === 0;
-      rb.addRecords(p.first, me ? own : p.opp, me ? p.opp : own);
+      // "As you sent them" is only an answer for somebody who still knows what he sent.
+      let own = p.own; if (!own) { own = []; for (let i = 0; i < p.opp.length && (p.first + i <= rb.authTick || rb.hasLocal(p.first + i)); i++) own.push(rb.getLocal(p.first + i)); if (own.length < p.opp.length) this.askSync(now); }
+      const me = this.localIndex === 0, opp = p.opp.slice(0, own.length);
+      rb.addRecords(p.first, me ? own : opp, me ? opp : own);
     }
     if (p.hashTick) rb.expectHash(p.hashTick, p.hash);
     // The prediction is repaired once per picture, in advance(): a slow machine finds a dozen packets waiting, and rebuilding for each

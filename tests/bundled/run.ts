@@ -14,7 +14,7 @@ import { Worker } from 'node:worker_threads';
 const CACHE = resolve('node_modules/.cache/bundled');
 async function compile(entry: string): Promise<string> {
   const { outputFiles } = await build({
-    stdin: { contents: `import { parentPort } from 'node:worker_threads'; import { run } from ${JSON.stringify(resolve(entry))};\nparentPort.on('message', ({ i, job }) => { try { parentPort.postMessage({ i, out: run(job) }); } catch (e) { parentPort.postMessage({ i, error: e?.stack ?? String(e) }); } });`, resolveDir: process.cwd(), loader: 'ts' },
+    stdin: { contents: `import { parentPort } from 'node:worker_threads'; import { run } from ${JSON.stringify(resolve(entry))};\nparentPort.on('message', async ({ i, job }) => { try { parentPort.postMessage({ i, out: await run(job) }); } catch (e) { parentPort.postMessage({ i, error: e?.stack ?? String(e) }); } });`, resolveDir: process.cwd(), loader: 'ts' },
     bundle: true, platform: 'node', format: 'esm', target: 'node20', write: false, logLevel: 'error', sourcemap: 'inline',
   });
   const text = outputFiles[0].text, file = join(CACHE, `${createHash('sha1').update(text).digest('hex').slice(0, 16)}.mjs`);

@@ -39,7 +39,7 @@ export class Rollback {
 
   private auth: InputFrame[][] = [new Array(RING).fill(NEUTRAL_INPUT), new Array(RING).fill(NEUTRAL_INPUT)];
   private used: InputFrame[][] = [new Array(RING).fill(NEUTRAL_INPUT), new Array(RING).fill(NEUTRAL_INPUT)];
-  private local: InputFrame[] = new Array(RING).fill(NEUTRAL_INPUT);
+  private local: InputFrame[] = new Array(RING).fill(NEUTRAL_INPUT); private localAt = new Int32Array(RING).fill(-1);
   private last: [InputFrame, InputFrame];
   private directives: Directive[] = [];
   private hashes = new Map<number, number>();
@@ -56,14 +56,19 @@ export class Rollback {
     ledger.settle(snap.tick);
   }
 
-  setLocal(tick: number, f: InputFrame): void { this.local[tick % RING] = f; }
+  setLocal(tick: number, f: InputFrame): void { this.local[tick % RING] = f; this.localAt[tick % RING] = tick; }
   getLocal(tick: number): InputFrame { return this.local[tick % RING]; }
+  /** False: too long ago. After a page was frozen for some seconds its own inputs of before are gone from the ring by the time it reads the old packets. */
+  hasLocal(tick: number): boolean { return this.localAt[tick % RING] === tick; }
 
   /** Records for first..first+n-1, both players. Ignores what is already held; refuses to leave a gap. */
   addRecords(first: number, a: readonly InputFrame[], b: readonly InputFrame[]): void {
     for (let i = 0; i < a.length; i++) {
       const t = first + i;
       if (t !== this.authTick + 1) continue;
+      // A page that was frozen reads seconds of packets before it steps once. More than the ring holds would write over what has not been played yet:
+      // the rest is left for later, and the server, told how far we are, sends it again or sends a snapshot.
+      if (t - this.confTick >= RING) return;
       this.auth[0][t % RING] = a[i]; this.auth[1][t % RING] = b[i];
       this.last = [a[i], b[i]];
       this.authTick = t;
