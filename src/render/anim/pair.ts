@@ -250,8 +250,8 @@ function easy(g: Goals, S: BodySolver, s: number): void {
 /** A thigh further behind or out to the side than a hip lets it: the pelvis goes after it, and the back takes that up. The knee stays on the canvas. */
 function tip(g: Goals, S: BodySolver): boolean {
   let back = 0, side = 0; const h = RANGE.hip, P = S.pose, W = P.W[S.rig.id.hips]; for (let s = 0; s < 2; s++) {
-    const l = S.rig.leg[s], e = s ? -1 : 1; vsub(BD, P.P[l.mid], P.P[l.root]); norm(BD); vsub(BU, P.P[l.end], P.P[l.mid]); norm(BU); const knee = Math.acos(Math.max(-1, Math.min(1, dot(BD, BU)))) * R2D; qrotInv(BD, W, BD); hipRange(BD[0] * e, BD[1], BD[2], knee, HIP); const b = Math.asin(Math.max(-1, Math.min(1, -BD[2]))) * R2D - h.ext - 2, o = Math.asin(Math.max(-1, Math.min(1, BD[0] * e))) * R2D, up = Math.acos(Math.max(-1, Math.min(1, -BD[1]))) * R2D - HIP.up;
-    if (b > 0 && b > back) back = b; if (up > 0 && back <= 0) back = -up; if (o > HIP.out) side += (o - HIP.out) * e; else if (o < -HIP.across) side += (o + HIP.across) * e;
+    const l = S.rig.leg[s], e = s ? -1 : 1; vsub(BD, P.P[l.mid], P.P[l.root]); norm(BD); vsub(BU, P.P[l.end], P.P[l.mid]); norm(BU); const knee = Math.acos(Math.max(-1, Math.min(1, dot(BD, BU)))) * R2D; qrotInv(BD, W, BD); hipRange(BD[0] * e, BD[1], BD[2], knee, HIP); const b = Math.asin(Math.max(-1, Math.min(1, -BD[2]))) * R2D - h.ext - 2, o = Math.asin(Math.max(-1, Math.min(1, BD[0] * e))) * R2D;
+    if (b > 0 && b > back) back = b; if (o > HIP.out) side += (o - HIP.out) * e; else if (o < -HIP.across) side += (o + HIP.across) * e;
   }
   if (Math.abs(back) + Math.abs(side) < 0.1) return false; const lim = (v: number): number => 24 * Math.tanh(v / 24); qaxis(Q1, 1, 0, 0, lim(back) / R2D); qaxis(Q2, 0, 0, 1, lim(side) / R2D); qmul(Q1, Q1, Q2); qmul(g.pelvisQ, g.pelvisQ, Q1); return true;
 }
