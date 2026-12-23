@@ -41,9 +41,9 @@ class Limb {
     for (const p of this.parts) for (const [o, s] of [[p.a, p.a0], [p.b, p.b0]] as const) { if (p.low) { vsub(X, s, this.mid); qrot(X, QA, X); vadd(X, X, this.mid); } else vcopy(X, s); vsub(X, X, this.root); qrot(X, Q, X); vadd(o, X, this.root); }
   }
   /** What a push of one metre along n at the point `at` does for each of its turns: three at the root in the frame of the trunk, one at the hinge. */
-  reach(part: Part, at: Vec, n: Vec, o: Float64Array): void {
+  reach(part: Part, at: Vec, n: Vec, o: Float64Array, hard: boolean): void {
     vsub(A, at, this.root); cross(J, A, n); if (this.stands) { const t = dot(J, this.line); qrotInv(X, this.base, this.line); for (let k = 0; k < 3; k++) o[k] = X[k] * t; o[3] = 0; return; }
-    qrotInv(X, this.base, J); vcopy(o, X); o[3] = 0; if (!part.low) { this.keep(at, o); return; } qrot(W3, this.base, this.w); qexp(Q, W3); qrot(C, Q, this.hinge); vsub(B, this.mid, this.root); qrot(B, Q, B); vadd(B, B, this.root); vsub(B, at, B); cross(X, C, B); o[3] = dot(X, n); this.keep(at, o);
+    qrotInv(X, this.base, J); vcopy(o, X); o[3] = 0; if (!part.low) { if (!hard) this.keep(at, o); return; } qrot(W3, this.base, this.w); qexp(Q, W3); qrot(C, Q, this.hinge); vsub(B, this.mid, this.root); qrot(B, Q, B); vadd(B, B, this.root); vsub(B, at, B); cross(X, C, B); o[3] = dot(X, n); if (!hard) this.keep(at, o);
   }
   /** A blow that is landing lands: what is pushed at behind it swings round the line to where it hits, and only what is pushed there itself takes it away. */
   private keep(at: Vec, o: Float64Array): void {
@@ -51,10 +51,10 @@ class Limb {
   }
   /** The canvas is one more body, and one that does not give way: out of it, upwards. */
   rise(): boolean {
-    let any = false; for (const p of this.parts) for (const q of [p.a, p.b]) { const d = p.r * (p.low ? 0.8 : 0.9) - 0.015 - q[1]; if (d <= 0) continue; any = true; vcopy(LOW, q); this.push(p, LOW, UP, d); this.lay(); } return any;
+    let any = false; for (const p of this.parts) for (const q of [p.a, p.b]) { const d = p.r * (p.low ? 0.8 : 0.9) - 0.015 - q[1]; if (d <= 0) continue; any = true; vcopy(LOW, q); this.push(p, LOW, UP, d, true); this.lay(); } return any;
   }
   /** Out along n by up to `d` metres. */
-  push(part: Part, at: Vec, n: Vec, d: number): void { const o = ROW; this.reach(part, at, n, o); if (o[3] > 0 && this.bend >= this.room || o[3] < 0 && this.bend <= -this.bend0 + 0.03) o[3] = 0; const g = Math.min(d, 0.06) / (o[0] * o[0] + o[1] * o[1] + o[2] * o[2] + o[3] * o[3] + 0.006); for (let k = 0; k < 3; k++) this.w[k] += o[k] * g; const m = len(this.w); if (m > MOST) for (let k = 0; k < 3; k++) this.w[k] *= MOST / m; this.bend = clampN(this.bend + o[3] * g, -this.bend0, this.room); }
+  push(part: Part, at: Vec, n: Vec, d: number, /** the canvas: a blow that is landing gives way to it like anything else */ hard = false): void { const o = ROW; this.reach(part, at, n, o, hard); if (o[3] > 0 && this.bend >= this.room || o[3] < 0 && this.bend <= -this.bend0 + 0.03) o[3] = 0; const g = Math.min(d, 0.06) / (o[0] * o[0] + o[1] * o[1] + o[2] * o[2] + o[3] * o[3] + 0.006); for (let k = 0; k < 3; k++) this.w[k] += o[k] * g; const m = len(this.w); if (m > MOST) for (let k = 0; k < 3; k++) this.w[k] *= MOST / m; this.bend = clampN(this.bend + o[3] * g, -this.bend0, this.room); }
   /** Put on the body what has been found, no faster than flesh is moved. */
   finish(): void {
     ease(this.w, this.was, this.v, RATE); this.vb += (clampN(this.bend - this.wasBend, -RATE, RATE) - this.vb) * SOFT; this.bend = this.wasBend + this.vb; this.lay(); if (len(this.w) + Math.abs(this.bend) + len(this.v) < 1e-3) { this.clear(); return; }
