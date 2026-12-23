@@ -29,6 +29,8 @@ export function alike(a: Kind, b: Kind): number {
   return pair(Kind.Straight, Kind.Over) || both([Kind.Low, Kind.BodyKick, Kind.HeadKick]) ? 0.95 : both(LEVEL) ? 0.8 : both(LEGS) ? 0.7 : both(HANDS) ? 0.6 : pair(Kind.Straight, Kind.Low) || pair(Kind.Over, Kind.Low) || pair(Kind.Straight, Kind.HeadKick) ? 0.5 : 0.3;
 }
 
+const BODY = [Kind.BodyPunch, Kind.BodyKick, Kind.Teep, Kind.Knee], LOW = [Kind.Low], HEAD = [Kind.Jab, Kind.Straight, Kind.Hook, Kind.Upper, Kind.Over, Kind.HeadKick, Kind.Elbow];
+
 /** Rows of the table: what he did just before, by kind, then the situations. */
 const OPEN = K, HIT = K + 1, MISSED = K + 2, FENCED = K + 3, TIRED = K + 4, BELL = K + 5, ROWS = K + 6;
 /** Columns: what came next, and last "nothing did". */
@@ -191,6 +193,12 @@ export class Opponent {
   /** How sure it is of `top`. Somebody who keeps pulling his strikes is believed less. */
   get sure(): number { return this.bet(this.topP) * (1 - 0.5 * this.ways[6]); }
   get wasSure(): number { return this.bet(this.wasP) * (1 - 0.5 * this.ways[6]); }
+  /** 0..1: whatever it is, it goes where this kind goes. Three different ways to the ribs are still the ribs. Heads are aimed at by everybody, so that takes more. */
+  height(k: Kind): number {
+    const g = BODY.includes(k) ? BODY : k === Kind.Low ? LOW : k === Kind.Shot || k === Kind.Clinch ? null : HEAD; if (!g) return 0;
+    let v = 0; for (const c of g) v += this.share(OPEN, c); const t = this.trust(OPEN);
+    return clamp01((v * t - (g === HEAD ? 0.62 : 0.34)) / 0.3) * (0.35 + 0.65 * this.learn);
+  }
   /** 0/1: he has thrown the last one of his combination, if he does what he does. */
   get over(): boolean { return this.chain && this.p[NONE] > 0.5 && this.p[NONE] > this.topP; }
   get lastKind(): Kind { return this.last; }
@@ -208,8 +216,6 @@ export class Opponent {
   }
   /** Width of the moment in which he goes, ticks: a metronome is easier to time than a man who waits. */
   get window(): number { return clamp(14 + 2.4 * this.beat[1], 16, 130); }
-  /** Share of his openers and followers that go to the head / body / legs. */
-  low(): number { const r = OPEN; return this.trust(r) * (this.share(r, Kind.BodyPunch) + this.share(r, Kind.BodyKick) + this.share(r, Kind.Teep) + this.share(r, Kind.Knee) + this.share(r, Kind.Shot) * 0.7); }
   shots(): number { return this.trust(OPEN) * this.share(OPEN, Kind.Shot); }
   get attacks(): number { return this.slowN[OPEN]; }
 

@@ -51,7 +51,7 @@ export class Standing {
   think(s: MatchState, seen: Sight, news: number): InputFrame {
     const me = s.fighters[this.who], out: InputFrame = { b: 0, mx: 0, mz: 0 }, d = this.def, st = d.style, dice = this.dice, now = s.tick;
     if (this.entryWait > 0) this.entryWait--;
-    const o = Senses.project(seen, now), dist = hypot2(o.x - me.x, o.z - me.z), tired = fatigueOf(me), air = this.air = seen.hurt ? 1 : this.spare(me.stamina);
+    const o = Senses.project(seen, now), dist = hypot2(o.x - me.x, o.z - me.z), tired = fatigueOf(me), air = this.air = (this.ribs = me.body.body, seen.hurt) ? 1 : this.spare(me.stamina);
 
     if (seen.mode === Mode.KnockedDown || seen.mode === Mode.GettingUp) return this.hunt(s, seen, dist, out);
     if (news) this.watch(s, seen, dist, news); else if (!this.myTurn(s, dist)) this.expect(s, seen, o, dist);
@@ -132,14 +132,14 @@ export class Standing {
   }
 
   // ---------------------------------------------------------------------------------------------- attack
-  private low = false; private air = 1;
+  private low = false; private air = 1; /** what his own body has taken: breath costs more and comes back slower */ private ribs = 0;
   private get easy(): boolean { return this.k.reads === 0; }
   private drop(): void { this.plan = []; this.sent = false; this.feint = 0; }
   /** The better the fighter, the more he keeps in the tank. */
-  private get keep(): number { return 0.25 + 0.3 * this.k.reads + clamp((72 - this.def.attr.cardio) * 0.008, 0, 0.16); }
-  /** 1 with breath to spare, down to 0.2 for a man who should be getting it back: an opening is not worth his last breath. */
-  private spare(stamina: number): number { return clamp(1 - 1.25 * this.k.reads * (this.keep - stamina) / this.keep, 0.2, 1); }
-  private begin(beats: readonly Beat[], now: number): void { this.plan = this.air < 0.6 ? beats.slice(0, this.air < 0.35 ? 1 : 2) : beats.slice(); this.planT = now; this.planAt = now; this.sent = false; }
+  private get keep(): number { return 0.25 + 0.3 * this.k.reads + clamp((72 - this.def.attr.cardio) * 0.008, 0, 0.16) + 0.25 * this.k.reads * this.ribs; }
+  /** 1 with breath to spare, down to 0.1 for a man who should be getting it back: an opening is not worth his last breath. */
+  private spare(stamina: number): number { return clamp(1 - 1.9 * this.k.reads * (this.keep - stamina) / this.keep, 0.1, 1); }
+  private begin(beats: readonly Beat[], now: number): void { this.plan = this.air < 0.85 ? beats.slice(0, this.air < 0.5 ? 1 : 2) : beats.slice(); this.planT = now; this.planAt = now; this.sent = false; }
   private choose(s: MatchState, list: readonly (readonly Beat[])[], dist: number): readonly Beat[] {
     const st = this.def.style, w = list.map((c) => { const id = c[0]; if (isEntry(id)) return this.entryWait > 0 ? 0 : st.takedownBias * this.def.attr.takedowns * 0.02 * this.opp.worth(Kind.Shot); const leg = isLegStrike(STRIKES[id]), sc = dist / (leg ? this.legS : this.armS); return (sc < STRIKES[id].maxRange + 0.35 && sc > STRIKES[id].minRange * 0.9 ? 1 : 0.05) * (leg ? 0.2 + st.kickBias : 1) * this.opening(c, s); });
     return list[this.dice.pick(w)].slice(0, Math.max(1, this.k.combo));
@@ -257,7 +257,7 @@ export class Standing {
     // Already on his way with the answer to this one.
     if (this.react && this.react.guess && this.react.kind === kind && this.react.until >= o.lands - 2) return;
     // --- he sees what he expects to see. A favourite is recognised at once, and something that starts like it is taken for it.
-    const sure = o.wasSure, fav = o.wasTop, take = kind !== fav && dice.chance(sure * k.fooled * clamp01(1.15 * alike(kind, fav))) ? fav : kind, known = take === fav ? sure : 0;
+    const sure = o.wasSure, fav = o.wasTop, take = kind !== fav && dice.chance(sure * k.fooled * clamp01(1.15 * alike(kind, fav))) ? fav : kind, known = Math.max(take === fav ? sure : 0, 0.6 * o.height(take));
     const skill = (d.zone === Zone.Legs ? at.footwork : Math.max(at.headMovement, at.blocking)) * 0.01, left = o.lands - now;
     let p = k.defend * (0.36 + 0.52 * skill) * (1 - 0.35 * fatigueOf(me)); p += (k.best - p) * known;
     if (left < 2) p *= 0.15 + 0.5 * known; // already on its way: only luck helps now
@@ -309,8 +309,8 @@ export class Standing {
       this.circle = dice.chance(0.24) ? 0 : dice.chance(0.5) ? 1 : -1;
       // Against the other stance, step to the outside of his lead foot.
       if (this.k.reads > 0.4 && seen.stance !== me.stance && dice.chance(0.6)) this.circle = me.stance === 0 ? -1 : 1;
-      this.cover = dice.chance(clamp01(this.k.defend * (0.45 + 0.6 * st.handHeight) * this.def.attr.blocking * 0.0135 + 0.5 * this.k.learn * Math.max(this.opp.pressing, this.opp.sure))) ? 1 : 0;
-      this.low = dice.chance((this.opp.low() - 0.35) * 2 * this.k.learn);
+      this.cover = dice.chance(clamp01(this.k.defend * (0.45 + 0.6 * st.handHeight) * this.def.attr.blocking * 0.0135 + 0.5 * this.k.learn * Math.max(this.opp.pressing, this.opp.sure, this.opp.height(Kind.BodyPunch)))) ? 1 : 0;
+      this.low = dice.chance(this.opp.height(Kind.BodyPunch) * 0.95 + 0.35 * this.k.reads * me.body.body);
     }
     // In and out, never standing on one distance.
     this.bob += (0.05 + 0.09 * st.bounce) * st.rhythm;

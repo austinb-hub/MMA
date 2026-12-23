@@ -47,6 +47,7 @@ export const HABITS: Record<string, Habit> = {
   /** One habit for two minutes, then another. */
   switcher: { next: (_r, s) => (s.round === 1 ? [S.RearLowKick] : [S.Overhand]) },
   /** Shows the low kick until it is expected, then throws something else off the same leg or behind the feint. */
+  bodyKick: only([S.RearBodyKick]), bodyCross: only([S.BodyCross]), bodyHook: only([S.LeadBodyHook]),
   switchUp: { next: (r, s) => (Math.floor(round(s) / 1200) % 3 < 2 ? [S.RearLowKick] : any(r, [[S.RearHeadKick], [S.Overhand], [S.Cross, S.LeadHook]])) },
   setter: { next: (r) => (r() < 0.4 ? [S.RearLowKick] : any(r, [[S.RearHeadKick], [S.Cross, S.LeadHook], [S.Jab, S.Overhand], [Entry.Double]])) },
 };
