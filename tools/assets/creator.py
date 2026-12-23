@@ -125,7 +125,7 @@ def styles():
     import kit as K, skins as S
     sm = S.sm; H = K.HAIR; C = S.HAIRCUT
     H.update(shaved=None, fade=dict(top=.015, side=.002, kind=1), receding=dict(top=.010, side=.005, kind=1), horseshoe=dict(top=.008, side=.006, kind=0), undercut=dict(top=.020, side=.0012, kind=1), afro=dict(top=.030, side=.026, kind=2), tied=H['long-tied'], widehawk=dict(top=.018, side=.0015, kind=1), flattop=dict(top=.024, side=.002, kind=0))
-    C.update(shaved=((.0, .5, .8), .3), fade=((.0, .02, 1), .40), receding=((.0, .50, .85), .5), horseshoe=((.15, .8, .9), .3), undercut=((.0, .16, .6), .20), afro=((.55, 1, 1), .22), tied=C['long-tied'], widehawk=((.0, .16, .30), .24), flattop=((.0, .05, 1), .22))
+    C.update(shaved=((.0, .5, .8), .3), fade=((.0, .02, 1), .40), receding=((.0, .50, .85), .5), horseshoe=((.15, .8, .9), .3), undercut=((.0, .16, .6), .20), afro=((.55, 1, 1), .22), tied=C['long-tied'], widehawk=((.0, .12, .19), .24), flattop=((.0, .05, 1), .22))
     S.RECESS.update(receding=.34, fade=.05, afro=-.03, undercut=.02, flattop=-.02, horseshoe=.3)
     # bald on top: hair from ear to ear round the back, thinning towards the crown
     S.CUTS['horseshoe'] = lambda P, el, az, sc, d: d * sm(.62 + .10 * np.clip(az - 1.2, 0, 2), .34 + .10 * np.clip(az - 1.2, 0, 2), el) * sm(.75, 1.05, az)
@@ -136,7 +136,7 @@ def styles():
     S.CUTS['widehawk'] = lambda P, el, az, sc, d: np.maximum(d, sm(0, .2, sc) * strip(P, .060) * (el > -.45))
     K.LENGTH['undercut'] = lambda b, n, hi, ln, d, sc, az, el, head: np.maximum(d * .0012, d ** .7 * head * .021 * sm(.60, .86, el + .16 * np.cos(2 * az)) * np.interp(az, [0, 1.5, 3.1], [1, .85, .6]))
     K.LENGTH['widehawk'] = lambda b, n, hi, ln, d, sc, az, el, head: np.maximum(d * .0014, strip(b, .060) * sm(0, .25, sc) * sm(-.45, .1, el) * head * .017 * np.interp(az, [0, 1.5, 3.1], [1, 1, .7]))
-    K.LENGTH['flattop'] = lambda b, n, hi, ln, d, sc, az, el, head: np.where(el > .35, np.clip((hi[1] + .021 - b[:, 1]) / np.maximum(n[:, 1], .45), .003, .045) * sm(.05, .35, sc) * d, ln)
+    K.LENGTH['flattop'] = lambda b, n, hi, ln, d, sc, az, el, head: np.where(el > .3, np.minimum(np.clip((hi[1] + .021 - b[:, 1]) / np.maximum(n[:, 1], .45), .003, .045), .016 / np.sqrt(np.clip(1 - n[:, 1] ** 2, .02, 1))) * sm(.3, .5, el) * sm(.02, .2, sc) * np.maximum(d, .6), ln)
     K.LENGTH['afro'] = lambda b, n, hi, ln, d, sc, az, el, head: ln * np.interp(el, [-.6, -.1, .5], [.45, .85, 1])
     K.GROW.update(shaved=(0, 1, 0, 0, .1), fade=(2600, 1.6, .6, .12, .20), receding=(1700, 1.6, .6, .1, .19), horseshoe=(1500, 1.2, .5, .1, .17), undercut=(2400, 1.9, .66, .10, .20), afro=(3000, 1.45, .25, 1.1, .20), tied=K.GROW['long-tied'], widehawk=(3000, 1.9, .40, .12, .22), flattop=(2800, 1.12, .12, .05, .20))
     line = lambda P, A, jawl: sm(.021, .012, np.abs(P[:, 1] - jawl - .004))  # along the edge of the jaw
@@ -147,6 +147,18 @@ def styles():
     S.SHAVES.update(moustache=lambda P, A, f, m, g, j, mw: tache(P, A, m, mw), full=lambda P, A, f, m, g, j, mw: np.maximum(f, tache(P, A, m, mw)), goatee=lambda P, A, f, m, g, j, mw: np.maximum(g * sm(A['mouth'][1] + .002, A['mouth'][1] - .004, P[:, 1]), tache(P, A, m, mw)))
     S.SHAVES.update(long=lambda P, A, f, m, g, j, mw: np.maximum(f, tache(P, A, m, mw)), boxed=lambda P, A, f, m, g, j, mw: np.maximum(f * sm(A['mouth'][1] + .012, A['mouth'][1] - .010, P[:, 1] - .30 * np.abs(P[:, 0])), tache(P, A, m, mw)), chin=lambda P, A, f, m, g, j, mw: f * sm(mw * 1.05, mw * .55, np.abs(P[:, 0])) * sm(A['mouth'][1] - .006, A['mouth'][1] - .016, P[:, 1]), sideburns=lambda P, A, f, m, g, j, mw: f * sm(mw * 1.5, mw * 2.0, np.abs(P[:, 0])) * sm(A['jawY'] + .004, A['jawY'] + .022, P[:, 1]), strap=lambda P, A, f, m, g, j, mw: f * line(P, A, j))
     K.BEARD.update(long=.016, boxed=.0045, chin=.0075, sideburns=.0058, strap=.0042); K.WHISKERS.update(long=(3400, .030), boxed=(2600, .0080), chin=(900, .014), sideburns=(900, .0095), strap=(1000, .0075))
+    # Measured across the hairline and not up and down: at the temples the line stands on end, and what was meant to thin out over two centimetres went from skin to full hair in one step. Its wobble is wide and shallow here; the painter breaks the edge up hair by hair.
+    def scalp(P, J, hi, style):
+        c = np.array([0, hi[1] - .098, J['head'][2] + .012]); d = P - c; az = np.abs(np.arctan2(d[:, 0], d[:, 2])); el = np.arctan2(d[:, 1], np.hypot(d[:, 0], d[:, 2])); L = S._hairline(S.RECESS.get(style, 0)); a = np.clip(az, 0, 3.15); steep = (L(np.clip(a + .03, 0, 3.15)) - L(np.clip(a - .03, 0, 3.15))) / .06 / np.maximum(np.cos(el), .4) * sm(1.24, 1.12, az)
+        return (el - L(a)) / np.sqrt(1 + np.minimum(np.abs(steep), 3) ** 2 * .5) - .12 * (S.fbm(P, 30, 3, 51) - .5) - .05 * (S.fbm(P, 170, 2, 52) - .5), az, el
+    S.scalp = K.scalp = scalp; plain = S.beard_region
+    def beard_region(P, J, hi, A):
+        # a beard goes on up in front of the ear until it meets the hair, and it ends behind along the edge of the jaw
+        # (the landmark called ear is the cheek a good two centimetres in front of it)
+        ear = A['ear'] - [0, 0, .030]; out = plain(P, J, hi, dict(A, ear=ear)); _, az, el = scalp(P, J, hi, ''); y = P[:, 1]; burn = sm(1.02, 1.20, az) * sm(1.40, 1.27, az) * sm(.10, -.30, el) * sm(ear[1] - .075, ear[1] - .035, y)
+        for k, f in (('full', .62), ('long', .7), ('boxed', .55), ('stubble', .75), ('sideburns', .8), ('strap', .5)): out[k] = np.maximum(out[k], f * burn)
+        return out
+    S.beard_region = K.beard_region = beard_region
     S.BROWS.update(natural=(.002, .0042), thin=(.0028, .0031), thick=(.0004, .0060), arched=(.0050, .0043), straight=(-.0012, .0046))
     return K, S
 def garments():
@@ -173,7 +185,7 @@ def garments():
             keep = tv[q][:, :, 2].min(1) > tv[:, 2].max() - (.034 if 'upper' in p else .020); q = q[keep]; u2, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); tv = tv[u2]
             k.add(tv, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), np.eye(len(NAMES))[[ID['jaw' if 'lower' in p else 'head']] * len(u2)], K.swatch(3 if sw == 0 else 9), .45, 0, 1)
     part('mouth', mouth)
-    def low(k): K.bun(k, M, J); k.v[-1] = (k.v[-1] - k.v[-1].mean(0)) * .82 + np.array([0, M['hi'][1] - .062, M['lo'][2] * 0 + J['head'][2] - .118])
+    def low(k): y = M['hi'][1] - .060; K.bun(k, M, J); k.v[-1] = (k.v[-1] - k.v[-1].mean(0)) * .82 + np.array([0, y, b[(np.abs(b[:, 0]) < .012) & (np.abs(b[:, 1] - y) < .010)][:, 2].min() - .014])
     part('bun0', lambda k: K.bun(k, M, J)); part('bun1', low)
     A = S.landmarks(v, J); size = P.save('kit.hkz'); print('garments', size // 1024, 'KB')
     marks = dict(mouth=A['mouth'].round(5).tolist(), chin=A['chin'].round(5).tolist(), ear=A['ear'].round(5).tolist(), mouthW=round(A['mouthW'], 5)); return dict(parts=meta, marks=marks)
@@ -233,7 +245,9 @@ def layers():
     def slope(x, b_): gx = (np.roll(x, -1, 1) - np.roll(x, 1, 1)) * .5 * sz * uvm; gy = (np.roll(x, -1, 0) - np.roll(x, 1, 0)) * .5 * sz * uvm; return np.stack([np.clip(-gx * m * .8, -.5, .5) + .5, np.clip(-gy * m * .8, -.5, .5) + .5, np.clip(b_, 0, 1)], -1)
     def save(name, im, to=1024, quality=80): f = f'{OUT}/skin_{name}.webp'; x = Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)); (x if to == sz else x.resize((to, to), Image.LANCZOS)).save(f, quality=quality, method=6); print(f, os.path.getsize(f) // 1024, 'KB')
     save('a', size(np.stack([val / 1.3, (red + .4) / 1.8, mole], 1)), sz, 82); save('f', size(np.stack([palms, lip, nip], 1))); save('g', size(np.stack([nail, bag, lid], 1))); save('h', size(np.stack([np.clip(cav * 1.15, 0, 1), oil, cavity], 1))); save('i', size(np.stack([fur, vein, ridge * .5 + .5], 1)), 1024, 76); save('n', slope(hi, grooves), 1024, 88); save('o', slope(extra, 0 * extra), 1024, 82)
-    # where hair is dense, one small picture per cut, on the same atlas
+def masks():
+    """Where hair is dense, one small picture per cut, on the same atlas. Smooth: the painter in ownPaint.ts dissolves the edges into single hairs."""
+    K, S = styles(); from PIL import Image; v, b, n, M, J = base_man(); I, fbm, sm, size = S.interp, S.fbm, S.sm, S.image; W = S.W; P = I(b); w = lambda *ns: I(sum(W[:, ID[x]] for x in ns)); A = S.landmarks(v, J); head = w('head', 'jaw', 'eyeL', 'eyeR')
     H = I(W[:, [ID['head'], ID['jaw'], ID['neck']]].sum(1)); near = H > .02; hx = np.array(M['hi']); PP = P[near]; ear = 1 - S.earzone(PP, J, hx); hd = w('head', 'neck')[near]; fd = head[near]
     def mask(name, val_): x = np.zeros(len(P)); x[near] = val_; f = f'{OUT}/{name}.webp'; Image.fromarray((np.clip(size(x), 0, 1) * 255 + .5).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f, quality=70, method=6); return os.path.getsize(f)
     tot = 0
@@ -241,7 +255,7 @@ def layers():
         d = S.coverage(PP, J, hx, s) * hd * ear
         if s == 'cornrows': rw = np.abs((S.rows(PP, J, hx)[0] + .5) % 1 - .5) * 2; d = d * (.22 + .78 * sm(.86, .62, rw))
         tot += mask(f'hair{i}', d)
-    for i, s in enumerate(BEARDS[1:]): tot += mask(f'beard{i + 1}', np.clip(S.beard_region(PP, J, hx, A)[s] * (1.12 - .5 * fbm(PP, 60, 3, 21)) * fd, 0, 1))
+    for i, s in enumerate(BEARDS[1:]): tot += mask(f'beard{i + 1}', np.clip(S.beard_region(PP, J, hx, A)[s] * (1.08 - .26 * fbm(PP, 60, 3, 21)) * fd, 0, 1))
     for i, s in enumerate(BROWS): tot += mask(f'brow{i}', S.brow_shape(s, PP, J, M, dict())[0] * fd)
     print('masks', tot // 1024, 'KB')
 def relief(S, P, N, J, b, n, w, body, seed):
@@ -308,10 +322,11 @@ def ink():
     sheet.save(f'{OUT}/ink.webp', quality=52, method=6); sheet.save('/tmp/creator/ink.png'); print('ink', os.path.getsize(f'{OUT}/ink.webp') // 1024, 'KB')
 
 if __name__ == '__main__':
-    what = sys.argv[1:] or ['shape', 'kit', 'hair', 'skin', 'ink']; meta = json.load(open(f'{OUT}/creator.json')) if os.path.exists(f'{OUT}/creator.json') else {}
+    what = sys.argv[1:] or ['shape', 'kit', 'hair', 'skin', 'masks', 'ink']; meta = json.load(open(f'{OUT}/creator.json')) if os.path.exists(f'{OUT}/creator.json') else {}
     if 'shape' in what: shape()
     if 'kit' in what: meta['kit'] = garments()
     if 'hair' in what: meta['hair'] = growth()
     if 'skin' in what: layers()
+    if 'masks' in what: masks()
     if 'ink' in what: ink()
     json.dump(meta, open(f'{OUT}/creator.json', 'w'), separators=(',', ':'))
