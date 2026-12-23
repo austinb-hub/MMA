@@ -39,7 +39,7 @@ export class Fall {
     // consciousness comes back into the limbs as he lands; a man who is out never gets any
     const tone = out ? 0.02 + 0.1 * smooth(0.6, 1.6, T) : smooth(0.12, 0.55, T) * 0.75 + 0.25 * smooth(0.5, 1.1, T), hips = 0.02 + (out ? 0.7 : 0.9) * smooth(0.45, 1.05, T), hold = 1 - smooth(0.05, out ? 0.4 : 0.6, T); // he falls at the speed things fall; where the simulation has him only draws his hips once he is down
     // a man who is out cannot sit on his heels or stay folded over his knees: whatever is still up goes over
-    let tip: Vec | null = null; if (out && T > 0.4) { const x = this.doll.x, high = Math.max(x[2][1], x[3][1], (x[0][1] + x[1][1]) / 2); const w = smooth(0.24, 0.42, high) * smooth(0.4, 0.8, T); if (w > 0) { vset(TIP, this.tip[0] * 5.5 * w, 0, this.tip[2] * 5.5 * w); tip = TIP; } }
+    let tip: Vec | null = null; if (out && T > 0.4) { const x = this.doll.x, high = Math.max(x[2][1], x[3][1], (x[0][1] + x[1][1]) / 2); const w = smooth(0.17, 0.3, high) * smooth(0.4, 0.8, T); if (w > 0) { vset(TIP, this.tip[0] * 7.5 * w, 0, this.tip[2] * 7.5 * w); tip = TIP; } }
     this.doll.step(to, tone, hips, this.solids, hold, out, tip);
   }
   /** The four limbs as the masses have them, moved along by (dx, dz). */
