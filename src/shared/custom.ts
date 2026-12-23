@@ -77,7 +77,10 @@ export function fatRange(height: number, weight: number): [number, number] {
 // ------------------------------------------------------------------------------------------------ names
 /** Letters the typeface has, and what stands between letters in a name. */
 const ALLOWED = /[^A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u017F '’.,-]/g;
-export const cleanText = (t: string, k: Text): string => [...t.normalize('NFC').replace(ALLOWED, '').replace(/\s+/g, ' ')].slice(0, LONGEST[k]).join('');
+/** Without its accent a letter may still be there: Nguyễn becomes Nguyen, not Nguyn. What is in the typeface stays as it is. */
+export const cleanText = (t: string, k: Text): string => [...t.normalize('NFC').replace(ALLOWED, (c) => c.normalize('NFD').replace(ALLOWED, '')).replace(/\s+/g, ' ')].slice(0, LONGEST[k]).join('');
+/** What of a typed text cannot be shown at all: other scripts, digits, signs. */
+export const leftOut = (t: string): string => [...new Set(t.normalize('NFC').match(/[^\s]/gu) ?? [])].filter((c) => !cleanText(c, 'from')).join('');
 const fnv = (s: string): number => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return h >>> 0; };
 /** Slurs, as fingerprints, so that nobody has to read them here: anywhere in a name, and only as a whole word. */
 const FOUL = new Set<number>([0xa4705559, 0xd9eb56dd, 0x955b3ec5, 0x9deacc93, 0x36c9c3b0, 0x883eef41, 0xfd84968f, 0xf729446a, 0x0a0f8e67, 0x312d9805, 0xd1c0fef2, 0x08249237, 0x36d982e4, 0xf6a4b84e, 0x948002a1, 0xe00925c8, 0xe4f66d39]), FOUL_WORD = new Set<number>([0xb1f8089d, 0x1414e96a, 0xf23e2de2, 0x7df6521e, 0x71f345e8, 0xb90aa4f5, 0x7e8dde33, 0xe00925c8, 0x41ecf2d2, 0xcbedab6c, 0x7c9ae63f, 0xc8c8b2d0, 0xef08753c, 0xf9603045, 0xdc08ae09, 0x853febae]);
@@ -110,9 +113,9 @@ export type CustomError = 'not-a-code' | 'damaged' | 'newer' | 'out-of-range' | 
 /** What to tell the player. */
 export const CUSTOM_TEXT: Record<CustomError, string> = {
   'not-a-code': 'That is not a fighter code. Codes begin with HK.', damaged: 'Part of that code is missing or changed. Copy it again, all of it.', newer: 'That fighter was made in a newer version of the game. Reload the page and try again.',
-  'out-of-range': 'That fighter has values the game does not allow.', 'no-name': 'He needs a last name.', 'bad-name': 'That name is not allowed here. Choose another one.',
-  'wrong-weight': 'Nobody of that height weighs so much or so little.', 'impossible-body': 'Nobody of that height and weight has so much or so little fat.',
-  'over-budget': 'His skills cost more points than he has.', 'wrong-class': 'He does not make the weight for this room.',
+  'out-of-range': 'That fighter has settings the game does not allow.', 'no-name': 'He needs a last name.', 'bad-name': 'That name is not allowed here. Choose another one.',
+  'wrong-weight': 'That weight does not go with his height.', 'impossible-body': 'That much or that little body fat does not go with his height and weight.',
+  'over-budget': 'He has more skill points spent than his weight class allows.', 'wrong-class': 'He is in another weight class than this room.',
 };
 /** Reads a code of this or any earlier version. Never throws. The result is well-formed, not necessarily allowed: see `checkCustom` in customBuild.ts. */
 export function decodeCustom(code: unknown): CustomSpec | CustomError {

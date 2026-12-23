@@ -19,3 +19,5 @@ export const lengthText = (m: number, units: 'metric' | 'imperial'): string => {
 };
 export const reachText = (m: number, units: 'metric' | 'imperial'): string => (units === 'metric' ? `${Math.round(m * 100)} cm` : `${Math.round(m * 39.3701)}″`);
 export const weightText = (kg: number, units: 'metric' | 'imperial'): string => (units === 'metric' ? `${Math.round(kg)} kg` : `${Math.round(kg * 2.20462)} lb`);
+/** What the scales said, tenths of a kilo: here a tenth decides about the class. */
+export const weighText = (w: number, units: 'metric' | 'imperial'): string => (units === 'metric' ? `${(w / 10).toFixed(1)} kg` : `${Math.round((w / 10) * 2.20462)} lb`);

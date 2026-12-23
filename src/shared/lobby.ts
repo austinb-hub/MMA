@@ -15,7 +15,7 @@ export interface LobbyView {
   /** Set from stage 'results' until the next fight. winner -1 = draw. Survives a page refresh. */
   lastResult?: { finish: number; winner: number; round: number; clock: number };
 }
-export type LobbyError = 'room-not-found' | 'room-full' | 'server-unreachable' | 'version-mismatch' | 'kicked-idle' | 'opponent-left'
+export type LobbyError = /** Told to whoever runs the room in his own browser: the friend at the door has another version of the game. */ 'friend-version' | 'room-not-found' | 'room-full' | 'server-unreachable' | 'version-mismatch' | 'kicked-idle' | 'opponent-left'
   /** Too many rooms open. */ | 'server-full' /** This seat was opened in another tab. */ | 'replaced'
   /** The server was restarted: every room and fight on it is gone. */ | 'server-restarted'
   /** Two browsers found each other but their networks let no direct connection through. */ | 'path-blocked'

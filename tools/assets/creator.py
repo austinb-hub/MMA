@@ -156,6 +156,7 @@ def styles():
         # a beard goes on up in front of the ear until it meets the hair, and it ends behind along the edge of the jaw
         # (the landmark called ear is the cheek a good two centimetres in front of it)
         ear = A['ear'] - [0, 0, .030]; out = plain(P, J, hi, dict(A, ear=ear)); _, az, el = scalp(P, J, hi, ''); y = P[:, 1]; burn = sm(1.02, 1.20, az) * sm(1.40, 1.27, az) * sm(.10, -.30, el) * sm(ear[1] - .075, ear[1] - .035, y)
+        for k in ('full', 'long', 'boxed'): out[k] = out[k] * sm(A['jawY'] - .036, A['jawY'] - .010, y)  # long hairs far down the throat look like a mistake
         for k, f in (('full', .62), ('long', .7), ('boxed', .55), ('stubble', .75), ('sideburns', .8), ('strap', .5)): out[k] = np.maximum(out[k], f * burn)
         return out
     S.beard_region = K.beard_region = beard_region

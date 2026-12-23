@@ -39,7 +39,7 @@ async function goFull(): Promise<void> {
   await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
   await (navigator as unknown as { keyboard?: { lock?(k: string[]): Promise<void> } }).keyboard?.lock?.(['Escape']).catch(() => {});
 }
-export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => void, back: () => void, report: () => Promise<boolean>): Screen {
+export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => void, back: () => void, report: () => Promise<boolean>, memory?: { any(): boolean; clear(): void }): Screen {
   const copy = button('Copy graphics report', () => { void report().then((ok) => { copy.textContent = ok ? 'Copied. Paste it wherever you need it' : 'Could not copy'; }); }, { class: 'plain' });
   const slider = (name: string, v: number, f: (v: number) => void): HTMLElement => {
     const out = h('span', { class: 'num', style: 'width:3rem' }, String(Math.round(v * 100)));
@@ -48,17 +48,19 @@ export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => vo
     return h('div', { class: 'row' }, i, out);
   };
   const qual = { auto: 'Finds out what your graphics card can do, and steps down by itself if it struggles.', lite: 'The least work for the card. No shadows.', low: 'For laptops without a graphics card.', medium: 'Shadows and more body detail.', high: 'For a dedicated graphics card.' };
-  const about = h('p', { class: 'soft' }, qual[s.picture]);
+  const about = h('p', { class: 'soft' }, qual[s.picture]), told = h('span', {}), known = 'It learns your habits and remembers them from fight to fight. Your corner tells you between rounds what it has noticed.', forgotten = button('Make it forget me', () => { memory!.clear(); forgotten.disabled = true; told.textContent = 'Forgotten. In the next fight you are a stranger to it.'; });
+  forgotten.disabled = !memory?.any(); told.textContent = memory?.any() ? known : `${known} So far it knows nothing about you.`;
   return { el: h('main', { class: 'screen scroll' }, mat(), header('Settings', back),
     h('dl', { class: 'options' },
-      h('dt', {}, 'Picture quality'), h('dd', { class: 'stack' }, pick('Picture quality', [['auto', 'Automatic'], ['lite', 'Lightest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, s.picture, (v) => { about.textContent = qual[v]; change({ picture: v }); }), about, copy),
+      h('dt', {}, 'Picture quality'), h('dd', { class: 'stack' }, pick('Picture quality', [['auto', 'Automatic'], ['lite', 'Lightest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, s.picture, (v) => { about.textContent = qual[v]; change({ picture: v }); }), h('div', { class: 'row about' }, about, copy)),
       document.fullscreenEnabled && [h('dt', {}, 'Screen'), h('dd', {}, pick('Screen', [['window', 'In the window'], ['full', 'Full screen']] as const, document.fullscreenElement ? 'full' : 'window', (v) => void (v === 'full' ? goFull() : document.exitFullscreen()).catch(() => {})))],
       h('dt', {}, 'Volume'), h('dd', {}, slider('Volume', s.master, (v) => change({ master: v }))),
       h('dt', {}, 'Crowd'), h('dd', {}, slider('Crowd', s.crowd, (v) => change({ crowd: v }))),
       h('dt', {}, 'Camera and menu motion'), h('dd', {}, pick('Camera and menu motion', [['system', 'Follow my device'], ['reduced', 'Reduced'], ['full', 'Full']] as const, s.motion, (v) => change({ motion: v }))),
       h('dt', {}, 'Blood'), h('dd', { class: 'stack' }, pick('Blood', [['full', 'Full'], ['reduced', 'Reduced'], ['off', 'None']] as const, s.blood, (v) => change({ blood: v })), h('p', { class: 'soft' }, 'Bruises, swelling and cuts stay, because they tell you how a fighter is doing.')),
       h('dt', {}, 'Control hints in fights'), h('dd', {}, pick('Control hints in fights', [['all', 'Always'], ['grappling', 'Only when tied up'], ['off', 'Never']] as const, s.hints, (v) => change({ hints: v }))),
-      h('dt', {}, 'Measurements'), h('dd', {}, pick('Measurements', [['metric', 'Centimetres and kilos'], ['imperial', 'Feet and pounds']] as const, s.units, (v) => change({ units: v }))))) };
+      h('dt', {}, 'Measurements'), h('dd', {}, pick('Measurements', [['metric', 'Centimetres and kilos'], ['imperial', 'Feet and pounds']] as const, s.units, (v) => change({ units: v }))),
+      memory && [h('dt', {}, 'Computer opponent'), h('dd', { class: 'beside-it' }, forgotten, h('p', { class: 'soft', role: 'status' }, told))])) };
 }
 export function touchScreen(proceed: () => void): Screen {
   return { el: h('main', { class: 'screen', style: 'display:grid;align-content:center;gap:1.2rem' }, mat(), h('h1', { style: 'font-size:2.6rem' }, 'You need a keyboard or a gamepad'),

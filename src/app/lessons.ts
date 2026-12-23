@@ -128,16 +128,17 @@ export function runLesson(host: PracticeHost, l: Lesson, flow: LessonFlow): Prom
   };
   return host.fight(l.fighters, make, (el) => {
     const box = h('section', { class: 'lesson' }), draw = (input: InputManager): void => {
+      box.classList.toggle('band', !over);
       if (over) {
         const go = flow.next ? button(`Next: ${flow.nextTitle}`, flow.next, { class: 'main', data: { first: 1 } }) : button('Fight the CPU', () => host.title(), { class: 'main', data: { first: 1 } });
         box.replaceChildren(h('h2', {}, flow.next ? `${l.title}: done` : 'That is all six'), h('p', {}, flow.next ? 'You can come back to it any time, or drill it in the open gym.' : 'You know everything the game has. The rest is practice.'), h('div', { class: 'row', style: 'margin-top:0.9rem' }, go, button('All lessons', flow.list)));
         box.style.pointerEvents = 'auto'; return;
       }
       const st = l.steps[at];
-      box.replaceChildren(h('h2', {}, l.title), h('p', { style: 'font-weight:600' }, hold > 0 ? 'Good.' : st.say),
+      box.replaceChildren(h('h2', {}, l.title), h('p', { class: 'say' }, hold > 0 ? 'Good.' : st.say),
         h('p', { class: 'lkeys' }, (st.keys ?? []).map(([b, mx, mz], i) => [i > 0 && h('span', { class: 'soft' }, ' then '), keys(comboKeys(input, b, mx ?? 0, mz ?? 0))])),
         ...(note && hold === 0 ? [h('p', { class: 'wrong', role: 'status' }, note)] : []),
-        h('p', { class: 'soft num' }, `Step ${at + 1} of ${l.steps.length}`), h('div', { class: 'steps', 'aria-hidden': 'true' }, l.steps.map((_, i) => h('i', { class: i < at || (i === at && hold > 0) ? 'done' : i === at ? 'now' : '' }))));
+        h('p', { class: 'soft num stepno' }, `Step ${at + 1} of ${l.steps.length}`), h('div', { class: 'steps', 'aria-hidden': 'true' }, l.steps.map((_, i) => h('i', { class: i < at || (i === at && hold > 0) ? 'done' : i === at ? 'now' : '' }))));
     };
     el.append(box);
     let dev = host.input.device;

@@ -11,7 +11,7 @@ import { decodeCustom, type CustomSpec } from '../../shared/custom';
 import { EYES } from '../../shared/customBuild';
 import { NORMAL_M, ShapeKit, type ShapeHead, type Shaped } from '../body/shape';
 import { type FighterAssets, type Parts, type Shared, assemble, bin, insideLegs, json, loadShared, raw, texture } from './assets';
-import { type Paint, paintMan } from './ownPaint';
+import { type Paint, healed, paintMan } from './ownPaint';
 import { isLite } from './lite';
 import { typeface } from './ownCloth';
 import { gunzip } from './unpack';
@@ -112,6 +112,8 @@ function threads(s: CustomSpec, b: Kitbag, g: Grown): Parts['strands'] {
   const x = b.index.hair, from: [ArrayBuffer | null, HairFile, number][] = [[g.hair, x.hair[s.hair].strands, 1], [g.beard, x.beard[s.beard].strands, 1], [g.brow, x.brow[s.brows], 1], [g.fur, x.body, s.hairy / 100]], runs = from.filter(([f, h]) => f && h.n).map(([f, h, k]) => ({ n: Math.round(h.n * k), root: cut<Uint16Array>(f!, h.root), off: cut<Int16Array>(f!, h.off), dir: cut<Int8Array>(f!, h.dir), how: cut<Uint8Array>(f!, h.how), kind: cut<Uint8Array>(f!, h.kind) })), n = runs.reduce((a, r) => a + r.n, 0), o = { n, root: new Uint16Array(n), off: new Int16Array(n * 3), dir: new Int8Array(n * 3), how: new Uint8Array(n * 4), kind: new Uint8Array(n) };
   // Dealt out like cards: whatever share of them is drawn from far away is a thinner head of the same hair.
   const at = runs.map(() => 0); for (let i = 0; i < n; i++) { let k = 0, low = 2; runs.forEach((r, j) => { const u = r.n ? at[j] / r.n : 2; if (at[j] < r.n && u < low) { low = u; k = j; } }); const r = runs[k], q = at[k]++; o.root[i] = r.root[q]; o.kind[i] = r.kind[q]; for (let c = 0; c < 3; c++) { o.off[i * 3 + c] = r.off[q * 3 + c]; o.dir[i * 3 + c] = r.dir[q * 3 + c]; } for (let c = 0; c < 4; c++) o.how[i * 4 + c] = r.how[q * 4 + c]; }
+  // nothing grows on a scar through an eyebrow
+  const B = b.base; healed(b).slice(0, 2).forEach(([p, e], k) => { if (!((s.scars >> k) & 1)) return; for (let i = 0; i < n; i++) { if (o.kind[i] !== 2) continue; const v = b.S.of[o.root[i]] * 3, x = B[v] + (o.off[i * 3] / 32767) * 0.02, y = B[v + 1] + (o.off[i * 3 + 1] / 32767) * 0.02, dx = e[0] - p[0], dy = e[1] - p[1], t = Math.max(-0.4, Math.min(1.4, ((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy))); if (Math.hypot(x - p[0] - dx * t, y - p[1] - dy * t) < 0.0026) o.how[i * 4] = 0; } });
   return o;
 }
 /** Which garments he has on. */

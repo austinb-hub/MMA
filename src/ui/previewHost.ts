@@ -27,7 +27,7 @@ export class PreviewHost {
     /** The driver took the picture. Says whether to try once more. */ private readonly lost: (q: Quality) => boolean = () => true, /** False: no pictures on the menus at all. */ private readonly allowed: () => boolean = () => true) {}
 
   /** Both fighters together, filling `box`. */
-  attach(box: HTMLElement): void { this.cutouts = []; this.box = box; this.open(); box.append(this.canvas!); this.fit(); }
+  attach(box: HTMLElement): void { this.cutouts = []; this.box = box; this.late.forEach((on, i) => box.classList.toggle(i ? 'late1' : 'late0', on)); this.open(); box.append(this.canvas!); this.fit(); }
   /** One fighter per box, cropped from the head down. `zoom` 1 shows the whole body; more cuts him off lower. */
   hang(left: HTMLElement, right: HTMLElement, zoom: number): void {
     this.box = null; this.zoom = zoom; this.open(); this.canvas!.remove();
@@ -48,8 +48,14 @@ export class PreviewHost {
     this.starting = makePreview(canvas, { quality }).then((v) => {
       if (gen !== this.gen) { v.dispose(); return; }
       this.view = v; this.fit();
-      this.shown.forEach((f, i) => { if (f !== null) void v.show(i as 0 | 1, f).catch(this.fail); });
+      this.shown.forEach((f, i) => { if (f !== null) this.bring(v, i as 0 | 1, f); });
     }).catch(this.fail);
+  }
+  private readonly turn = [0, 0]; private readonly late = [false, false];
+  /** Somebody of his own is built and painted first, and that takes a slow computer seconds: an empty corner says so. */
+  private bring(v: FighterPreview, slot: 0 | 1, index: number | null): void {
+    const k = ++this.turn[slot], mark = (on: boolean): void => { if (k !== this.turn[slot]) return; this.late[slot] = on; this.box?.classList.toggle(slot ? 'late1' : 'late0', on); }; mark(false); const t = setTimeout(() => mark(true), 450);
+    void v.show(slot, index).catch(this.fail).finally(() => { clearTimeout(t); mark(false); });
   }
   private reopen(): void {
     const box = this.box; this.gen++; this.view?.dispose(); this.canvas?.remove(); this.view = null; this.canvas = null; this.open(); if (box) box.append(this.canvas!);
@@ -57,7 +63,7 @@ export class PreviewHost {
   show(slot: 0 | 1, index: number | null): void {
     const name = index === null ? null : ROSTER[index]?.id ?? null; if (this.shown[slot] === index && this.names[slot] === name) return; this.names[slot] = name;
     this.shown[slot] = index;
-    void this.view?.show(slot, index).catch(this.fail);
+    if (this.view) this.bring(this.view, slot, index);
   }
   fit(): void {
     if (!this.view) return;

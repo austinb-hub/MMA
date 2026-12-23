@@ -5,13 +5,15 @@
  */
 import { DRAFT, OWN_FROM, OWN_MAX, dropFighter, putFighter } from '../data/registry';
 import { CUSTOM_TEXT, cleanText, decodeCustom, encodeCustom, type CustomSpec } from '../shared/custom';
-import { buildDef, checkCustom } from '../shared/customBuild';
+import { budgetOf, buildDef, checkCustom, spentOf } from '../shared/customBuild';
 import type { FighterDef } from '../shared/fighter';
 
 export const STABLE_KEY = 'headkicked.fighters';
 const FORMAT = 1;
-interface Kept { /** his number */ n: number; c: string }
-export interface Own { n: number; /** where he stands in ROSTER */ index: number; code: string; spec: CustomSpec; def: FighterDef; /** why he cannot fight at all, or null: rules may have changed since he was saved */ wrong: string | null }
+interface Kept { /** his number */ n: number; c: string; /** fights won, lost and drawn in this browser */ r?: [number, number, number] }
+export interface Own { n: number; /** where he stands in ROSTER */ index: number; code: string; spec: CustomSpec; def: FighterDef; /** why he cannot fight at all, or null: rules may have changed since he was saved */ wrong: string | null; /** Tells men of the same name apart: '' for the first, then ' (2)', ' (3)'. */ tag: string }
+
+const tally = (r: unknown): [number, number, number] => (Array.isArray(r) && r.length === 3 && r.every((v) => Number.isInteger(v) && v >= 0) ? [r[0], r[1], r[2]] as [number, number, number] : [0, 0, 0]);
 
 export class Stable {
   private kept: Kept[] = []; private men: Own[] = [];
@@ -35,7 +37,11 @@ export class Stable {
   }
   private muster(): void {
     for (const m of this.men) dropFighter(m.index); this.men = [];
-    for (const { n, c } of this.kept) { const spec = decodeCustom(c); if (typeof spec === 'string') continue; const why = checkCustom(spec), def = buildDef(spec), index = OWN_FROM + n; putFighter(index, def); this.men.push({ n, index, code: encodeCustom(spec), spec, def, wrong: why && CUSTOM_TEXT[why] }); }
+    const names = new Map<string, number>();
+    for (const { n, c, r } of this.kept) {
+      const spec = decodeCustom(c); if (typeof spec === 'string') continue; const why = checkCustom(spec), def = { ...buildDef(spec), record: tally(r).join('-') }, index = OWN_FROM + n, name = `${spec.first} ${spec.last}`.toLowerCase(), k = (names.get(name) ?? 0) + 1; names.set(name, k);
+      putFighter(index, def); this.men.push({ n, index, code: encodeCustom(spec), spec, def, wrong: why && (why === 'over-budget' ? `He has ${spentOf(spec) - budgetOf(spec)} skill points too many since skills got new prices.` : CUSTOM_TEXT[why]), tag: k > 1 ? ` (${k})` : '' });
+    }
   }
   private write(): boolean { this.muster(); if (!this.store) return false; try { this.store.setItem(STABLE_KEY, JSON.stringify({ v: FORMAT, list: this.kept })); return true; } catch { return false; } }
   private free(): number { for (let n = 0; n < OWN_MAX; n++) if (!this.kept.some((k) => k.n === n)) return n; return -1; }
@@ -48,6 +54,8 @@ export class Stable {
   }
   /** The same man again under a name of his own. */
   copy(n: number): Own | null { const m = this.men.find((x) => x.n === n); if (!m) return null; const names = new Set(this.men.map((x) => x.spec.last)), base = m.spec.last.replace(/ [IVX]+$/, ''); let last = base; for (const r of ['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']) { last = `${cleanText(base, 'last').slice(0, 14 - r.length - 1).trim()} ${r}`; if (!names.has(last)) break; } return this.save({ ...m.spec, last }); }
+  /** A fight of his is over. `won`: 1, 0 for a draw or no result, -1. */
+  fought(m: Own, won: -1 | 0 | 1): void { if (this.saved) this.read(); const k = this.kept.find((x) => x.n === m.n); if (!k || k.c !== m.code) return; const r = tally(k.r); r[won > 0 ? 0 : won < 0 ? 1 : 2]++; k.r = r; this.saved = this.write(); }
   remove(n: number): void { if (this.saved) this.read(); this.kept = this.kept.filter((k) => k.n !== n); this.saved = this.write(); }
   /** Whoever is in the creator right now, where previews can find him. */
   static draft(spec: CustomSpec): FighterDef { const d = buildDef(spec); putFighter(DRAFT, d); return d; }
