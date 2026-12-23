@@ -144,7 +144,7 @@ const MV: readonly [M, number, number, Mix, Mix, number][] = [
   [M.PassToHalf, 74, 0.02, TOP, GRD, -0.1], [M.PassToSide, 86, 0.024, TOP, GRD, -0.22], [M.PassToMount, 80, 0.024, TOP, GRD, -0.34],
   [M.ToNorthSouth, 68, 0.012, TOP, ESC, 0.22], [M.ToKneeOnBelly, 48, 0.012, TOP, ESC, 0.12], [M.ToMount, 72, 0.02, TOP, ESC, -0.2],
   [M.TakeBack, 80, 0.02, [['topControl', 0.5], ['submissions', 0.5]], ESC, -0.12], [M.FlattenOut, 60, 0.018, TOP, ESC, -0.08],
-  [M.OpenGuard, 58, 0.016, TOP, GRD, 0.14], [M.BackToSide, 60, 0.012, TOP, ESC, 0.35], [M.PostureUp, 30, 0.008, TOP, GRD, 0.4],
+  [M.OpenGuard, 58, 0.016, TOP, GRD, 0.14], [M.BackToSide, 60, 0.012, TOP, ESC, 0.35], [M.PostureUp, 38, 0.008, TOP, GRD, 0.4],
   [M.StandInGuard, 60, 0.018, UPS, GRD, 0.12], [M.DropIntoGuard, 46, 0.012, TOP, GRD, 0.4],
   [M.RecoverGuard, 74, 0.022, GRD, HOLD, 0.36], [M.RecoverHalf, 66, 0.018, GRD, HOLD, 0.48], [M.HipEscape, 48, 0.014, GRD, HOLD, 0.55],
   [M.BridgeAndRoll, 66, 0.032, ESC, HOLD, -0.05], [M.ScissorSweep, 70, 0.024, SWP, HOLD, -0.04], [M.HipBumpSweep, 66, 0.028, SWP, HOLD, -0.04],
