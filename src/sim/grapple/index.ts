@@ -152,7 +152,8 @@ export function stepGrapple(s: MatchState, inputs: readonly [InputFrame, InputFr
     // On the canvas nobody rests. Whoever is underneath carries the other man, the more the worse the place and the heavier he sits (half a minute
     // under mount is a fifth of the tank, in guard half of that); the one on top holds him there. Techniques, frames and leaning in come on top.
     const weight = top || p.neutral ? GT.riding : GT.pinned + GT.carrying * p.dominance * (0.55 + 0.75 * g.pressure) * WEIGHT_CLASSES[s.weightClass].weight;
-    spendStamina(s, i, weight * DT); stepCondition(s, i, 1);
+    // An empty man who only covers still finds the breath for one honest try every ten seconds or so.
+    spendStamina(s, i, weight * DT * clamp01(s.fighters[i].stamina * 4)); stepCondition(s, i, 1);
   }
 }
 /** The fight is over or someone is out: hold the picture, let the bodies finish arriving. */
@@ -200,9 +201,10 @@ function settled(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
     // Top: toward = weight down, away = posture up. Bottom: Guard = frames, away = hips out, toward = hug them close.
     const press = (tx > 0.35 ? 1 : tx < -0.35 ? 0.05 : 0.55) - 0.12 * bGuard + (guardPos && bx > 0.35 ? 0.3 : 0) - (bx < -0.35 ? 0.12 : 0);
     g.pressure = approach(g.pressure, clamp01(press), tx < -0.35 ? 0.03 : 0.018);
+    const idle = tGuard === 0 && stickDir(it) === -1 && s.fighters[T].action.kind === 0;
     const heavy = (at.topControl - (ab.guardWork * (guardPos ? 0.6 : 0.2) + ab.getUps * (guardPos ? 0.4 : 0.8))) / 125;
-    const want = 0.5 + p.dominance * 0.16 + heavy + (g.pressure - 0.5) * 0.24 + 0.06 * tGuard - 0.16 * bGuard - (bx < -0.35 ? 0.1 : 0) + 0.25 * (fb - ft) + (WEIGHT_CLASSES[s.weightClass].weight - 1) * 0.2
-      - (tGuard === 0 && stickDir(it) === -1 ? 0.2 : 0); // dead weight is not control
+    const want = 0.5 + p.dominance * 0.16 + heavy + (g.pressure - 0.5) * 0.24 + 0.06 * tGuard - 0.16 * bGuard - (bx < -0.35 ? 0.1 : 0) + (idle ? 0 : 0.25 * (fb - ft)) + (WEIGHT_CLASSES[s.weightClass].weight - 1) * 0.2
+      - (idle ? 0.34 : 0); // dead weight is not control, however tired the man under it
     if (!p.neutral) g.control += (clamp(want, 0.05, 0.98) - g.control) * 0.014;
     const frames = -0.25 - 0.55 * g.pressure + 0.6 * bGuard + (bx < -0.35 ? 0.4 : 0) - heavy * 0.5 - 0.35 * fb - s.fighters[B].body.stun * 0.5;
     g.posture += (clamp(frames, -1, 1) - g.posture) * 0.02;

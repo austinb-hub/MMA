@@ -150,8 +150,8 @@ const MV: readonly [M, number, number, Mix, Mix, number][] = [
   [M.BridgeAndRoll, 66, 0.032, ESC, HOLD, -0.05], [M.ScissorSweep, 70, 0.024, SWP, HOLD, -0.04], [M.HipBumpSweep, 66, 0.028, SWP, HOLD, -0.04],
   [M.ButterflySweep, 68, 0.026, SWP, HOLD, 0.14], [M.CloseGuard, 36, 0.008, GRD, TOP, 0.4], [M.HookButterfly, 46, 0.01, GRD, TOP, 0.3],
   [M.ToTurtle, 60, 0.018, ESC, HOLD, 0.44], [M.SitOut, 54, 0.022, UPS, HOLD, 0.14], [M.GranbyRoll, 62, 0.024, UPS, HOLD, 0.28],
-  [M.WallWalk, 78, 0.026, UPS, HOLD, 0.3], [M.TechnicalStandup, 66, 0.022, UPS, HOLD, 0.28], [M.StandFromTurtle, 66, 0.026, UPS, HOLD, 0.36],
-  [M.ShakeOffBack, 78, 0.026, ESC, HOLD, 0.2], [M.TurnInFromBack, 74, 0.026, ESC, HOLD, 0.12], [M.UnderhookGetUp, 76, 0.026, UPS, HOLD, 0.32],
+  [M.WallWalk, 78, 0.026, UPS, HOLD, 0.2], [M.TechnicalStandup, 66, 0.022, UPS, HOLD, 0.16], [M.StandFromTurtle, 66, 0.026, UPS, HOLD, 0.22],
+  [M.ShakeOffBack, 78, 0.026, ESC, HOLD, 0.2], [M.TurnInFromBack, 74, 0.026, ESC, HOLD, 0.12], [M.UnderhookGetUp, 76, 0.026, UPS, HOLD, 0.14],
   [M.LetUp, 62, 0.008, HOLD, UPS, 0.9], [M.Stalemate, 30, 0, CL, CL, 1],
   [M.KnockdownFollow, 44, 0.012, TOP, GRD, 0.7], [M.GuillotinePull, 54, 0.02, [['submissions', 1]], [['submissionDefense', 1]], 0.15],
 ];

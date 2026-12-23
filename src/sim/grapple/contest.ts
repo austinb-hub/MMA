@@ -31,11 +31,11 @@ export const GT = {
   /** Stamina a second just for being on the canvas: on top; underneath; and for his weight, by how bad the place is. */
   riding: 0.0032, pinned: 0.0022, carrying: 0.0042,
   /** What a fuller tank than his is worth, per unit of difference: getting up and out, taking down, everything else. */
-  fresherUp: 0.42, fresherDown: 0.36, fresher: 0.2, fresherCap: 0.22,
+  fresherUp: 0.42, fresherDown: 0.36, fresher: 0.2, fresherCap: 0.22, /** However empty he is, the way out from under never gets harder than this for it. */ emptyMost: 0.5,
   /** The man on top has just tried something and failed, or lost a submission: the way up is open for a moment. */
   opening: 0.3,
   /** Held in the same bad place, he works out how it is done: most it adds, and from when until when (ticks). */
-  held: 0.26, heldFrom: 240, heldFull: 1200,
+  held: 0.4, heldFrom: 240, heldFull: 1200,
   /** Just put there he has nothing set yet: what that takes off a way back to the feet, gone after `flatFor` ticks. */
   flat: 0.26, flatFor: 420,
   /** Contest follows its target this fast per tick: about a quarter of a second to swing. */
@@ -83,12 +83,12 @@ export function advantage(s: MatchState, who: number, e: Edge): number {
   if (!isTop && ground && (e.to === P.None || POSITIONS[e.to].standing)) v -= (1 - wc.getUp) * 0.5;
   if (e.to === P.Scramble || e.move === M.GranbyRoll) v -= (1 - wc.scramble) * 0.4;
   if (isGuard(e.from) && isTop && !e.takedown && e.move !== M.PostureUp) v -= Math.max(0, attrOf(s, 1 - who).guardWork - 80) * 0.004;
-  v += (fatigueOf(op) - fatigueOf(me)) * GT.fatigueGap - fatigueOf(me) * GT.ownFatigue;
   // The fresher man does not always win, but he starts ahead.
   const up = ground && !isTop && isEscape(e);
-  v += clamp((me.stamina - op.stamina) * (up ? GT.fresherUp : e.takedown || e.move === M.ShootDouble || e.move === M.ShootSingle || e.move === M.SprawlDefend ? GT.fresherDown : GT.fresher), -GT.fresherCap, GT.fresherCap);
+  const air = (fatigueOf(op) - fatigueOf(me)) * GT.fatigueGap - fatigueOf(me) * GT.ownFatigue + clamp((me.stamina - op.stamina) * (up ? GT.fresherUp : e.takedown || e.move === M.ShootDouble || e.move === M.ShootSingle || e.move === M.SprawlDefend ? GT.fresherDown : GT.fresher), -GT.fresherCap, GT.fresherCap);
+  v += up ? Math.max(-GT.emptyMost, air) : air;
   if (up && (e.to === P.None || POSITIONS[e.to].standing)) v -= GT.flat * clamp01(1 - g.t / GT.flatFor);
-  if (up) v += GT.opening * clamp01((g.cd[g.top] - 6) / 30) + GT.held * clamp01((g.t - GT.heldFrom) / (GT.heldFull - GT.heldFrom)) * clamp01(p.dominance * 1.5);
+  if (up) v += GT.opening * clamp01((g.cd[g.top] - 6) / 30) + GT.held * clamp01((g.t - GT.heldFrom) / (GT.heldFull - GT.heldFrom)) * clamp01(0.4 + p.dominance);
   v += op.body.stun * 0.5 + (op.body.stunTicks > 0 ? 0.15 : 0) - me.body.stun * 0.3;
   v += exposed(op) - exposed(me) * 0.5;
   if (p.standing) {
