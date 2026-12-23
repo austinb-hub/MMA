@@ -6,13 +6,14 @@
 import type { InputFrame } from '../../shared/input';
 import { Btn, held } from '../../shared/input';
 import type { Emit, GrappleState, MatchState } from '../../shared/state';
-import { ActionKind, Guard, MatchPhase, Mode, Move as M, Pos as P, Sub, SubStage } from '../../shared/ids';
+import { ActionKind, Guard, Limb, MatchPhase, Mode, Move as M, Pos as P, Sub, SubStage } from '../../shared/ids';
 import { DT } from '../../shared/constants';
 import { PI, approach, clamp, clamp01, dcos, dsin, wrapAngle, yawTo } from '../../shared/math';
 import { rand } from '../../shared/rng';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
 import { StrikeOutcome, clearAction, fatigueOf, knockDown, stepCondition } from '../combat/condition';
 import { massOf, push as shove } from '../combat/weight';
+import { STRIKES } from '../combat/strikes';
 import { fenceDistance } from '../cage';
 import type { Edge } from './graph';
 import { Dir, Fam, MOVE_DEFS, POSITIONS, activeEdge, autoEdge, edgesFrom, findEdge, isGuard } from './graph';
@@ -278,7 +279,7 @@ function beginMove(s: MatchState, e: Edge, who: number, burst: boolean, side: nu
   g.mt = 0; g.hold = 0; g.success = -1; g.burst = burst ? 1 : 0; g.entry = 0; g.edge = edge;
   g.mdur = Math.max(8, Math.round(d.dur * wc.grappleTime * (1 + 0.3 * fatigueOf(f)) * (burst ? GT.burstTime : 1)));
   g.contest = clamp(0.12 + edge * 0.35, -0.2, 0.6);
-  g.driveV = 0; g.unanswered[who] = 0;
+  g.driveV = 0; g.unanswered[who] = 0; { const a = f.action; if (e.to !== P.None && POSITIONS[g.pos].standing && !POSITIONS[e.to].standing && a.kind === ActionKind.Strike && STRIKES[a.strike].limb >= Limb.LeadLeg) smother(s, who); } // nobody knees a man while he throws his own legs back or goes down with him
   tire(s, who, d.cost * (burst ? GT.burstCost : 1));
   emit({ type: 'grapple', tick: s.tick, who, move: e.move, from: g.pos, to: e.to, outcome: 'start' });
 }
