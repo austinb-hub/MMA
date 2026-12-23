@@ -571,7 +571,7 @@ export class App {
     }
   }
   private selectModel(v: LobbyView): SelectModel {
-    const names = this.names(v), me = v.players[v.you], them = v.players[1 - v.you], pickOf = (i: 0 | 1): number | null => { const q = v.players[i], f = q?.fighter ?? -1, o = i === v.you ? this.stable?.byCode(q?.custom) : undefined; return o ? o.index : f >= 0 ? f : null; };
+    const names = this.names(v).map((n) => (n === 'Blue corner' || n === 'Red corner' ? 'Your friend' : n)), me = v.players[v.you], them = v.players[1 - v.you], pickOf = (i: 0 | 1): number | null => { const q = v.players[i], f = q?.fighter ?? -1, o = i === v.you ? this.stable?.byCode(q?.custom) : undefined; return o ? o.index : f >= 0 ? f : null; };
     const ready = me?.ready ?? false;
     return {
       weightClass: v.weightClass, picks: [pickOf(0), pickOf(1)], active: ready ? null : v.you, who: [0, 1].map((i) => (i === v.you ? 'You' : names[i])) as [string, string], empty: [`${names[0]} is choosing`, `${names[1]} is choosing`], heading: 'Choose your fighter', canChangeWeight: v.you === 0 && !ready, own: this.own,
