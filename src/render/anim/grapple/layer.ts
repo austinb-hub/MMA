@@ -66,7 +66,7 @@ export class GrappleLayer {
     if (this.hold) {
       // stages jump in the state (a lock starts half tight, an escape is over in a tick); arms and legs get there at their own speed
       const want = on ? Math.min(3, sub.stage) - 1 + sat(sub.progress * 1.15) * (1 - 0.3 * sub.defense) : 0, sp = this.dt * (on ? 3.2 : 2.4); this.depth += Math.max(-sp, Math.min(sp, want - this.depth)); if (!on) this.hold[0] = from;
-      const K = this.hold, q = Math.min(2, Math.floor(this.depth)), near = Math.round(this.depth); this.away = near ? K[near] : null; pp.mix(K[q], this.fs, K[q + 1], this.fs, smooth(0, 1, this.depth - q)); if (!on && this.depth <= 0) this.hold = null; return;
+      const K = this.hold, q = Math.min(2, Math.floor(this.depth)), near = Math.round(this.depth); this.away = near ? K[near] : null; pp.mix(K[q], this.fs, K[q + 1], this.fs, smooth(0, 1, this.depth - q)); pp.turnOver(); if (!on && this.depth <= 0) this.hold = null; return;
     }
     const u = POSES_UP[g.pos as Pos], want = u ? smooth(0.6, 0.15, g.pressure) : 0; // he only sits up when he has stopped driving his weight in
     this.up += (want - this.up) * (1 - Math.exp(-this.dt * 5)); const k = u && this.up > 0.01 ? pp.key('', u, g.top, m) : null; this.away = k && this.up > 0.5 ? k : null; if (k) pp.mix(from, this.fs, k, this.fs, smooth(0, 1, this.up)); else pp.mix(from, this.fs, from, this.fs, 0);

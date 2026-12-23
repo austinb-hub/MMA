@@ -2,7 +2,7 @@
  * Paired poses: PairPose data (anim/grapple/poses) -> goals for both bodies, with grips that stay on the
  * other body. Frame: see grapple/poseSpec.ts. Pure TypeScript, runs in Node.
  */
-import { type Quat, type Vec, cross, dot, len, norm, perp, q4, qaxis, qbasis, qconj, qcopy, qexp, qlog, qlook, qmul, qrot, qrel, qrotInv, qset, qslerp, smooth, twistAngle, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
+import { type Quat, type Vec, cross, dot, len, norm, perp, q4, qangle, qaxis, qbasis, qconj, qcopy, qexp, qlog, qlook, qmul, qrot, qrel, qrotInv, qset, qslerp, smooth, twistAngle, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
 import type { BodyPose, LimbGoal, PairPose, V3 } from './grapple/poseSpec';
 import { CURL, FL, Goals, L_QW, THUMB, lo } from './goals';
 import { BodySolver, type CapsuleSet, LIMITS } from './solver';
@@ -125,6 +125,7 @@ export function solvePair(pose: PairPose, mirror: boolean, f: Frame, top: BodySo
 export interface PairKeyGoals { by: [BodyGoals, BodyGoals]; /** which side of each other's trunk everything lies on (grapple/press.ts); missing = standing men */ sides?: Float32Array }
 /** Solved keys by pose, then by role assignment and side. Shared between players of the same couple. */
 export type KeyCache = Map<PairPose, PairKeyGoals[]>;
+/** How high, metres. */ const LIFT = 0.3;
 const ORIGIN: Frame = { x: 0, z: 0, yaw: 0 };
 /**
  * Plays between two pair keys on live bodies. Trunks blend, grips are re-aimed at the bodies as they are
@@ -156,6 +157,8 @@ export class PairPlayer {
     for (let i = 0; i < 2; i++) { toWorld(a.by[i].g, fa, this.wa[i].g); this.wa[i].hold = a.by[i].hold; toWorld(b.by[i].g, fb, this.wb[i].g); this.wb[i].hold = b.by[i].hold; }
     this.press.between(a.sides ?? null, b.sides ?? null, u); this.start(fa, fb, u);
   }
+  /** A man on his back who turns over to get at a leg lifts his hips to do it: turned where they lie, his own thighs would have to go through the canvas. */
+  turnOver(): void { const u = this.u, w = 4 * u * (1 - u); if (w > 0.01) for (let i = 0; i < 2; i++) { const o = this.out[i]; o.pelvis[1] += LIFT * w * smooth(0.7, 1.8, qangle(this.wa[i].g.pelvisQ, this.wb[i].g.pelvisQ)) * (1 - smooth(0.3, 0.5, o.pelvis[1])); } }
   private start(fa: Frame, fb: Frame, u: number): void { this.fa = fa; this.fb = fb; this.u = u; for (let i = 0; i < 2; i++) { const o = this.out[i], a = this.wa[i].g, b = this.wb[i].g; o.blend(a, b, u); spine(o, a, b, u); if (u > 0 && u < 1) for (let l = 0; l < 4; l++) turnPole(o.pole[l], a, b, o, l, u); } }
   /** Coming together or letting go: one end of the blend is the standing layer (world goals), the other a pair key. */
   mixStanding(stand: [Goals, Goals], b: PairKeyGoals, fb: Frame, u: number): void {
