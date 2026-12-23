@@ -19,12 +19,12 @@ export class Joints {
   private readonly ends = [v3(), v3(), v3(), v3()]; private readonly turns = [q4(), q4(), q4(), q4()]; private readonly sides = [v3(), v3(), v3(), v3()];
   constructor(private readonly S: BodySolver) {}
   private tight(from: number, n: number): boolean { for (let c = from; c < from + n; c++) if (this.v[c] > this.hi[c] - NEAR || this.v[c] < this.lo[c] + NEAR) return true; return false; }
-  /** `stands`: feet whose ball is on the canvas and stays there. */
-  limit(stands: readonly boolean[], forced: number): void {
+  /** `stands`: feet whose ball is on the canvas and stays there. `trails`: feet the footwork has, standing or stepping: the hips go after them. */
+  limit(stands: readonly boolean[], trails: readonly boolean[], forced: number): void {
     const S = this.S, P = S.pose, W = P.W, R = S.rig, id = R.id, v = this.v; read(S, S.an, v); bounds(v, forced, this.lo, this.hi); if (!this.tight(0, CHANNELS)) return;
     let trunk = this.tight(J.BackFlex, 3); qcopy(DH, ID); qcopy(DU, ID);
     // the pelvis goes after a standing leg that has run out of hip
-    for (let s = 0; s < 2; s++) { if (!stands[s] || forced) continue; const b = at(0, s), e = s ? -1 : 1, back = Math.max(0, v[b + A.HipBack] - stop(v[b + A.HipBack], -999, this.hi[b + A.HipBack])), out = v[b + A.HipOut] - stop(v[b + A.HipOut], this.lo[b + A.HipOut], this.hi[b + A.HipOut]); if (back + Math.abs(out) < 0.05) continue; trunk = true; qaxis(QA, 1, 0, 0, Math.min(30, back) / R2D); qaxis(QB, 0, 0, 1, (clampN(out, -30, 30) / R2D) * e); qmul(QA, QA, QB); qmul(QA, W[id.hips], QA); W[id.hips].forEach((x, i) => { Q[i] = i < 3 ? -x : x; }); qmul(QB, QA, Q); qmul(DH, QB, DH); qcopy(HIPS, QA); qcopy(W[id.hips], HIPS); }
+    for (let s = 0; s < 2; s++) { if (!trails[s] || forced) continue; const b = at(0, s), e = s ? -1 : 1, back = Math.max(0, v[b + A.HipBack] - stop(v[b + A.HipBack], -999, this.hi[b + A.HipBack])), out = v[b + A.HipOut] - stop(v[b + A.HipOut], this.lo[b + A.HipOut], this.hi[b + A.HipOut]); if (back + Math.abs(out) < 0.05) continue; trunk = true; qaxis(QA, 1, 0, 0, Math.min(30, back) / R2D); qaxis(QB, 0, 0, 1, (clampN(out, -30, 30) / R2D) * e); qmul(QA, QA, QB); qmul(QA, W[id.hips], QA); W[id.hips].forEach((x, i) => { Q[i] = i < 3 ? -x : x; }); qmul(QB, QA, Q); qmul(DH, QB, DH); qcopy(HIPS, QA); qcopy(W[id.hips], HIPS); }
     if (trunk || this.tight(J.NeckFlex, 3)) this.trunk(forced, trunk);
     for (let s = 0; s < 2; s++) if (this.tight(at(A.Blade, s), 2)) this.girdle(s, forced);
     for (let limb = 0; limb < 4; limb++) if (trunk || this.tight(at(0, limb & 1) + (limb < 2 ? 0 : A.HipUp), limb < 2 ? A.HipUp : A.N - A.HipUp)) this.limb(limb, limb > 1 && stands[limb & 1], forced);

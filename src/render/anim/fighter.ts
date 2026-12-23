@@ -62,7 +62,7 @@ export class FighterAnim {
   mood = { ease: 0, sit: 0, /** what he does with himself while nobody is fighting (stage.ts) */ act: null as Act | null, /** he is looking the other man in the eye */ stare: 0, /** glove touch 0..1 and where */ touch: 0, /** one arm lifted by the referee: 0 left, 1 right, -1 none */ lifted: -1 }; readonly touchAt = v3();
   constructor(rig: Rig, readonly roster: number, private readonly lib: ClipLibrary) { this.rig = rig; this.solver = new BodySolver(rig); this.joints = new Joints(this.solver); this.live = new Live(rig); this.feet = new Feet(rig); this.def = ROSTER[roster]; this.seed = roster * 1.7; this.idle = new Idle(roster); this.cadence = { every: 26 + 2 * (roster % 4), seed: roster + 1 }; this.inertia = new Inertia(rig); this.last = new Pose(rig); this.last2 = new Pose(rig); this.aimPose = new BodySolver(rig); }
   /** His weight, his muscles and what knocks him about while he stands (live.ts). */ readonly live: Live; private braced = 9;
-  /** No joint is drawn outside its range (joints.ts), and everything later goes on from what is drawn. */ human(): void { const F = this.feet.f; STAND[0] = !this.grounded && this.solver.plant[0] && F[0].down; STAND[1] = !this.grounded && this.solver.plant[1] && F[1].down; this.joints.limit(STAND, this.solver.forced); this.solver.caps.update(); this.last.copy(this.solver.pose); } private readonly joints: Joints;
+  /** No joint is drawn outside its range (joints.ts), and everything later goes on from what is drawn. */ human(): void { const F = this.feet.f; STAND[0] = !this.grounded && this.solver.plant[0] && F[0].down; STAND[1] = !this.grounded && this.solver.plant[1] && F[1].down; for (let i = 0; i < 2; i++) TRAIL[i] = !this.grounded && !F[i].held && !this.flying; this.joints.limit(STAND, TRAIL, this.solver.forced); this.solver.caps.update(); this.last.copy(this.solver.pose); } private readonly joints: Joints;
   /** After the masses have moved: what is drawn is what everything later goes on from, and a man pushed past his feet takes a step. */
   settle(dt: number): void {
     this.human(); this.braced += dt; const L = this.live.lean, k = this.rig.k, l = Math.hypot(L[0], L[2]); if (l < 0.085 * k || this.braced < 0.24 || this.B.u > 0 && this.B.past < 0) return; const F = this.feet.f; if (!F[0].down || !F[1].down || F[0].held || F[1].held) return;
@@ -220,7 +220,8 @@ export class FighterAnim {
     }
     this.feet.update(dt, v.x, v.z, v.yaw, v.vx, v.vz, f.yawV, spot, a.kind === ActionKind.Burst || a.kind === ActionKind.Shoot || a.kind === ActionKind.Stumble || a.kind === ActionKind.Sprawl ? 1 : a.kind === ActionKind.SwitchStance ? 0.7 : striking ? 0.4 : 0, heavy, this.lame, this.heel, held >= 0 || flying || (striking && tau > -0.5 && tau < 0.25), this.relax, stepBeat(this.cadence, Math.round(v.tick)));
     if (spin) { this.pivot[lead] += e * this.spinAt(spin, tau); const q = this.feet.f[lead]; q.heel = Math.max(q.heel, 0.45 * smooth(-0.6, -0.3, tau) * (1 - smooth(0.2, 0.5, tau))); }
-    for (let i = 0; i < 2; i++) this.feet.place(i, this.pivot[i]);
+    for (let k = 0; k < 4; k++) { this.tipWas[k] = this.tipNow[k]; this.tipNow[k] = 0; }
+    for (let i = 0; i < 2; i++) { this.feet.place(i, this.pivot[i]); const q = this.feet.f[i]; this.bears[i] = ease(this.bears[i], q.held || held === i || flying ? 0 : 1, 14); }
 
     // ---------------------------------------------------------------- trunk
     const easy = this.relax, crouch = st.crouch * (1 - easy), d = g.d; let pelYaw = -(0.34 + 0.55 * st.bladed), pelPitch = 0.05 + 0.16 * crouch, chYaw = pelYaw * 0.72, chPitch = 0.1 + 0.26 * crouch + 0.05 * heavy, chRoll = 0; pelYaw *= 1 - 0.85 * easy; chYaw *= 1 - 0.85 * easy; chPitch *= 1 - 0.7 * easy; pelPitch *= 1 - 0.7 * easy;
@@ -359,20 +360,21 @@ export class FighterAnim {
     const home = (v.x - b.x) * sn + (v.z - b.z) * cs + S.fwdRear + 0.05 * this.rig.k, m = Math.min(more * 0.85, home); if (m < 0.04) return; this.followed = true; this.feet.step(1 - l, (dx / w) * m, (dz / w) * m, 0.27);
   }
 
+  /** How much of him each foot carries, 0..1. It comes and goes over some ticks, as weight does. */ private readonly bears = [1, 1]; /** how far it is tipped for each of them, back and out: last tick, and so far in this one */ private readonly tipWas = [0, 0, 0, 0]; private readonly tipNow = [0, 0, 0, 0];
   /**
    * A thigh goes back some 25 degrees and out some 50 from the pelvis. A hip that is carried further past its standing foot tips the pelvis
    * after it: forward over the thigh behind him, down towards the leg he stands wide on. The back makes up for it.
    */
-  private overHips(held: number): void {
+  private overHips(): void {
     const g = this.g, id = this.rig.id, r = this.rig.rest, late = (x: number): number => (x <= -0.14 ? 0 : x >= 0.14 ? x : ((x + 0.14) * (x + 0.14)) / 0.56); // begins softly before the end of the range
     for (let i = 0; i < 2; i++) {
-      if (i === held || this.feet.f[i].held) continue; const a = this.feet.f[i].ankle, e = i ? -1 : 1; vset(A, r[id[i ? 'thighR' : 'thighL'] * 3], 0, 0); qrot(A, g.pelvisQ, A); vadd(A, A, g.pelvis); vsub(A, a, A); qrotInv(A, g.pelvisQ, A); const l = norm(A); if (l < 0.2 || A[1] > -0.2) continue;
-      const knee = Math.acos(clampN(l / this.rig.legLen, 0, 1)), back = late(Math.atan2(-A[2], -A[1]) - knee - 0.42), out = late(Math.asin(clampN(A[0] * e, -1, 1)) - 0.86); if (back > 0) { qaxis(Q1, 1, 0, 0, back); qmul(g.pelvisQ, g.pelvisQ, Q1); } if (out > 0) { qaxis(Q1, 0, 0, 1, out * e); qmul(g.pelvisQ, g.pelvisQ, Q1); }
+      const off = 0.8 * (1 - this.bears[i]); const a = this.feet.f[i].ankle, e = i ? -1 : 1; vset(A, r[id[i ? 'thighR' : 'thighL'] * 3], 0, 0); qrot(A, g.pelvisQ, A); vadd(A, A, g.pelvis); vsub(A, a, A); qrotInv(A, g.pelvisQ, A); const l = norm(A), free = l < 0.2 || A[1] > -0.2 || off > 0.79;
+      const knee = Math.acos(clampN(l / this.rig.legLen, 0, 1)), back = free ? 0 : late(Math.atan2(-A[2], -A[1]) - knee - 0.42 - off), out = free ? 0 : late(Math.asin(clampN(A[0] * e, -1, 1)) - 0.86 - off); for (let q = 0; q < 2; q++) { const k = i * 2 + q, was = this.tipWas[k], a = clampN(Math.max(0, q ? out : back), Math.max(0, was - 0.03 - this.tipNow[k]), Math.max(0, was + 0.03 - this.tipNow[k])); if (a <= 0) continue; this.tipNow[k] += a; if (q) qaxis(Q1, 0, 0, 1, a * e); else qaxis(Q1, 1, 0, 0, a); qmul(g.pelvisQ, g.pelvisQ, Q1); } // a pelvis is heavy: two degrees a tick, coming and going
     }
   }
   /** Pelvis low enough for both planted legs, high enough not to fold them. */
   private keepLegs(held: number): void {
-    if (this.flying) return; if (this.stay > 0) this.overFeet(); const g = this.g, id = this.rig.id, r = this.rig.rest; let max = 9; this.overHips(held);
+    if (this.flying) return; if (this.stay > 0) this.overFeet(); const g = this.g, id = this.rig.id, r = this.rig.rest; let max = 9; this.overHips();
     for (let i = 0; i < 2; i++) {
       if (i === held) continue; const f = this.feet.f[i]; vset(A, r[id[i ? 'thighR' : 'thighL'] * 3], 0, 0); qrot(A, g.pelvisQ, A);
       const dx = g.pelvis[0] + A[0] - f.ankle[0], dz = g.pelvis[2] + A[2] - f.ankle[2], L = this.rig.legLen * 0.992, h = Math.sqrt(Math.max(0.04, L * L - dx * dx - dz * dz)); max = Math.min(max, f.ankle[1] + h - A[1]);
@@ -447,7 +449,7 @@ export class FighterAnim {
     const g = this.g, hipYaw = Math.atan2(2 * (g.pelvisQ[0] * g.pelvisQ[2] + g.pelvisQ[3] * g.pelvisQ[1]), 1 - 2 * (g.pelvisQ[0] * g.pelvisQ[0] + g.pelvisQ[1] * g.pelvisQ[1]));
     for (let i = 0; i < 2; i++) {
       const f = this.feet.f[i], l = FL + i, sd = i ? -1 : 1; if (f.down && !f.held && !air && !(around && held === i)) { // hips that turn further than the socket lets them take the foot round with them, on its ball
-        const t = wrap(hipYaw - f.yaw - this.pivot[i]) * sd, x = t > 0.7 ? t - 0.7 : t < -0.95 ? t + 0.95 : 0; if (x) { this.pivot[i] += x * sd; this.feet.place(i, this.pivot[i]); } }
+        const t = wrap(hipYaw - f.yaw - this.pivot[i]) * sd, past = (v: number): number => (v <= -0.15 ? 0 : v >= 0.15 ? v : ((v + 0.15) * (v + 0.15)) / 0.6), x = past(t - 0.7) - past(-t - 0.95); if (x) { this.pivot[i] += x * sd; this.feet.place(i, this.pivot[i]); } }
       vcopy(g.pos[l], f.ankle); qcopy(g.q[l], f.q); g.d[lo(l) + L_QW] = 1; let y = f.yaw + this.pivot[i];
       if (around && held === i) { // spinning: the free foot is carried round close to the canvas
         const w = Math.sin(Math.PI * sat((Math.abs(around) - 0.2) / 5.6)); y = v.yaw + around + (i === this.spot.lead ? 0 : (this.spot.lead ? -1 : 1) * this.spot.toeRear); vset(A, sd * this.spot.side, 0, this.spot.fwdRear * 0.8); qaxis(Q1, 0, 1, 0, v.yaw + around); qrot(A, Q1, A); vset(g.pos[l], v.x + A[0], this.rig.ankleH + 0.06 * w, v.z + A[2]); qeuler(g.q[l], y, 0.25 * w, 0);
@@ -665,7 +667,7 @@ export class FighterAnim {
 }
 /** Where a conscious man stays until he gets up: on his back facing the other one, or curled round his liver. */ const restOf = (f: FallState): BodyPose => (f.region === Region.Body ? CURLED : DOWN);
 const kK = v3(), kF = v3(), kP = q4(), kC = q4();
-const STAND = [false, false], BALL = v3(), ID = q4(), IDLE: Beat = { u: 0, past: -99, q: 0, S: 1, R: 1 };
+const STAND = [false, false], TRAIL = [false, false], BALL = v3(), ID = q4(), IDLE: Beat = { u: 0, past: -99, q: 0, S: 1, R: 1 };
 const FA = v3(), FB = v3(), L1 = v3(), L2 = v3(), L3 = v3(), D2 = v3(), F4 = v3(), A2 = v3(), HC = v3(), NB = v3(), QG = q4();
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const qrotY = (o: Vec, a: Vec, y: number): Vec => { const c = Math.cos(y), s = Math.sin(y); return vset(o, a[0] * c + a[2] * s, a[1], -a[0] * s + a[2] * c); };
