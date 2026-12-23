@@ -30,7 +30,7 @@ const B: Partial<Record<S, Blow>> = {
   [S.ClinchKneeBody]: { tip: 'knee', pole: [0.15, 0.2, 1], chamber: [0.12, -0.78, -0.42], fold: [0.05, -0.75, -0.65], turn: -0.12, drop: -0.14 },
   [S.ClinchKneeHead]: { tip: 'knee', on: [0, -1, 0], pole: [0.1, 0.3, 1], chamber: [0.12, -0.78, -0.45], fold: [0.02, -0.85, -0.5], turn: -0.12, drop: -0.18 },
   [S.ClinchKneeThigh]: { tip: 'knee', pole: [0.3, 0, 1], chamber: [0.16, -0.84, -0.3], fold: [0.12, -0.85, -0.5], turn: -0.08, drop: 0 },
-  [S.ClinchFootStomp]: { tip: 'heel', foot: true, on: [0, 2, 0], pole: [0.25, 0.1, 1], chamber: [0.14, -0.66, 0.2], turn: 0, drop: 0 },
+  [S.ClinchFootStomp]: { tip: 'heel', foot: true, on: [0, 2, 0], pole: [0.25, 0.1, 1], chamber: [0.14, -0.48, 0.38], turn: 0, drop: 0 },
   [S.GnpStraight]: { tip: 'fist', pole: [0.75, -0.35, -0.5], chamber: [0.2, -0.12, 0.3], palm: 'down', turn: 0.36, drop: 0.24 },
   [S.GnpHook]: { tip: 'fist', on: [1.1, 0.2, -0.1], pole: [1, 0.05, -0.2], chamber: [0.5, -0.05, 0.22], palm: 'in', turn: 0.36, drop: 0.2 },
   [S.GnpHammerfist]: { tip: 'hammer', on: [0.4, 0.5, 0], pole: [0.7, 0, -0.5], chamber: [0.24, 0.16, 0.38], palm: 'in', turn: 0.22, drop: 0.2 },
