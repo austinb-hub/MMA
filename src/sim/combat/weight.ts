@@ -45,4 +45,4 @@ export function stepPush(f: FighterState, standing: boolean): void {
 export function stopPush(f: FighterState, nx: number, nz: number): void { const v = f.kx * nx + f.kz * nz; if (v > 0) { f.kx -= nx * v; f.kz -= nz * v; } }
 /** How much of an ordinary man's shaking a blow of the same size does to him: there is more of him to shake. 1 at 70 kg, 0.6 at 113. */
 export const givesWay = (f: FighterState): number => REF_MASS / massOf(f);
-/** Seconds from the blow until his weight is on the canvas (34 to 44 ticks for all eight men, knocked down or out). Sound and camera wait for it. */ export const FALL_TIME = 0.62;
+/** Seconds from the blow until his weight is on the canvas (tools/probe/drop.ts: 24 to 28 ticks for a man who catches himself, 26 to 40 for one who is out). Sound and camera wait for it. */ export const fallTime = (f: FighterState): number => (f.fall.out ? 0.52 : 0.42);

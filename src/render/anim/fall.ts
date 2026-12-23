@@ -6,6 +6,7 @@
  */
 import type { FallState } from '../../shared/state';
 import { Region } from '../../shared/ids';
+import { type FallStyle, fallStyle, landsAway } from '../../sim/combat/falling';
 import { type Vec, mix, norm, qrot, qrotInv, sat, smooth, v3, vadd, vcopy, vlerp, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
 import { CURL, type Goals, L_QW, THUMB, lo } from './goals';
@@ -13,19 +14,17 @@ import { MASSES, Ragdoll, STEP, type Solid, type Will } from './ragdoll';
 import type { BodySolver, Pose } from './solver';
 
 /** Seconds of physics. After that he lies where he lies. */ export const SETTLED = 2.6;
-export interface FallPoses { /** standing as he was hit */ start: Pose; /** how a man who is still there catches himself */ catch: Pose; /** what his hands were asked to do when he was hit, and what they are asked to do then */ guard: Goals; hands: Goals; /** hands that go down on the canvas */ post: readonly [boolean, boolean]; /** slack */ flat: Pose; /** locked up */ lock: Pose }
+export interface FallPoses { /** standing as he was hit */ start: Pose; /** how a man who is still there catches himself */ catch: Pose; /** what his hands were asked to do when he was hit, and what they are asked to do then */ guard: Goals; hands: Goals; /** hands that go down on the canvas */ post: readonly [boolean, boolean]; /** locked up */ lock: Pose }
 export class Fall {
   private readonly doll: Ragdoll; private n = 0; private readonly prev: Vec[] = Array.from({ length: MASSES }, () => v3()); private readonly shown: Vec[] = Array.from({ length: MASSES }, () => v3()); private readonly start: Vec[]; private readonly poleWas = [v3(), v3(), v3(), v3()]; private readonly pole = [v3(), v3(), v3(), v3()];
-  private readonly aims: Record<'catch' | 'flat', Vec[]>; private readonly solids: Solid[] = []; private readonly push = v3(); private readonly tip = v3(); private readonly atHead: boolean; private readonly spin: number;
+  private readonly aims: Vec[]; private readonly solids: Solid[] = []; private readonly push = v3(); private readonly tip = v3(); private readonly atHead: boolean; private readonly spin: number;
   constructor(readonly rig: Rig, readonly f: FallState, foe: { k: number; height: number }, private readonly poses: FallPoses) {
-    const p = poses, m = (q: Pose): Vec[] => { const o = Array.from({ length: MASSES }, () => v3()); this.doll.read(q, o); for (const v of o) for (let i = 0; i < 3; i++) v[i] = round(v[i]); return o; }; this.doll = new Ragdoll(rig); this.aims = { catch: m(p.catch), flat: m(p.flat) }; this.start = m(p.start); this.doll.shape(m(p.lock)); this.atHead = f.region === Region.Head;
+    const p = poses, m = (q: Pose): Vec[] => { const o = Array.from({ length: MASSES }, () => v3()); this.doll.read(q, o); for (const v of o) for (let i = 0; i < 3; i++) v[i] = round(v[i]); return o; }; this.doll = new Ragdoll(rig); this.aims = m(p.catch); this.start = m(p.start); this.doll.shape(m(p.lock)); this.atHead = f.region === Region.Head;
     // the other two men as pillars where they stood. Not as drawn: that differs by centimetres between screens, and a ragdoll makes decimetres of it.
     const man = (x: number, z: number, yaw: number, k: number, apart: number): void => { const c = Math.cos(yaw), s = Math.sin(yaw); for (const e of [1, -1]) { const fx = e * 0.2 * k * apart, sx = e * 0.12 * k; this.solids.push({ a: v3(x + s * fx + c * sx, 0.05, z + c * fx - s * sx), b: v3(x + s * fx * 0.3 + c * sx * 0.7, 0.92 * k, z + c * fx * 0.3 - s * sx * 0.7), r: 0.085 * k }); } this.solids.push({ a: v3(x, 0.98 * k, z), b: v3(x, 1.42 * k, z), r: 0.14 * k }); };
     man(f.ox, f.oz, f.oyaw, foe.k, 1); man(f.rx, f.rz, 0, 1.03, 0.4);
     const k = 1.1 + 1.3 * Math.min(1.5, f.mag); vset(this.push, f.dx * k + f.vx * 0.7, Math.max(-0.5, f.dy) * k * 0.5 + 0.2, f.dz * k + f.vz * 0.7);
-    // seen from him: is he sent back, or across? hooks turn him, straight ones lay him out, what comes from above folds him forward
-    const sn = Math.sin(f.yaw), cs = Math.cos(f.yaw), back = -(f.dx * sn + f.dz * cs), side = f.dx * cs - f.dz * sn, going = f.vx * sn + f.vz * cs, dice = f.seed, more = (f.seed * 7.31) % 1;
-    this.how = f.region !== Region.Head ? (f.out ? 'face' : 'drop') : Math.abs(side) > 0.55 ? (dice < 0.75 ? 'spin' : 'drop') : f.dy < -0.2 || going > 0.5 ? (dice < 0.7 ? 'face' : 'drop') : f.out && dice < 0.45 ? 'stiff' : back > 0.2 && dice > 0.8 ? 'face' : 'drop';
+    const sn = Math.sin(f.yaw), cs = Math.cos(f.yaw), side = f.dx * cs - f.dz * sn, dice = f.seed, more = (f.seed * 7.31) % 1; this.how = fallStyle(f); const d = landsAway(f); vset(this.lands, round(f.x + f.dx * d), 0, round(f.z + f.dz * d));
     this.spin = this.how === 'spin' ? -Math.sign(side) * (4 + 3 * more) : this.how === 'stiff' ? 0 : -side * 2.5 + (more - 0.5) * 1.5;
     // which way whatever is still up goes over when he is down: forward, the way he was turned, or the way the blow went
     const a = this.how === 'face' ? f.yaw + (more - 0.5) * 1.1 : Math.atan2(f.dx, f.dz) + (dice - 0.5) * 1.6; vset(this.tip, round(Math.sin(a)), 0, round(Math.cos(a))); for (const q of this.solids) for (const v of [q.a, q.b]) for (let i = 0; i < 3; i++) v[i] = round(v[i]); this.rewind();
@@ -38,20 +37,20 @@ export class Fall {
     while (this.n < n + 1) { this.keep(); this.one(this.n++ * STEP); }
     const u = sat(want - (this.n - 1)); for (let i = 0; i < MASSES; i++) vlerp(this.shown[i], this.prev[i], this.doll.x[i], u); for (let i = 0; i < 4; i++) vlerp(this.pole[i], this.poleWas[i], this.doll.pole[i], u); return this.shown;
   }
-  /** How he goes down. `stiff`: he locks up and goes over like a tree. `drop`: his legs are gone and he comes down on them where he stands. `spin`: turned round by it as he goes. `face`: forward, over his own knees. */ readonly how: 'stiff' | 'drop' | 'spin' | 'face';
-  private readonly will: Will = { hold: [1, 1, 1, 1], trunk: 0, arms: 0, legs: 0, home: 0, limp: false, buckle: 0, calm: 0, tip: null, sag: 0, lock: [0, 0], into: 0 };
+/** Where the simulation has him lie, or sit. */ private readonly lands = v3(); readonly how: FallStyle;
+  private readonly will: Will = { hold: [1, 1, 1, 1], trunk: 0, arms: 0, legs: 0, home: 0, to: v3(), limp: false, buckle: 0, calm: 0, tip: null, sag: 0, lock: [0, 0], into: 0 };
   private one(T: number): void {
     const f = this.f, out = f.out === 1, body = f.region === Region.Body, W = this.will, how = this.how, stiff = how === 'stiff', H = W.hold;
-    W.limp = out; W.tip = null; W.sag = out && !stiff ? 16 * smooth(0.04, 0.15, T) * (1 - smooth(0.5, 0.7, T)) : 0; W.calm = out ? smooth(1.05, 2.1, T) : 0; W.buckle = stiff || body ? 0 : (out ? 22 : 12) * (1 - smooth(0.1, 0.3, T));
+    W.limp = out; W.to = this.lands; W.tip = null; W.sag = out && !stiff ? 16 * smooth(0.04, 0.15, T) * (1 - smooth(0.5, 0.7, T)) : 0; W.calm = out ? smooth(1.05, 2.1, T) : 0; W.buckle = stiff || body ? 0 : (out ? 22 : 12) * (1 - smooth(0.1, 0.3, T));
     // what lets go, and when: a man who locks up keeps his shape until he lands; else the legs are the first to go and the arms fall out of the guard at once
     if (stiff) { W.lock[0] = 0.9 * (1 - smooth(0.62, 0.85, T)); W.lock[1] = 0.9 * (1 - smooth(0.75, 1.15, T)); W.into = smooth(0, 0.22, T); }
     H[0] = stiff ? 1 - smooth(0.5, 0.75, T) : 0.5 * (1 - smooth(0, out ? 0.06 : 0.12, T)); H[1] = stiff ? 1 - smooth(0.45, 0.7, T) : out ? 0 : 0.6 * (1 - smooth(0.05, 0.25, T)); H[2] = 1 - smooth(stiff ? 0.6 : 0.2, stiff ? 0.9 : 0.6, T); H[3] = stiff ? 1 - smooth(0.4, 0.7, T) : 0.7 * (1 - smooth(0.02, 0.2, T));
     if (out) { // whatever is still up when he is down goes over
-      const x = this.doll.x, high = Math.max(x[2][1], x[3][1], (x[0][1] + x[1][1]) / 2), w = smooth(0.34, 0.52, high) * (how === 'face' ? smooth(0.06, 0.2, T) : smooth(0.3, 0.5, T)) * (1 - 0.6 * smooth(1, 1.4, T)); W.calm *= 1 - smooth(0.26, 0.36, high); if (w > 0 && !stiff) { const q = (how === 'face' ? 6 : 7.5) * w; vset(TIP, this.tip[0] * q, 0, this.tip[2] * q); W.tip = TIP; }
-      this.doll.step(this.aims.flat, this.solids, W); return;
+      W.home = 10 * smooth(0.05, 0.2, T) * (1 - smooth(0.4, 0.6, T)); const x = this.doll.x, high = Math.max(x[2][1], x[3][1], (x[0][1] + x[1][1]) / 2), w = smooth(0.34, 0.52, high) * (how === 'face' ? smooth(0.06, 0.2, T) : smooth(0.3, 0.5, T)) * (1 - 0.6 * smooth(1, 1.4, T)); W.calm *= 1 - smooth(0.26, 0.36, high); if (w > 0 && !stiff) { const q = (how === 'face' ? 6 : 7.5) * w; vset(TIP, this.tip[0] * q, 0, this.tip[2] * q); W.tip = TIP; }
+      this.doll.step(this.start, this.solids, W); return;
     }
     // a man who is still there falls no less, but he sees the canvas coming: hands and feet go where they will catch him, and his back stays off it if it can
-    W.trunk = (body ? 0.8 : 0.55) * smooth(0.08, 0.4, T); W.arms = 2.4 * smooth(0.04, 0.16, T); W.legs = 0.9 * smooth(0.06, 0.35, T); H[1] = 0.4 * (1 - smooth(0.02, 0.1, T)); W.home = 14 * smooth(0.05, 0.3, T); this.doll.step(this.aims.catch, this.solids, W);
+    W.trunk = (body ? 0.8 : 0.55) * smooth(0.08, 0.4, T); W.arms = 2.4 * smooth(0.04, 0.16, T); W.legs = 0.9 * smooth(0.06, 0.35, T); H[1] = 0.4 * (1 - smooth(0.02, 0.1, T)); W.home = 14 * smooth(0.05, 0.3, T); this.doll.step(this.aims, this.solids, W);
   }
   /**
    * Where the arms of a man who is still there go: out of the guard and down to where they catch him, or round his ribs. He puts them there himself, so they are asked for,

@@ -178,9 +178,9 @@ export class FighterAnim {
   }
   private fallOf(v: FView): Fall {
     const s = v.s, r = s.react; let f = s.fall; // situations set up by hand (the gym, tests) have no record: they get one made from the state the moment it is first seen
-    if (f.n === 0) { if (this.fell && this.fellBy === 'made') return this.fell; f = { n: 0, x: v.x, z: v.z, yaw: v.yaw, vx: v.vx, vz: v.vz, hx: 0, hy: 0, hz: 0, stance: s.stance, region: r.region, mag: r.mag, dx: r.dx, dy: r.dy, dz: r.dz, out: s.mode === Mode.KnockedDown ? 0 : 1, ox: v.x + Math.sin(v.yaw) * 1.1, oz: v.z + Math.cos(v.yaw) * 1.1, oyaw: v.yaw + Math.PI, rx: 9, rz: 9, seed: 0.37 }; }
+    if (f.n === 0) { if (this.fell && this.fellBy === 'made') return this.fell; f = { n: 0, x: v.x, z: v.z, yaw: v.yaw, vx: v.vx, vz: v.vz, hx: 0, hy: 0, hz: 0, stance: s.stance, region: r.region, mag: r.mag, dx: r.dx, dy: r.dy, dz: r.dz, out: s.mode === Mode.KnockedDown ? 0 : 1, ox: v.x + Math.sin(v.yaw) * 1.1, oz: v.z + Math.cos(v.yaw) * 1.1, oyaw: v.yaw + Math.PI, rx: 9, rz: 9, seed: 0.6 }; }
     const key = f.n ? `${f.n}:${f.x}:${f.z}:${f.seed}:${f.out}` : 'made'; if (this.fell && this.fellBy === key) return this.fell;
-    const at = { x: f.x, z: f.z, yaw: f.yaw } as FView, pose = (b: BodyPose): Pose => { this.aimPose.forget(); this.pose1(b, at, this.aimPose); const p = new Pose(this.rig); p.copy(this.aimPose.pose); return p; }; const guard = new Goals(), hands = new Goals(), c = catchOf(f).pose, start = this.standing(f, guard); toWorld(this.soloGoals(c).g, at, hands); const L = this.spot.lead === 1, post = [c.handL, c.handR].map((h) => h?.grip === 'post') as [boolean, boolean]; if (L) post.reverse(); this.fellBy = key; return (this.fell = new Fall(this.rig, { ...f }, this.foe, { start, guard, hands, post, catch: pose(c), flat: pose(FLAT), lock: pose(LOCK) }));
+    const at = { x: f.x, z: f.z, yaw: f.yaw } as FView, pose = (b: BodyPose): Pose => { this.aimPose.forget(); this.pose1(b, at, this.aimPose); const p = new Pose(this.rig); p.copy(this.aimPose.pose); return p; }; const guard = new Goals(), hands = new Goals(), c = catchOf(f).pose, start = this.standing(f, guard); toWorld(this.soloGoals(c).g, at, hands); const L = this.spot.lead === 1, post = [c.handL, c.handR].map((h) => h?.grip === 'post') as [boolean, boolean]; if (L) post.reverse(); this.fellBy = key; return (this.fell = new Fall(this.rig, { ...f }, this.foe, { start, guard, hands, post, catch: pose(c), lock: pose(LOCK) }));
   }
   /** Going down and staying down. Everything here is a function of the record and of `modeT`. */
   private fall(v: FView, dt: number, opp: CapsuleSet | undefined): void {
@@ -188,7 +188,7 @@ export class FighterAnim {
     const f = v.s, out = f.mode !== Mode.KnockedDown, T = v.modeT / 60, slump = out && (f.fall.n ? f.fall.out === 0 : this.grounded0);
     let bare: Fall | null = null;
     if (!slump) {
-      const w = this.fallOf(v), c = catchOf(w.f); w.goals(this.g, T); if (out || T <= c.at[0]) bare = w; const dx = v.x - w.f.x, dz = v.z - w.f.z; for (const p of [this.g.pelvis, ...this.g.pos]) { p[0] += dx; p[2] += dz; }
+      const w = this.fallOf(v), c = catchOf(w.f); w.goals(this.g, T); if (out || T <= c.at[0]) bare = w; const dx = out ? 0 : v.x - w.f.x, dz = out ? 0 : v.z - w.f.z; /* a man who is out lies where he fell; the simulation goes there too (sim/combat/falling.ts) */ for (const p of [this.g.pelvis, ...this.g.pos]) { p[0] += dx; p[2] += dz; }
       if (!out) { this.solver.trunk(this.g); w.reach(this.solver, this.g, T); }
       if (!bare) { // he has caught himself; then he covers up
         const [a, b, d, e] = c.at, rest = restOf(w.f); if (T < e) { toWorld(this.soloGoals(c.pose).g, v, this.gA.g); this.g.blend(this.gB.copy(this.g), this.gA.g, smooth(a, b, T)); }
@@ -196,7 +196,7 @@ export class FighterAnim {
       }
     }
     else { this.pose1(FLAT, v, this.aimPose); this.g.copy(this.gA.g); this.g.d[LID] = 1; this.g.d[JAW] = 0.35; } // he was on the canvas already: it goes out of him where he lies
-    this.solver.trunk(this.g); this.physics = !!bare; if (bare) { bare.limbs(this.solver, this.g, v.x - bare.f.x, v.z - bare.f.z, !out); if (!out) for (let i = 0; i < 2; i++) this.solver.arm(this.g, i, opp); } else this.solver.limbs(this.g, opp); this.feet.snap(v.x, v.z, v.yaw, this.spot); this.lying = true; this.lieG.copy(this.g);
+    this.solver.trunk(this.g); this.physics = !!bare; if (bare) { bare.limbs(this.solver, this.g, out ? 0 : v.x - bare.f.x, out ? 0 : v.z - bare.f.z, !out); if (!out) for (let i = 0; i < 2; i++) this.solver.arm(this.g, i, opp); } else this.solver.limbs(this.g, opp); this.feet.snap(v.x, v.z, v.yaw, this.spot); this.lying = true; this.lieG.copy(this.g);
   }
   /** He was already off his feet when the lights went out. */ private grounded0 = false; /** what is drawn comes straight from the falling masses */ private physics = false;
   /** On his knees with no air: the back heaves, the head hangs. */
@@ -762,7 +762,7 @@ export class FighterAnim {
  */
 interface Catch { pose: BodyPose; at: readonly [number, number, number, number] }
 const CATCH: Record<'winded' | 'sat' | 'propped' | 'laid', Catch> = { winded: { pose: WINDED, at: [0.55, 0.95, 1, 1.7] }, sat: { pose: SAT, at: [0.24, 0.5, 0.9, 1.65] }, propped: { pose: PROPPED, at: [0.3, 0.6, 0.95, 1.7] }, laid: { pose: DOWN, at: [0.7, 1.4, 1.4, 1.5] } };
-const catchOf = (f: FallState): Catch => { if (f.region === Region.Body) return CATCH.winded; const u = (f.seed * 13.7) % 1, hard = f.region === Region.Head ? sat((f.mag - 0.5) / 0.7) : 0; return u < 0.7 - 0.6 * hard ? CATCH.sat : u < 0.9 - 0.25 * hard ? CATCH.propped : CATCH.laid; };
+const catchOf = (f: FallState): Catch => { if (f.region === Region.Body) return CATCH.winded; const u = (f.seed * 13.7) % 1, hard = f.region === Region.Head ? sat((f.mag - 0.5) / 0.7) : 0; return u < 0.6 - 0.35 * hard ? CATCH.sat : u < 0.9 - 0.25 * hard ? CATCH.propped : CATCH.laid; };
 /** Where a conscious man stays until he gets up: on his back facing the other one, or curled round his liver. */ const restOf = (f: FallState): BodyPose => (f.region === Region.Body ? CURLED : DOWN);
 /** Fastest a standing foot turns on its ball, radians a tick. */ const PIVOT = 0.17;
 const R0_ = v3(), H0_ = v3(), Q1_ = v3(), ZERO = v3(), kK = v3(), kF = v3(), kP = q4(), kC = q4();

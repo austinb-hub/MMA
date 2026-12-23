@@ -15,7 +15,7 @@ import { loadPeople } from './people';
 import { REFEREE, loadFighter, loadMan, loadShared } from './assets';
 import { dressed } from './dress';
 import { RefAnim } from '../anim/referee';
-import { FALL_TIME } from '../../sim/combat/weight';
+import { fallTime } from '../../sim/combat/weight';
 import { Operator, type Subject, outline, subject } from './camera';
 import { type Joints, Photographer } from './portrait';
 import { type Showing, TAKES, Tape } from './tape';
@@ -151,7 +151,7 @@ class Renderer implements MatchRenderer {
         if (e.result !== HitResult.Clean && e.result !== HitResult.Partial) continue; { const p = Math.min(1.6, e.power) * (e.result === HitResult.Clean ? 1 : 0.6), k = 0.05 + 0.24 * p * p; this.op.bump(e.dx * k, e.dy * k * 0.5, e.dz * k); if (p > 1) this.op.shake(0.12 * (p - 0.8)); } const v = s.fighters[e.victim];
         if (e.region === Region.Head) A.drops.burst(e.x, e.y, e.z, e.dx, e.dy, e.dz, e.power, Math.min(1, (flow(v) * 1.1 + (e.cut ? 0.4 : 0)) * (0.3 + 0.7 * Math.min(1, e.power))), e.power > 0.55 ? this.sweat[e.victim] : 0, e.tick * 2 + e.victim);
       } else if (e.type === 'fence') { const f = s.fighters[e.who]; A.cage.hit(f.x, 1.05, f.z, e.power); }
-      else if (e.type === 'slam') { this.op.bump(0, -0.35 - 0.55 * e.power, 0); this.op.shake(0.22 * e.power); } else if (e.type === 'knockdown') this.lands = s.tick + Math.round(FALL_TIME * 60);
+      else if (e.type === 'slam') { this.op.bump(0, -0.35 - 0.55 * e.power, 0); this.op.shake(0.22 * e.power); } else if (e.type === 'knockdown') this.lands = s.tick + Math.round(fallTime(s.fighters[e.who]) * 60);
     }
   }
   private readonly pace: Governor;
