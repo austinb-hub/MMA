@@ -396,7 +396,7 @@ export class BodySolver {
     }
     this.miss[limb] = this.two(l, T, pole, LIMITS.kneeMin, limb); // the last word on the ankle: the ball of a planted foot stays, a free one clears the canvas
     this.relieve(l, limb, T, LIMITS.kneeMin, qw > 0 && this.plant[s] ? g.q[limb] : null); this.settle(l, limb, T, LIMITS.kneeMin); this.ankleLimit(g, s, qw, Wf); // the foot goes with the shin as it stands now
-    if (this.plant[s] && qw > 0) { vcopy(V6, T); this.ballStays(g, s, Wf, T); if (dist(V6, T) > 1e-4) { const t = this.turn; this.turn = 0; vcopy(VQ, this.now[limb]); this.two(l, T, VQ, LIMITS.kneeMin, limb); this.turn = t; } }
+    vcopy(V6, T); if (this.plant[s] && qw > 0) this.ballStays(g, s, Wf, T); else this.sole(s, Wf, T); { if (dist(V6, T) > 1e-4) { const t = this.turn; this.turn = 0; vcopy(VQ, this.now[limb]); this.two(l, T, VQ, LIMITS.kneeMin, limb); this.turn = t; } }
     this.dressLeg(g, s);
   }
   /** The ankle ran out of range: the heel moves, the ball of the foot does not. */
@@ -433,7 +433,7 @@ export class BodySolver {
   private readonly other: WorldCapsule[][] = [[], []];
   private otherLeg(s: number): WorldCapsule[] { if (!this.other[s].length) { const n = s ? 'L' : 'R'; this.other[s].push(this.caps.by['thigh' + n], this.caps.by['shin' + n]); } return this.other[s]; }
   /** Lift the ankle until heel, ball and toes are on or above the canvas. */
-  private sole(s: number, q: Quat, T: Vec): void {
+  sole(s: number, q: Quat, T: Vec): void {
     const r = this.rig.rest, a = this.rig.leg[s].end, t = this.ids[s ? 'toeR' : 'toeL'], h = r[a * 3 + 1]; let low = 1e9;
     vset(T1, 0, -h, -0.045 * this.rig.k); qrot(T1, q, T1); low = Math.min(low, T1[1]);
     vset(T1, r[t * 3] - r[a * 3], -h, r[t * 3 + 2] - r[a * 3 + 2]); qrot(T1, q, T1); low = Math.min(low, T1[1]);
