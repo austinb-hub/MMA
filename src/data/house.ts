@@ -1,30 +1,33 @@
 /**
  * Twelve more invented fighters, four in each class between lightweight and heavyweight, so that nobody who weighs in there
  * stands alone. They are made of nothing but what the creator offers (shared/custom.ts): same rules, same points, same
- * bodies. Their skills are not written down here; their style spends the points for them.
+ * bodies.
  */
 import { freshSpec, type CustomSpec } from '../shared/custom';
-import { STYLES, buildDef, spendFor } from '../shared/customBuild';
+import { STYLES, buildDef } from '../shared/customBuild';
 import type { FighterDef } from '../shared/fighter';
 
 export interface HouseMan { id: string; record: string; bio: string; spec: CustomSpec }
-/** Measured corrections: his style spends the points, then a little is moved so that nobody in a class of four runs away with it. */
-const MOVED: Record<string, Partial<CustomSpec>> = {
-  szalai: { chin: 76, takedownDefense: 81, cardio: 68, kickPower: 76 },
-  okonjo: { handPower: 86, submissionDefense: 78, takedownDefense: 85, getUps: 77, chin: 90 },
-  lindqvist: { getUps: 71, gnp: 92, accuracy: 70, kickSpeed: 55, kickPower: 54, guardWork: 41, handPower: 81, submissionDefense: 86, footwork: 76, cardio: 92, chin: 90 },
-  yamagata: { legToughness: 51, explosiveness: 54, headMovement: 58, kickPower: 66, gnp: 52, handPower: 72, takedownDefense: 82, chin: 90, cardio: 93, footwork: 75 },
-  ferreira: { chin: 73, takedownDefense: 89, guardWork: 48, submissions: 44 },
-  mwangi: { takedowns: 45, getUps: 78, gnp: 72, handPower: 91, bodyToughness: 87, cardio: 78, blocking: 78, takedownDefense: 82, clinch: 68, submissions: 42, guardWork: 46, topControl: 51, kickPower: 53 },
-  petkov: { guardWork: 52, submissions: 51, handPower: 77, footwork: 71, cardio: 80, clinch: 95, kickPower: 53, kickSpeed: 54 },
-  callaghan: { handPower: 75, cardio: 88, headMovement: 80, takedownDefense: 84 },
-  tupuola: { takedownb: 40, accuracy: 84, kickSpeed: 54, takedowns: 74, legToughness: 60, balance: 79, recovery: 58, submissionDefense: 70, clinch: 90, strength: 88, handPower: 85, takedownDefense: 89, chin: 88, cardio: 90, topControl: 84, kickPower: 65, gnp: 70, guardWork: 38, submissions: 35, explosiveness: 60 },
-  reinholt: { chin: 82, accuracy: 85, cardio: 83, handSpeed: 84, takedownDefense: 73, kickPower: 84, submissions: 47, guardWork: 52 },
-  dautov: { strength: 92, topControl: 92, takedowns: 95, handPower: 73, clinch: 84, cardio: 86, gnp: 82, footwork: 80 },
-  beaumont: { clinch: 91, takedownDefense: 84, getUps: 77, handPower: 77, submissions: 44 },
+/**
+ * What each of them has trained. It began as what his style would spend the points on and was then corrected by measurement, so that nobody in a class of four
+ * runs away with it. Written out, so that he stays the same man when prices or the creator's styles change; tests/unit/custom.test.ts keeps him inside his points.
+ */
+const TRAINED: Record<string, Partial<CustomSpec>> = {
+  szalai: { handSpeed: 87, handPower: 81, accuracy: 88, kickSpeed: 92, kickPower: 76, headMovement: 82, blocking: 65, footwork: 96, chin: 76, bodyToughness: 64, legToughness: 64, cardio: 68, recovery: 64, strength: 64, explosiveness: 64, balance: 80, clinch: 64, takedowns: 64, takedownDefense: 81, topControl: 64, gnp: 64, guardWork: 64, getUps: 78, submissions: 64, submissionDefense: 64 },
+  okonjo: { handSpeed: 87, handPower: 86, accuracy: 81, kickSpeed: 65, kickPower: 65, headMovement: 65, blocking: 65, footwork: 65, chin: 90, bodyToughness: 88, legToughness: 64, cardio: 82, recovery: 83, strength: 84, explosiveness: 84, balance: 64, clinch: 64, takedowns: 64, takedownDefense: 85, topControl: 64, gnp: 86, guardWork: 64, getUps: 77, submissions: 64, submissionDefense: 78 },
+  lindqvist: { handSpeed: 66, handPower: 81, accuracy: 70, kickSpeed: 55, kickPower: 54, headMovement: 66, blocking: 66, footwork: 76, chin: 90, bodyToughness: 65, legToughness: 66, cardio: 92, recovery: 66, strength: 91, explosiveness: 87, balance: 66, clinch: 83, takedowns: 93, takedownDefense: 85, topControl: 89, gnp: 92, guardWork: 41, getUps: 71, submissions: 65, submissionDefense: 86 },
+  yamagata: { handSpeed: 66, handPower: 72, accuracy: 79, kickSpeed: 65, kickPower: 66, headMovement: 58, blocking: 65, footwork: 75, chin: 90, bodyToughness: 65, legToughness: 51, cardio: 93, recovery: 66, strength: 65, explosiveness: 54, balance: 66, clinch: 85, takedowns: 89, takedownDefense: 82, topControl: 87, gnp: 52, guardWork: 99, getUps: 66, submissions: 99, submissionDefense: 95 },
+  ferreira: { handSpeed: 78, handPower: 66, accuracy: 88, kickSpeed: 94, kickPower: 98, headMovement: 66, blocking: 84, footwork: 86, chin: 73, bodyToughness: 66, legToughness: 92, cardio: 87, recovery: 66, strength: 65, explosiveness: 66, balance: 91, clinch: 65, takedowns: 65, takedownDefense: 89, topControl: 65, gnp: 66, guardWork: 48, getUps: 66, submissions: 44, submissionDefense: 66 },
+  mwangi: { handSpeed: 92, handPower: 91, accuracy: 91, kickSpeed: 62, kickPower: 53, headMovement: 90, blocking: 78, footwork: 88, chin: 84, bodyToughness: 87, legToughness: 62, cardio: 78, recovery: 62, strength: 62, explosiveness: 84, balance: 62, clinch: 68, takedowns: 45, takedownDefense: 82, topControl: 51, gnp: 72, guardWork: 46, getUps: 78, submissions: 42, submissionDefense: 61 },
+  petkov: { handSpeed: 65, handPower: 77, accuracy: 65, kickSpeed: 54, kickPower: 53, headMovement: 65, blocking: 65, footwork: 71, chin: 89, bodyToughness: 91, legToughness: 65, cardio: 80, recovery: 65, strength: 96, explosiveness: 65, balance: 96, clinch: 95, takedowns: 85, takedownDefense: 94, topControl: 86, gnp: 83, guardWork: 52, getUps: 64, submissions: 51, submissionDefense: 88 },
+  callaghan: { handSpeed: 88, handPower: 75, accuracy: 84, kickSpeed: 64, kickPower: 64, headMovement: 80, blocking: 64, footwork: 88, chin: 86, bodyToughness: 92, legToughness: 64, cardio: 88, recovery: 90, strength: 64, explosiveness: 64, balance: 64, clinch: 64, takedowns: 64, takedownDefense: 84, topControl: 63, gnp: 78, guardWork: 63, getUps: 85, submissions: 64, submissionDefense: 63 },
+  tupuola: { takedownb: 40, handSpeed: 81, handPower: 85, accuracy: 84, kickSpeed: 54, kickPower: 65, headMovement: 65, blocking: 81, footwork: 82, chin: 88, bodyToughness: 65, legToughness: 60, cardio: 90, recovery: 58, strength: 88, explosiveness: 60, balance: 79, clinch: 90, takedowns: 74, takedownDefense: 89, topControl: 84, gnp: 70, guardWork: 38, getUps: 65, submissions: 35, submissionDefense: 70 },
+  reinholt: { handSpeed: 84, handPower: 65, accuracy: 85, kickSpeed: 93, kickPower: 84, headMovement: 79, blocking: 85, footwork: 93, chin: 82, bodyToughness: 64, legToughness: 86, cardio: 83, recovery: 64, strength: 64, explosiveness: 64, balance: 86, clinch: 64, takedowns: 64, takedownDefense: 73, topControl: 64, gnp: 64, guardWork: 52, getUps: 83, submissions: 47, submissionDefense: 64 },
+  dautov: { handSpeed: 65, handPower: 73, accuracy: 65, kickSpeed: 65, kickPower: 65, headMovement: 65, blocking: 65, footwork: 80, chin: 65, bodyToughness: 64, legToughness: 64, cardio: 86, recovery: 64, strength: 92, explosiveness: 92, balance: 92, clinch: 84, takedowns: 95, takedownDefense: 94, topControl: 92, gnp: 82, guardWork: 64, getUps: 90, submissions: 64, submissionDefense: 64 },
+  beaumont: { handSpeed: 63, handPower: 77, accuracy: 81, kickSpeed: 83, kickPower: 92, headMovement: 62, blocking: 82, footwork: 62, chin: 84, bodyToughness: 86, legToughness: 92, cardio: 80, recovery: 63, strength: 82, explosiveness: 63, balance: 83, clinch: 91, takedowns: 62, takedownDefense: 84, topControl: 62, gnp: 63, guardWork: 63, getUps: 77, submissions: 44, submissionDefense: 63 },
 };
 /** `arch` first: the way he fights sets how he stands and moves, the rest is his own. */
-const man = (id: string, record: string, bio: string, arch: number, o: Partial<CustomSpec>): HouseMan => { const like = STYLES[arch].like, s: CustomSpec = { ...freshSpec(), arch, moves: like, manner: like, stage: like, ...STYLES[arch].s, ...o }; return { id, record, bio, spec: { ...s, ...spendFor(s), ...MOVED[id] } }; };
+const man = (id: string, record: string, bio: string, arch: number, o: Partial<CustomSpec>): HouseMan => { const like = STYLES[arch].like, s: CustomSpec = { ...freshSpec(), arch, moves: like, manner: like, stage: like, ...STYLES[arch].s, ...o }; return { id, record, bio, spec: { ...s, ...TRAINED[id] } }; };
 
 export const HOUSE: readonly HouseMan[] = [
   // ---------------------------------------------------------------- WELTERWEIGHT (170 lb / 77 kg)
