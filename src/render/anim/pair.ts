@@ -99,6 +99,9 @@ export function separate(top: BodySolver, bot: BodySolver, gt: Goals, gb: Goals,
 /** How far any torso volume is below the canvas. */
 export function floorPush(c: CapsuleSet): number { let f = 0; for (const t of c.torso) { const y = t.r * (t.name === 'head' ? 0.9 : 1) - 0.012 - Math.min(t.a[1], t.b[1]); if (y > f) f = y; } return f; }
 
+/** Arms and legs half bent in front of him, whatever this body was solved for before. */
+function neutral(s: BodySolver, g: Goals): void { for (let i = 0; i < 4; i++) { const e = i & 1 ? -1 : 1, q = i < 2 ? g.chestQ : g.pelvisQ; vset(A, 0.12 * e, i < 2 ? -0.22 : -0.45, i < 2 ? 0.3 : 0.4); qrot(A, q, A); vadd(g.pos[i], s.pose.P[i < 2 ? s.rig.arm[i].root : s.rig.leg[i - 2].root], A); g.d[lo(i) + L_QW] = 0; } s.limbs(g); s.forget(); }
+
 /** Solve one static pair pose into both solvers. Goals come back in world space inside `gt`/`gb`. */
 export function solvePair(pose: PairPose, mirror: boolean, f: Frame, top: BodySolver, bot: BodySolver, gt = newBodyGoals(), gb = newBodyGoals(), passes = 6): { top: BodyGoals; bottom: BodyGoals } {
   poseToGoals(pose.top, top.rig, mirror, gt); poseToGoals(pose.bottom, bot.rig, mirror, gb); toWorld(gt.g, f, gt.g); toWorld(gb.g, f, gb.g);
@@ -123,6 +126,8 @@ export function solvePair(pose: PairPose, mirror: boolean, f: Frame, top: BodySo
 
 /** A pose solved once for a given couple, in the grapple frame. by[i] = goals of FIGHTER i. */
 export interface PairKeyGoals { by: [BodyGoals, BodyGoals]; /** which side of each other's trunk everything lies on (grapple/press.ts); missing = standing men */ sides?: Float32Array }
+/** The same thing on the other side: two bodies are alike left and right. */
+export function mirrorKey(k: PairKeyGoals): PairKeyGoals { return { by: k.by.map((b) => ({ g: new Goals().mirror(b.g), hold: [1, 0, 3, 2].map((l) => { const h = b.hold[l]; return { ...h, anchor: swapLR(h.anchor), off: v3(-h.off[0], h.off[1], h.off[2]), dir: h.dir ? v3(-h.dir[0], h.dir[1], h.dir[2]) : null }; }) })) as PairKeyGoals['by'] }; }
 /** Solved keys by pose, then by role assignment and side. Shared between players of the same couple. */
 export type KeyCache = Map<PairPose, PairKeyGoals[]>;
 /** How high, metres. */ const LIFT = 0.3;
@@ -174,6 +179,7 @@ export class PairPlayer {
     P.play(G, aim, this.tight, dt);
     for (let p = 1; p < passes; p++) for (let i = 0; i < 2; i++) { if (p === 1 && tip(G[i], S[i])) { S[i].trunk(G[i]); S[i].caps.update(); } aim(i); this.bend(G[i], P, i, S[i]); S[i].limbs(G[i], S[1 - i].caps); }
   }
+  /** Somebody else has put the bodies there: what presses on what is asked for again from here. */ adopt(): void { this.press.forget(); for (const s of this.s) s.led.fill(false); }
   set calm(v: number) { this.press.calm = v; }
   /** They were not holding each other: nothing carries over. */ forget(): void { this.press.forget(); }
   private readonly tight = [[0, 0, 0, 0], [0, 0, 0, 0]];
@@ -190,10 +196,20 @@ export class PairPlayer {
     vsub(A, a, root); vsub(B, b, root); const la = len(A), lb = len(B); vsub(C, B, A); const cc = C[0] * C[0] + C[1] * C[1] + C[2] * C[2], t = cc > 1e-8 ? Math.max(0, Math.min(1, -(A[0] * C[0] + A[1] * C[1] + A[2] * C[2]) / cc)) : 0; vmad(D, A, C, t); const w = 1 - smooth(0.45, 0.8, len(D) / Math.max(1e-4, Math.min(la, lb))); for (let k = 0; k < 3; k++) o[k] = a[k] + (b[k] - a[k]) * u; if (w <= 0 || la < 1e-3 || lb < 1e-3) return;
     vmul(A, A, 1 / la); vmul(B, B, 1 / lb); between(C, A, B, front, u); const L = la + (lb - la) * u; for (let k = 0; k < 3; k++) o[k] += (root[k] + C[k] * L - o[k]) * w; if (o[1] < 0.06) o[1] = 0.06;
   }
+  /** For laying out a whole movement (grapple/track.ts): every hand and foot goes in its own time, and through the air. [man * 4 + limb] */ readonly phase = new Float64Array(8); readonly lift = new Float64Array(8); private apart = false;
+  /** A key as it is written, before anybody is pushed out of anybody: the same whatever was solved before. */
+  raw(pose: PairPose, top: number): PairKeyGoals { const t = newBodyGoals(), b = newBodyGoals(); for (const k of this.s) { k.forget(); k.led.fill(false); } solvePair(pose, false, ORIGIN, this.s[top], this.s[1 - top], t, b, 4); return { by: top === 0 ? [t, b] : [b, t] }; }
+  /** Rough: trunks where the keys have them at u, limbs at their own `phase` between what they hold and what they are to hold. Contact comes later. */
+  sketch(a: PairKeyGoals, fa: Frame, b: PairKeyGoals, fb: Frame, u: number): void {
+    this.mix(a, fa, b, fb, u); this.turnOver(); this.apart = true; for (let i = 0; i < 2; i++) { const S = this.s[i], o = this.out[i], was = [0, 1, 2, 3].map((l) => vcopy(v3(), o.pos[l])); S.forget(); S.led.fill(false); S.trunk(o); neutral(S, o); for (let l = 0; l < 4; l++) vcopy(o.pos[l], was[l]); S.trunk(o); S.caps.update(); }
+    for (let n = 0; n < 3; n++) for (let i = 0; i < 2; i++) { this.aim(i); for (let l = 0; l < 4; l++) this.out[i].pos[l][1] += this.lift[i * 4 + l]; roomy(this.out[i], this.s[i]); for (let l = 0; l < 4; l++) bearable(this.out[i], this.s[i], l); for (let q = 0; q < 2; q++) easy(this.out[i], this.s[i], q); this.s[i].limbs(this.out[i]); } this.apart = false;
+  }
+  /** Where a limb's two ends of the way are right now: what it holds and what it is to hold. */
+  ways(i: number, l: number, o0: Vec, o1: Vec): void { const me = this.s[i], opp = this.s[1 - i]; holdTarget(this.wa[i].hold[l], l, this.wa[i].g, me, opp, this.fa.yaw); vcopy(o0, HP); holdTarget(this.wb[i].hold[l], l, this.wb[i].g, me, opp, this.fb.yaw); vcopy(o1, HP); }
   private aim(i: number): void {
-    const me = this.s[i], opp = this.s[1 - i], g = this.out[i], u = this.u;
+    const me = this.s[i], opp = this.s[1 - i], g = this.out[i];
     for (let l = 0; l < 4; l++) {
-      const ha = this.wa[i].hold[l], hb = this.wb[i].hold[l]; let w: number;
+      const u = this.apart ? this.phase[i * 4 + l] : this.u; const ha = this.wa[i].hold[l], hb = this.wb[i].hold[l]; let w: number;
       if (u <= 0 || ha === hb) { w = holdTarget(ha, l, this.wa[i].g, me, opp, this.fa.yaw); vcopy(g.pos[l], HP); qcopy(g.q[l], HQ4); }
       else if (u >= 1) { w = holdTarget(hb, l, this.wb[i].g, me, opp, this.fb.yaw); vcopy(g.pos[l], HP); qcopy(g.q[l], HQ4); }
       else {
