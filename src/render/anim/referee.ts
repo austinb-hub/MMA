@@ -19,10 +19,10 @@ class Eased { v = 0; private s = 0; constructor(private readonly w: number) {} s
 /** How far hips and feet turn towards the way he walks, radians. */ const TURN = 1.1;
 
 export class RefAnim {
-  readonly solver: BodySolver; private readonly g = new Goals(); private readonly feet: Feet; private readonly joints: Joints; private started = false; /** he backs away rather than turning round */ private backs = false;
+  readonly solver: BodySolver; private readonly g = new Goals(); readonly feet: Feet; private readonly joints: Joints; private started = false; /** he backs away rather than turning round */ private backs = false;
   private readonly spot: StanceSpot = { lead: 0, fwdLead: 0.05, fwdRear: -0.05, side: 0.12, toeLead: 0.12, toeRear: -0.12 };
   /** down on his haunches; hands up ready; hips turned; walking; looking (turn, nod) */
-  private readonly low = new Eased(4.2); private readonly ready = new Eased(5); private readonly turn = new Eased(6); private readonly look = [new Eased(9), new Eased(8)]; private readonly lean = new Eased(5);
+  private readonly low = new Eased(4.2); private readonly ready = new Eased(5); private readonly turn = new Eased(6); private readonly look = [new Eased(9), new Eased(8)]; private readonly lean = new Eased(5); private readonly wide = new Eased(12); private readonly held = new Eased(14);
   private readonly hand = Array.from({ length: 2 }, () => [new Eased(11), new Eased(11), new Eased(11)]); private readonly flat = new Eased(12); private readonly over = [new Eased(9), new Eased(9)];
   private readonly want = [v3(), v3()]; private readonly none = [true, true]; private readonly free = [false, false];
   constructor(readonly rig: Rig) { this.solver = new BodySolver(rig); this.feet = new Feet(rig); this.joints = new Joints(this.solver); }
@@ -35,11 +35,15 @@ export class RefAnim {
     const down = Math.min(heads[0][1], heads[1][1]) < 0.9, tied = c.grapple.pos !== 0 || c.fighters.some((f) => f.mode === Mode.KnockedDown || f.body.stunTicks > 0), lowW = down ? (sig === RefSignal.WaveOff && t < 2.3 ? 0.1 : 1 - 0.45 * going) : 0;
     // hips go where he goes: forwards when he can, backwards when he must, never sideways with crossed legs
     const way = wrap(Math.atan2(vx, vz) - yaw), back = this.backs = Math.abs(way) > (this.backs ? 1.65 : 2.3), turnW = going * clampN(back ? way - Math.sign(way) * Math.PI : way, -TURN, TURN);
-    if (cut) { this.low.set(lowW); this.ready.set(0); this.turn.set(0); this.lean.set(0); }
-    const cr = this.low.to(lowW, dt), rd = this.ready.to(tied || down ? 1 : 0.12, dt), hipYaw = yaw + this.turn.to(turnW, dt), S = this.spot; S.side = (0.115 + 0.075 * cr) * K; S.fwdLead = (0.16 + 0.09 * cr) * K; S.fwdRear = (0.08 - 0.05 * cr) * K; /* balls of the feet: his weight is over the middle of them */ S.toeLead = 0.12 + 0.12 * cr; S.toeRear = -0.12 - 0.2 * cr;
+    if (cut) { this.low.set(lowW); this.ready.set(0); this.turn.set(0); this.lean.set(0); this.wide.set(0); this.held.set(0); }
+    const cr = this.low.to(lowW, dt), rd = this.ready.to(tied || down ? 1 : 0.12, dt), goYaw = yaw + this.turn.to(turnW, dt), S = this.spot; S.side = (0.115 + 0.075 * cr) * K; S.fwdLead = (0.16 + 0.09 * cr) * K; S.fwdRear = (0.08 - 0.05 * cr) * K; /* balls of the feet: his weight is over the middle of them */ S.toeLead = 0.12 + 0.12 * cr; S.toeRear = -0.12 - 0.2 * cr;
+    // going sideways he sets his feet wide, one out and the other up to it: neither passes the other
+    const across = sp > 0.05 ? Math.abs(vx * Math.cos(goYaw) - vz * Math.sin(goYaw)) / sp : 0; S.side += this.wide.to(clampN((0.5 * this.feet.reach * across * going - 2 * S.side + 0.08 * K) / 2, 0, 0.16 * K), dt);
     // ---------------------------------------------------------------- feet
-    if (cut) { this.feet.snap(x, z, hipYaw, S); this.started = true; } this.feet.update(dt, x, z, hipYaw, vx, vz, 0, S, 0, 0, [0, 0], [0.02, 0.02 + 0.2 * cr], false, 1, -2, clock); const F = this.feet.f;
-    if (F.some((f) => Math.hypot(f.x - x, f.z - z) > 1.15 * R.legLen)) { this.feet.snap(x, z, hipYaw, S); this.feet.place(0); this.feet.place(1); } // a machine that skipped a second
+    if (cut) { this.feet.snap(x, z, goYaw, S); this.started = true; } this.feet.update(dt, x, z, goYaw, vx, vz, 0, S, 0, 0, [0, 0], [0.02, 0.02 + 0.2 * cr], false, 1, -2, clock); const F = this.feet.f;
+    if (F.some((f) => Math.hypot(f.x - x, f.z - z) > 1.15 * R.legLen)) { this.feet.snap(x, z, goYaw, S); this.feet.place(0); this.feet.place(1); } // a machine that skipped a second
+    // his hips turn once a foot is there to turn on, never past the line of the two: that is when legs cross
+    const fx = F[0].x - F[1].x, fz = F[0].z - F[1].z, off = wrap(Math.atan2(fx, fz) - goYaw - Math.PI / 2), past = Math.max(0, Math.abs(off) - 1.15) * smooth(0.08 * K, 0.22 * K, Math.hypot(fx, fz)), hipYaw = goYaw + this.held.to(clampN(Math.sign(off) * past, -1.5, 1.5), dt);
     // ---------------------------------------------------------------- hips and trunk, over the feet and not over a point that glides
     const air = Math.max(...F.map((f) => (f.down ? 0 : Math.sin(Math.PI * sat(f.t / f.dur))))), hit = Math.max(...F.map((f) => (f.down ? Math.sin(Math.PI * sat(f.since / 0.2)) : 0))), w = this.feet.walk, sn = Math.sin(hipYaw), cs = Math.cos(hipYaw), shift = 0.5 + 0.5 * Math.tanh(4 * Math.sin(time * 0.23 + 1)) /* now on the one leg, now on the other */, st = (1 - w) * (1 - 0.7 * cr) * (shift - 0.5) * 0.34, mx = (F[0].x + F[1].x) / 2 - (sn * (S.fwdLead + S.fwdRear)) / 2, mz = (F[0].z + F[1].z) / 2 - (cs * (S.fwdLead + S.fwdRear)) / 2;
     const px = mix(x, mx, 0.55) + (F[0].x - F[1].x) * (st + 0.09 * this.feet.side * w), pz = mix(z, mz, 0.55) + (F[0].z - F[1].z) * (st + 0.09 * this.feet.side * w); if (cut) { this.over[0].set(px - x); this.over[1].set(pz - z); }
