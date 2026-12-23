@@ -61,7 +61,7 @@ await section('gamepad', async () => {
 });
 await section('lesson', async () => {
   const p = await openPage(b, 'lesson', errors, size);
-  await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Learn to fight' }).click(); await p.keyboard.press('Enter'); await p.waitForSelector('.lesson', { timeout: 90000 });
+  await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Learn to fight' }).click(); await p.waitForSelector('.lessonlist'); await p.keyboard.press('Enter'); await p.waitForSelector('.lesson', { timeout: 90000 });
   const at = async () => Number((await p.innerText('.lesson .num')).match(/Step (\d+)/)?.[1] ?? 0);
   await shot(p, 'lesson'); await p.keyboard.down('KeyD'); await p.waitForFunction(() => document.querySelector('.lesson .num')?.textContent.includes('Step 2'), null, { timeout: 15000 }); await p.keyboard.up('KeyD'); ok((await at()) === 2, 'walking in completes step 1');
   for (let k = 0; k < 12 && (await at()) < 3; k++) { await p.keyboard.press('KeyJ', { delay: 40 }); await p.waitForTimeout(600); } ok((await at()) === 3, 'three jabs complete step 2'); await shot(p, 'lesson-3');

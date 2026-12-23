@@ -88,6 +88,9 @@
 .calm .bug, .calm .refsays, .calm .loading .pull { transition: none; } .calm .third.on { animation: none; }
 /* Narrow windows: the strip gives way before the text does. */
 @media (max-aspect-ratio: 4/3) { .third { width: 80vw; } .breakpanel { grid-template-columns: 1fr 1fr; } .breakpanel header { grid-column: 1 / -1; } }
+/* While it teaches it is a band over the two heads: a card in the corner stood on the pupil's own face. */
+.lesson.band { left: 50%; top: 0.8rem; transform: translateX(-50%); width: min(100% - 2rem, 54rem); display: grid; grid-template-columns: 11rem 1fr auto; gap: 0.1rem 1.4rem; align-items: center; padding: 0.6rem 1.1rem 0.7rem; }
+.lesson.band h2 { font-size: 1.15rem; margin: 0; align-self: end; } .lesson.band .stepno { grid-column: 1; grid-row: 2; align-self: start; font-size: 0.9rem; } .lesson.band .say { grid-column: 2; grid-row: 1 / span 2; font-weight: 620; font-size: 1.05rem; line-height: 1.35; } .lesson.band .lkeys { grid-column: 3; grid-row: 1 / span 2; margin: 0; } .lesson.band .wrong, .lesson.band .steps { grid-column: 1 / -1; margin: 0.25rem 0 0; } .lesson.band .steps { margin-top: 0.45rem; padding: 0; max-width: none; }
 .lesson .lkeys { margin: 0.7rem 0; min-height: 1.7rem; font-size: 1.15rem; }
 .lesson .btn:not(.main) { background: var(--canvas-worn); }
 .lesson .wrong { background: var(--tape); padding: 0.35rem 0.6rem; font-weight: 600; margin-bottom: 0.5rem; }
