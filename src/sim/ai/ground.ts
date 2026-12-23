@@ -27,7 +27,7 @@ export class Ground {
   private answered = 0; private answer: InputFrame | null = null; private strikeAt = 0; private mood = 0; private moodT = 0;
   private gx = 0; private gy = 0; private gripT = 0; /** where his answer is pointing */ private px = 0; private py = 0; private pT = 0; private sure = 0;
   /** Ticks before he goes looking for another submission: a defended neck gets protected for a while. */
-  private subWait = 0; private hadSub = false;
+  private subWait = 0; private hadSub = false; /** this one will be let go before the tap (sparring only) */ private kind = false;
 
   /** His move has begun and this is the brace that was ready for it, before there was anything to see. */
   private guess: { move: number; answer: InputFrame } | null = null; private felt = 0; private late = 0; private know = 0;
@@ -41,7 +41,7 @@ export class Ground {
 
   constructor(private readonly who: 0 | 1, def: number, private readonly k: Skill, private readonly dice: Dice, private readonly opp: Opponent) { this.def = ROSTER[def]; this.worth = this.look(); this.taste = Array.from({ length: Sub.COUNT }, () => dice.range(0.35, 1.65)); }
   /** A submission is an opening, not a habit: nobody dives on the first arm he sees. */
-  reset(): void { this.subWait = Math.max(this.subWait, Math.round(this.dice.range(90, 900) * (1.5 - 1.4 * this.def.style.subBias))); this.think = Math.round(this.dice.range(6, 16)); this.answered = 0; this.answer = null; this.guess = null; this.felt = 0; this.gripT = 0; this.held = { b: 0, mx: 0, mz: 0 }; }
+  reset(): void { this.subWait = Math.max(this.subWait, Math.round(this.dice.range(90, 900) * (1.5 - 1.4 * this.def.style.subBias) * (1 + 6 * Math.max(0, 0.7 - this.k.grapple)))); this.think = Math.round(this.dice.range(6, 16)); this.answered = 0; this.answer = null; this.guess = null; this.felt = 0; this.gripT = 0; this.held = { b: 0, mx: 0, mz: 0 }; }
 
   step(s: MatchState, seen: Sight): InputFrame {
     const g = s.grapple, u = g.sub, out: InputFrame = { b: 0, mx: 0, mz: 0 };
@@ -55,7 +55,7 @@ export class Ground {
     if (this.pressNext) { this.pressNext = 0; return this.settle(s, out, hurt); }
     if (--this.think > 0) return this.settle(s, out, hurt);
     // A hurt man underneath is the end of the fight if you hurry and the start of another round if you do not.
-    const finish = seen.hurt === 1 && g.top === this.who && !POSITIONS[g.pos].standing && this.dice.chance(0.4 + 0.6 * this.k.punish);
+    const finish = this.k.reads > 0 && seen.hurt === 1 && g.top === this.who && !POSITIONS[g.pos].standing && this.dice.chance(0.4 + 0.6 * this.k.punish);
     const m = this.decide(s, seen, finish);
     this.think = finish ? Math.round(this.dice.range(9, 20)) : Math.round(this.dice.range(22, 74) * (1.7 - 0.8 * this.k.grapple) * (1 + 0.9 * fatigueOf(s.fighters[this.who])));
     if (!m) return this.settle(s, out);
@@ -119,6 +119,7 @@ export class Ground {
         if (d.zone === Zone.Head && seen.guard === 1) v *= 0.7;
         // Trading knees with a clincher is his fight. Someone who does not belong there spends his effort leaving.
         if (!ground) v *= clamp(0.3 + 1.6 * Math.max(st.clinchBias, 0.6 * st.takedownBias), 0.3, 1.2);
+        if (k.reads === 0) v *= seen.hurt ? 0.05 : 0.35; // sparring
         if (finish) return v * 5;
         return v * (1 - 0.5 * tired) * (ground && !top ? 0.45 : 1) * k.pace;
       }
@@ -148,6 +149,8 @@ export class Ground {
     if (best < 0.03) return null;
     // Better grapplers pick the best thing; novices pick a thing.
     const m = list[this.dice.pick(w.map((v) => { const r = v / best; return v <= 0 ? 0 : k.grapple > 0.5 ? r * r : r; }))];
+    // The lower the level, the less often he hunts for a neck: it is over in seconds for somebody who has never been shown the way out.
+    if (m.kind === 'sub' && !this.dice.chance(0.25 + 1.1 * k.grapple)) { this.subWait = 900; return null; }
     if (m.kind !== 'strike') { this.seenBefore.push(m.kind === 'sub' ? 1000 + m.id : m.id); if (this.seenBefore.length > 7) this.seenBefore.shift(); }
     return m;
   }
@@ -223,7 +226,9 @@ export class Ground {
   // ---------------------------------------------------------------------------------------------- submissions
   private attack(s: MatchState, seen: Sight, out: InputFrame): InputFrame {
     const u = s.grapple.sub, k = this.k, me = s.fighters[this.who];
-    if (u.stage === SubStage.Setup) return out;
+    if (u.stage === SubStage.Setup) { this.kind = this.dice.chance(0.75); return out; }
+    // In the gym nobody cranks it. He shows you that it was on, and lets go.
+    if (k.reads === 0 && this.kind && u.danger > 0.5) { out.b = Btn.Disengage; return out; }
     // Know when it is gone.
     if (u.defense > 0.8 && k.grapple > 0.6 && this.dice.chance(0.02)) { out.b = Btn.Disengage; return out; }
     // Feeling that the grip has been answered takes him as long as it takes anybody.

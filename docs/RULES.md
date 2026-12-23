@@ -18,7 +18,8 @@ Lengths live in `timing.ts`; the HUD, camera and audio read them from there. A p
 - **KO**: `mode === Unconscious`. **Submission**: `Tapped`. **Technical submission**: unconscious while the opponent has a submission on.
 - **TKO, intelligent defence** (`rules.worry`, 0..1 per fighter): each landed significant strike adds worry in proportion to its force and to how helpless the victim is (down, underneath, badly stunned). Striking back, a grappling move or submission attack of their own, or getting up drains it quickly (slowly if they are badly rocked and on the floor: flailing is not defence); covering drains it slowly; lying there barely drains it. At 0.62 the referee warns. At 1 he goes in: the fight stops when he reaches the fighter or after 0.6 s, so blows can still land while he is on his way.
 - **TKO, leg**: knocked down on a leg that is completely gone. **TKO, body**: still down four seconds after a body-shot knockdown.
-- **Doctor**: decided at the horn from cuts and swelling around the eyes and the bleeding rate, with a seeded roll; announced 9 s into the break.
+- **TKO, knocked down too often**: the fourth knockdown in one round ends it, however quickly he gets up.
+- **Doctor**: looks at the worse marked of the two. Decided at the horn from cuts and swelling around the eyes and the bleeding rate, with a seeded roll; announced 9 s into the break.
 - **Corner**: hold Disengage for two seconds during the break.
 - **Forfeit, disconnect**: the server calls `endByForfeit`.
 

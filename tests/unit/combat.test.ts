@@ -204,7 +204,13 @@ describe('phase 3: what QA found', () => {
   });
   it('a favourite is remembered through a pause, and variety wears the memory down', () => {
     const s = arena(3); run(s, 1500, (t) => ({ b: t % 250 === 0 ? RK | X : 0, mx: 0, mz: 0 }), hold(0, -127, 60)); const spam = s.fighters[0].repeatN; expect(spam).toBeGreaterThanOrEqual(2);
-    const m = arena(3); run(m, 1500, (t) => ({ b: t % 250 === 0 ? RK | X : t % 125 === 0 ? RP : 0, mx: 0, mz: 0 }), hold(0, -127, 60)); expect(m.fighters[0].repeatN).toBeLessThan(spam);
+    const m = arena(3), other = [RP, LP | M, LK, RK | B]; run(m, 1500, (t) => ({ b: t % 250 === 0 ? RK | X : t % 125 === 0 ? other[Math.floor(t / 250) % 4] : 0, mx: 0, mz: 0 }), hold(0, -127, 60)); expect(m.fighters[0].repeatN).toBeLessThan(spam);
+  });
+  it('a one-two over and over is read as well, three things in turn are not, and each thing only for itself', () => {
+    const throwing = (l: readonly number[]): MatchState => { const s = arena(3); run(s, 60 * 40, (t) => ({ b: t % 60 === 0 ? l[(t / 60) % l.length] : 0, mx: 0, mz: 0 }), hold(0, -127, 60)); return s; };
+    const two = throwing([LP, RP]).fighters[0], three = throwing([LP, RP, RK]).fighters[0], one = throwing([RP]).fighters[0], n = (f: MatchState['fighters'][0], id: number): number => (f.repeatId === id ? f.repeatN : f.repeatId2 === id ? f.repeatN2 : 0);
+    expect(n(two, StrikeId.Jab)).toBeGreaterThanOrEqual(3); expect(n(two, StrikeId.Cross)).toBeGreaterThanOrEqual(3); expect(n(two, StrikeId.RearLowKick)).toBe(0);
+    expect(Math.max(three.repeatN, three.repeatN2)).toBeLessThanOrEqual(1); expect(n(one, StrikeId.Cross)).toBeGreaterThan(n(two, StrikeId.Cross));
   });
   it('a parried man is open: the answer comes sooner and harder', () => {
     const at = (parry: boolean): number => { const s = arena(1.15); let n = -1; run(s, 60, tap(RP), (t) => (t >= at_(7) && t < at_(14) ? { b: parry ? G : 0, mx: 0, mz: 0 } : t === at_(17) ? { b: RP, mx: 0, mz: 0 } : IDLE), (st) => { const a = st.fighters[1].action; if (a.kind === ActionKind.Strike) n = a.startup; return n >= 0; }); return n; };

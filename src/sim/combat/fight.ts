@@ -16,7 +16,7 @@ import { STRIKES, isKick, isLegStrike } from './strikes';
 import { STRIKE_BUTTONS, mapStrike } from './strikemap';
 import { Vol, buildVolumes, isDown, limbSide, rangeScale, strikePoint, sweep, sweepVolume, vec3, volRadius, weaponPath, weaponRadius } from './body';
 import { BURST_TICKS, FEINT_DIR, fenceGap, lockTick, pocket, wantsStanceChange } from './move';
-import { StrikeOutcome, applyStrike, armDamage, clearAction, fatigueOf, knockDown, legDamage, resolveStrikeTiming, setHitAction, spendStamina, staleness, stumble, vision, lastHit, REPEAT_MEMORY } from './condition';
+import { StrikeOutcome, applyStrike, armDamage, clearAction, fatigueOf, knockDown, legDamage, resolveStrikeTiming, setHitAction, spendStamina, staleness, stumble, vision, lastHit, remember, repeats } from './condition';
 import type { StrikeOpts } from './condition';
 import { givesWay, massOf, momentumOf, push } from './weight';
 
@@ -62,8 +62,7 @@ function startStrike(s: MatchState, who: number, id: StrikeId, load: number, cha
   clampReach(f, d, s.fighters[1 - who]);
   f.guard = Guard.None; f.guardT = 0; f.headMove = HeadMove.None; f.headT = 0;
   // He is known by what he throws more often than everything else together: repeats add up, anything different wears them down.
-  if (f.repeatId === id) f.repeatN = Math.min(8, f.repeatN + 1); else if (f.repeatN > 0) f.repeatN--; else f.repeatId = id;
-  f.repeatT = REPEAT_MEMORY;
+  remember(f, id);
   spendStamina(s, who, d.stamina * (1 + 0.5 * Math.max(0, load - 0.5) * 2) * (1 + 0.14 * Math.min(6, combo + staleness(f, d))));
   f.stats.thrown++; f.stats.aggression += 1;
   emit({ type: 'strike', tick: s.tick, who, strike: id });
@@ -121,7 +120,7 @@ export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emi
   // Pull it: showing a shot is a weapon of its own.
   if (down & Btn.Disengage && a.kind === ActionKind.Strike && a.phase === Phase.Startup && a.t <= lockTick(a.startup)) {
     // Most of the effort of a strike is in the part that was not thrown.
-    f.stamina = Math.min(f.staminaMax, f.stamina + STRIKES[a.strike].stamina * 0.9); if (f.repeatId === a.strike && f.repeatN > 0) f.repeatN--;
+    f.stamina = Math.min(f.staminaMax, f.stamina + STRIKES[a.strike].stamina * 0.9); if (f.repeatId === a.strike && f.repeatN > 0) f.repeatN--; else if (f.repeatId2 === a.strike && f.repeatN2 > 0) f.repeatN2--;
     clearAction(f); f.balance = Math.max(0, f.balance - 0.03); return; }
   // Hips back and chest down before he gets there: the answer to a shot you read rather than one you feel.
   if (down & Btn.Disengage && (a.kind === ActionKind.None || a.kind === ActionKind.Burst || a.kind === ActionKind.Parry)) { f.bufferT = 0; begin(f, ActionKind.Sprawl, 5, 12, 13); spendStamina(s, who, 0.012); return; }
@@ -352,7 +351,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
   if (zone === Zone.Head && !downed) { strikePoint(s, victim, Zone.Head, tp); opts.lat = -(h.x - tp.x) * dcos(v.yaw) + (h.z - tp.z) * dsin(v.yaw); opts.up = h.y - tp.y; } else opts.lat = opts.up = undefined;
 
   // --- what is he doing about it?
-  const frontal = Math.abs(bearing) < 1.1, fresh = v.guard !== Guard.None && v.guardT <= PARRY_WINDOW + Math.min(4, f.repeatN) - (v.body.stunTicks > 0 ? 3 : 0) - Math.round(2 * v.body.trauma); // a rhythm can be timed
+  const frontal = Math.abs(bearing) < 1.1, fresh = v.guard !== Guard.None && v.guardT <= PARRY_WINDOW + Math.min(4, repeats(f, d.id)) - (v.body.stunTicks > 0 ? 3 : 0) - Math.round(2 * v.body.trauma); // a rhythm can be timed
   if (!downed && frontal && zone === Zone.Legs && va.kind === ActionKind.CheckKick && va.t >= 3 && va.t <= 19 && isKick(d)) opts.result = HitResult.Checked;
   else if (!downed && frontal && fresh && v.guard === Guard.High && PARRYABLE(d) && zone === Zone.Head) opts.result = HitResult.Parried;
   else if (!downed && frontal && fresh && v.guard === Guard.Low && zone === Zone.Body && isKick(d) && !d.spinning) opts.result = HitResult.Caught;
@@ -375,7 +374,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
 
   // --- bodies move when they are hit. Arms spread a blow, they do not make it go away: a man who blocks is moved as well.
   const teep = d.weapon === Weapon.Foot && d.zone === Zone.Body, across = d.arcSide > 0.15 ? -wside * (isLegStrike(d) ? 0.75 : 0.5) : 0, ux = nx - nz * across, uz = nz + nx * across, load = a.power;
-  const ns = momentumOf(f, d, load) * h.q * (0.75 + 0.25 * quality) * (teep ? (1 - 0.25 * Math.min(2, f.repeatN)) * (res === HitResult.Blocked ? 0.6 : 1) : res === HitResult.Blocked ? 0.85 : 1);
+  const ns = momentumOf(f, d, load) * h.q * (0.75 + 0.25 * quality) * (teep ? (1 - 0.25 * Math.min(2, repeats(f, d.id))) * (res === HitResult.Blocked ? 0.6 : 1) : res === HitResult.Blocked ? 0.85 : 1);
   // A kicked leg is swept away and takes part of the blow with it.
   if (v.mode === Mode.Standing) { push(v, ux, uz, ns * (zone === Zone.Legs ? 0.5 : 1)); if (teep) v.balance = Math.max(0, v.balance - 0.22); else if (zone !== Zone.Legs) v.balance = Math.max(0, v.balance - ns / massOf(v) * 0.18); }
   else if (!downed) { push(v, ux, uz, ns); v.fall.vx = v.vx; v.fall.vz = v.vz; } // it takes him along on his way down

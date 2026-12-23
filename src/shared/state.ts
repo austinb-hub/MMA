@@ -96,6 +96,7 @@ export interface FighterState {
   guardCd: number;     // ticks until another guard tap can parry or catch
   evade: number;       // 0..1 head movement overuse: slower, shallower, readable
   repeatId: number; repeatN: number; repeatT: number; // same strike over and over: easier to read, less snap
+  repeatId2: number; repeatN2: number; // his second favourite: one-two, one-two is as easy to read as one
   stagger: number;     // 0..1 recent hit-stun: makes the next one shorter, so nobody can be stunlocked
   crumpleT: number;    // ticks until a liver/solar shot folds them (0 = none pending)
   crumple: number;     // how bad that will be

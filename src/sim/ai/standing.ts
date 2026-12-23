@@ -83,7 +83,7 @@ export class Standing {
       out.b = Btn.Guard; out.mx = -127; out.mz = this.roomSide(s) * 90; return out;
     }
     // A sparring partner covers up when he is hit and does not pour it on when you are.
-    if (this.easy && me.react.t < 40) this.nextAttack = Math.max(this.nextAttack, 25);
+    if (this.easy && (me.react.t < 40 || seen.hurt)) this.nextAttack = Math.max(this.nextAttack, seen.hurt ? 90 : 25);
     if (seen.hurt && !this.easy && !this.plan.length && dist < 2.4) { this.nextAttack = Math.min(this.nextAttack, dice.range(4, 16)); }
 
     this.feet(s, seen, o, dist, tired, out);
@@ -177,14 +177,14 @@ export class Standing {
       const leg = !isEntry(first) && isLegStrike(STRIKES[first]), sc = dist / (leg ? this.legS : this.armS);
       // Prefer what can be thrown from about here; being a step short is fine, being smothered is not.
       if (sc < minReach(first) * 0.95) v *= 0.1; else if (sc > firstReach(first) + 0.9) v *= 0.4;
-      if (this.easy && !isEntry(last) && Math.max(...c.beats.map((b) => (isEntry(b) ? 0 : STRIKES[b].damage))) > 0.98) v *= 0.3;
+      if (this.easy && !isEntry(last) && Math.max(...c.beats.map((b) => (isEntry(b) ? 0 : STRIKES[b].damage))) > 0.98) v *= 0.05;
       if (tired > 0.25 && c.beats.length > 2) v *= 1 - 0.7 * this.k.reads;
       if (!isEntry(last)) {
         const z = STRIKES[last].zone;
         if (this.k.reads > 0.3) { if (z === Zone.Legs && seen.legs) v *= 1.9; if (z === Zone.Body && (seen.body || seen.tired > 0)) v *= 1.6; if (z === Zone.Body && seen.guard === 1) v *= 1.5; if (z === Zone.Head && seen.guard === 2) v *= 1.6; }
         if (tired > 0.35 && STRIKES[last].commit > 0.6) v *= 0.35;
       } else {
-        if (this.entryWait > 0) return 0;
+        if (this.entryWait > 0) return 0; if (this.easy) v *= 0.35;
         // A bare shot from the outside is a gift. Set it up, or wait until his hands are up.
         if (c.beats.length === 1 && last !== Entry.TieUp && last !== Entry.Plum) v *= seen.guard === 1 ? 1.3 : 0.35 + 0.4 * (1 - this.k.reads);
         if (tired > 0.5) v *= 0.5;
@@ -367,6 +367,8 @@ export class Standing {
     const held = this.set > 0;
     out.mx = Math.trunc(clamp(gap * (held ? 260 : 340), -115, 115)); if (Math.abs(gap) < (held ? 0.22 : 0.08)) out.mx = 0;
     out.mz = held ? 0 : Math.trunc(this.circle * (55 + 40 * this.def.attr.footwork * 0.01));
+    // He always goes the same way round: be there before him instead of turning after him. His right is my left.
+    const round = this.opp.circling * this.k.learn; if (Math.abs(round) > 0.4 && !held && dist < 2.7) out.mz = round > 0 ? -100 : 100;
     // Back to the fence: get off it sideways rather than walking further into it.
     const back = fenceDistance(me.x, me.z).dist;
     if (back < 0.95 && dist < 2.2) { const side = this.roomSide(s); out.mz = side * 127; if (out.mx < 0) out.mx = 0; }
