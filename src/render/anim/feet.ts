@@ -75,7 +75,7 @@ export class Feet {
       if (u >= 1) { f.down = true; f.free = false; f.pitch = 0; f.set = false; f.y = 0; f.t = 0; f.since = 0; }
     }
     // a body thrown forward drags the feet off the canvas whether they were ready or not
-    if (!locked || hurry > 0.9) for (let i = 0; i < 2; i++) { const f = this.f[i]; if (!f.down || f.held) continue; this.home(i, x, z, yaw, s, OFF); if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > 0.4 * k) this.lift(i, 0.19, 0.045 * k); }
+    if (!locked || hurry > 0.9 || this.over /* tied up and driven he hops along on it */) for (let i = 0; i < 2; i++) { const f = this.f[i]; if (!f.down || f.held) continue; this.home(i, x, z, yaw, s, OFF); if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > (this.over && locked ? 0.3 : 0.4) * k) this.lift(i, 0.19, 0.045 * k); }
     // who steps next
     if (!locked) {
       let best = -1, score = 0, way = 0; const fast = sp > 0.7 || hurry > 0.5;
