@@ -37,6 +37,11 @@ export class Standing {
   private want = 1.6; private circle = 1; private feetT = 0; /** ticks left of standing set, or (negative) of moving */ private set = 0; private bob = 0; private cover = 0;
   /** Ticks of covering up left after finishing his own attack: the hands come home before anything else. */
   private home = 0;
+  /**
+   * His own tempo. `done`: strikes of the last twenty seconds, fading; a try to grab counts for a few. `idle` 0..1: how far he is behind what he
+   * means to throw. A man who stands there, backs off or circles gives him nothing to answer, and this is what makes him go anyway.
+   */
+  private done = -1; private idle = 0; private threw = 0;
   /** Ticks until he may think about the other foot in front again. */
   private stanceT: number;
   /** How long the other man has been in his chest, in ticks, forgotten at half speed. */
@@ -58,6 +63,7 @@ export class Standing {
     if (this.entryWait > 0) this.entryWait--;
     const o = Senses.project(seen, now), dist = hypot2(o.x - me.x, o.z - me.z), tired = fatigueOf(me), air = this.air = (this.ribs = me.body.body, seen.hurt) ? 1 : this.spare(me.stamina);
 
+    this.beat(s);
     if (seen.mode === Mode.KnockedDown || seen.mode === Mode.GettingUp) return this.hunt(s, seen, dist, out);
     if (news) this.watch(s, seen, dist, news); else if (!this.myTurn(s, dist)) this.expect(s, seen, o, dist);
     if (!this.react && this.then && now >= this.then.at - 3) { this.react = this.then; this.then = null; }
@@ -126,6 +132,7 @@ export class Standing {
     const o2 = this.opp, timed = this.q > 0.3;
     if (timed && now >= o2.lands && now - o2.lands < 8 && this.nextAttack < 420 * this.q && o2.breather(now) > 22) this.nextAttack = 0;
     else if ((this.ready || this.then || (timed && o2.loaded(now, 24))) && this.nextAttack < 4 && this.patience-- > 0) this.nextAttack = 4;
+    this.nextAttack -= 9 * this.idle;
     if (--this.nextAttack <= 0) {
       // Swinging into the middle of his combination is how you get knocked out. Let it pass, then go.
       if (seen.kind === ActionKind.Strike && seen.phase !== Phase.Recovery && dist < 1.6 && dice.chance(this.k.reads)) { this.nextAttack = dice.range(8, 20); return out; }
@@ -143,6 +150,14 @@ export class Standing {
   }
 
   // ---------------------------------------------------------------------------------------------- attack
+  /** What he means to have thrown in twenty seconds: by level, by temper, less for a wrestler, who has other work, and spread over a long round. */
+  private meant(s: MatchState): number { const st = this.def.style, long = clamp((s.rules.roundTicks / 60 - 120) / 180, 0, 1); return (this.k.busy / 3) * (0.86 + 0.26 * st.aggression - 0.16 * Math.max(st.takedownBias, st.subBias * 0.7)) * (1 - 0.34 * long); }
+  private beat(s: MatchState): void {
+    const me = s.fighters[this.who], want = this.meant(s), n = me.stats.thrown + 3 * me.stats.tdAttempts; if (this.done < 0) { this.done = 0.6 * want; this.threw = n; }
+    this.done = this.done * (1 - 1 / 1200) + n - this.threw; this.threw = n;
+    // Out of breath he goes slower, but never stops.
+    this.idle = clamp01(1.25 - (1.25 * this.done) / want) * (0.3 + 0.7 * this.air);
+  }
   private low = false; private air = 1; /** how sure he is of what comes next, or at least how high */ private q = 0; /** what his own body has taken: breath costs more and comes back slower */ private ribs = 0;
   private get easy(): boolean { return this.k.reads === 0; }
   private drop(): void { this.plan = []; this.sent = false; this.feint = 0; }
@@ -361,7 +376,7 @@ export class Standing {
     // In and out, never standing on one distance.
     this.bob += (0.05 + 0.09 * st.bounce) * st.rhythm;
     const want = this.want + dsin(this.bob) * (0.05 + 0.1 * st.bounce) + (this.exit > 0 && st.aggression < 0.85 ? 0.4 : 0) + (seen.tired === 0 && tired > 0.6 ? 0.25 : 0);
-    const gap = dist - want;
+    const gap = dist - want + 0.3 * this.idle;
     // Nobody circles without end. Two or three steps, then he sets his feet and looks; a dancer for a moment, a flat-footed man for longer.
     if (this.set > 0) { if (--this.set === 0) this.set = -Math.round(dice.range(26, 62) * (0.7 + 0.5 * st.rhythm)); } else if (++this.set >= 0) this.set = Math.round(dice.range(18, 58) * (1.35 - 0.7 * st.rhythm) * (1 + 0.8 * tired));
     const held = this.set > 0;
@@ -373,7 +388,7 @@ export class Standing {
     const back = fenceDistance(me.x, me.z).dist;
     if (back < 0.95 && dist < 2.2) { const side = this.roomSide(s); out.mz = side * 127; if (out.mx < 0) out.mx = 0; }
     // His back to the fence: cut him off instead of following him.
-    else if (st.aggression > 0.6 && fenceDistance(o.x, o.z).dist < 1.2 && dist < 2.6) {
+    else if ((st.aggression > 0.6 || this.idle > 0.3) && fenceDistance(o.x, o.z).dist < 1.2 && dist < 2.6) {
       const v = seen.vx * rightX(me.yaw) + seen.vz * rightZ(me.yaw); if (Math.abs(v) > 0.3) out.mz = v > 0 ? 120 : -120;
       if (gap > -0.2) out.mx = Math.max(out.mx, 40);
     }
