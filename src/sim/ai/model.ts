@@ -247,3 +247,41 @@ export class Opponent {
   opener(k: Kind): number { return this.trust(OPEN) * this.share(OPEN, k); }
   follower(a: Kind, b: Kind): number { return this.trust(a) * this.share(a, b); }
 }
+
+// ================================================================================================ in words, for his corner
+/** One thing the CPU has worked out about the person it is fighting. */
+export interface Insight {
+  /** What he does too often, or 'forward' | 'circle' | 'shell'. */
+  habit: string;
+  /** 0..1 how sure it is. Above 0.5 it acts on it all the time: worth a word between rounds. */
+  sure: number;
+  /** What a corner man would tell the person. */
+  text: string;
+}
+const TOLD: Partial<Record<Kind, [string, string]>> = {
+  [Kind.Low]: ['lowKick', 'He is waiting for your low kick. Show it, then throw the right hand or shoot.'],
+  [Kind.Jab]: ['jab', 'He has your jab timed. Double it up, or start with something else.'],
+  [Kind.Straight]: ['cross', 'He knows the right hand is coming. Feint it and hook round the side.'],
+  [Kind.Hook]: ['hook', 'He sees the hook every time. Go straight down the middle, or to the body.'],
+  [Kind.Over]: ['overhand', 'He is stepping out of the overhand. Hide it behind the jab.'],
+  [Kind.Upper]: ['uppercut', 'He leans back from the uppercut. Follow it with something long.'],
+  [Kind.HeadKick]: ['headKick', 'He has his hand up for the head kick. Same leg, lower.'],
+  [Kind.BodyKick]: ['bodyKick', 'He is waiting to catch that kick. Low, or up top.'],
+  [Kind.BodyPunch]: ['body', 'His hands are down by his ribs. Now go to the head.'],
+  [Kind.Teep]: ['teep', 'He is catching the front kick. Leave it for a round.'],
+  [Kind.Elbow]: ['elbow', 'He expects the elbow in close. Hit the body there instead.'],
+  [Kind.Knee]: ['knee', 'He expects the knee. Uppercut from there, or step off.'],
+  [Kind.Shot]: ['shot', 'His hips are gone before you shoot. Hit him first, then change levels.'],
+  [Kind.Clinch]: ['clinch', 'He hits you every time you reach for him. Punch your way in.'],
+};
+/** Best known first, at most three. Pure: asking changes nothing. */
+export function insights(o: Opponent): Insight[] {
+  const out: Insight[] = [], add = (sure: number, t: [string, string]): void => { if (sure > 0.25) out.push({ habit: t[0], sure, text: t[1] }); };
+  for (let k = 0; k < K; k++) { const t = TOLD[k as Kind]; if (t) add(o.bet(o.opener(k)), t); }
+  let best = 0, a = 0, b = 0; for (let i = 0; i < K; i++) for (let j = 0; j < K; j++) { const v = o.follower(i, j); if (v > best) { best = v; a = i; b = j; } }
+  if (TOLD[a as Kind] && TOLD[b as Kind]) add(o.bet(best) * 0.9, [`${TOLD[a as Kind]![0]}>${TOLD[b as Kind]![0]}`, 'He knows what comes second. Change how the combination ends.']);
+  add(clamp01(o.pressing * 1.6 - 0.25), ['forward', 'He is hitting you as you walk in. Stop short, make him miss, then go.']);
+  add(clamp01(Math.abs(o.circling) * 1.6 - 0.35), ['circle', 'You always go the same way round and he is throwing at where you will be. Go back the other way.']);
+  add(clamp01(o.handsHigh * 2 - 1.1), ['shell', 'He is going round your guard to the body and the legs. Move your feet, do not just cover.']);
+  return out.sort((x, y) => y.sure - x.sure).slice(0, 3);
+}

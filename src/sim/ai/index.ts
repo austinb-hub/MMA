@@ -11,8 +11,8 @@ import { ROSTER } from '../../data/roster';
 import { Dice, Senses } from './senses';
 import { Standing } from './standing';
 import { Ground } from './ground';
-import { Opponent, type Learned } from './model';
-export type { Learned } from './model';
+import { Opponent, insights, type Insight, type Learned } from './model';
+export type { Insight, Learned } from './model';
 
 /** 0 sparring, 1 regional, 2 contender, 3 champion. */
 export type Level = 0 | 1 | 2 | 3;
@@ -50,6 +50,8 @@ export interface Cpu {
   think(s: MatchState): InputFrame;
   /** What it knows about the other man by now, as plain numbers. Give it to the next `createCpu` for a rematch against the same person. */
   remember(): Learned;
+  /** What it has worked out, in words for the other corner, best known first. For the panel between rounds. */
+  insight(): Insight[];
 }
 
 export function createCpu(who: 0 | 1, level: Level, seed: number, learned?: Learned | null): Cpu {
@@ -57,7 +59,7 @@ export function createCpu(who: 0 | 1, level: Level, seed: number, learned?: Lear
   let standing: Standing | null = null, ground: Ground | null = null, mode = -1, phase = -1;
   const out = (b: number, mx = 0, mz = 0): InputFrame => ({ b, mx, mz });
   return {
-    remember: () => opp.remember(),
+    remember: () => opp.remember(), insight: () => insights(opp),
     think(s) {
       const me = s.fighters[who], seen = senses.look(s);
       standing ??= new Standing(who, me.def, s.fighters[1 - who].def, k, dice, opp); ground ??= new Ground(who, me.def, k, dice, opp);
