@@ -52,7 +52,7 @@ export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => vo
   forgotten.disabled = !memory?.any(); told.textContent = memory?.any() ? known : `${known} So far it knows nothing about you.`;
   return { el: h('main', { class: 'screen scroll' }, mat(), header('Settings', back),
     h('dl', { class: 'options' },
-      h('dt', {}, 'Picture quality'), h('dd', { class: 'stack' }, pick('Picture quality', [['auto', 'Automatic'], ['lite', 'Lightest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, s.picture, (v) => { about.textContent = qual[v]; change({ picture: v }); }), about, copy),
+      h('dt', {}, 'Picture quality'), h('dd', { class: 'stack' }, pick('Picture quality', [['auto', 'Automatic'], ['lite', 'Lightest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const, s.picture, (v) => { about.textContent = qual[v]; change({ picture: v }); }), h('div', { class: 'row about' }, about, copy)),
       document.fullscreenEnabled && [h('dt', {}, 'Screen'), h('dd', {}, pick('Screen', [['window', 'In the window'], ['full', 'Full screen']] as const, document.fullscreenElement ? 'full' : 'window', (v) => void (v === 'full' ? goFull() : document.exitFullscreen()).catch(() => {})))],
       h('dt', {}, 'Volume'), h('dd', {}, slider('Volume', s.master, (v) => change({ master: v }))),
       h('dt', {}, 'Crowd'), h('dd', {}, slider('Crowd', s.crowd, (v) => change({ crowd: v }))),
@@ -60,7 +60,7 @@ export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => vo
       h('dt', {}, 'Blood'), h('dd', { class: 'stack' }, pick('Blood', [['full', 'Full'], ['reduced', 'Reduced'], ['off', 'None']] as const, s.blood, (v) => change({ blood: v })), h('p', { class: 'soft' }, 'Bruises, swelling and cuts stay, because they tell you how a fighter is doing.')),
       h('dt', {}, 'Control hints in fights'), h('dd', {}, pick('Control hints in fights', [['all', 'Always'], ['grappling', 'Only when tied up'], ['off', 'Never']] as const, s.hints, (v) => change({ hints: v }))),
       h('dt', {}, 'Measurements'), h('dd', {}, pick('Measurements', [['metric', 'Centimetres and kilos'], ['imperial', 'Feet and pounds']] as const, s.units, (v) => change({ units: v }))),
-      memory && [h('dt', {}, 'Computer opponent'), h('dd', { class: 'stack' }, forgotten, h('p', { class: 'soft', role: 'status' }, told))])) };
+      memory && [h('dt', {}, 'Computer opponent'), h('dd', { class: 'beside-it' }, forgotten, h('p', { class: 'soft', role: 'status' }, told))])) };
 }
 export function touchScreen(proceed: () => void): Screen {
   return { el: h('main', { class: 'screen', style: 'display:grid;align-content:center;gap:1.2rem' }, mat(), h('h1', { style: 'font-size:2.6rem' }, 'You need a keyboard or a gamepad'),
