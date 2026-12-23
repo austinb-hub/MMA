@@ -284,7 +284,7 @@ const R: readonly [P, By, Fam, Dir, M, P, boolean, string, Opt?][] = [
   [P.FenceClinch, B, D, aw, M.BreakClinch, P.None, me, 'Frame and circle out', { ease: -0.18 }],
 
   // ============================ SHOTS
-  [P.DoubleLegShot, T, G, tw, M.FinishDouble, P.FullGuard, me, 'Drive through', { ...TK, dz: 0.35, ease: 0.12 }],
+  [P.DoubleLegShot, T, G, tw, M.FinishDouble, P.FullGuard, me, 'Drive through', { ...TK, dz: 0.62, ease: 0.12 }],
   [P.DoubleLegShot, T, G, aw, M.ShootSingle, P.SingleLegHold, me, 'Switch to the single', { ease: 0.25 }],
   [P.DoubleLegShot, T, G, sd, M.RunThePipe, P.SideControl, me, 'Turn the corner', { ...TK, pick: true, dz: 0.15, ease: -0.05 }],
   [P.DoubleLegShot, T, Alt, tw, M.LockBody, P.BodyLock, me, 'Climb to the body lock', { ease: 0.1 }],
