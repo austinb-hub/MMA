@@ -256,7 +256,7 @@ export class App {
   }
   private async make(s: CustomSpec, n: number): Promise<void> {
     const trip = this.trip, [{ creatorScreen }, st] = await Promise.all([import('../ui/screens/creator'), this.mine(), this.preview.release()]); if (trip !== this.trip) return;
-    this.show(creatorScreen(s, n < 0, { studio: () => this.openBench(), dpr: () => this.dpr(), gap: this.debug.drawGap, back: () => void this.workshop(), save: (x) => { const o = st.save(x, n); if (!o) { this.say('You have as many fighters as there is room for. Delete one first.'); return; } n = o.n; this.remember({ fighter: o.index }); this.say(st.saved ? `${`${x.first} ${x.last}`.trim()}${o.tag} is saved.` : 'This browser does not let the game save anything. Copy his code in My fighters before you close the page.'); } }), false, true);
+    this.show(creatorScreen(s, n < 0, { studio: () => this.openBench(), dpr: () => this.dpr(), gap: this.debug.drawGap, back: () => void this.workshop(), save: (x) => { const o = st.save(x, n); if (!o) { this.say('You have as many fighters as there is room for. Delete one first.'); return false; } n = o.n; this.remember({ fighter: o.index }); this.say(st.saved ? `${`${x.first} ${x.last}`.trim()}${o.tag} is saved.` : 'This browser does not let the game save anything. Copy his code in My fighters before you close the page.'); return true; }, fight: () => this.cpuSetup() }), false, true);
   }
   private title(notice?: string): void {
     this.closeRoom();
@@ -386,8 +386,8 @@ export class App {
       const inner = (title: string, kids: HTMLElement[]): void => { box.replaceChildren(h('h1', {}, title), h('div', { class: 'stack' }, kids)); box.querySelector<HTMLElement>('button')?.focus(); };
       const box = h('div', { class: 'box' }), online = session.status.online;
       const sub = (make: (back: () => void) => Screen): void => {
-        const s = make(() => { s.dispose?.(); s.el.remove(); this.pauseEl = over; menu(); });
-        el.append(s.el); this.pauseEl = s.el; focusFirst(s.el);
+        const s = make(() => { s.dispose?.(); s.el.remove(); over.inert = false; this.pauseEl = over; menu(); });
+        over.inert = true; el.append(s.el); this.pauseEl = s.el; focusFirst(s.el);
       };
       const menu = (): void => inner(online ? 'The fight is still on' : 'Paused', [
         button(online ? 'Back to the fight' : 'Resume', resume, { class: 'main', data: { back: 1 } }),

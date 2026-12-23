@@ -149,7 +149,13 @@ The twelve are made of nothing but creator settings. Their skills are not writte
 
 ## The creator
 
-`src/shared/custom.ts` holds every setting with its range, `src/shared/customBuild.ts` turns settings into a fighter, `src/ui/creator` and `src/ui/screens/creator.ts` are the screen, `src/app/stable.ts` keeps saved fighters in the browser (`headkicked.fighters`, at most 48). A fighter is a list of whole numbers and four short names; its code starts with HK and has about 270 letters.
+`src/shared/custom.ts` holds every setting with its range, `src/shared/customBuild.ts` turns settings into a fighter, `src/ui/creator` and `src/ui/screens/creator.ts` are the screen, `src/app/stable.ts` keeps saved fighters in the browser (`headkicked.fighters`, at most 48). A fighter is a list of whole numbers and four short names; its code starts with HK and has about 270 letters. Wins, losses and draws are kept beside the code, not in it.
+
+**Names.** Latin letters, as far as the typeface has them. A letter it lacks loses its accent (Nguyễn becomes Nguyen); what cannot be written at all is left out, and the page says so (`cleanText`, `leftOut`).
+
+**Points spend themselves until he spends them.** As long as nobody has touched a skill, a new height, reach or weight spends the points of the new body again (`untouched` in `src/ui/screens/creator.ts`). After that they are his own, and too many are pointed out with a way to have them spent.
+
+**Words on shorts** are laid on the cloth in space (`iron` in `ownCloth.ts`), so they do not follow the stretched seams of the garment. The eight wear prints made the same way: `tools/assets/prints.mjs` writes `public/assets/kit/*_k.webp`. Run it again after changing a pattern or the cut of shorts.
 
 **Everybody is a creator fighter.** `presetOf(i)` in `src/data/presets.ts` gives any of the twenty as creator settings, inside every range and inside the points of his division, with exactly the skills, style and size he has in the roster (`tests/unit/custom.test.ts`). The eight are drawn from their own files as long as nobody changes them; the settings were fitted to those files with `tools/assets/fitcreator.ts` (skin 0.5 to 1.0 mm apart in the middle, 2.5 to 5.1 mm at nine in ten).
 
