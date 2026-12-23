@@ -7,6 +7,7 @@
  * All take [--n fights per pairing] [--level 2] [--seed 0] [--wc 0..4].
  */
 import { ROSTER, fightersIn } from '../../src/data/roster';
+import { presetOf } from '../../src/data/presets';
 import { CLASS_ORDER, LIMIT, RANGE, encodeCustom, fatRange, freshSpec, weightRange, type CustomSpec } from '../../src/shared/custom';
 import { SKILLS, STYLES, budgetOf, checkCustom, costOf, spendFor, spentOf, usual, type Skill, type Style } from '../../src/shared/customBuild';
 import { WeightClass } from '../../src/shared/ids';
@@ -37,6 +38,11 @@ const EXTREMES: readonly [string, Bodily, Partial<CustomSpec>, Style['pts'], num
 ];
 const hoist = (o: CustomSpec): string => { const w = checkCustom(o); if (w) throw new Error(`${w} ${budgetOf(o)} ${spentOf(o)}`); return encodeCustom(o); };
 const t0 = Date.now();
+if (mode === 'table') { // what everybody costs under other price lists, next to what he has won
+  const W = Object.fromEntries(SKILLS.map((k) => [k, costOf(k, 100) / costOf('strength', 100) * 1.25])) as Record<Skill, number>, lad = (f: (v: number) => number) => (s: CustomSpec): number => SKILLS.reduce((o, k) => { let c = 0; for (let v = 20; v < s[k]; v++) c += f(v); return o + c * W[k]; }, 0);
+  const lists: [string, (v: number) => number][] = [['now', (v) => (v < 55 ? 1 : v < 65 ? 2 : v < 72 ? 3 : v < 78 ? 4 : v < 84 ? 6 : v < 90 ? 9 : 14) / 2], ['flat', () => 1], ['soft', (v) => (v < 60 ? 0.8 : v < 75 ? 1 : v < 85 ? 1.2 : v < 92 ? 1.5 : 2)], ['mid', (v) => (v < 60 ? 0.6 : v < 75 ? 1 : v < 85 ? 1.5 : v < 92 ? 2 : 3)]];
+  const won = [[50, 30, 65, 53], [], [], [], []]; for (const c of [0, 1] as WeightClass[]) { const men: [string, CustomSpec][] = [...fightersIn(c).map((i) => [ROSTER[i].last, presetOf(i)] as [string, CustomSpec]), ...EXTREMES.map(([n, b, st, pts, rest]) => [n, make(c, b, st, pts, rest)] as [string, CustomSpec])]; console.log(name(c), lists.map((l) => l[0]).join('  ')); for (const [n, s] of men) console.log(lists.map(([, f]) => String(Math.round(lad(f)(s))).padStart(6)).join(''), ` cardio ${s.cardio}`, n); } void won;
+}
 if (mode === 'class') for (const c of classes) { const ids = fightersIn(c), r = await rate(ids, () => ids, +opt('n', '40')); console.log(name(c).padEnd(4), ids.map((i, k) => `${ROSTER[i].last} ${pc(r[k])}`).join('  ')); }
 else if (mode === 'worth') for (const c of classes) {
   // Everybody different in everything at once: each fight says a little about every skill, which takes twenty times fewer fights than one skill at a time.
