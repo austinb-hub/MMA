@@ -58,8 +58,18 @@ export interface Cpu {
   insight(): Insight[];
 }
 
+/**
+ * Nobody is the same man every night. How sharp, how busy and how reckless he is today is drawn once, from the seed, around what his level says: his best
+ * night touches the level above, his worst the one below. Without it the better match-up won nine times in ten, and the person met exactly the same opponent every evening.
+ */
+const NIGHT = { form: 0.45, temper: 0.25 };
+function tonight(k: Skill, dice: Dice): Skill {
+  const form = dice.range(-1, 1) * NIGHT.form, temper = dice.range(-1, 1) * NIGHT.temper;
+  return { ...k, defend: k.defend * (1 + form), punish: k.punish * (1 + form), timing: Math.min(1, k.timing * (1 + form)), grapple: Math.min(1, k.grapple * (1 + 0.5 * form)), range: k.range * (1 - form), busy: k.busy * (1 + 0.5 * temper), heavy: Math.min(1, k.heavy * (1 + 1.5 * temper)) };
+}
+
 export function createCpu(who: 0 | 1, level: Level, seed: number, learned?: Learned | null): Cpu {
-  const k = SKILLS[level], dice = new Dice(seed ^ Math.imul(who + 1, 0x9e3779b1)), senses = new Senses(who, k.delay), opp = new Opponent(who, k.learn, learned);
+  const dice = new Dice(seed ^ Math.imul(who + 1, 0x9e3779b1)), k = tonight(SKILLS[level], dice), senses = new Senses(who, k.delay), opp = new Opponent(who, k.learn, learned);
   let standing: Standing | null = null, ground: Ground | null = null, mode = -1, phase = -1;
   const out = (b: number, mx = 0, mz = 0): InputFrame => ({ b, mx, mz });
   return {
