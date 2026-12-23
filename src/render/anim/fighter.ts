@@ -10,6 +10,7 @@ import { ActionKind, Guard, HitResult, Limb, Mode, Region, StrikeId, Zone } from
 import type { FallState, FighterState } from '../../shared/state';
 import { createFighterState } from '../../sim/combat';
 import { neutralHeadForward, neutralHeadY } from '../../sim/combat/body';
+import { getUpTicks } from '../../sim/combat/fight';
 import { STRIKES } from '../../sim/combat/strikes';
 import { REF_MASS } from '../../sim/combat/weight';
 import { type Quat, type Vec, clampN, cross, dist, dot, len, mix, norm, perp, q4, qarc, qaxis, qconj, qcopy, qeuler, qexp, qmul, qrel, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
@@ -28,7 +29,7 @@ import { BodySolver, CapsuleSet, Pose } from './solver';
 import { HeldLimb } from './grapple/seam';
 import { Inertia, LimbSeam } from './inertia';
 import { Fall } from './fall';
-import { CURLED, DOWN, FLAT, KNEEL, LOCK, PROPPED, RISE, SAT, SIT, STOOL, WINDED } from './solo';
+import { CURLED, DOWN, FLAT, KNEEL, LOCK, PROPPED, RISE, SAT, SHIN, SIT, STOOL, WINDED } from './solo';
 import type { BodyPose } from './grapple/poseSpec';
 import type { Act } from './stage';
 import { CONTACT, PAIR_SPECS, SPECS, type StrikeSpec } from './strikeSpecs';
@@ -209,11 +210,16 @@ export class FighterAnim {
   private suffer(v: FView): void { const g = this.gA.g, b = Math.sin(v.breath * 6.283), n = Math.sin(v.tick * 0.031 + this.seed); g.d[HUNCH] += 0.1 * b; g.pelvis[1] += 0.012 * b; for (let i = 0; i < 2; i++) g.pos[i][1] += 0.008 * n; }
   /** On his back he watches the other man, breathes hard and keeps his feet busy. */
   private breatheDown(v: FView): void { const g = this.gA.g, t = v.tick / 60, b = Math.sin(v.breath * 6.283), y = v.yaw, c = Math.cos(y), s = Math.sin(y); g.d[HUNCH] += 0.05 * b; for (let i = 0; i < 2; i++) { g.pos[i][1] += 0.015 * b; const p = 0.05 * Math.sin(t * 2.3 + i * 2 + this.seed); g.pos[2 + i][0] += s * p; g.pos[2 + i][2] += c * p; g.pos[2 + i][1] += 0.03 * Math.max(0, Math.sin(t * 2.3 + i * 2 + 1.5)); } }
-  /** Back to his feet: sit, post, slide the leg under, stand. */
+  /**
+   * Back to his feet, in as long as the simulation gives him for it. From his back: up on a hand and the seat, then hips up and the back leg through under him, or, when it is hard,
+   * a shin under him, a hand on the knee, and up. From his knees: one foot, the hand on that knee, and up. The front foot goes down once, where he will stand on it.
+   */
+  private readonly gS = new Goals();
   private rise(v: FView, dt: number, oppPos: Vec, opp: CapsuleSet | undefined): void {
-    const t = v.modeT, hurt = v.s.fall.n > 0 && restOf(v.s.fall) === CURLED, seq: [number, BodyPose][] = hurt ? [[0, CURLED], [13, KNEEL], [27, KNEEL]] : [[0, DOWN], [13, SIT], [27, RISE]], up = hurt ? KNEEL : RISE; this.stance(v); this.update(v, dt, opp, oppPos, false); const stand = this.gB.copy(this.g);
-    if (t < 27) { const i = t < 13 ? 0 : 1, u = smooth(seq[i][0], seq[i + 1][0], t), a = this.soloGoals(seq[i][1]), b = this.soloGoals(seq[i + 1][1]); this.gA.g.blend(a.g, b.g, u); toWorld(this.gA.g, v, this.g); }
-    else { toWorld(this.soloGoals(up).g, v, this.gA.g); this.g.blend(this.gA.g, stand, smooth(27, 44, t)); }
+    const f = v.s, r = f.fall, u = sat(v.modeT / getUpTicks(f, this.def.weightClass)), knees = r.n > 0 && restOf(r) === CURLED, hard = f.body.trauma > 0.5 || (r.seed * 5.3) % 1 < 0.25 + 0.4 * r.mag, keys = knees ? FROM_KNEES : hard ? SLOWLY : QUICKLY;
+    this.stance(v); this.update(v, dt, opp, oppPos, false); const stand = this.gB.copy(this.g), lead = this.spot.lead === 0 ? 2 : 3, rear = 5 - lead, down = keys.foot; toWorld(this.soloGoals(keys.from).g, v, this.g);
+    for (const [pose, a, b] of keys.via) { toWorld(this.soloGoals(pose).g, v, this.gA.g); this.gA.g.d.set(stand.d.subarray(lo(lead), lo(lead + 1)), lo(lead)); this.g.blend(this.gS.copy(this.g), this.gA.g, smooth(a, b, u)); }
+    this.g.blend(this.gS.copy(this.g), stand, smooth(keys.up, 1, u)); const k = this.rig.k; this.g.pos[lead][1] += down[2] * k * Math.sin(Math.PI * sat((u - down[0]) / (down[1] - down[0]))); this.g.pos[rear][1] += 0.05 * k * Math.sin(Math.PI * sat((u - 0.3) / 0.3)) * (knees ? 0 : 1);
     this.solver.trunk(this.g); this.solver.limbs(this.g, opp);
   }
 
@@ -769,6 +775,9 @@ export class FighterAnim {
 interface Catch { pose: BodyPose; at: readonly [number, number, number, number] }
 const CATCH: Record<'winded' | 'sat' | 'propped' | 'laid', Catch> = { winded: { pose: WINDED, at: [0.55, 0.95, 1, 1.7] }, sat: { pose: SAT, at: [0.24, 0.5, 0.9, 1.65] }, propped: { pose: PROPPED, at: [0.3, 0.6, 0.95, 1.7] }, laid: { pose: DOWN, at: [0.7, 1.4, 1.4, 1.5] } };
 const catchOf = (f: FallState): Catch => { if (f.region === Region.Body) return CATCH.winded; const u = (f.seed * 13.7) % 1, hard = f.region === Region.Head ? sat((f.mag - 0.5) / 0.7) : 0; return u < 0.6 - 0.35 * hard ? CATCH.sat : u < 0.9 - 0.25 * hard ? CATCH.propped : CATCH.laid; };
+/** Ways up: from where, through what and when (each runs into the next), when he starts to stand, and when and how high the front foot steps. Shares of the time it takes. */
+interface Way { from: BodyPose; via: readonly (readonly [BodyPose, number, number])[]; up: number; foot: readonly [number, number, number] }
+const QUICKLY: Way = { from: DOWN, via: [[SIT, 0, 0.32], [RISE, 0.2, 0.64]], up: 0.5, foot: [0, 0.26, 0.04] }, SLOWLY: Way = { from: DOWN, via: [[SIT, 0, 0.26], [SHIN, 0.17, 0.5], [KNEEL, 0.42, 0.7]], up: 0.6, foot: [0, 0.22, 0.03] }, FROM_KNEES: Way = { from: CURLED, via: [[KNEEL, 0.02, 0.52]], up: 0.44, foot: [0.05, 0.45, 0.09] };
 /** Where a conscious man stays until he gets up: on his back facing the other one, or curled round his liver. */ const restOf = (f: FallState): BodyPose => (f.region === Region.Body ? CURLED : DOWN);
 /** Fastest a standing foot turns on its ball, radians a tick. */ const PIVOT = 0.17;
 const R0_ = v3(), H0_ = v3(), Q1_ = v3(), ZERO = v3(), kK = v3(), kF = v3(), kP = q4(), kC = q4();

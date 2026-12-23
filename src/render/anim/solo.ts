@@ -48,6 +48,12 @@ export const RISE: BodyPose = {
   handL: { at: [0.14, 0.78, 0.42], pole: [0.7, -0.8, 0], grip: 'cup', dir: [-0.3, -0.2, -1] }, handR: { at: [-0.3, 0.04, 0.02], pole: [-1, 0.2, -0.3], grip: 'post', dir: [0, -1, 0] },
   footL: { at: [0.17, 0.08, 0.2], pole: [0.25, 0.3, 1], dir: [0.1, 0, 1] }, footR: { at: [-0.14, 0.12, -0.44], pole: [-0.4, -0.2, 1], dir: [-0.5, -0.5, 1] },
 };
+/** One shin under him and a hand on the canvas beside it, the front foot flat: half way up, and in no hurry. */
+export const SHIN: BodyPose = {
+  pelvis: { at: [-0.04, 0.36, -0.14], fwd: [-0.3, -0.2, 1], up: [-0.12, 1, 0.2] }, chest: { fwd: [-0.12, -0.42, 1], up: [-0.22, 1, 0.42] }, head: { look: [0, -0.05, 1] },
+  handL: { at: { on: 'own.kneeL', off: [0, 0.05, 0.03] }, pole: [1, 0.3, -0.4], grip: 'cup' }, handR: { at: [-0.42, 0.04, 0.02], pole: [-1, 0.3, -0.4], grip: 'post', dir: [0, -1, 0] },
+  footL: { at: [0.18, 0.08, 0.26], pole: [0.25, 0.6, 1], dir: [0.1, 0, 1] }, footR: { at: [-0.2, 0.09, -0.42], pole: [-0.55, -0.7, 0.6], dir: [-0.1, -0.9, -0.4] },
+};
 /** On the stool between rounds. */
 export const STOOL: BodyPose = {
   pelvis: { at: [0, 0.5, 0], fwd: [0, 0.25, 1], up: [0, 1, -0.25] }, chest: { fwd: [0, 0.18, 1], up: [0, 1, -0.18] }, head: { look: [0, 0.05, 1] },
