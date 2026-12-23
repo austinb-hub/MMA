@@ -34,12 +34,12 @@ export class Ragdoll {
   }
   /** tone 0..1 pulls every mass toward the target pose; hips get their own, so he lands where the sim says he is. */
   step(aim: Vec[], tone: number, hipTone: number, others: readonly Solid[], hold = 0, slide = false, tip: Vec | null = null): void {
-    for (let i = 0; i < P.N; i++) vcopy(this.aim[i], aim[i]); this.thud = 0; this.slack = slide && hold <= 0 && Math.max(this.x[P.UP][1], this.x[P.SP][1]) < 0.55 * this.rig.k; const h = STEP; { let sx = 0, sz = 0; if (slide) { const g = 150 * hipTone * h * h; sx = ((this.aim[P.HL][0] + this.aim[P.HR][0] - this.x[P.HL][0] - this.x[P.HR][0]) / 2) * g; sz = ((this.aim[P.HL][2] + this.aim[P.HR][2] - this.x[P.HL][2] - this.x[P.HR][2]) / 2) * g; } // drawn along the canvas in one piece, never turned over
+    for (let i = 0; i < P.N; i++) vcopy(this.aim[i], aim[i]); this.thud = 0; this.slack = slide && hold <= 0 && Math.max(this.x[P.UP][1], this.x[P.SP][1]) < 0.55 * this.rig.k; const h = STEP; this.lain = this.slack ? Math.min(1, this.lain + h / RAMP) : 0; { let sx = 0, sz = 0; if (slide) { const g = 150 * hipTone * h * h; sx = ((this.aim[P.HL][0] + this.aim[P.HR][0] - this.x[P.HL][0] - this.x[P.HR][0]) / 2) * g; sz = ((this.aim[P.HL][2] + this.aim[P.HR][2] - this.x[P.HL][2] - this.x[P.HR][2]) / 2) * g; } // drawn along the canvas in one piece, never turned over
       for (let i = 0; i < P.N; i++) {
         const x = this.x[i], o = this.o[i], t = slide ? 0 : i <= P.HR ? hipTone : i === P.SP || i === P.UP ? Math.max(tone, hipTone * 0.5) : tone; vsub(A, x, o); vmul(A, A, 0.994); A[1] -= 9.81 * h * h; vsub(B, this.aim[i], x); const pull = 150 * t * h * h; vmad(A, A, B, pull); if (t > 0) vmul(A, A, 1 - 0.05 * t); if (slide) { A[0] += sx; A[2] += sz; if (x[1] < 0.3) vmul(A, A, 0.95); } // on the canvas a slack body soaks up its own bounce
         if (tip && (i <= P.HD || i === P.SL || i === P.SR)) vmad(A, A, tip, h * h * Math.min(1, x[1] / 0.45)); vcopy(o, x); vadd(x, x, A);
       }
-      if (slide) { this.topple(P.HL, P.HR, h); this.topple(P.SL, P.SR, h); if (this.slack) for (let s = 0; s < 2; s++) this.drop(P.HL + s, P.KL + s, P.AL + s, h); }
+      if (slide) { this.topple(P.HL, P.HR, h); this.topple(P.SL, P.SR, h); if (this.slack) for (let s = 0; s < 2; s++) { this.drop(P.HL + s, P.KL + s, P.AL + s, h); this.kneel(s, h); } }
       for (let i = 0; i <= P.UP; i++) this.was[i] = this.o[i][1];
       for (let it = 0; it < 6; it++) {
         for (let l = 0; l < LINKS.length; l++) {
@@ -91,10 +91,15 @@ export class Ragdoll {
   private above(l: number): void { const s = l & 1, m = P.KL + s, z = P.AL + s, t = P.TL + s, k = this.rig.k, d = Math.max(0.07 * k - this.x[z][1], RAD[t] * k - this.x[t][1]); if (d <= 0) return; const q = Math.min(d, 0.05); this.x[t][1] += q; this.o[t][1] += q; this.x[z][1] += q; this.o[z][1] += q; this.x[m][1] += q * 0.5; this.o[m][1] += q * 0.5; }
   /** Nor does a knee stay up over a foot: it falls to the side it leans to, and the foot slides away. */
   private drop(a: P, m: P, z: P, h: number): void { const x = this.x, high = Math.min(1, Math.max(0, (x[m][1] - Math.max(0.1, x[a][1] * 0.6) - 0.06) / 0.12)); if (high <= 0 || x[z][1] > 0.25) return; vsub(A, x[z], x[a]); A[1] = 0; if (norm(A) < 1e-4) return; vsub(B, x[m], x[a]); B[1] = 0; vcopy(C, A); perp(B, A); if (len(B) < 0.5) return; vmad(x[m], x[m], B, 9 * high * h * h); vmad(x[z], x[z], C, 7 * high * h * h); }
+  /** And nobody who is out stays on his knees: they slide away from under his hips, along the line of his back, until he lies. */
+  private kneel(s: number, h: number): void {
+    const x = this.x, k = this.rig.k, high = Math.min(1, Math.max(0, (x[P.HL + s][1] / k - 0.15) / 0.1)); if (high <= 0 || x[P.KL + s][1] > x[P.HL + s][1] + 0.1) return;
+    vlerp(A, x[P.HL], x[P.HR], 0.5); vsub(A, A, x[P.UP]); A[1] = 0; if (norm(A) < 1e-4) return; const q = KNEEL * this.lain * high * h * h; vmad(x[P.KL + s], x[P.KL + s], A, q); vmad(x[P.AL + s], x[P.AL + s], A, q); vmad(x[P.UP], x[P.UP], A, -q * 0.3);
+  }
   /** Nobody who is out stays on his side: hip over hip, shoulder over shoulder, the upper one goes on over, to whichever side it leans. */
   private topple(l: P, r: P, h: number): void { const x = this.x, up = x[l][1] > x[r][1] ? l : r, lo = up === l ? r : l; vsub(A, x[up], x[lo]); const d = norm(A), high = Math.min(1, Math.max(0, (A[1] - 0.12) / 0.3)); if (high <= 0 || x[lo][1] > 0.35 || d < 1e-5) return; A[1] = 0; if (norm(A) < 1e-4) return; const q = 9 * high * h * h; vmad(x[up], x[up], A, q); vmad(x[lo], x[lo], A, -q); }
   /** X to his left, Y up the spine, Z out of the front: chest or pelvis. */
-  private slack = false;
+  private slack = false; /** How long he has lain there, 0..1. */ private lain = 0;
   private frame(arm: boolean): boolean { const x = this.x; if (arm) { vsub(X, x[P.SL], x[P.SR]); vsub(Y, x[P.UP], x[P.SP]); } else { vsub(X, x[P.HL], x[P.HR]); vlerp(Y, x[P.HL], x[P.HR], 0.5); vsub(Y, x[P.SP], Y); } if (norm(X) < 1e-6 || perp(Y, X) < 1e-4) return false; cross(Z, X, Y); return true; }
   /** Where the toes point from the ankle, as far as the ankle lets them. */
   private toes(o: Vec, x: readonly Vec[], pole: readonly Vec[], s: number, lift = 0.3): boolean {
@@ -131,4 +136,5 @@ export class Ragdoll {
   }
 }
 const TQ = q4(), J0 = v3(), J1 = v3(), JF = v3(), JG = v3(), JD = v3(), JU = v3(), TRUNK = [P.HL, P.HR, P.SP, P.UP, P.HD, P.SL, P.SR];
+/** How hard the knees of a man who is out slide from under him, m/s2, and how long after he is down that takes to come on, s. */ const KNEEL = 40, RAMP = 0.4;
 /** Furthest a joint is turned back at a time (there are twelve a tick). */ const TURN = 0.025;

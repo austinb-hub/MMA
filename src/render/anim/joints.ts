@@ -28,6 +28,8 @@ export class Joints {
     if (trunk || this.tight(J.NeckFlex, 3)) this.trunk(forced, trunk);
     for (let s = 0; s < 2; s++) if (this.tight(at(A.Blade, s), 2)) this.girdle(s, forced);
     for (let limb = 0; limb < 4; limb++) if (trunk || this.tight(at(0, limb & 1) + (limb < 2 ? 0 : A.HipUp), limb < 2 ? A.HipUp : A.N - A.HipUp)) this.limb(limb, limb > 1 && stands[limb & 1], forced);
+    // what the canvas had to lift may have left its socket again: twice more round for a man who lies there alone
+    if (forced && !S.close) for (let n = 0; n < 2; n++) { read(S, S.an, v); bounds(v, forced, this.lo, this.hi); for (let limb = 0; limb < 4; limb++) { const f = at(0, limb & 1) + (limb < 2 ? 0 : A.HipUp), m = limb < 2 ? A.HipUp : A.N - A.HipUp; let out = false; for (let c = f; c < f + m; c++) if (v[c] > this.hi[c] + 1 || v[c] < this.lo[c] - 1) out = true; if (out) this.limb(limb, false, forced); } }
   }
   /** Back and neck. Limbs keep hold of what they had. */
   private trunk(forced: number, back: boolean): void {
