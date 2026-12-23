@@ -103,7 +103,7 @@ export class Standing {
       const l = dist || 1, closing = -((seen.vx - me.vx) * (o.x - me.x) + (seen.vz - me.vz) * (o.z - me.z)) / l;
       if (closing > 0.5 && me.action.kind === ActionKind.None) {
         if (dist < 1.3 && dice.chance(0.04 * this.grab())) return this.seize(out);
-        if (dice.chance(0.045 * (0.5 + this.k.punish) * air * air)) { this.begin(this.choose(s, INTERCEPT, dist), now); return this.press(s, seen, dist, out); }
+        if (dice.chance(0.045 * (0.5 + Math.max(this.k.punish, 1.15 * this.k.learn * this.k.reads)) * air * air)) { this.begin(this.choose(s, INTERCEPT, dist), now); return this.press(s, seen, dist, out); }
         if (this.wary >= wary) { out.mx = -127; out.mz = this.roomSide(s) * 127; if (me.stamina > 0.5 && dice.chance(0.05 * wary)) out.b = Btn.Burst; return out; }
         // He is coming to hit, not to hold: hands up and off to the side. Straight back only ends at the fence.
         out.mx = dist < 1 ? -70 : 0; out.mz = this.roomSide(s) * 127; out.b = Btn.Guard | (this.low ? Btn.Body : 0); if (me.stamina > 0.6 && dist < 0.95 && dice.chance(0.012 * wary)) out.b = Btn.Burst; return out;
@@ -132,7 +132,7 @@ export class Standing {
     const o2 = this.opp, timed = this.q > 0.3;
     if (timed && now >= o2.lands && now - o2.lands < 8 && this.nextAttack < 420 * this.q && o2.breather(now) > 22) this.nextAttack = 0;
     else if ((this.ready || this.then || (timed && o2.loaded(now, 24))) && this.nextAttack < 4 && this.patience-- > 0) this.nextAttack = 4;
-    this.nextAttack -= 9 * this.idle;
+    this.nextAttack -= 13 * this.idle;
     if (--this.nextAttack <= 0) {
       // Swinging into the middle of his combination is how you get knocked out. Let it pass, then go.
       if (seen.kind === ActionKind.Strike && seen.phase !== Phase.Recovery && dist < 1.6 && dice.chance(this.k.reads)) { this.nextAttack = dice.range(8, 20); return out; }
@@ -151,7 +151,7 @@ export class Standing {
 
   // ---------------------------------------------------------------------------------------------- attack
   /** What he means to have thrown in twenty seconds: by level, by temper, less for a wrestler, who has other work, and spread over a long round. */
-  private meant(s: MatchState): number { const st = this.def.style, long = clamp((s.rules.roundTicks / 60 - 120) / 180, 0, 1); return (this.k.busy / 3) * (0.86 + 0.26 * st.aggression - 0.16 * Math.max(st.takedownBias, st.subBias * 0.7)) * (1 - 0.34 * long); }
+  private meant(s: MatchState): number { const st = this.def.style, long = clamp((s.rules.roundTicks / 60 - 120) / 180, 0, 1); return (this.k.busy / 3) * (0.94 + 0.18 * st.aggression - 0.16 * Math.max(st.takedownBias, st.subBias * 0.7)) * (1 - 0.34 * long); }
   private beat(s: MatchState): void {
     const me = s.fighters[this.who], want = this.meant(s), n = me.stats.thrown + 3 * me.stats.tdAttempts; if (this.done < 0) { this.done = 0.6 * want; this.threw = n; }
     this.done = this.done * (1 - 1 / 1200) + n - this.threw; this.threw = n;
@@ -195,6 +195,7 @@ export class Standing {
       const leg = !isEntry(first) && isLegStrike(STRIKES[first]), sc = dist / (leg ? this.legS : this.armS);
       // Prefer what can be thrown from about here; being a step short is fine, being smothered is not.
       if (sc < minReach(first) * 0.95) v *= 0.1; else if (sc > firstReach(first) + 0.9) v *= 0.4;
+      if (leg && sc < 1 && STRIKES[first as S].startup > 16) v *= 0.3; // no room and no time for a big kick
       if (this.easy && !isEntry(last) && Math.max(...c.beats.map((b) => (isEntry(b) ? 0 : STRIKES[b].damage))) > 0.98) v *= 0.05;
       if (tired > 0.25 && c.beats.length > 2) v *= 1 - 0.7 * this.k.reads;
       if (!isEntry(last)) {
@@ -227,6 +228,7 @@ export class Standing {
       else if (k === Kind.Upper) m *= (1 + 1.2 * high) * (1 + 1.6 * duck);
       else m *= (1 - 0.62 * high) * (1 + 0.7 * low) * (1 - 0.35 * duck);
       if (k === Kind.Knee || k === Kind.HeadKick) m *= 1 + 0.8 * duck; if (k === Kind.Teep || k === Kind.Knee || k === Kind.Upper) m *= 1 + press;
+      if (k === Kind.Low || k === Kind.BodyKick || k === Kind.HeadKick) m *= 1 - 0.8 * press; // on one leg is no place to meet a man who is coming in
       // Throw at where he is walking to. His right is my left.
       if (!isEntry(b) && STRIKES[b].arcSide > 0.2) m *= 1 - 0.9 * round * limbSide(me, STRIKES[b].limb) * (Math.abs(round) > 0.25 ? 1 : 0);
       v += m;
@@ -375,13 +377,13 @@ export class Standing {
       this.circle = dice.chance(0.24) ? 0 : dice.chance(0.5) ? 1 : -1;
       // Against the other stance, step to the outside of his lead foot.
       if (this.k.reads > 0.4 && seen.stance !== me.stance && dice.chance(0.6)) this.circle = me.stance === 0 ? -1 : 1;
-      this.cover = dice.chance(clamp01(this.k.defend * (0.45 + 0.6 * st.handHeight) * this.def.attr.blocking * 0.0135 + 0.5 * this.k.learn * Math.max(this.opp.pressing, this.opp.sure, this.opp.height(Kind.BodyPunch)))) ? 1 : 0;
+      this.cover = dice.chance(clamp01(this.k.defend * (0.45 + 0.6 * st.handHeight) * this.def.attr.blocking * 0.0135 + 0.75 * this.k.learn * Math.max(this.opp.pressing, this.opp.sure, this.opp.height(Kind.BodyPunch)))) ? 1 : 0;
       this.low = dice.chance(this.opp.height(Kind.BodyPunch) * 0.95 + 0.6 * this.k.learn * clamp01(3.5 * this.opp.shots() - 0.35) + 0.35 * this.k.reads * me.body.body);
     }
     // In and out, never standing on one distance.
     this.bob += (0.05 + 0.09 * st.bounce) * st.rhythm;
     const want = this.want + dsin(this.bob) * (0.05 + 0.1 * st.bounce) + (this.exit > 0 && st.aggression < 0.85 ? 0.4 : 0) + (seen.tired === 0 && tired > 0.6 ? 0.25 : 0);
-    const gap = dist - want + 0.3 * this.idle;
+    const gap = dist - want + 0.42 * this.idle;
     // Nobody circles without end. Two or three steps, then he sets his feet and looks; a dancer for a moment, a flat-footed man for longer.
     if (this.set > 0) { if (--this.set === 0) this.set = -Math.round(dice.range(26, 62) * (0.7 + 0.5 * st.rhythm)); } else if (++this.set >= 0) this.set = Math.round(dice.range(18, 58) * (1.35 - 0.7 * st.rhythm) * (1 + 0.8 * tired));
     const held = this.set > 0;
