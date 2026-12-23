@@ -533,7 +533,7 @@ export class FighterAnim {
     if (!joint) { // the shoulder comes through before the hand has left: it carries the fist ahead of it, it does not run into it
       vsub(D, Q0, root); const near = R.armLen * 0.72; vsub(C, T0, root); norm(C); vmad(Q0, Q0, C, near * 1.1 * Math.exp((-2.1 * len(D)) / near) * smooth(0, 0.3, u) * (1 - p) * hold); }
     if (joint && kick && this.homing(s)) { this.keepLegs(-1); S.trunk(g); this.bring(); S.limbs(g, opp); this.weaponError = 0; return; }
-    if (joint) { this.landJoint(sp, s, limb, Q0, T, (sp.spin ? smooth(0.55, 0.95, u) * (1 - smooth(0.02, 0.3, b.q)) : smooth(0.02, 0.4, u)) * hold, reach, opp); return; }
+    if (joint) { this.landJoint(sp, s, limb, Q0, T, (sp.spin ? smooth(0.55, 0.95, u) * (1 - smooth(0.02, 0.3, b.q)) : smooth(0.02, 0.4, u)) * hold, reach, opp, p); return; }
     const w = smooth(0, 0.12, u) * (1 - smooth(0.8, 1, home)); this.landW = smooth(0.2, 0.95, u) * hold; this.landArm = s; vsub(B, Q0, H0); vadd(B, B, H0_); vadd(g.pos[limb], g.pos[limb], B); if (sp.pole) { vset(C, sd * sp.pole[0] + V[3] * 0.12, sp.pole[1] + V[4] * 0.1, sp.pole[2]); qrot(C, QH, C); norm(C); vlerp(g.pole[limb], g.pole[limb], C, (sp.spin ? smooth(0.55, 0.95, u) : smooth(0.05, 0.6, u)) * hold * 0.92); norm(g.pole[limb]); }
     this.lean(T, l.a + l.b + 0.07 * k, reach, 0.3, l.root);
     qcopy(this.guardQ, g.q[s]); const held = g.d[lo(s) + L_QW]; // every pass turns the fist from where the guard had it, not from where the last pass left it
@@ -603,13 +603,13 @@ export class FighterAnim {
     this.keepLegs(s); S.trunk(g); this.bring(); S.limbs(g, opp); this.tip(A, sp, s); this.weaponError = dist(A, T);
   }
   /** Elbows and knees land with the joint: the upper segment points down its road, the outer one folds out of the way, the body carries it the rest. */
-  private landJoint(sp: StrikeSpec, s: number, limb: number, at: Vec, T: Vec, w: number, reach: number, opp: CapsuleSet | undefined): void {
-    const g = this.g, S = this.solver, P = S.pose, arm = limb < 2, l = arm ? this.rig.arm[s] : this.rig.leg[s], sd = s ? -1 : 1, tip = arm ? 0.035 : 0.055 * this.rig.k, f = sp.fold!; vset(F3, sd * f[0], f[1], f[2]); qrot(F3, QH, F3); norm(F3); let left = 0.36;
+  private landJoint(sp: StrikeSpec, s: number, limb: number, at: Vec, T: Vec, w: number, reach: number, opp: CapsuleSet | undefined, /** 0..1 how far along its road the joint is */ gone: number): void {
+    const g = this.g, S = this.solver, P = S.pose, arm = limb < 2, l = arm ? this.rig.arm[s] : this.rig.leg[s], sd = s ? -1 : 1, tip = arm ? 0.035 : 0.055 * this.rig.k, f = sp.fold!; vset(F3, sd * f[0], f[1], f[2]); qrot(F3, QH, F3); norm(F3); vcopy(R0_, P.P[l.root]); let left = 0.36, rest = NaN; // the body carries the joint as far as the blow has come: all of the way when it lands, and no jump at the end
     for (let it = 0; it < 7; it++) {
-      if (it) this.keepLegs(arm ? -1 : s); S.trunk(g); if (!arm) P.fk(l.root); vsub(C, T, P.P[l.root]); const e = norm(C) - l.a - tip; if (Math.abs(e) < 0.003) break; const mv = clampN(e, -0.1, Math.min(0.16, left)) * reach; left -= Math.max(0, mv); const lean = arm ? 0.55 : 0.2; for (let q = 0; q < 3; q++) g.pelvis[q] += C[q] * mv * (1 - lean) * (q === 1 && arm ? 0.5 : 1);
-      vsub(D, P.P[l.root], g.pelvis); const lv = Math.max(0.3, len(D)); vset(E3, 0, 1, 0); cross(D, E3, C); vmul(D, D, (mv * lean) / lv); if (!arm) vmul(D, D, -1); qexp(Q1, D); qmul(g.chestQ, Q1, g.chestQ); if (reach < 0.999) break; // only a blow that is landing has to be exact
+      if (it) this.keepLegs(arm ? -1 : s); S.trunk(g); if (!arm) P.fk(l.root); vsub(C, T, P.P[l.root]); const e0 = norm(C) - l.a - tip; if (it === 0) rest = e0 * (1 - reach); const e = e0 - rest; if (Math.abs(e) < 0.003) break; const mv = clampN(e, -0.1, Math.min(0.16, left)); left -= Math.max(0, mv); const lean = arm ? 0.55 : 0.2; for (let q = 0; q < 3; q++) g.pelvis[q] += C[q] * mv * (1 - lean) * (q === 1 && arm ? 0.5 : 1);
+      vsub(D, P.P[l.root], g.pelvis); const lv = Math.max(0.3, len(D)); vset(E3, 0, 1, 0); cross(D, E3, C); vmul(D, D, (mv * lean) / lv); if (!arm) vmul(D, D, -1); qexp(Q1, D); qmul(g.chestQ, Q1, g.chestQ);
     }
-    this.keepLegs(arm ? -1 : s); S.trunk(g); S.caps.update(); if (!arm) P.fk(l.root); if (arm) this.homeHand(1 - s); vsub(C, at, P.P[l.root]); norm(C); vsub(D, T, P.P[l.root]); norm(D); if (arm) { qarc(Q1, D, C); qrot(F4, Q1, F3); } else vcopy(F4, F3); /* the fold of an arm belongs to the upper arm and travels with it; a shin hangs */ S.joint(g, limb, C, F4, smooth(0, 0.12, this.B.u), w); if (!arm) this.bring(); S.limbs(g, opp, limb); this.tip(A, sp, s); this.weaponError = dist(A, T);
+    this.keepLegs(arm ? -1 : s); S.trunk(g); S.caps.update(); if (!arm) P.fk(l.root); if (arm) this.homeHand(1 - s); vlerp(R0_, R0_, P.P[l.root], sat(gone)); vsub(C, at, R0_); /* an elbow that has not left yet comes along with the shoulder */ norm(C); vsub(D, T, P.P[l.root]); norm(D); if (arm) { qarc(Q1, D, C); qrot(F4, Q1, F3); } else vcopy(F4, F3); /* the fold of an arm belongs to the upper arm and travels with it; a shin hangs */ S.joint(g, limb, C, F4, smooth(0, 0.12, this.B.u), w); if (!arm) this.bring(); S.limbs(g, opp, limb); this.tip(A, sp, s); this.weaponError = dist(A, T);
   }
   /** The blow is on its way in or just arrived. Afterwards the limb is only going home and is smoothed like any other. */ private landing = false;
   private flying = false; private readonly tgt = v3(); private shinAt = 0.68;
@@ -717,7 +717,7 @@ export class FighterAnim {
 }
 /** Where a conscious man stays until he gets up: on his back facing the other one, or curled round his liver. */ const restOf = (f: FallState): BodyPose => (f.region === Region.Body ? CURLED : DOWN);
 /** Fastest a standing foot turns on its ball, radians a tick. */ const PIVOT = 0.17;
-const H0_ = v3(), Q1_ = v3(), ZERO = v3(), kK = v3(), kF = v3(), kP = q4(), kC = q4();
+const R0_ = v3(), H0_ = v3(), Q1_ = v3(), ZERO = v3(), kK = v3(), kF = v3(), kP = q4(), kC = q4();
 const STAND = [false, false], TRAIL = [false, false], BALL = v3(), ID = q4(), IDLE: Beat = { u: 0, past: -99, q: 0, S: 1, R: 1 };
 const FA = v3(), FB = v3(), L1 = v3(), L2 = v3(), L3 = v3(), D2 = v3(), F4 = v3(), A2 = v3(), HC = v3(), NB = v3(), QG = q4();
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
