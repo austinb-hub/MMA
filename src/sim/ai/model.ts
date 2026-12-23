@@ -214,6 +214,10 @@ export class Opponent {
     const w = now - this.lands, early = this.beat[0] - 1.3 * this.beat[1] - 6, late = this.beat[0] + 2 * this.beat[1] + 20, time = w < early ? 0.1 : w < late ? 1 : 0.5;
     return near * time * (closing > 0.35 ? 1 : 0.55);
   }
+  /** Ticks he usually still takes before he goes again. */
+  breather(now: number): number { return this.beat[0] - 0.6 * this.beat[1] - (now - this.lands); }
+  /** 0/1: his breather is nearly over, by his own clock, and he has not gone yet. Starting something now is swinging into the middle of his. */
+  loaded(now: number, need: number): boolean { return this.breather(now) < need && now - this.lands < this.beat[0] + 2 * this.beat[1] + 40; }
   /** Width of the moment in which he goes, ticks: a metronome is easier to time than a man who waits. */
   get window(): number { return clamp(14 + 2.4 * this.beat[1], 16, 130); }
   shots(): number { return this.trust(OPEN) * this.share(OPEN, Kind.Shot); }

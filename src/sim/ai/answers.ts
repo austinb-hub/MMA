@@ -57,22 +57,23 @@ export function answer(kind: Kind, f: FighterDef, now: number, lands: number, kn
   return { at, until: Math.max(at + 2, lands + o.hold), b: o.b, mx: o.mx, mz: o.mz, counter: o.sharp || dice.chance(0.5), kind, known, guess: false, tap: o.sharp && (o.b & G) !== 0 && (o.b & Btn.LeadKick) === 0 };
 }
 
-/** What goes back, by what was just made to fail. */
+const LOW: readonly (readonly Beat[])[] = [[S.RearLowKick], [S.LeadHook, S.RearLowKick], [S.LeadLowKick]], RIBS: readonly (readonly Beat[])[] = [[S.LeadBodyHook, S.LeadHook], [S.BodyCross, S.LeadHook], [S.RearBodyKick]];
+/** What goes back, by what was just made to fail. High, low and in the middle: where he has left his hands decides between them. */
 export const REPLY: Record<number, readonly (readonly Beat[])[]> = {
-  [Kind.Jab]: [[S.Cross], [S.Cross, S.LeadHook], [S.LeadHook], [S.RearLowKick], [S.Overhand]],
-  [Kind.Straight]: [[S.LeadHook, S.Cross], [S.Cross, S.LeadHook], [S.LeadBodyHook, S.LeadHook], [S.RearLowKick]],
-  [Kind.Hook]: [[S.Cross], [S.RearUppercut, S.LeadHook], [S.LeadBodyHook, S.LeadHook], [Entry.Double]],
-  [Kind.Upper]: [[S.Cross, S.LeadHook], [S.LeadHook], [S.Cross]],
-  [Kind.Over]: [[S.Cross, S.LeadHook], [S.LeadHook, S.Cross], [S.RearBodyHook, S.LeadHook], [Entry.Double]],
-  [Kind.BodyPunch]: [[S.RearUppercut, S.LeadHook], [S.LeadHook, S.Cross], [S.Cross, S.LeadHook]],
-  [Kind.Low]: [[S.Cross, S.LeadHook], [S.Cross], [S.Jab, S.Cross], [S.RearLowKick]],
-  [Kind.BodyKick]: [[S.Cross, S.LeadHook], [S.Cross], [S.LeadHook, S.RearLowKick]],
-  [Kind.HeadKick]: [[S.Cross, S.LeadHook], [S.RearLowKick], [S.Cross], [Entry.Double]],
-  [Kind.Teep]: [[S.Cross, S.LeadHook], [S.RearLowKick], [S.Overhand]],
-  [Kind.Elbow]: [[S.LeadBodyHook, S.LeadHook], [S.RearUppercut, S.LeadHook], [S.Cross]],
-  [Kind.Knee]: [[S.Cross, S.LeadHook], [S.RearUppercut, S.LeadHook], [S.LeadHook]],
+  [Kind.Jab]: [[S.Cross], [S.Cross, S.LeadHook], [S.LeadHook], [S.Overhand], ...LOW],
+  [Kind.Straight]: [[S.LeadHook, S.Cross], [S.Cross, S.LeadHook], ...RIBS, ...LOW],
+  [Kind.Hook]: [[S.Cross], [S.RearUppercut, S.LeadHook], ...RIBS, [S.RearKnee], [Entry.Double]],
+  [Kind.Upper]: [[S.Cross, S.LeadHook], [S.LeadHook], [S.Cross], ...RIBS],
+  [Kind.Over]: [[S.Cross, S.LeadHook], [S.LeadHook, S.Cross], ...RIBS, [S.RearKnee], [Entry.Double]],
+  [Kind.BodyPunch]: [[S.RearUppercut, S.LeadHook], [S.LeadHook, S.Cross], [S.Cross, S.LeadHook], [S.RearKnee], ...LOW, ...RIBS],
+  [Kind.Low]: [[S.Cross, S.LeadHook], [S.Cross], [S.Jab, S.Cross], [S.BodyCross, S.LeadHook], [S.RearLowKick]],
+  [Kind.BodyKick]: [[S.Cross, S.LeadHook], [S.Cross], [S.LeadHook, S.RearLowKick], [S.BodyCross, S.LeadHook], ...LOW],
+  [Kind.HeadKick]: [[S.Cross, S.LeadHook], [S.Cross], [S.BodyCross, S.LeadHook], ...LOW, [Entry.Double]],
+  [Kind.Teep]: [[S.Cross, S.LeadHook], [S.Overhand], [S.BodyCross, S.LeadHook], ...LOW],
+  [Kind.Elbow]: [[S.RearUppercut, S.LeadHook], [S.Cross], [S.RearKnee], ...RIBS],
+  [Kind.Knee]: [[S.Cross, S.LeadHook], [S.RearUppercut, S.LeadHook], [S.LeadHook], ...RIBS],
   [Kind.Shot]: [[S.RearUppercut, S.LeadHook], [S.RearKnee], [S.LeadHook]],
-  [Kind.Clinch]: [[S.RearUppercut, S.LeadHook], [S.Cross, S.LeadHook], [S.LeadHook]],
+  [Kind.Clinch]: [[S.RearUppercut, S.LeadHook], [S.Cross, S.LeadHook], [S.LeadHook], ...RIBS],
 };
 /** Thrown before he gets his away: quick and straight, or something in his way. */
 export const BEAT_HIM: Record<number, readonly (readonly Beat[])[]> = {
