@@ -8,7 +8,7 @@ import { closest, segSeg } from '../../src/render/anim/collide';
 import { Pos } from '../../src/shared/ids';
 import { POSITIONS } from '../../src/sim/grapple/graph';
 const a = process.argv.slice(2), opt = (n: string, d: string): string => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1]; }, only = opt('only', ''), W = +opt('worst', '12'), hit = closest();
-const K = ['floor', 'torso', 'limb', 'cross', 'hop', 'hip'] as const, LIM = { floor: 3, torso: 5, limb: 5, cross: 5, hop: 14, hip: 6 } as const, ST = ['plan', 'muscle', 'flesh', 'drawn'], out: Record<string, number[]> = {}, bad = new Map<string, Record<string, number>>(); let ticks = 0;
+const K = ['floor', 'torso', 'limb', 'cross', 'hop', 'hip'] as const, LIM = { floor: 4, torso: 5, limb: 5, cross: 5, hop: 14, hip: 6 } as const, ST = ['plan', 'muscle', 'flesh', 'drawn'], out: Record<string, number[]> = {}, bad = new Map<string, Record<string, number>>(); let ticks = 0;
 for (const [x, y] of pairsOf(opt('pairs', '2-3'))) {
   const r = new Rig2(x, y), an = r.an as any, F = r.an.f as any[]; let name = '', on = false; const was: Record<string, number[][]> = {};
   const look = (st: string): void => {

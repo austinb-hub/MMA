@@ -7,7 +7,7 @@
  */
 import { type Quat, type Vec, dist, dot, norm, perp, q4, qarc, qconj, qcopy, qdot, qexp, qlog, qmul, qrel, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vmad, vset, vsub } from '../../core/q';
 import type { Rig } from '../../body/rig';
-import { CURL, FL, Goals, L_QW, THUMB, lo } from '../goals';
+import { CURL, FL, GOALS_N, Goals, L_QW, THUMB, lo } from '../goals';
 import { type Frame, type KeyCache, type PairKeyGoals, PairPlayer, mirrorKey, toWorld } from '../pair';
 import { BodySolver } from '../solver';
 import type { PairPose } from './poseSpec';
@@ -24,12 +24,14 @@ function pointsOf(bone: string): number[] {
 /** A detour: around `t` (0..1 of the movement, `w` to each side) a hand or foot, or somebody's hips, go by way of somewhere else. who = man in the role: 0 top, 1 bottom; part = 0..3 limb, 4 hips. Found by tools/grapple-ways.ts. */
 export type Via = readonly [who: number, part: number, t: number, w: number, x: number, y: number, z: number];
 export interface TrackKey { t: number; key: PairKeyGoals; f: Frame }
-export interface Track { /** which bone of the other man every hand and foot holds at every moment, or -1: [moment * 8 + man * 4 + limb] */ grip: Int16Array; /** goals of fighter 0 and 1 at every moment, in the frame the movement starts from */ g: [Goals, Goals][]; /** progress at which it ends: before 1 when standing men take over */ until: number; report?: WeaveReport }
+export interface Track { /** goals of fighter 0 and 1 at every moment, in the frame the movement starts from: [moment * 2 + man][goals.ts] */ d: Float32Array; n: number; /** the settled poses it begins and ends with */ first: PairKeyGoals; last: PairKeyGoals; /** which bone of the other man every hand and foot holds at every moment, or -1: [moment * 8 + man * 4 + limb] */ grip: Int16Array; /** progress at which it ends: before 1 when standing men take over */ until: number; report?: WeaveReport }
 const ORIGIN: Frame = { x: 0, z: 0, yaw: 0 };
 const A = v3(), B = v3(), C = v3(), D = v3(), Q: Quat = q4(), Q2: Quat = q4(), Q3: Quat = q4();
 
 /** The same movement on the other side. */
-export function mirrorTrack(t: Track, bones: readonly [Rig, Rig]): Track { const swap = (r: Rig, b: number): number => { if (b < 0) return b; const n = r.names[b], m = n.endsWith('L') ? n.slice(0, -1) + 'R' : n.endsWith('R') ? n.slice(0, -1) + 'L' : n; return r.id[m] ?? b; }, grip = new Int16Array(t.grip.length); for (let q = 0; q < grip.length; q++) grip[q] = swap(bones[q & 4 ? 0 : 1], t.grip[q ^ 1]); return { g: t.g.map((g) => [new Goals().mirror(g[0]), new Goals().mirror(g[1])]), grip, until: t.until }; }
+export function mirrorTrack(t: Track, bones: readonly [Rig, Rig]): Track { const swap = (r: Rig, b: number): number => { if (b < 0) return b; const n = r.names[b], m = n.endsWith('L') ? n.slice(0, -1) + 'R' : n.endsWith('R') ? n.slice(0, -1) + 'L' : n; return r.id[m] ?? b; }, grip = new Int16Array(t.grip.length); for (let q = 0; q < grip.length; q++) grip[q] = swap(bones[q & 4 ? 0 : 1], t.grip[q ^ 1]); const d = new Float32Array(t.d.length), a = new Goals(), b = new Goals(); for (let k = 0; k < t.n * 2; k++) { read(t, k, a); d.set(b.mirror(a).d, k * GOALS_N); } return { d, n: t.n, grip, until: t.until, first: mirrorKey(t.first), last: mirrorKey(t.last) }; }
+const read = (t: Track, k: number, o: Goals): Goals => { o.d.set(t.d.subarray(k * GOALS_N, (k + 1) * GOALS_N)); return o; };
+const FOUR = [new Goals(), new Goals(), new Goals(), new Goals()];
 
 export class Loom {
   private readonly S: [BodySolver, BodySolver]; private readonly pp: PairPlayer; readonly w: Weave;
@@ -50,12 +52,13 @@ export class Loom {
     }
     w.start(); const out: [Goals, Goals][] = [], parts = [0, 0.4, 0.7, 0.9, 1];
     for (let q = 1; q < parts.length; q++) { w.run(Math.round(rounds * parts[q - 1]), Math.round(rounds * parts[q]), rounds); for (let f = 0; f < n; f++) { out[f] = [this.goals(f, 0, local[f][0]), this.goals(f, 1, local[f][1])]; if (q < parts.length - 1) for (let i = 0; i < 2; i++) { S[i].trunk(this.palms(S[i], out[f][i])); w.shoulders(f, i); } } }
-    for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) calm(out.map((g) => g[i].q[l])); return { g: out, until: end, grip };
+    for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) { calm(out.map((g) => g[i].q[l])); for (let f = 0; f < n; f++) this.aim(f, i, l, out[f][i]); }
+    for (let f = 0; f < n; f++) for (let i = 0; i < 2; i++) this.able(i, out[f][i]); const d = new Float32Array(n * 2 * GOALS_N); for (let f = 0; f < n; f++) for (let i = 0; i < 2; i++) d.set(out[f][i].d, (f * 2 + i) * GOALS_N); return { d, n, first: keys[0].key, last: keys[segs].key, until: end, grip };
   }
   private readonly stills = new Map<PairPose, PairKeyGoals[]>();
   private still(p: PairPose, top: number): PairKeyGoals { let c = this.stills.get(p); if (!c) this.stills.set(p, (c = [])); return (c[top] ??= this.key(p, top)); }
   /** A movement of the list. */
-  lay(m: Movement, vias: readonly Via[] = WAYS[m.way] ?? []): Track { return this.make(m.keys.map((k) => { const q = this.still(k.pose, k.top); return { t: k.t, key: k.flip ? mirrorKey(q) : q, f: k.f }; }), m.moments, vias, m.top); }
+  lay(m: Movement, vias: readonly Via[] = WAYS[m.way] ?? [], rounds = ROUNDS): Track { return this.make(m.keys.map((k) => { const q = this.still(k.pose, k.top); return { t: k.t, key: k.flip ? mirrorKey(q) : q, f: k.f }; }), m.moments, vias, m.top, rounds); }
   /** A pose of the book, for these two. */ key(p: PairPose, top: number): PairKeyGoals { return this.settle(this.pp.raw(p, top)); }
   /** One key on its own: two men who lie on and round each other, not in each other. Grips are taken where the hands have come to. */
   settle(k: PairKeyGoals, rounds = 150): PairKeyGoals {
@@ -84,6 +87,13 @@ export class Loom {
   /** What the points do not know: hands, fingers, the way feet are turned. */
   private keep(i: number): Goals { const S = this.S[i], g = new Goals().copy(this.pp.out[i]); for (let l = 0; l < 4; l++) { const d = l < 2 ? S.rig.arm[l] : S.rig.leg[l - 2]; qcopy(g.q[l], S.pose.W[d.end]); vsub(A, S.pose.P[d.end], S.pose.P[d.mid]); vcopy(g.pos[l], l < 2 ? A : this.toe(S, l - 2, B)); } return g; }
   private toe(S: BodySolver, s: number, o: Vec): Vec { return vsub(o, S.pose.P[S.rig.id[s ? 'toeR' : 'toeL']], S.pose.P[S.rig.leg[s].end]); }
+  /** A foot points from ankle to toes, whatever was made of its turning; a hand on the canvas lies on it. */
+  private aim(f: number, i: number, l: number, g: Goals): void {
+    const { w } = this, R = this.S[i].rig, q = g.q[l]; if (l < 2) { qrot(D, q, R.knuckle[l]); const n = norm(D), low = (0.038 - g.pos[l][1]) / n; if (D[1] >= low) return; const y = Math.min(0.95, low), h = Math.hypot(D[0], D[2]) || 1e-6, k = Math.sqrt(1 - y * y) / h; vset(E, D[0] * k, y, D[2] * k); qarc(Q, D, E); qmul(Q2, Q, q); qcopy(q, Q2); return; }
+    const x = w.x, a = w.at(f, i, K.AnL + l - 2), b = w.at(f, i, K.ToL + l - 2), t = R.id[l & 1 ? 'toeR' : 'toeL'] * 3, e = R.leg[l - 2].end * 3; vset(E, x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]); vset(D, R.rest[t] - R.rest[e], R.rest[t + 1] - R.rest[e + 1], R.rest[t + 2] - R.rest[e + 2]); qrot(D, q, D); norm(D); norm(E); qarc(Q, D, E); qmul(Q2, Q, q); qcopy(q, Q2);
+  }
+  /** Hands and feet as wrists and ankles let them stand; an ankle comes up rather than that a foot goes into the canvas. */
+  private able(i: number, g: Goals): void { const S = this.S[i]; pose(S, g); for (let l = 0; l < 4; l++) { S.able(l, g.q[l]); if (l > 1) S.sole(l - 2, g.q[l], g.pos[l]); } }
   /** The shoulders look at where the hand is, not the wrist: the same goals with hands. */ private readonly tmp = new Goals();
   private palms(S: BodySolver, g: Goals): Goals { const o = this.tmp.copy(g); for (let l = 0; l < 2; l++) { qrot(A, g.q[l], S.rig.palmPoint[l]); vadd(o.pos[l], g.pos[l], A); } return o; }
   /** Points back into goals. `was`: what `keep` has kept of the first layout. */
@@ -106,8 +116,8 @@ const through = (t: number, m0: number, m1: number): number => { const q = t * t
 
 /** The movement at progress p, in the world. Limb positions are wrists and ankles. */
 export function playTrack(t: Track, p: number, f: Frame, out: readonly [Goals, Goals]): void {
-  const n = t.g.length, x = sat(p / t.until) * (n - 1), i = Math.min(n - 2, Math.floor(x)), u = x - i; for (let m = 0; m < 2; m++) {
-    const a = t.g[Math.max(0, i - 1)][m], b = t.g[i][m], c = t.g[i + 1][m], d = t.g[Math.min(n - 1, i + 2)][m], o = out[m]; o.blend(b, c, u); const w0 = u * (1 - u) * (1 - u) * 0.5, w1 = -u * u * (1 - u) * 0.5; // a cubic through the moments: a tangent at each
+  const n = t.n, x = sat(p / t.until) * (n - 1), i = Math.min(n - 2, Math.floor(x)), u = x - i; for (let m = 0; m < 2; m++) {
+    const a = read(t, Math.max(0, i - 1) * 2 + m, FOUR[0]), b = read(t, i * 2 + m, FOUR[1]), c = read(t, (i + 1) * 2 + m, FOUR[2]), d = read(t, Math.min(n - 1, i + 2) * 2 + m, FOUR[3]), o = out[m]; o.blend(b, c, u); const w0 = u * (1 - u) * (1 - u) * 0.5, w1 = -u * u * (1 - u) * 0.5; // a cubic through the moments: a tangent at each
     for (const k of SMOOTH) { const q0 = c.d[k] - a.d[k], q1 = d.d[k] - b.d[k], h = u * u * (3 - 2 * u); o.d[k] = b.d[k] + (c.d[k] - b.d[k]) * h + q0 * w0 + q1 * w1; }
     toWorld(o, f, o);
   }
