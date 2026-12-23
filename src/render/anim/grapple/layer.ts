@@ -57,7 +57,7 @@ export class GrappleLayer {
     } this.mat.off();
     if (moving) {
       // One path: where they are, the key poses of the movement, where it leads. Coming together it begins with two standing men, letting go it ends with them.
-      const free = entry || exit; if (free) for (let i = 0; i < 2; i++) { const f = this.f[i]; if (entry && f.lying) { this.stand[i].copy(f.lieG); continue; } f.feet.over = entry ? this.steps0(i) : null; f.shot = entry && i === g.mover && (g.move === Move.ShootDouble || g.move === Move.ShootSingle) ? 1 : 0; standing(i); f.shot = 0; f.feet.over = null; this.stand[i].copy(f.g); }
+      const free = entry || exit; if (free) for (let i = 0; i < 2; i++) { const f = this.f[i]; if (entry && f.lying) { f.falling(g.mt / 60, this.stand[i]); continue; } f.feet.over = entry ? this.steps0(i) : null; f.shot = entry && i === g.mover && (g.move === Move.ShootDouble || g.move === Move.ShootSingle) ? 1 : 0; standing(i); f.shot = 0; f.feet.over = null; this.stand[i].copy(f.g); }
       if (!entry) for (const f of this.f) f.lying = false;
       const to = exit ? null : this.base(g.to as Pos, g.toTop, g.toSide) ?? from, role = g.mover === g.top ? 0 : 1, K = clipFor(g.pos, g.move, role)?.keys ?? [], m = g.toSide === 1; /* the whole movement goes to the side he chose, not to the old side and then across */
       let i = 0; while (i < K.length && p > K[i].t) i++; const last = i >= K.length, ta = i ? K[i - 1].t : 0, tb = last ? 1 : K[i].t, ka = i ? (last && laid ? laid.last : pp.key('', K[i - 1].pose, g.top, m)) : entry ? null : this.away ?? from, kb = last ? to : pp.key('', K[i].pose, g.top, m), fa = this.fs, fb = last && !exit ? this.fe : this.fs;

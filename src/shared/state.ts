@@ -94,6 +94,7 @@ export interface FighterState {
   yawV: number;        // turning speed, rad/s: lets the renderer step the feet through a pivot
   guardWear: number;   // 0..1 guard beaten open by recent blocked shots
   guardCd: number;     // ticks until another guard tap can parry or catch
+  guardOut: number;    // ticks his guard stays broken: beaten open, his arms do not come up; 0 = he can cover
   evade: number;       // 0..1 head movement overuse: slower, shallower, readable
   repeatId: number; repeatN: number; repeatT: number; // same strike over and over: easier to read, less snap
   repeatId2: number; repeatN2: number; // his second favourite: one-two, one-two is as easy to read as one

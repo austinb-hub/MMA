@@ -106,8 +106,8 @@ export function stepReferee(s: MatchState): void {
 function beside(s: MatchState, v: FighterState): void {
   const ref = s.ref, l = hypot2(v.fall.dx, v.fall.dz); if (l < 0.05) { move(s, v.x, v.z, 4.6, 16, 0.8); return; }
   const ux = v.fall.dx / l, uz = v.fall.dz / l, ox = ref.x - v.x, oz = ref.z - v.z, side = ox * uz - oz * ux < 0 ? -1 : 1, along = clamp(ox * ux + oz * uz, -0.25, 0.4);
-  move(s, v.x + ux * along + uz * side * 0.85, v.z + uz * along - ux * side * 0.85, 4.6, 16, 0.62);
-  const px = ref.x - v.x, pz = ref.z - v.z, off = Math.abs(px * uz - pz * ux), over = 0.6 - off; // his legs, or his head, come down where the referee is standing: he gets out of the way
+  move(s, v.x + ux * along + uz * side * 0.98, v.z + uz * along - ux * side * 0.98, 4.6, 16, 0.62);
+  const px = ref.x - v.x, pz = ref.z - v.z, off = Math.abs(px * uz - pz * ux), over = 0.74 - off; // his legs, or his head, come down where the referee is standing: he gets out of the way
   if (over > 0 && Math.abs(px * ux + pz * uz) < 1.05) { const d = Math.min(over, 3 * DT) * side; ref.x += uz * d; ref.z -= ux * d; constrainToCage(ref, WALL); }
 }
 function face(s: MatchState, x: number, z: number, rate: number): void {

@@ -6,7 +6,8 @@
  */
 import type { FallState } from '../../shared/state';
 import { Region } from '../../shared/ids';
-import { type FallStyle, fallStyle, landsAway } from '../../sim/combat/falling';
+import { CAGE_NORMALS_X, CAGE_NORMALS_Z } from '../../sim/cage';
+import { type FallStyle, behind, fallStyle, landsAway } from '../../sim/combat/falling';
 import { type Vec, mix, norm, qrot, qrotInv, sat, smooth, v3, vadd, vcopy, vlerp, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
 import { CURL, type Goals, L_QW, THUMB, lo } from './goals';
@@ -27,7 +28,8 @@ export class Fall {
     const sn = Math.sin(f.yaw), cs = Math.cos(f.yaw), side = f.dx * cs - f.dz * sn, dice = f.seed, more = (f.seed * 7.31) % 1; this.how = fallStyle(f); const d = landsAway(f); vset(this.lands, round(f.x + f.dx * d), 0, round(f.z + f.dz * d));
     this.spin = this.how === 'spin' ? -Math.sign(side) * (4 + 3 * more) : this.how === 'stiff' ? 0 : -side * 2.5 + (more - 0.5) * 1.5;
     // which way whatever is still up goes over when he is down: forward, the way he was turned, or the way the blow went
-    const a = this.how === 'face' ? f.yaw + (more - 0.5) * 1.1 : Math.atan2(f.dx, f.dz) + (dice - 0.5) * 1.6; vset(this.tip, round(Math.sin(a)), 0, round(Math.cos(a))); for (const q of this.solids) for (const v of [q.a, q.b]) for (let i = 0; i < 3; i++) v[i] = round(v[i]); this.rewind();
+    const a = this.how === 'face' ? f.yaw + (more - 0.5) * 1.1 : Math.atan2(f.dx, f.dz) + (dice - 0.5) * 1.6; vset(this.tip, round(Math.sin(a)), 0, round(Math.cos(a))); const w = behind(f); if (w.room < 1.5) { this.fenced = true; const n = w.side, e = Math.abs(f.dx * CAGE_NORMALS_Z[n] - f.dz * CAGE_NORMALS_X[n]) > 0.15 ? Math.sign(f.dx * CAGE_NORMALS_Z[n] - f.dz * CAGE_NORMALS_X[n]) : dice < 0.5 ? 1 : -1; vset(this.tip, round(e * CAGE_NORMALS_Z[n]), 0, round(-e * CAGE_NORMALS_X[n])); } // with his back to the fence he goes over along it
+    for (const q of this.solids) for (const v of [q.a, q.b]) for (let i = 0; i < 3; i++) v[i] = round(v[i]); this.rewind();
   }
   private rewind(): void { this.n = 0; this.doll.start(this.start, this.push, this.atHead ? 1 : 0, this.spin, this.how === 'stiff'); this.keep(); }
   private keep(): void { for (let i = 0; i < MASSES; i++) vcopy(this.prev[i], this.doll.x[i]); for (let i = 0; i < 4; i++) vcopy(this.poleWas[i], this.doll.pole[i]); }
@@ -37,7 +39,7 @@ export class Fall {
     while (this.n < n + 1) { this.keep(); this.one(this.n++ * STEP); }
     const u = sat(want - (this.n - 1)); for (let i = 0; i < MASSES; i++) vlerp(this.shown[i], this.prev[i], this.doll.x[i], u); for (let i = 0; i < 4; i++) vlerp(this.pole[i], this.poleWas[i], this.doll.pole[i], u); return this.shown;
   }
-/** Where the simulation has him lie, or sit. */ private readonly lands = v3(); readonly how: FallStyle;
+/** The fence is behind him. */ private fenced = false; /** Where the simulation has him lie, or sit. */ private readonly lands = v3(); readonly how: FallStyle;
   private readonly will: Will = { hold: [1, 1, 1, 1], trunk: 0, arms: 0, legs: 0, home: 0, to: v3(), limp: false, buckle: 0, calm: 0, tip: null, sag: 0, lock: [0, 0], into: 0 };
   private one(T: number): void {
     const f = this.f, out = f.out === 1, body = f.region === Region.Body, W = this.will, how = this.how, stiff = how === 'stiff', H = W.hold;
@@ -46,7 +48,7 @@ export class Fall {
     if (stiff) { W.lock[0] = 0.9 * (1 - smooth(0.62, 0.85, T)); W.lock[1] = 0.9 * (1 - smooth(0.75, 1.15, T)); W.into = smooth(0, 0.22, T); }
     H[0] = stiff ? 1 - smooth(0.5, 0.75, T) : 0.5 * (1 - smooth(0, out ? 0.06 : 0.12, T)); H[1] = stiff ? 1 - smooth(0.45, 0.7, T) : out ? 0 : 0.6 * (1 - smooth(0.05, 0.25, T)); H[2] = 1 - smooth(stiff ? 0.6 : 0.2, stiff ? 0.9 : 0.6, T); H[3] = stiff ? 1 - smooth(0.4, 0.7, T) : 0.7 * (1 - smooth(0.02, 0.2, T));
     if (out) { // whatever is still up when he is down goes over
-      W.home = 34 * smooth(0.05, 0.2, T) * (1 - smooth(0.45, 0.7, T)); const x = this.doll.x, high = Math.max(x[2][1], x[3][1], (x[0][1] + x[1][1]) / 2), w = smooth(0.34, 0.52, high) * (how === 'face' ? smooth(0.06, 0.2, T) : smooth(0.3, 0.5, T)) * (1 - 0.6 * smooth(1, 1.4, T)); W.calm *= 1 - smooth(0.26, 0.36, high); if (w > 0 && !stiff) { const q = (how === 'face' ? 6 : 7.5) * w; vset(TIP, this.tip[0] * q, 0, this.tip[2] * q); W.tip = TIP; }
+      W.home = 34 * smooth(0.05, 0.2, T) * (1 - smooth(0.45, 0.7, T)) + (this.fenced ? 9 * smooth(0.4, 0.7, T) * (1 - smooth(1.4, 1.8, T)) : 0); /* down the fence he slides, not along it */ const x = this.doll.x, high = Math.max(x[2][1], x[3][1], (x[0][1] + x[1][1]) / 2), w = smooth(0.34, 0.52, high) * (how === 'face' ? smooth(0.06, 0.2, T) : smooth(0.3, 0.5, T)) * (1 - 0.6 * smooth(1, 1.4, T)); W.calm *= 1 - smooth(0.26, 0.36, high); if (w > 0 && !stiff) { const q = (how === 'face' ? 6 : 7.5) * w; vset(TIP, this.tip[0] * q, 0, this.tip[2] * q); W.tip = TIP; }
       this.doll.step(this.start, this.solids, W); return;
     }
     // a man who is still there falls no less, but he sees the canvas coming: hands and feet go where they will catch him, and his back stays off it if it can

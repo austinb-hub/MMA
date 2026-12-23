@@ -78,7 +78,9 @@ export class Feet {
       this.home(0, 0, 0, yaw, s, OFF); const ax = OFF[0], az = OFF[2]; this.home(1, 0, 0, yaw, s, OFF); const bx = ax - OFF[0], bz = az - OFF[2], along = Math.abs(bx * vx + bz * vz) / sp, across = Math.abs(bx * vz - bz * vx) / sp; if (across < 0.2 * k * (1 - 0.8 * stroll)) len = Math.min(len, Math.max(0.16 * k, 2 * (along - 0.07 * k)));
       per = len / sp; this.reach = len; const both = mix(BOTH + (BOTH_FAST - BOTH) * sat(sp / 1.4), 0.22, stroll); air = Math.max((per / 2) * (1 - both), 0.135 + 0.02 * sat(sp - 1.8)); /* a leg needs its time, however fast he goes */
       if (this.next < 0 || this.way[0] * vx + this.way[1] * vz < 0.5 * sp) { // sets off, or turns about: the foot on the side he goes to
-        const lead = (bx * vx + bz * vz) / sp; this.first = Math.abs(lead) < 0.04 * k ? s.lead : lead > 0 ? 0 : 1; const fa = this.f[this.first], fb = this.f[1 - this.first]; this.next = ((fa.x - fb.x) * vx + (fa.z - fb.z) * vz) / sp > along + 0.3 * len ? 1 - this.first /* his legs are apart already: the other one comes up first */ : this.first; this.wait = 9; this.way[0] = vx / sp; this.way[1] = vz / sp; }
+        const lead = (bx * vx + bz * vz) / sp; this.first = Math.abs(lead) < 0.04 * k ? s.lead : lead > 0 ? 0 : 1; const fa = this.f[this.first], fb = this.f[1 - this.first]; this.next = ((fa.x - fb.x) * vx + (fa.z - fb.z) * vz) / sp > along + 0.3 * len ? 1 - this.first /* his legs are apart already: the other one comes up first */ : this.first; this.wait = 9; this.way[0] = vx / sp; this.way[1] = vz / sp;
+        if (stroll > 0.5 && !fa.down) this.next = 1 - this.first; /* it is on its way already */
+        else if (stroll > 0.5 && across > along * 0.5 && !fb.down && !fb.held) { this.next = this.first; const far = Number.isNaN(fb.gx) ? 0 : Math.min(1, (0.1 * k) / Math.max(0.01, Math.hypot(fb.gx - fb.x, fb.gz - fb.z))); fb.gx = far ? fb.x + (fb.gx - fb.x) * far : fb.x; fb.gz = far ? fb.z + (fb.gz - fb.z) * far : fb.z; fb.gyaw = fb.yaw; fb.fx = fb.x; fb.fz = fb.z; fb.fyaw = fb.yaw; fb.t = 0; fb.dur = 0.12; fb.lift = fb.y; fb.vx = fb.vy = fb.vz = 0; fb.set = fb.free = true; qcopy(fb.from, fb.q); } /* the wrong one is in the air: it comes down close to where it is, and the other sets off */ }
       else { const c = 1 - Math.exp(-dt * 8); this.way[0] += (vx / sp - this.way[0]) * c; this.way[1] += (vz / sp - this.way[1]) * c; }
     }
     for (let i = 0; i < 2; i++) {
@@ -99,7 +101,7 @@ export class Feet {
         const walk = sat((fwd - 0.35) / 0.4) * (1 - f.crisp), peel = smooth(0, 0.35, u) * (1 - smooth(0.35, 0.85, u)), strike = walk * smooth(0.3, 0.76, u) * (1 - smooth(0.76, 1, u)), a = Math.sin(Math.PI * sat(u / (0.8 + 0.2 * (1 - walk))));
         const time = sat((f.dur - 0.13) / 0.2), roll = 0.34 * time * strike; f.pitch = (0.12 + 0.34 * time) * peel - roll; f.y = f.lift * a * a + 0.165 * k * Math.sin(roll); // a hurried step has no time to roll over the foot
       }
-      if (u >= 1) { f.down = true; f.free = false; f.pitch = 0; f.set = false; f.y = 0; f.t = 0; f.since = 0; }
+      if (u >= 1) { if (stroll > 0.5 && this.next === i) this.next = 1 - i; /* it went out of turn: now it is the other one's */ f.down = true; f.free = false; f.pitch = 0; f.set = false; f.y = 0; f.t = 0; f.since = 0; }
     }
     // a body thrown forward drags the feet off the canvas whether they were ready or not
     if (!locked || hurry > 0.9 || this.over /* tied up and driven he hops along on it */) for (let i = 0; i < 2; i++) { const f = this.f[i], o = this.f[1 - i]; if (!f.down || f.held || !this.over && !o.down && (walks || o.t < o.dur * 0.75) || walks && i !== this.next) continue; this.home(i, x, z, yaw, s, OFF); const hop = !!this.over && locked; if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > (hop ? 0.25 : walks ? 0.62 : 0.4) * k) this.lift(i, hop ? 0.12 : 0.19, (hop ? 0.02 : 0.045) * k); }

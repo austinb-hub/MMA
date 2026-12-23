@@ -59,8 +59,7 @@ export class Ragdoll {
         this.cone(P.SP, P.UP, P.HD, 0.66); vlerp(D, this.x[P.HL], this.x[P.HR], 0.5); this.cone(-1, P.SP, P.UP, 0.6); this.collide(others);
       }
       // Held at one end and drawn along at the other a stiff body would vault. Hips, back and chest of a falling man only ever sink, whatever his limbs do.
-      for (let i = 0; i <= P.UP; i++) { const x = this.x[i], top = this.was[i] + 0.4 * h; if (x[1] > top) { x[1] = top; this.o[i][1] = top; } }
-      if (this.slack) for (let i = P.KL; i < P.N; i++) { const x = this.x[i], top = this.was[i] + (this.was[i] > 0.34 * this.rig.k ? 0 : 0.7 * h); if (x[1] > top) { x[1] = top; this.o[i][1] = Math.max(this.o[i][1], top); } } // nor do his legs go up in the air by themselves
+      this.sink(slide, h);
       for (let l = 0; l < 4; l++) { for (let i = 0; i < 4; i++) { this.joint(l, 0, l < 2 ? TURN : TURN * 4); if (l > 1) { this.ankle(l - 2, 0.02); this.above(l); } } this.bend(l, 0.11); }
       if (this.slack) this.lie(h);
       for (let i = 0; i < P.N; i++) { const x = this.x[i], up = RAD[i] * this.rig.k * 0.9 - x[1]; if (up > 0) { x[1] += up; this.o[i][1] += up; } } // whatever a joint asked for, the canvas is there
@@ -71,6 +70,11 @@ export class Ragdoll {
     const x = this.x, o = this.o, f = this.aim; vlerp(SP1, x[P.HL], x[P.HR], 0.5); if (w.limp) { vlerp(D, o[P.HL], o[P.HR], 0.5); vsub(D, SP1, D); const q = Math.sqrt(w.home) / STEP, u = vset(f[0], w.home * (w.to[0] - SP1[0]) - q * D[0], 0, w.home * (w.to[2] - SP1[2]) - q * D[2]); for (let i = 1; i < P.N; i++) vcopy(f[i], u); return; } vlerp(SA1, aim[P.HL], aim[P.HR], 0.5); vlerp(D, o[P.HL], o[P.HR], 0.5); vsub(D, SP1, D); let sum = 0; C.fill(0);
     for (let i = 0; i < P.N; i++) { const t = i <= P.SR ? w.trunk : i <= P.WR ? w.arms : w.legs, u = f[i]; for (let k = 0; k < 3; k++) u[k] = t * (150 * (aim[i][k] - SA1[k] - x[i][k] + SP1[k]) - (6 / STEP) * (x[i][k] - o[i][k] - D[k])); vmad(C, C, u, MASS[i]); sum += MASS[i]; }
     vmul(C, C, 1 / sum); C[0] -= w.home * (w.to[0] - SP1[0]); C[2] -= w.home * (w.to[2] - SP1[2]); for (let i = 0; i < P.N; i++) vsub(f[i], f[i], C);
+  }
+  /** `was`: heights at the start of the step. A joint that is put right turns the trunk against the limb, and that must not sit him up either. */
+  private sink(limp: boolean, h: number): void {
+    const { x, o, was } = this, k = this.rig.k, down = limp && x[P.UP][1] < 0.75 * k;
+    for (let i = 0; i < P.N; i++) { if (i > P.UP && (i < P.EL ? !down : i < P.KL ? !down : !this.slack)) continue; const top = was[i] + (i < P.EL ? (limp ? 0.25 : 0.4) : was[i] > 0.34 * k ? 0 : i < P.KL ? 1.1 : 0.7) * h; if (x[i][1] > top) { x[i][1] = top; o[i][1] = i < P.EL ? top : Math.max(o[i][1], top); } }
   }
   /** Middle of the hips, and the line of his back from there, flat on the canvas. */
   private spine(p: Vec, a: Vec): void { const x = this.x; vlerp(p, x[P.HL], x[P.HR], 0.5); vsub(a, x[P.UP], p); a[1] = 0; if (norm(a) < 1e-4) a.fill(0); }
@@ -109,6 +113,7 @@ export class Ragdoll {
     vcopy(JD, J0); vcopy(JG, JF); if (!socket(arm, JD, JG, e, Math.atan2(n, cb) * R2D, 0.4)) return; perp(JF, JD); const c = Math.max(0, JF[0] * JG[0] + JF[1] * JG[1] + JF[2] * JG[2]), q = cb > 0 ? n * c : n; for (let i = 0; i < 3; i++) JU[i] = JD[i] * cb + JG[i] * q; if (norm(JU) < 1e-4) return;
     vsub(C, JD, J0); vsub(D, JU, J1); const far = Math.max(len(C), len(D)), t = Math.min(1, (this.slack ? most * (0.12 + 0.28 * this.live) : most) / Math.max(1e-9, far)); vmad(JD, J0, C, t); norm(JD); vmad(JU, J1, D, t); norm(JU); cross(C, J0, JD); cross(D, J1, JU); vmad(C, C, D, 0.5);
     const w = (o: Vec, v: Vec): Vec => vset(o, X[0] * v[0] + Y[0] * v[1] + Z[0] * v[2], X[1] * v[0] + Y[1] * v[1] + Z[1] * v[2], X[2] * v[0] + Y[2] * v[1] + Z[2] * v[2]); w(E, C); w(C, vsub(C, JD, J0)); w(D, vsub(D, JU, J1)); const mv = (i: number, by: Vec, k: number): void => { for (let j = 0; j < 3; j++) { const d = Math.round(by[j] * k * 1e7) / 1e7; x[i][j] += d; this.o[i][j] += d; } };
+    if (share > 0 && this.slack) { let up = 0; for (const i of TRUNK) { if (i === a) continue; vsub(B, x[i], A0); up -= (E[2] * B[0] - E[0] * B[2]) * MASS[i]; } if (up > 0) share = 0; } /* a limb does not sit him up */
     mv(m, C, L * (1 - share)); vmul(A, C, L); vmad(A, A, D, l2); mv(z, A, 1 - share); if (!arm) mv(P.TL + s, A, 1 - share);
     if (share > 0 && this.slack) E[1] = 0; /* he rolls over it; it does not wheel him round on the canvas */
     if (share > 0) for (const i of TRUNK) { if (i === a) continue; vsub(B, x[i], A0); cross(D, E, B); mv(i, D, -share); }
