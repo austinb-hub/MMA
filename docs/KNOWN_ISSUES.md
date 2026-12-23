@@ -71,7 +71,6 @@ Numbers are from `tools/probe` and `tools/assets/fight.ts audit` on 22 December.
 
 ### Combat
 Phase 3 fixed the knockdown rate, the duck, the feint whoosh, `Stumble`, `Sprawl` and clean-miss events (see `docs/QA_LOG.md`). Still open:
-- Checks, parries and catches are still about 3% of contacts between CPUs. They pay now, and scripted players land them, but the CPU rarely gets the timing.
 - Walking a man down with hooks (`fenceTrap` in `tools/probe/exploits.ts`) wins 47% against a contender, more than any other single idea. It is a real style, but it needs no skill. Repeated body kicks win 40%.
 - Kicks at the very end of their range still reach up to about 26 cm further than the leg (was 38), jabs thrown while backing up up to 22 cm. The renderer steps the man in.
 - A head kick takes 4 ticks to show. The other commands measured show within 2.
@@ -140,3 +139,11 @@ Ranges, sources and method: `docs/ANIMATION.md`, "Joints" and "From one thing to
 - Fighters live in one browser. Clearing its data deletes them; the code is the only backup. Names are checked against a short list of slurs; whoever wants to offend will find a way.
 - Own fighters have no win and loss record ("debut").
 - A saved fighter made under older prices may have to be changed before he can fight. The list says so.
+## The computer opponent learns (December 2026)
+Tables: `docs/AI.md`. All people are scripts; nobody has played it.
+- Mixing does not beat every single habit yet. Contender: the plain one-two wins 64% against 56% for the mixer, walking in swinging 46%. Regional learns slowly, and walking in (90%), circling (94%) and the one-two (81%) do as well as mixing (88%). Champion: mixing (43%) is ahead of everything, walking in (36%) is within the error.
+- Walking in swinging still lands more in minute three (48 to 52%) than in minute one: guards and lungs give out before he does. He wins far less with it than before (79 to 46%, 76 to 36%).
+- Low kicks: he is checked more but lands about the same share per minute from the first minute on, because most of the learning is over within ten kicks.
+- Fighter balance moved: Kobakhia 34%, Obiora-Lund 63%. Fewer knockouts between computers.
+- A normal person at champion is stopped in 35 of 48 fights, after 3.3 of 6 minutes on average.
+- It still never switches stance by choice.
