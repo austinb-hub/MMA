@@ -6,7 +6,8 @@
  */
 import type { FallState } from '../../shared/state';
 import { Region } from '../../shared/ids';
-import { type FallStyle, fallStyle, landsAway } from '../../sim/combat/falling';
+import { CAGE_NORMALS_X, CAGE_NORMALS_Z } from '../../sim/cage';
+import { type FallStyle, behind, fallStyle, landsAway } from '../../sim/combat/falling';
 import { type Vec, mix, norm, qrot, qrotInv, sat, smooth, v3, vadd, vcopy, vlerp, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
 import { CURL, type Goals, L_QW, THUMB, lo } from './goals';
@@ -27,7 +28,8 @@ export class Fall {
     const sn = Math.sin(f.yaw), cs = Math.cos(f.yaw), side = f.dx * cs - f.dz * sn, dice = f.seed, more = (f.seed * 7.31) % 1; this.how = fallStyle(f); const d = landsAway(f); vset(this.lands, round(f.x + f.dx * d), 0, round(f.z + f.dz * d));
     this.spin = this.how === 'spin' ? -Math.sign(side) * (4 + 3 * more) : this.how === 'stiff' ? 0 : -side * 2.5 + (more - 0.5) * 1.5;
     // which way whatever is still up goes over when he is down: forward, the way he was turned, or the way the blow went
-    const a = this.how === 'face' ? f.yaw + (more - 0.5) * 1.1 : Math.atan2(f.dx, f.dz) + (dice - 0.5) * 1.6; vset(this.tip, round(Math.sin(a)), 0, round(Math.cos(a))); for (const q of this.solids) for (const v of [q.a, q.b]) for (let i = 0; i < 3; i++) v[i] = round(v[i]); this.rewind();
+    const a = this.how === 'face' ? f.yaw + (more - 0.5) * 1.1 : Math.atan2(f.dx, f.dz) + (dice - 0.5) * 1.6; vset(this.tip, round(Math.sin(a)), 0, round(Math.cos(a))); const w = behind(f); if (w.room < 1.5) { const n = w.side, e = Math.abs(f.dx * CAGE_NORMALS_Z[n] - f.dz * CAGE_NORMALS_X[n]) > 0.15 ? Math.sign(f.dx * CAGE_NORMALS_Z[n] - f.dz * CAGE_NORMALS_X[n]) : dice < 0.5 ? 1 : -1; vset(this.tip, round(e * CAGE_NORMALS_Z[n]), 0, round(-e * CAGE_NORMALS_X[n])); } // with his back to the fence he goes over along it
+    for (const q of this.solids) for (const v of [q.a, q.b]) for (let i = 0; i < 3; i++) v[i] = round(v[i]); this.rewind();
   }
   private rewind(): void { this.n = 0; this.doll.start(this.start, this.push, this.atHead ? 1 : 0, this.spin, this.how === 'stiff'); this.keep(); }
   private keep(): void { for (let i = 0; i < MASSES; i++) vcopy(this.prev[i], this.doll.x[i]); for (let i = 0; i < 4; i++) vcopy(this.poleWas[i], this.doll.pole[i]); }
