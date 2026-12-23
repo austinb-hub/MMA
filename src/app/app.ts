@@ -1,8 +1,8 @@
 /** The shell: which screen is showing, who owns the GPU and the sound, and how a fight starts and ends. */
 import { InputManager, learnKeyboardLayout, type NavIntent } from '../input';
 import { EIGHT, ROSTER, fightersIn } from '../data/roster';
-import { CUSTOM_TEXT, freshSpec, type CustomSpec } from '../shared/custom';
-import { WeightClass } from '../shared/ids';
+import { freshSpec, type CustomSpec } from '../shared/custom';
+import { Finish, WeightClass } from '../shared/ids';
 import type { LobbyClient, LobbyError, LobbyView } from '../shared/lobby';
 import type { MatchRenderer, Quality, StudioView } from '../shared/renderer';
 import type { MatchSession } from '../shared/session';
@@ -25,6 +25,7 @@ import { selectScreen, type SelectModel, type SelectScreen } from '../ui/screens
 import { pick } from '../ui/parts';
 import { cpuChoices, loadingScreen, settingsScreen, touchScreen, type CpuSetup } from '../ui/screens/simple';
 import { titleScreen } from '../ui/screens/title';
+import { whyNot } from '../ui/whyNot';
 import { SITE, makeAudio, makeLobby, makeStudio, warmLobby, warmStudio, makeRenderer, type GameAudio } from './deps';
 import type { Own, Stable } from './stable';
 import { FightRunner } from './fight';
@@ -40,6 +41,7 @@ const LOBBY_TEXT: Record<LobbyError, string> = {
   'room-full': 'That room already has two people in it.',
   'server-unreachable': 'The game server did not answer. Check your connection and try again.',
   'version-mismatch': 'A newer version of the game is out. Reload the page to get it.',
+  'friend-version': 'Your friend’s page is an older version of the game. They have to reload it, and can then walk straight in.',
   'kicked-idle': 'The room closed because nothing happened for a while.',
   'opponent-left': 'Your friend left the room.',
   'bad-fighter': 'Your friend’s game sent a fighter that is not allowed. One of you may have an older or a changed version: both reload the page.',
@@ -53,6 +55,8 @@ const PEER_TEXT: Partial<Record<LobbyError, string>> = {
   'server-unreachable': 'Your friend did not answer. The room is open only while their game is: ask them to keep the tab open, or to send you a new link.',
   'room-not-found': 'That room does not exist any more. Ask your friend for a new link.',
 };
+/** Two pages of different age, and the old one is not this one. */
+const FRIEND_OLD = 'Your friend’s page is an older version of the game than yours. Ask them to reload it (F5). The room stays open, so you can then press Try again.', HOST_OLD = 'Your friend has a newer version of the game. Reload this page (F5): your room stays open, and they can walk straight in.';
 const TIPS = [
   'Straight punches start faster than round ones. Lead with the jab and finish with the hook.',
   'A kick thrown at someone who has already stepped in is a takedown waiting to happen.',
@@ -61,6 +65,8 @@ const TIPS = [
   'A missed power shot costs more breath than two that land.',
   'In a submission, squeezing into a covered grip loosens it. Move first, then squeeze.',
 ];
+/** What this build is called: the page names it, so a page that names another one is another version. */
+const ME = /[^/]+$/.exec(new URL(import.meta.url).pathname)?.[0] ?? '-';
 const pickOne = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
 const newSeed = (): number => (Math.random() * 0xffffffff) >>> 0;
 
@@ -69,6 +75,7 @@ const LEARNED = 'headkicked.learned.v1';
 function learned(now?: Learned): Learned | null {
   try { if (now) localStorage.setItem(LEARNED, JSON.stringify(now)); return JSON.parse(localStorage.getItem(LEARNED) ?? 'null') as Learned | null; } catch { return now ?? null; }
 }
+const forget = (): void => { try { localStorage.removeItem(LEARNED); } catch { /* private mode: there is nothing */ } };
 interface FightExtras { tags?: [string, string]; /** What the corner has noticed about how the other man reads you. */ advice?: () => string | null; onOver(final: MatchState): void; quit(): void; overlay?: (el: HTMLElement) => { frame?(s: MatchState, events: SimEvent[], dt: number): void; dispose?(): void; menu?: [string, () => void][]; settings?: () => HTMLElement }; practice?: boolean; /** Overrides the player's setting: a lesson shows its own keys. */ hints?: HintLevel }
 
 const FOUGHT = 'headkicked.fought.v1', LAST_CPU = 'headkicked.cpu.v1';
@@ -90,6 +97,8 @@ interface Stage { canvas: HTMLCanvasElement; renderer: MatchRenderer; fighters: 
 export class App {
   private readonly input = new InputManager();
   private settings: Settings = loadSettings();
+  /** What the computer remembers, for the settings. A fight that is going on when he asks it to forget leaves nothing behind either. */
+  private forgets = 0; private readonly memory = { any: () => learned() !== null, clear: () => { this.forgets++; forget(); } };
   private screen: Screen | null = null;
   private pauseEl: HTMLElement | null = null;
   private audio: GameAudio | null = null;
@@ -125,7 +134,7 @@ export class App {
     this.root.append(this.layer, this.toast);
     this.applyMotion();
     void learnKeyboardLayout();
-    { const c = this.graphics.read(); this.report.add('page opened', { at: new Date().toISOString(), build: /[^/]+$/.exec(new URL(import.meta.url).pathname)?.[0] ?? '-', card: c.name, ok: c.ok, chosen: this.settings.picture, memory: this.graphics.memory }); }
+    { const c = this.graphics.read(); this.report.add('page opened', { at: new Date().toISOString(), build: ME, card: c.name, ok: c.ok, chosen: this.settings.picture, memory: this.graphics.memory }); }
     this.input.onNav = (n, r) => this.nav(n, r);
     addEventListener('resize', () => this.resize());
     // Dragging the window to a screen with another pixel density does not count as a resize everywhere.
@@ -191,8 +200,10 @@ export class App {
   private say(text: string): void { this.toast.textContent = text; this.toast.hidden = false; clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => { this.toast.hidden = true; }, 6000); }
 
   private nav(n: NavIntent, repeat: boolean): boolean {
-    const root = this.pauseEl ?? this.screen?.el;
-    if (!root) return false;
+    const page = this.pauseEl ?? this.screen?.el;
+    if (!page) return false;
+    // A question laid over a page is all there is until it is answered.
+    const root = page.querySelector<HTMLElement>('[role=dialog]:not([hidden])') ?? page;
     if (n === 'pause' && !this.pauseEl) return this.screen?.nav?.(n, repeat) ?? false;
     if (n === 'pause' || n === 'back') {
       if (repeat) return true;
@@ -201,7 +212,7 @@ export class App {
       this.audio?.ui('back'); b.click(); return true;
     }
     if (this.input.fighting) return false;
-    if (!this.pauseEl && this.screen?.nav?.(n, repeat)) return true;
+    if (!this.pauseEl && root === page && this.screen?.nav?.(n, repeat)) return true;
     if (n === 'confirm') {
       const e = document.activeElement;
       if (repeat || !(e instanceof HTMLElement) || !root.contains(e)) return false;
@@ -210,7 +221,7 @@ export class App {
       this.audio?.ui('confirm'); e.click(); return true;
     }
     if (n === 'tabPrev' || n === 'tabNext') return false;
-    if (adjust(n)) return true;
+    if (adjust(n, repeat)) return true;
     if (moveFocus(root, n)) { if (!repeat) this.audio?.ui('move'); return true; }
     // Nothing further that way: long pages scroll instead.
     if (n === 'up' || n === 'down') { root.scrollBy({ top: (n === 'down' ? 1 : -1) * innerHeight * 0.25 }); return true; }
@@ -223,6 +234,8 @@ export class App {
   /** The fighters saved here. What they are made of is only fetched when there are any, or somebody wants to make one. */
   private stable: Stable | null = null;
   private async mine(): Promise<Stable> { if (!this.stable) { const { Stable: S } = await import('./stable'); let box: Storage | null = null; try { box = localStorage; } catch { /* private mode */ } this.stable ??= new S(box); } return this.stable; }
+  /** Whom he last asked the room for. */
+  private tried: Own | undefined;
   private get own(): readonly Own[] { return this.stable?.list ?? []; }
   /** Whom he fought with last, if that man is still around and allowed. */
   private get me(): number { const i = this.cpu.fighter, o = this.stable?.at(i); return ROSTER[i] && (!o || !o.wrong) ? i : -1; }
@@ -235,14 +248,14 @@ export class App {
   private closeBench(): void { const b = this.bench; this.bench = null; if (b) void b.view.then((v) => v.dispose(), () => {}); }
   private async workshop(notice = ''): Promise<void> {
     const trip = this.trip, [{ stableScreen }, st] = await Promise.all([import('../ui/screens/stable'), this.mine()]); if (trip !== this.trip) return; st.read();
-    this.show(stableScreen(st, { edit: (s, n) => void this.make(s, n), fight: (o) => { this.remember({ fighter: o.index }); this.cpuSetup(); }, back: () => this.title() }, notice), false, true);
+    this.show(stableScreen(st, { units: this.settings.units, edit: (s, n) => void this.make(s, n), fight: (o) => { this.remember({ fighter: o.index }); this.cpuSetup(); }, back: () => this.title() }, notice), false, true);
     // On a card nobody has seen draw a fight yet, a second picture is not opened on the quiet.
     if (this.bench) return; if ((this.graphics.unproven && !this.debug.gfx) || this.graphics.weary) { warmStudio(); return; }
     const here = this.trip; setTimeout(() => { if (here === this.trip) void this.openBench().view.then((v) => v.show(Object.assign(freshSpec(), this.own[0]?.spec)), () => {}); }, 350);
   }
   private async make(s: CustomSpec, n: number): Promise<void> {
     const trip = this.trip, [{ creatorScreen }, st] = await Promise.all([import('../ui/screens/creator'), this.mine(), this.preview.release()]); if (trip !== this.trip) return;
-    this.show(creatorScreen(s, n < 0, { studio: () => this.openBench(), dpr: () => this.dpr(), gap: this.debug.drawGap, back: () => void this.workshop(), save: (x) => { const o = st.save(x, n); if (!o) { this.say('There is no room for more. Delete somebody first.'); return; } n = o.n; this.remember({ fighter: o.index }); this.say(st.saved ? `${`${x.first} ${x.last}`.trim()} is saved.` : 'This browser does not let the game keep anything. Get his code before you close the page.'); } }), false, true);
+    this.show(creatorScreen(s, n < 0, { studio: () => this.openBench(), dpr: () => this.dpr(), gap: this.debug.drawGap, back: () => void this.workshop(), save: (x) => { const o = st.save(x, n); if (!o) { this.say('You have as many fighters as there is room for. Delete one first.'); return; } n = o.n; this.remember({ fighter: o.index }); this.say(st.saved ? `${`${x.first} ${x.last}`.trim()}${o.tag} is saved.` : 'This browser does not let the game save anything. Copy his code in My fighters before you close the page.'); } }), false, true);
   }
   private title(notice?: string): void {
     this.closeRoom();
@@ -251,7 +264,7 @@ export class App {
     this.show(titleScreen({
       now: () => this.fightNow(), friend: () => this.friend(), make: () => void this.workshop(), cpu: () => this.cpuSetup(), code: () => this.enterCode(), lessons: () => void this.lessons(), practice: () => void this.gym(),
       controls: () => this.show(controlsScreen(this.input, () => this.title())),
-      settings: () => this.show(this.preview.beside(settingsScreen(this.settings, (p) => this.change(p), () => this.title(), () => this.report.copy()), this.face)),
+      settings: () => this.show(this.preview.beside(settingsScreen(this.settings, (p) => this.change(p), () => this.title(), () => this.report.copy(), this.memory), this.face)),
     }, this.preview, [a, b], notice, this.newcomer()));
   }
   /** Has never finished a lesson or a fight here. */
@@ -380,7 +393,7 @@ export class App {
         ...(extra?.menu ?? []).map(([t, f]) => button(t, () => { resume(); f(); })),
         ...(extra?.settings ? [extra.settings()] : []),
         button('Controls', () => sub((b) => controlsScreen(this.input, b))),
-        button('Settings', () => sub((b) => settingsScreen(this.settings, (p) => this.change(p), b, () => this.report.copy()))),
+        button('Settings', () => sub((b) => settingsScreen(this.settings, (p) => this.change(p), b, () => this.report.copy(), this.memory))),
         button(online ? 'Forfeit the fight' : x.practice ? 'Leave the gym' : 'Leave the fight', () => { if (!online) { x.quit(); return; } inner('Forfeit?', [h('p', {}, 'Your opponent gets the win.'), button('Keep fighting', resume, { class: 'main', data: { back: 1 } }), button('Forfeit', () => { resume(); this.lobby?.forfeit(); })]); }),
       ]);
       const over = h('div', { class: 'overlay', role: 'dialog', 'aria-label': 'Paused' }, box);
@@ -399,12 +412,15 @@ export class App {
     this.input.setFighting(true);
   }
 
+  /** The record of one of his own. A fight that was called off counts for nobody. */
+  private fought(i: number, final: MatchState, me: 0 | 1): void { const own = this.stable?.byCode(ROSTER[i]?.code) ?? this.stable?.at(i); if (own && (final.winner >= 0 || final.finish === Finish.Draw)) this.stable!.fought(own, final.winner < 0 ? 0 : final.winner === me ? 1 : -1); }
   /** Pictures of both men after the fight. Nothing draws the cage behind the results, so each is taken with a frame of its own. */
   private stills(final: MatchState, me: 0 | 1): Photograph { return (...a) => { const r = this.stage?.renderer; r?.portrait?.(...a); r?.frame({ prev: final, curr: final, alpha: 1 }, [], 1 / 600, me); }; }
   private async cpuFight(f: [number, number], seed: number, o: { auto?: boolean; intro?: boolean; speed?: number; /** False: a stranger, so that a fight can be repeated exactly. */ known?: boolean } = {}): Promise<void> {
-    const known = !o.auto && o.known !== false; let other: Cpu | null = null;
+    const known = !o.auto && o.known !== false; let other: Cpu | null = null, since = this.forgets;
     const config: MatchConfig = { seed, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: this.cpu.rounds, roundSeconds: this.cpu.roundSeconds, intro: o.intro ?? true };
     const make = (): MatchSession => {
+      since = this.forgets;
       const red = other = createCpu(1, this.cpu.level, seed ^ 0x5bd1e995, known ? learned() : null);
       const blue = o.auto ? createCpu(0, this.cpu.level, seed) : null;
       const session = new LocalSession(config, { opponent: (s) => red.think(s), speed: o.speed, self: blue ? (s) => blue.think(s) : undefined });
@@ -414,7 +430,7 @@ export class App {
       quit: () => this.title(),
       advice: known ? () => other?.insight().find((i) => i.sure > 0.5)?.text ?? null : undefined,
       onOver: (final) => {
-        if (known && other) learned(other.remember());
+        if (known && other && since === this.forgets) learned(other.remember()); if (!o.auto) this.fought(f[0], final, 0);
         const m: ResultsModel = { rematch: 'Rematch', status: '' };
         this.show(resultsScreen(final, { rematch: () => void this.cpuFight(f, newSeed(), o), select: () => this.cpuSetup(), leave: () => this.title() }, m, 'Main menu', this.stills(final, 0)), true);
       },
@@ -459,7 +475,7 @@ export class App {
     try {
       lobby = await makeLobby(this.peer, this.debug.probe);
       this.lobby = lobby;
-      this.lobbyOff = [lobby.on('view', (v) => this.onView(v)), lobby.on('match', (m) => this.onMatch(m)), lobby.on('error', (e) => this.onLobbyError(e)), lobby.on('refused', (w) => this.say(CUSTOM_TEXT[w])),
+      this.lobbyOff = [lobby.on('view', (v) => this.onView(v)), lobby.on('match', (m) => this.onMatch(m)), lobby.on('error', (e) => this.onLobbyError(e)), lobby.on('refused', (w) => this.say(whyNot(w, this.tried, this.view?.weightClass, this.settings.units))),
         lobby.on('waking', () => { if (trip === this.trip) s.busy(this.peer ? 'Still looking. This can take half a minute, and your friend has to keep their game open.' : 'Waking the server up. It sleeps while nobody is playing and needs up to a minute.'); })];
       const v = await how(lobby);
       if (trip !== this.trip && this.lobby !== lobby) { lobby.leave(); return; }
@@ -471,6 +487,7 @@ export class App {
       if (trip !== this.trip) return;
       const code = (e as { code?: LobbyError }).code;
       if (!code) console.error(e);
+      if (code === 'version-mismatch' && this.peer && await this.outdated() === false) { if (trip === this.trip) s.error(FRIEND_OLD, retry, () => this.enterCode()); return; }
       if (code === 'version-mismatch' || (!code && !lobby && await this.served())) { if (this.renew()) return; s.error(this.lobbyText('version-mismatch'), retry); return; }
       s.error(this.lobbyText(code ?? 'server-unreachable'), retry, () => this.enterCode());
     }
@@ -482,11 +499,12 @@ export class App {
    * game. Every build has a name of its own; if the page out there no longer names ours, fetch it and start again.
    */
   private async newest(): Promise<void> {
-    if (!SITE) return; const mine = /[^/]+$/.exec(new URL(import.meta.url).pathname)?.[0] ?? '', here = this.trip;
-    try {
-      const page = await fetch(`${import.meta.env.BASE_URL}?${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')); if (!page.includes('/assets/') || page.includes(mine)) return;
-      await fetch(location.href, { cache: 'reload' }); this.report.add('newer version found', { old: mine }); if (this.trip <= here + 1 && !this.stage && !this.lobby) this.renew();
-    } catch { /* no line: what we have is good enough */ }
+    if (!SITE) return; const here = this.trip; if (!await this.outdated()) return;
+    try { await fetch(location.href, { cache: 'reload' }); this.report.add('newer version found', { old: ME }); if (this.trip <= here + 1 && !this.stage && !this.lobby) this.renew(); } catch { /* no line: what we have is good enough */ }
+  }
+  /** Is there a newer page out there than this one? Null: nobody can say. */
+  private async outdated(): Promise<boolean | null> {
+    try { const page = await fetch(`${import.meta.env.BASE_URL}?${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')); return page.includes('/assets/') ? !page.includes(ME) : null; } catch { return null; }
   }
   /** Load the new version, once: if that did not help, the player should read why instead of watching a page reload for ever. */
   private renew(): boolean {
@@ -507,6 +525,8 @@ export class App {
   }
   private onLobbyError(e: LobbyError): void {
     if (e === 'path-blocked') { this.say(this.lobbyText(e)); return; }
+    // Somebody with another version is at the door. The room is kept in this tab, so if this page is the old one, loading the new one is all it takes.
+    if (e === 'friend-version') { const trip = this.trip; void this.outdated().then((old) => { if (trip !== this.trip) return; if (old && this.online?.kind === 'lobby' && this.renew()) return; this.say(old ? HOST_OLD : this.lobbyText(e)); }); return; }
     if (e === 'opponent-left') {
       // Without a server the room was in his browser. Whoever is looking at a result can go on looking at it.
       if (this.peer && this.view?.you === 1 && this.online?.kind !== 'results' && this.online?.kind !== 'fight') this.title(this.lobbyText(e)); else this.say(this.lobbyText(e));
@@ -537,7 +557,7 @@ export class App {
         if (cur?.kind === 'select') { cur.s.update(m); return; }
         const s = selectScreen(m, {
           weight: (weightClass) => this.lobby?.configure({ weightClass }),
-          choose: (i) => { if (!this.view || this.view.players[this.view.you]?.ready) return; const o = this.stable?.at(i); if (o) this.lobby?.pickCustom(o.code); else this.lobby?.pickFighter(i); },
+          choose: (i) => { if (!this.view || this.view.players[this.view.you]?.ready) return; const o = (this.tried = this.stable?.at(i)); if (o) this.lobby?.pickCustom(o.code); else this.lobby?.pickFighter(i); },
           confirm: () => { const me = this.view?.players[this.view.you]; if (me && me.fighter >= 0) this.lobby?.setReady(!me.ready); },
           back: () => this.title(),
         }, this.preview, h('div', { class: 'row choices' }, nameField(this.settings.name, (n) => this.rename(n))));
@@ -569,7 +589,7 @@ export class App {
     void this.fight(session.config.fighters, () => session, {
       tags: names, quit: () => this.title(),
       onOver: (final) => {
-        const v = this.view; if (!v) { this.title(); return; }
+        const v = this.view; this.fought(session.config.fighters[session.localIndex], final, session.localIndex); if (!v) { this.title(); return; }
         const s = resultsScreen(final, { rematch: () => this.lobby?.requestRematch(), select: () => this.lobby?.backToSelect(), leave: () => this.title() }, this.resultsModel(v), 'Leave room', this.stills(final, session.localIndex));
         this.online = { kind: 'results', s }; this.show(s, true);
         // The room may have moved on while the last seconds played out here.
