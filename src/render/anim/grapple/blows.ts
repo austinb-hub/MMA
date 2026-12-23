@@ -69,8 +69,8 @@ function around(o: Vec, opp: BodySolver, at: Spot, from: Vec, r: number, arm: nu
   const c = opp.caps.by[at.cap], R = c.r + r - 0.01; vlerp(o, c.a, c.b, at.u); vsub(C, o, from); const h = norm(C); vmul(N, C, -0.3); if (side) vadd(N, N, side); vadd(N, N, fore); if (perp(N, C) < 0.05) return skinAt(o, opp, at, from, r, side); const k = Math.max(-1, Math.min(1, (h * h + arm * arm - R * R) / (2 * Math.max(0.05, h) * arm))), q = h > arm + R ? 1 : h < arm - R ? Math.min(0.9, h / arm) : k, n = Math.sqrt(1 - q * q), far = Math.max(h - R, Math.min(arm, h + R)); for (let i = 0; i < 3; i++) o[i] = from[i] + (C[i] * q + N[i] * n) * far; return o;
 }
 /** Fists go for the ribs or the near thigh. An elbow or a knee lands exactly one upper arm or thigh from its joint, so it goes for the place that is that far away. */
-function choose(opp: BodySolver, zone: number, from: Vec, r: number, joint: number, side?: Vec): Spot {
-  let best = PLACES[zone][0], low = 9; for (const q of PLACES[zone]) { const d = len(vsub(A, skinAt(A, opp, q, from, r, side), from)), k = (joint ? Math.abs(d - joint) : d) + (q.cap === 'pelvis' ? 0.05 : q.cap === 'shoulders' ? 0.12 : 0); if (k < low) { low = k; best = q; } } return best;
+function choose(opp: BodySolver, zone: number, from: Vec, r: number, joint: number, /** nearer than this no fist can be thrown */ near: number, side?: Vec): Spot {
+  let best = PLACES[zone][0], low = 9; for (const q of PLACES[zone]) { const d = len(vsub(A, skinAt(A, opp, q, from, r, side), from)), k = (joint ? Math.abs(d - joint) : d < near ? 2 * near - d : d) + (q.cap === 'pelvis' ? 0.05 : q.cap === 'shoulders' ? 0.12 : 0); if (k < low) { low = k; best = q; } } return best;
 }
 const FEET: Spot[] = ['footL', 'footR'].map((cap) => ({ cap, u: 0.55 }));
 /** Whichever foot is under the point the simulation aims at. */
@@ -106,8 +106,11 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
   const cock = smooth(-1, -0.42, tau) * (1 - smooth(0.3, 1, tau)), c = smooth(-0.56, -0.02, tau) * (1 - smooth(0.04, 0.62, tau)), up = g.chestQ, base = leg ? g.pelvisQ : g.chestQ;
   // trunk: wound the other way first, then turned and dropped onto the blow
   const root = P.P[l.root], from = v3(), place = (o: Vec, q: readonly number[]): Vec => { vset(o, e * q[0], q[1], q[2]); return qrot(o, base, o); }; if (b.on) place(from, b.on); const side = b.on ? from : undefined, tr = this.tr[limb], fresh = tr.strike !== a.strike || v.t < tr.t - 0.5;
-  if (fresh) tr.at = b.foot ? stepped(opp, v) : choose(opp, d.zone, root, RADIUS[b.tip], b.fold ? l.a : 0, side); // picked as it starts and kept, or the blow would wander over him
-  const ahead0 = v3(); place(ahead0, [0, 0.1, 0.8]); const elbow = b.tip === 'elbow' && tr.at.cap === 'head', spot = (): Vec => (elbow ? around(T, opp, tr.at, root, RADIUS[b.tip], l.a, ahead0, side) : skinAt(T, opp, tr.at, root, RADIUS[b.tip], side)); spot(); vsub(D, T, root); norm(D);
+  if (fresh) tr.at = b.foot ? stepped(opp, v) : choose(opp, d.zone, root, RADIUS[b.tip], b.fold ? l.a : 0, leg ? 0 : L * 0.6, side); // picked as it starts and kept, or the blow would wander over him
+  const ahead0 = v3(); place(ahead0, [0, 0.1, 0.8]); const elbow = b.tip === 'elbow' && tr.at.cap === 'head', spot = (): Vec => {
+    if (elbow) return around(T, opp, tr.at, root, RADIUS[b.tip], l.a, ahead0, side); skinAt(T, opp, tr.at, root, RADIUS[b.tip], side); if (leg || tr.at.cap !== 'head') return T;
+    const far = len(vsub(C, T, root)), least = L * 0.58, r = far - least, arm = least + (r + Math.sqrt(r * r + 0.0036)) / 2; return r > 0.12 ? T : around(T, opp, tr.at, root, RADIUS[b.tip], arm, ahead0, side); // a head at his own shoulder is hit round the side: a fist cannot be thrown at what is nearer than a bent arm
+  }; spot(); vsub(D, T, root); norm(D);
   vset(A, 0, 1, 0); qrot(A, up, A); qaxis(Q, A[0], A[1], A[2], -e * (b.turn * c - 0.22 * Math.sign(b.turn || 1) * cock * (1 - c))); qmul(g.chestQ, Q, g.chestQ);
   cross(A, vset(C, 0, 1, 0), D); if (!floor || Math.abs(D[1]) > 0.97) { vset(A, 1, 0, 0); qrot(A, g.chestQ, A); } if (norm(A) > 0.1) { qaxis(Q, A[0], A[1], A[2], b.drop * c - 0.1 * cock * (1 - c) * (b.drop > 0 ? 1 : 0)); qmul(g.chestQ, Q, g.chestQ); }
   S0.trunk(g); clear(); this.home(f, dt, limb); const local = (o: Vec, p: Vec): void => { vsub(o, p, root); qrotInv(o, base, vcopy(X, o)); };
@@ -128,7 +131,7 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
     place(C, b.chamber); vmul(C, C, L); vadd(C, C, root); if (leg && C[1] < 0.08) C[1] = 0.08;
     // from the grip to the chamber by way of the space in front of him, wherever the grip was
     place(W, leg ? [0.25, -0.8, 0.3] : [0.3, -0.3, 0.5]); vmul(W, W, L); vadd(W, W, root); ahead(VIA, limb, base); swing(W1, H, W, root, cock, VIA); swing(W2, W, C, root, cock, VIA); swing(C, W1, W2, root, cock, VIA); swing(g.pos[limb], C, A, root, c, VIA);
-    place(F, b.pole); norm(F); vlerp(g.pole[limb], K, F, cock); if (ease) vcopy(U, eased); vlerp(g.pole[limb], g.pole[limb], U, c); norm(g.pole[limb]);
+    place(F, b.pole); norm(F); vlerp(g.pole[limb], K, F, cock); norm(g.pole[limb]); if (ease) vcopy(U, eased); place(Y, leg ? [0.3, 0.1, 1] : [0.45, -0.6, 0.66]); vcopy(X, g.pole[limb]); norm(U); between(g.pole[limb], X, U, Y, c); // never through nothing: from out behind him to across his chest an elbow goes round by the front
     if (!leg && b.palm) { place(F, b.palm === 'in' ? [-1, 0, 0] : b.palm === 'up' ? [0, 0.6, -0.8] : [0, -1, -0.2]); vsub(Y, P.P[l.end], P.P[l.mid]); norm(Y); vcopy(X, Y); handFromPalm(Q, R, s, F, X); if (cock > 0.5) { g.q[s].set(Q); g.d[lo(s) + L_QW] = smooth(0.5, 0.9, cock); } }
     S0.loose[limb] = true; S0.through = tau < 0.35 && cock > 0.25 ? limb : -1; if (leg) S0.plant[s] = false; S0.limbs(g, opp.caps); let bent = false;
     if (c > 0.02) { // a socket that has run out: first the elbow or knee swings round the line to the target, then the trunk turns with the limb
