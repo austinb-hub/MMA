@@ -23,7 +23,9 @@ await section('keyboard', async () => {
   const d0 = await S(p, gap); await p.keyboard.down('KeyD'); await p.waitForTimeout(700); await p.keyboard.up('KeyD'); const d1 = await S(p, gap);
   ok(d1 < d0 - 0.2, `holding D closes the distance (${d0.toFixed(2)} to ${d1.toFixed(2)} m)`);
   const thrown = () => S(p, '(s) => s.fighters[0].stats.thrown'); let n0 = await thrown();
-  await p.waitForTimeout(400); n0 = await thrown(); await p.keyboard.press('KeyJ', { delay: 0 }); await p.waitForTimeout(700); ok((await thrown()) > n0, 'a zero-length tap still throws a jab');
+  await p.waitForTimeout(400); n0 = await thrown(); const at0 = await S(p, '(s) => s.tick'); await p.keyboard.press('KeyJ', { delay: 0 });
+  // 0.7 s on the fight's own clock (42 ticks): without a graphics card the first picture can stop the page, and the clock with it, for a second.
+  const jab = await p.waitForFunction(([n, t]) => { const s = window.headkicked?.view().curr; return s && (s.fighters[0].stats.thrown > n ? 'thrown' : s.tick > t + 42 ? 'nothing' : false); }, [n0, at0], { timeout: 20000, polling: 30 }).then((h) => h.jsonValue()); ok(jab === 'thrown', 'a zero-length tap still throws a jab');
   await p.keyboard.press('Escape'); await p.waitForTimeout(300); const t0 = await S(p, '(s) => s.tick'); await p.waitForTimeout(700); ok((await S(p, '(s) => s.tick')) === t0, 'Esc pauses the fight'); await shot(p, 'paused');
   await p.getByRole('button', { name: 'Controls' }).click(); await p.waitForTimeout(200); ok(await p.locator('.moves').count() === 1, 'controls open from the pause menu'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   ok(await p.getByRole('button', { name: 'Resume' }).count() === 1, 'Esc goes back to the pause menu'); await p.keyboard.press('Escape'); await p.waitForTimeout(600); ok((await S(p, '(s) => s.tick')) > t0, 'Esc again resumes');
