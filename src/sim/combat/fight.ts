@@ -417,10 +417,11 @@ export function stepHurt(s: MatchState, who: number, inp: InputFrame, emit: Emit
       if (f.action.kind === ActionKind.None && ((wants && f.body.stun < 0.62) || f.modeT > 420)) { f.mode = Mode.GettingUp; f.modeT = 0; f.buffer = 0; f.bufferT = 0; f.guard = 0; }
     }
   } else if (f.mode === Mode.GettingUp) {
-    const need = Math.round(50 * (1.25 - 0.4 * at.getUps * 0.01) * (1 + 0.5 * fatigueOf(f) + 0.35 * Math.max(legDamage(f, true), legDamage(f, false))) / (0.4 + 0.6 * WEIGHT_CLASSES[s.weightClass].getUp));
-    if (f.modeT >= need) { f.mode = Mode.Standing; f.modeT = 0; f.balance = 0.6; clearAction(f); }
+    if (f.modeT >= getUpTicks(f, s.weightClass)) { f.mode = Mode.Standing; f.modeT = 0; f.balance = 0.6; clearAction(f); }
   }
 }
+/** Ticks it takes him to get to his feet: tired, heavy and lame men take longer. */
+export const getUpTicks = (f: FighterState, weightClass: number): number => Math.round(50 * (1.25 - 0.4 * ROSTER[f.def].attr.getUps * 0.01) * (1 + 0.5 * fatigueOf(f) + 0.35 * Math.max(legDamage(f, true), legDamage(f, false))) / (0.4 + 0.6 * WEIGHT_CLASSES[weightClass].getUp));
 /** 0..1 how hard he is working this tick, for recovery. */
 export function effortOf(s: MatchState, who: number): number {
   const f = s.fighters[who], a = f.action, sp = Math.sqrt(f.vx * f.vx + f.vz * f.vz) / WEIGHT_CLASSES[s.weightClass].moveSpeed;

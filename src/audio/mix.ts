@@ -7,7 +7,7 @@ import { ActionKind, HitResult, MatchPhase, Mode, Pos, RefSignal, Region, Strike
 import type { MatchState, SimEvent } from '../shared/state';
 import { STRIKES } from '../sim/combat';
 import { ROSTER } from '../data/roster';
-import { FALL_TIME } from '../sim/combat/weight';
+import { fallTime } from '../sim/combat/weight';
 import { INTRO } from '../sim/match/timing';
 import { Cheer, Night } from '../sim/night';
 import { type Sound, TAKES } from './bank';
@@ -84,7 +84,7 @@ export class Mix {
       switch (e.type) {
         case 'contact': this.blow(e, at, side(e.victim), weightOf(curr.fighters[e.victim].def)); voices++; break;
         case 'knockdown': { // his weight is on the canvas well after the blow, and not all of it at once: a knee or the seat, then the back, then an arm that follows
-          const f = curr.fighters[e.who], big = weightOf(f.def), T = at + FALL_TIME; this.play('thud', { at: T - 0.1, gain: 0.3 * big, pan: side(e.who), rate: 0.9 / Math.sqrt(big) }); this.play('slam', { at: T, gain: 0.72 * Math.sqrt(big), pan: side(e.who), wet: 0.4, rate: 1.04 / Math.sqrt(big) ** 0.6 }); this.play('thud', { at: T + 0.004, gain: 0.55 * big, pan: side(e.who), wet: 0.3, rate: 0.72 }); this.play('tap', { at: T + 0.16, gain: 0.12, pan: side(e.who) }); this.play('rustle', { at: T + 0.02, gain: 0.2, pan: side(e.who) }); this.dip(T - 0.02, 0.6, 0.2); voices++; break; }
+          const f = curr.fighters[e.who], big = weightOf(f.def), T = at + fallTime(f); this.play('thud', { at: T - 0.1, gain: 0.3 * big, pan: side(e.who), rate: 0.9 / Math.sqrt(big) }); this.play('slam', { at: T, gain: 0.72 * Math.sqrt(big), pan: side(e.who), wet: 0.4, rate: 1.04 / Math.sqrt(big) ** 0.6 }); this.play('thud', { at: T + 0.004, gain: 0.55 * big, pan: side(e.who), wet: 0.3, rate: 0.72 }); this.play('tap', { at: T + 0.16, gain: 0.12, pan: side(e.who) }); this.play('rustle', { at: T + 0.02, gain: 0.2, pan: side(e.who) }); this.dip(T - 0.02, 0.6, 0.2); voices++; break; }
         case 'slam': { const big = (weightOf(a.def) + weightOf(b.def)) / 2; this.play('slam', { at, gain: 0.35 + 0.5 * Math.min(1.3, e.power), pan: side(e.who), wet: 0.42, rate: 1.03 / Math.sqrt(big) ** 0.6 }); this.play('thud', { at: at + 0.004, gain: (0.35 + 0.4 * e.power) * big, pan: side(e.who), wet: 0.3, rate: 0.72 }); } this.play('rustle', { at: at + 0.03, gain: 0.25 }); this.play('grunt', { at: at + 0.04, gain: 0.10, pan: side(e.who) }); this.dip(at, 0.55, 0.2); voices++; break;
         case 'fence': this.play('fence', { at, gain: 0.22 + 0.4 * Math.min(1.2, e.power), pan: side(e.who) * 1.3, wet: 0.28, rate: byWeight(curr.fighters[e.who].def, 1, 0.93) }); this.play('thud', { at, gain: 0.12 + 0.2 * e.power, pan: side(e.who) }); voices++; break;
         case 'grapple': if (e.outcome !== 'fail') this.play('rustle', { at, gain: e.outcome === 'start' ? 0.13 : 0.2, pan: side(e.who) * 0.5, wet: 0.12 }); break;

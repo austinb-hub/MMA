@@ -2,7 +2,7 @@
  * The referee is a person in the cage: he has to walk to where he can see, keep out of the way, and get
  * there before he can stop anything. He affects the fight only through signals, stand-ups and the wave-off.
  */
-import type { MatchState } from '../../shared/state';
+import type { FighterState, MatchState } from '../../shared/state';
 import { MatchPhase, Mode, Pos, RefSignal } from '../../shared/ids';
 import { CAGE_APOTHEM, DT, secs } from '../../shared/constants';
 import { TAU, angleDelta, approach, clamp, dcos, dsin, hypot2, yawTo } from '../../shared/math';
@@ -83,7 +83,7 @@ export function stepReferee(s: MatchState): void {
   if (stopping) {
     // Straight to the man who needs saving, not to a good view of him.
     const v = s.winner >= 0 ? s.fighters[1 - s.winner] : s.rules.worry[0] >= s.rules.worry[1] ? a : b;
-    move(s, v.x, v.z, 4.6, 16, 0.62);
+    if (v.mode === Mode.Unconscious && v.fall.out && !s.grapple.pos) beside(s, v); else move(s, v.x, v.z, 4.6, 16, 0.62);
     face(s, v.x, v.z, 0.35);
     return;
   }
@@ -101,6 +101,14 @@ export function stepReferee(s: MatchState): void {
   if (ref.signal !== RefSignal.None && ref.signal !== RefSignal.Watching && ref.t > secs(1.4)) signal(s, down ? RefSignal.Watching : RefSignal.None);
   else if (ref.signal === RefSignal.None && down) signal(s, RefSignal.Watching);
   else if (ref.signal === RefSignal.Watching && !down) signal(s, RefSignal.None);
+}
+/** A man who was knocked out lies along the way he fell. The referee goes to his side, the one he comes from, and does not stand on him. */
+function beside(s: MatchState, v: FighterState): void {
+  const ref = s.ref, l = hypot2(v.fall.dx, v.fall.dz); if (l < 0.05) { move(s, v.x, v.z, 4.6, 16, 0.8); return; }
+  const ux = v.fall.dx / l, uz = v.fall.dz / l, ox = ref.x - v.x, oz = ref.z - v.z, side = ox * uz - oz * ux < 0 ? -1 : 1, along = clamp(ox * ux + oz * uz, -0.25, 0.4);
+  move(s, v.x + ux * along + uz * side * 0.85, v.z + uz * along - ux * side * 0.85, 4.6, 16, 0.62);
+  const px = ref.x - v.x, pz = ref.z - v.z, off = Math.abs(px * uz - pz * ux), over = 0.6 - off; // his legs, or his head, come down where the referee is standing: he gets out of the way
+  if (over > 0 && Math.abs(px * ux + pz * uz) < 1.05) { const d = Math.min(over, 3 * DT) * side; ref.x += uz * d; ref.z -= ux * d; constrainToCage(ref, WALL); }
 }
 function face(s: MatchState, x: number, z: number, rate: number): void {
   s.ref.yaw += clamp(angleDelta(s.ref.yaw, yawTo(s.ref.x, s.ref.z, x, z)), -rate, rate);

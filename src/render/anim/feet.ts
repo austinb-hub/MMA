@@ -130,6 +130,8 @@ export class Feet {
   }
   /** The hip above this foot has no more room behind it: the foot cannot stay, whatever he is doing. */
   peel(i: number): void { const f = this.f[i], o = this.f[1 - i]; if (f.down && !f.held && !o.held && (o.down || o.t > o.dur * 0.6)) this.lift(i, 0.17, 0.03 * this.rig.k); }
+  /** A foot in the air is wanted on the canvas in `left` seconds. */
+  quick(i: number, left: number, dt: number): void { const f = this.f[i], rest = f.dur - f.t; if (!f.down && !f.held && rest > left) f.t += dt * (rest / left - 1); }
   /** Step to a chosen spot: the foot that carries a man into range as he strikes. Skims the canvas. */
   step(i: number, dx: number, dz: number, dur: number): boolean { const f = this.f[i], o = this.f[1 - i]; if (f.held || f.down && !o.down && !o.held && o.t < o.dur * 0.8 /* somebody has to stand */) return false; /* already in the air: this is where it goes instead */ if (this.next === i) { this.next = 1 - i; this.wait = 0; } dur = Math.max(dur, f.down ? 0.07 : 0.14) /* no leg is quicker */; this.sent = dur; this.lift(i, dur, Math.max(f.y, 0.022 * this.rig.k)); f.set = true; f.gx = f.x + dx; f.gz = f.z + dz; f.gyaw = f.yaw; return true; }
   /** A kick takes the foot from under him: it is off at once with the speed of the blow (`v` m/s along x, z, and up), swings, and is put down again (dx, dz) from where it stood. */

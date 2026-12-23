@@ -53,6 +53,10 @@ class Limb {
   rise(): boolean {
     let any = false; for (const p of this.parts) for (const q of [p.a, p.b]) { const d = p.r * (p.low ? 0.8 : 0.9) - 0.015 - q[1]; if (d <= 0) continue; any = true; vcopy(LOW, q); this.push(p, LOW, UP, d, true); this.lay(); } return any;
   }
+  /** Still in the canvas, and deeper than before anybody pushed: then he is not turned so far, whatever is in the way. True when hardly anything is left of the turn: it was the wrong way round. */
+  dry(): boolean {
+    const w = this.w, x = w[0], y = w[1], z = w[2], b = this.bend; for (let f = 0.75; f > -0.1; f -= 0.25) { let deep = 0; for (const p of this.parts) for (const [q, o] of [[p.a, p.a0], [p.b, p.b0]] as const) deep = Math.max(deep, Math.min(o[1], p.r * (p.low ? 0.8 : 0.9) - 0.015) - q[1]); if (deep < 0.02) return f < 0.3; w[0] = x * f; w[1] = y * f; w[2] = z * f; this.bend = b * f; this.lay(); } return true;
+  }
   /** Out along n by up to `d` metres. */
   push(part: Part, at: Vec, n: Vec, d: number, /** the canvas: a blow that is landing gives way to it like anything else */ hard = false): void { const o = ROW; this.reach(part, at, n, o, hard); if (o[3] > 0 && this.bend >= this.room || o[3] < 0 && this.bend <= -this.bend0 + 0.03) o[3] = 0; const g = Math.min(d, 0.06) / (o[0] * o[0] + o[1] * o[1] + o[2] * o[2] + o[3] * o[3] + 0.006); for (let k = 0; k < 3; k++) this.w[k] += o[k] * g; const m = len(this.w); if (m > MOST) for (let k = 0; k < 3; k++) this.w[k] *= MOST / m; this.bend = clampN(this.bend + o[3] * g, -this.bend0, this.room); }
   /** Put on the body what has been found, no faster than flesh is moved. */
@@ -85,7 +89,7 @@ class Trunk {
 }
 const FOOT = [v3(), v3()], KN = [v3(), v3()], FQ = [q4(), q4()];
 /** Parts of one man that lie against each other anyway. */
-const joined = (limb: number, part: number, c: string): boolean => (limb < 2 ? part === 0 || c === 'neck' && part === 1 : c === 'pelvis' || c === 'belly' && part === 0 || part === 0);
+const joined = (limb: number, part: number, c: string): boolean => (limb < 2 ? part === 0 : c === 'pelvis' || c === 'belly' && part === 0 || part === 0);
 /** Too far from each other whatever the nearest points are: middles further apart than both can reach. */
 const apart = (a: Vec, b: Vec, c: Vec, d: Vec, r: number): boolean => { const x = a[0] + b[0] - c[0] - d[0], y = a[1] + b[1] - c[1] - d[1], z = a[2] + b[2] - c[2] - d[2], u = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) + Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) + Math.abs(c[2] - d[2]) + 2 * r; return x * x + y * y + z * z > u * u; };
 interface Side { n: Vec; at: number; /** ticks he has been on the wrong side of it without a way back */ stuck: number }
@@ -99,7 +103,7 @@ export class Flesh {
   part(stands: readonly (readonly boolean[])[], lands: readonly ArrayLike<number>[], /** with what: see Limb.corner */ corner: readonly number[], /** men who are on the canvas: their limbs lie on it, not in it */ floor: readonly boolean[]): void {
     const L = this.l, T = this.t, N = this.near; this.now++; for (const s of this.S) s.caps.update();
     // trunks and heads first, for the limbs hang on them
-    N.length = 0; for (const t of T) t.begin(); const P0 = this.S[0].pose.P[0], P1 = this.S[1].pose.P[0], meet = Math.hypot(P0[0] - P1[0], P0[2] - P1[2]) < 2.4; if (meet) for (const c of T[0].caps) for (const e of T[1].caps) if (c.name !== 'neck' && e.name !== 'neck') N.push({ a: null, p: null, b: null, q: null, c, e, ta: 0, tb: 1, m: c.r + e.r - GIVE * 1.5, wa: 0.5, wb: 0.5, side: this.sideOf(c, e) });
+    N.length = 0; for (const t of T) t.begin(); const P0 = this.S[0].pose.P[0], P1 = this.S[1].pose.P[0], meet = Math.hypot(P0[0] - P1[0], P0[2] - P1[2]) < 2.4; if (meet) for (const c of T[0].caps) for (const e of T[1].caps) if ((c.name !== 'neck' || e.name === 'head') && (e.name !== 'neck' || c.name === 'head')) N.push({ a: null, p: null, b: null, q: null, c, e, ta: 0, tb: 1, m: c.r + e.r - GIVE * 1.5, wa: 0.5, wb: 0.5, side: this.sideOf(c, e) });
     for (let it = 0; it < 4; it++) for (const n of N) { const d = this.depth(n); if (d <= 0) continue; T[0].push(n.c === T[0].head, AT, NN, d, 0.5); T[0].lay(); for (let k = 0; k < 3; k++) NN[k] *= -1; T[1].push(n.e === T[1].head, BT, NN, d, 0.5); T[1].lay(); }
     // a head also turns away from an arm that is in it
     if (meet) for (let m = 0; m < 2; m++) for (let i = 0; i < 2; i++) for (const c of [this.S[1 - m].caps.by[i ? 'uarmR' : 'uarmL'], this.S[1 - m].caps.by[i ? 'farmR' : 'farmL']]) { const h = T[m].head; segSeg(HIT, h.a, h.b, c.a, c.b); const d = h.r + c.r - GIVE - HIT.d; if (d <= 0 || lands[1 - m][i] > 0.3) continue; for (let k = 0; k < 3; k++) AT[k] = h.a[k] + (h.b[k] - h.a[k]) * HIT.s; T[m].push(true, AT, HIT.n, d * 0.45, 0); T[m].lay(); }
@@ -114,6 +118,7 @@ export class Flesh {
     }
     const low = this.low; low.length = 0; for (let m = 0; m < 2; m++) if (floor[m]) for (const a of L[m]) if (!a.stands) low.push(a);
     if (N.length || low.length) for (let it = 0; it < ROUNDS; it++) { let any = false; for (const a of low) any = a.rise() || any; for (const n of N) { const d = this.depth(n); if (d <= 0) continue; any = true; if (n.wa > 0) { n.a!.push(n.p!, AT, NN, d * n.wa); n.a!.lay(); } if (n.b && n.wb > 0) { for (let k = 0; k < 3; k++) NN[k] *= -1; n.b.push(n.q!, BT, NN, d * n.wb); n.b.lay(); } } if (!any) break; }
+    for (const a of low) { for (let it = 0; it < 4 && a.rise(); it++); if (a.dry()) for (const p of a.parts) { this.sides.delete(p.cap); for (const t of this.sides.values()) t.delete(p.cap); } } // held between the other man and the canvas a limb is squeezed against him: flesh gives, the canvas does not
     for (const m of L) for (const x of m) x.finish(); for (const s of this.S) s.caps.update();
     // two men who stand on each other's feet shuffle off them
     for (const m of this.shove) for (const v of m) v.fill(0); if (meet) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (stands[0][i] || stands[1][j]) for (const [p, q] of [['foot', 'foot'], ['shin', 'foot'], ['foot', 'shin'], ['shin', 'shin']]) {
