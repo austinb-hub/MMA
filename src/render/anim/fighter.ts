@@ -130,7 +130,7 @@ export class FighterAnim {
   private finishHeld(v: FView, dt: number, key: number): void {
     const S = this.solver, R = this.rig, P = this.solver.pose, L = S.loose, W = this.wound, A1 = this.axis, w = this.inertia.rate, up = R.id.upper, jumped = key !== this.key; this.key = key; this.lastT = 0; let busy = false;
     const read = (h: HeldLimb, i: number, p: Pose, raw: boolean): void => { const arm = i < 2, l = arm ? R.arm[i] : R.leg[i - 2]; vsub(h.end, p.P[l.end], p.P[l.root]); vsub(h.knee, p.P[l.mid], p.P[l.root]); vcopy(A1, h.end); norm(A1); if (raw) S.kneeOf(h.knee, A1, i); else if (perp(h.knee, A1) < 0.004) vset(h.knee, 0, 0, 1); if (arm) { qrotInv(h.end, p.W[up], vcopy(BALL, h.end)); qrotInv(h.knee, p.W[up], vcopy(BALL, h.knee)); qrel(h.turn, raw ? S.fore[i] : p.W[l.mid], p.W[l.end]); } else qcopy(h.turn, p.W[l.end]); };
-    if (!this.holding) { this.holding = true; for (let i = 0; i < 4; i++) { W[i].clear(); read(W[i], i, this.last, false); W[i].update(w, dt, false, false, false, null); } }
+    if (!this.holding) { this.holding = true; if (this.lastDt > 0) this.inertia.seed(this.last, this.last2, dt); for (let i = 0; i < 4; i++) { W[i].clear(); read(W[i], i, this.last, false); W[i].update(w, dt, false, false, false, null); } }
     const walks = this.walks, changed = walks !== this.walked; this.walked = walks; if (changed && !walks) for (let i = 2; i < 4; i++) { W[i].clear(); read(W[i], i, this.last, false); W[i].update(w, dt, false, false, false, null); }
     for (let i = 0; i < 4; i++) {
       if (i > 1 && walks) { const q = this.seams[i]; vcopy(q.end, P.P[R.leg[i - 2].end]); S.kneeOf(q.knee, A1, i); qcopy(q.turn, P.W[R.leg[i - 2].end]); this.ballOf(q.end, i - 2, q.turn, 1); q.update(w, dt, jumped || changed, L[i], A1); continue; }
