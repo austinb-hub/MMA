@@ -114,6 +114,7 @@ export class Flesh {
     }
     const low = this.low; low.length = 0; for (let m = 0; m < 2; m++) if (floor[m]) for (const a of L[m]) if (!a.stands) low.push(a);
     if (N.length || low.length) for (let it = 0; it < ROUNDS; it++) { let any = false; for (const a of low) any = a.rise() || any; for (const n of N) { const d = this.depth(n); if (d <= 0) continue; any = true; if (n.wa > 0) { n.a!.push(n.p!, AT, NN, d * n.wa); n.a!.lay(); } if (n.b && n.wb > 0) { for (let k = 0; k < 3; k++) NN[k] *= -1; n.b.push(n.q!, BT, NN, d * n.wb); n.b.lay(); } } if (!any) break; }
+    for (const a of low) for (let it = 0; it < 4 && a.rise(); it++); // held between the other man and the canvas a limb is squeezed against him: flesh gives, the canvas does not
     for (const m of L) for (const x of m) x.finish(); for (const s of this.S) s.caps.update();
     // two men who stand on each other's feet shuffle off them
     for (const m of this.shove) for (const v of m) v.fill(0); if (meet) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (stands[0][i] || stands[1][j]) for (const [p, q] of [['foot', 'foot'], ['shin', 'foot'], ['foot', 'shin'], ['shin', 'shin']]) {
