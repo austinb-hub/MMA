@@ -1,6 +1,6 @@
 /**
  * A man who goes down from a real blow: how he falls, lands, lies and gets up. Numbers, and strips from two sides.
- *   npx tsx tools/probe/drop.ts [--f 0,1] [--cases cross,hook] [--film out.png] [--at 0,4,8,...] [--fence 1] [--seed 7] [--ticks 200]
+ *   npx tsx tools/probe/drop.ts [--f 0,1] [--cases cross,hook] [--film out.png] [--at 0,4,8,...] [--fence 1] [--seed 7] [--ticks 200] [--sum]
  * hips, shoulders, head: ticks after the blow at which each first touches the canvas (order: how he goes down). deep: worst under the canvas, cm. slide: way of his hips along
  * the canvas once his back or chest is on it. still: how fast his joints move between tick 110 and 170 after the blow (a man who is out should lie still), cm/s. joints: worst
  * angle outside the human range. jump: worst change of a bone's turning speed in one tick, degrees, and where. hands: share of the fall with a hand above his head.
@@ -24,11 +24,11 @@ import { BLUE, RED, Sheet, meshOf, orbit, skin } from '../assets/soft';
 const a = process.argv.slice(2), opt = (n: string, d = ''): string => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1]; };
 /** What hits him, and whether he is out. */
 export const DROPS: Record<string, { by: S; out: boolean }> = {
-  cross: { by: S.Cross, out: true }, hook: { by: S.LeadHook, out: true }, rearhook: { by: S.RearHook, out: true }, upper: { by: S.RearUppercut, out: true }, over: { by: S.Overhand, out: true }, headkick: { by: S.RearHeadKick, out: true }, knee: { by: S.RearKnee, out: true }, elbow: { by: S.RearElbow, out: true },
+  cross: { by: S.Cross, out: true }, hook: { by: S.LeadHook, out: true }, rearhook: { by: S.RearHook, out: true }, upper: { by: S.RearUppercut, out: true }, over: { by: S.Overhand, out: true }, headkick: { by: S.RearHeadKick, out: true }, elbow: { by: S.RearElbow, out: true },
   jabDown: { by: S.Jab, out: false }, crossDown: { by: S.Cross, out: false }, hookDown: { by: S.LeadHook, out: false }, upperDown: { by: S.RearUppercut, out: false }, kickDown: { by: S.RearHeadKick, out: false }, liverDown: { by: S.LeadBodyHook, out: false }, bodykickDown: { by: S.RearBodyKick, out: false }, calfDown: { by: S.CalfKick, out: false },
 };
-const pairs = opt('f', '0,1').split(' ').map((p) => pairOf(p.replace(',', '-'))), names = opt('cases', Object.keys(DROPS).join()).split(','), film = opt('film'), T = +opt('ticks', '210'), seeds = opt('seed', '7').split(',').map(Number), fence = opt('fence') !== '';
-const AT = opt('at', '0,5,10,15,20,26,33,42,55,80,130,200').split(',').map(Number), W = +opt('w', '170'), H = +opt('h', '150'), sheet = film ? new Sheet(AT.length * W, names.length * pairs.length * seeds.length * 2 * H) : null; let row = 0;
+const pairs = opt('f', '0,1').split(' ').map((p) => pairOf(p.replace(',', '-'))), names = opt('cases', Object.keys(DROPS).join()).split(','), film = opt('film'), T = +opt('ticks', '210'), seeds = opt('seed', '7').split(',').map(Number), fence = opt('fence') !== '', quiet = a.includes('--sum');
+const AT = opt('at', '0,5,10,15,20,26,33,42,55,80,130,200').split(',').map(Number), W = +opt('w', '170'), H = +opt('h', '150'), sheet = film ? new Sheet(AT.length * W, names.length * pairs.length * seeds.length * 2 * H) : null; let row = 0; const sums: Record<string, number[]> = {}, sum = (k: string, x: number): void => { (sums[k] ??= []).push(x); };
 const clips = nodeClips(), none: InputFrame = { b: 0, mx: 0, mz: 0 }, cm = (x: number): string => (x * 100).toFixed(0).padStart(4), v = new Float64Array(CHANNELS), lo = new Float64Array(CHANNELS), hi = new Float64Array(CHANNELS);
 console.log('case          who    hips shld head   deep  slide  still  joints                    jump                         hands%');
 for (const n of names) for (const F of pairs) for (const seed of seeds) {
@@ -48,6 +48,7 @@ for (const n of names) for (const F of pairs) for (const seed of seeds) {
     if (before.length) { const w = bones.map((x, i) => Math.acos(Math.min(1, x[0] * before[i][0] + x[1] * before[i][1] + x[2] * before[i][2])) * 57.3); if (turn.length && k > 0) w.forEach((x, i) => { const j = Math.abs(x - turn[i]); if (j > jump) { jump = j; jumpAt = `${['uarmL', 'farmL', 'uarmR', 'farmR', 'thighL', 'shinL', 'thighR', 'shinR', 'trunk', 'neck'][i]}@${k} ${Mode[s.fighters[1].mode]}`; } }); turn = w; }
     void now; const i = AT.indexOf(k); if (sheet && i >= 0) { const B = [0, 1].map((q2) => ({ v: skin(meshOf(F[q2]), an.pose(q2)), m: meshOf(F[q2]), rgb: q2 ? RED : BLUE })), h = P.P[0]; for (const [q2, y] of [[0, -Math.PI / 2], [1, -0.6]]) sheet.tile(i * W, (row * 2 + q2) * H, W, H, orbit([h[0], 0.6, h[2] - 0.15], y, 0.2, 4), B); }
   }
-  if (hit < 0) continue; row++; console.log(n.padEnd(13), `${F.join('v')}`.padEnd(6), first.map((x) => String(x).padStart(4)).join(' '), ' ', cm(deep), '  ', cm(slide), ' ', (100 * still / Math.max(1, stills)).toFixed(0).padStart(4), '  ', `${out.toFixed(1)} ${outAt}`.padEnd(24), `${jump.toFixed(0)} ${jumpAt}`.padEnd(28), ((100 * hands) / Math.max(1, falls)).toFixed(0).padStart(4));
+  if (hit < 0) continue; row++; sum('deep cm', deep * 100); sum('slide cm', slide * 100); sum('still cm/s', (100 * still) / Math.max(1, stills)); sum('joints deg', out); sum('jump deg', jump); sum('hands %', (100 * hands) / Math.max(1, falls)); sum('chest down, tick', first[1] < 0 ? 99 : first[1]); if (!quiet) console.log(n.padEnd(13), `${F.join('v')}`.padEnd(6), first.map((x) => String(x).padStart(4)).join(' '), ' ', cm(deep), '  ', cm(slide), ' ', (100 * still / Math.max(1, stills)).toFixed(0).padStart(4), '  ', `${out.toFixed(1)} ${outAt}`.padEnd(24), `${jump.toFixed(0)} ${jumpAt}`.padEnd(28), ((100 * hands) / Math.max(1, falls)).toFixed(0).padStart(4));
 }
 if (sheet) sheet.save(film);
+for (const [k, x] of Object.entries(sums)) { x.sort((p, q) => p - q); console.log(k.padEnd(18), 'median', x[x.length >> 1].toFixed(1).padStart(6), ' p90', x[Math.floor(0.9 * x.length)].toFixed(1).padStart(6), ' max', x[x.length - 1].toFixed(1).padStart(6), ` of ${x.length}`); }
