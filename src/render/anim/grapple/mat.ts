@@ -1,0 +1,37 @@
+/**
+ * Everything two men do on the canvas is a movement laid out beforehand (track.ts): out of one position into the next, up to hit and down again, deeper
+ * into a hold and out of it. This file knows which movement belongs to what the simulation says, keeps them, and puts the bodies where the movement
+ * has them, with what flesh adds on top. Hands and feet that hold the other man stay on him, whatever either of them does.
+ */
+import { type Vec, qcopy, qrot, qrotInv, v3, vadd, vcopy, vsub } from '../../core/q';
+import type { FighterAnim } from '../fighter';
+import { FL, Goals } from '../goals';
+import type { Frame } from '../pair';
+import type { Movement } from './mats';
+import type { PoseStore } from './poseStore';
+import { type Track, Drift, asGoals, playTrack, pose } from './track';
+
+/** Seconds in which a man lets go of whatever he was doing before a movement began. */ const LASTS = 0.4;
+const A = v3();
+export class Mat {
+  /** The other man's bone in the frame of which a hand is held, and where in it. */ private readonly on = new Int16Array(8); private readonly spot: Vec[] = Array.from({ length: 8 }, () => v3());
+  private readonly g: [Goals, Goals] = [new Goals(), new Goals()];
+  constructor(private readonly f: readonly [FighterAnim, FighterAnim], private readonly store: PoseStore) {}
+  /** A movement for the side the state is on. */ track(m: Movement, side: number): Track { return this.store.track(m, side); }
+  private now = ''; private readonly drift = [new Drift(), new Drift()];
+  /** They are not on the canvas now, or somebody else moves them. */ off(): void { this.now = ''; }
+  /** Both men where the movement has them at p, as goals in the world. Then `place` after whatever else moves them. */
+  lay(id: string, t: Track, p: number, fr: Frame, dt: number): void {
+    const { f, on, spot } = this, G: [Goals, Goals] = [f[0].g, f[1].g], fresh = id !== this.now; if (fresh && this.now === '') for (let i = 0; i < 2; i++) asGoals(f[i].solver, this.g[i]); playTrack(t, p, fr, G); if (fresh) { this.now = id; for (let i = 0; i < 2; i++) this.drift[i].take(this.g[i], G[i]); } for (let i = 0; i < 2; i++) this.drift[i].give(G[i], dt, LASTS);
+    for (let i = 0; i < 2; i++) { pose(f[i].solver, G[i]); this.g[i].copy(G[i]); }
+    const m = Math.round(Math.max(0, Math.min(1, p / t.until)) * (t.n - 1)) * 8; for (let i = 0; i < 2; i++) { const o = f[1 - i].solver.pose; for (let l = 0; l < 4; l++) { const q = i * 4 + l, b = (on[q] = t.grip[m + q]); if (b < 0) continue; vsub(A, G[i].pos[l], o.P[b]); qrotInv(spot[q], o.W[b], A); } }
+  }
+  /** The bodies. `nudge`: a hand that lets go and takes hold again, a foot set anew. */
+  place(nudge: readonly (readonly Vec[])[]): void {
+    const { f, on, spot } = this; for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) { const g = f[i].g; vadd(g.pos[l], g.pos[l], nudge[i][l]); if (l >= FL && g.pos[l][1] < 0.06) g.pos[l][1] = Math.min(0.06, this.g[i].pos[l][1]); }
+    for (let i = 0; i < 2; i++) pose(f[i].solver, f[i].g);
+    for (let n = 0; n < 2; n++) for (let i = 0; i < 2; i++) { const g = f[i].g, o = f[1 - i].solver.pose; let any = false; for (let l = 0; l < 4; l++) { const q = i * 4 + l, b = on[q]; if (b < 0) continue; any = true; qrot(A, o.W[b], spot[q]); vadd(g.pos[l], o.P[b], A); vadd(g.pos[l], g.pos[l], nudge[i][l]); } if (any) pose(f[i].solver, g); }
+    // whatever comes after speaks of palms
+    for (let i = 0; i < 2; i++) { const g = f[i].g, S = f[i].solver; for (let l = 0; l < 2; l++) { S.pose.point(A, S.rig.arm[l].end, S.rig.palmPoint[l]); vcopy(g.pos[l], A); qcopy(g.q[l], S.pose.W[S.rig.arm[l].end]); } }
+  }
+}
