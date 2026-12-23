@@ -14,7 +14,7 @@ export function slider(b: Bench, f: Field, name: string, o: SliderOptions = {}):
   const [lo, hi, start] = o.value ? [o.min!, o.max!, o.reset ?? o.min!] : RANGE[f], signed = lo < 0 && hi > 0 && !o.text, out = h('output', { class: 'num' }), text = o.text ?? (signed ? off : String), value = o.value ?? ((s: CustomSpec): number => s[f]);
   const i = h('input', { type: 'range', min: lo, max: hi, step: o.step ?? 1, 'aria-label': name, class: o.span ? 'span' : signed ? 'mid' : '' }), el = h('div', { class: `slide ${o.big ? 'big' : ''}` }, h('span', { class: 'n' }, name), out, i, o.ends && h('span', { class: 'ends', 'aria-hidden': 'true' }, h('i', {}, o.ends[0]), h('i', {}, o.ends[1])), o.note && h('p', { class: 'soft' }, o.note));
   const put = (v: number): void => { const s = b.get(); if (o.span) { const [a, z] = o.span(s); v = Math.max(a, Math.min(z, v)); } b.set(o.put ? o.put(v, s) : ({ [f]: v } as Partial<CustomSpec>), f + (o.value ? name : '')); };
-  i.addEventListener('input', () => put(Number(i.value))); i.addEventListener('dblclick', () => put(start)); i.title = 'Double click: back to the middle';
+  i.addEventListener('input', () => put(Number(i.value))); i.addEventListener('dblclick', () => put(start)); i.title = 'Double click to reset';
   const sync = (): void => { const s = b.get(), v = value(s); i.value = String(v); out.textContent = text(v); const pc = (x: number): string => `${(((x - lo) / (hi - lo)) * 100).toFixed(1)}%`; if (o.span) { const [a, z] = o.span(s); el.style.setProperty('--a', pc(a)); el.style.setProperty('--z', pc(z)); } }; sync(); return { el, sync };
 }
 export function choice(b: Bench, f: Field, name: string, options: readonly string[], also?: (v: number) => Partial<CustomSpec>, about?: readonly string[]): Control {

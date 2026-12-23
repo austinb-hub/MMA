@@ -35,25 +35,30 @@ export function selectScreen(first: SelectModel, act: SelectActions, preview: Pr
   const stage = h('div', { class: 'stage' }), root = h('main', { class: 'screen select' });
   const tiles = new Map<number, HTMLButtonElement>();
   let builtFor = ''; const roll = (): string => JSON.stringify([model.weightClass, model.own?.map((o) => o.code)]);
-  const top = h('div', { class: 'top' }), corners = h('div'), bar = h('div', { class: 'tiles', role: 'group', 'aria-label': 'Fighters' }), foot = h('div', { class: 'foot2 row' });
-  root.append(mat(), stage, top, corners, h('div', { style: 'grid-row:3;z-index:2' }, bar, h('div', { class: 'under' }, more, foot)));
+  const top = h('div', { class: 'top' }), corners = h('div'), strip = h('div', { class: 'strip' }), bar = h('div', { class: 'tiles', role: 'group', 'aria-label': 'Fighters' }), foot = h('div', { class: 'foot2 row' });
+  root.append(mat(), stage, top, corners, h('div', { style: 'grid-row:3;z-index:2' }, strip, h('div', { class: 'under' }, more, foot)));
 
   const buildTiles = (): void => {
     tiles.clear();
-    const own = model.own ?? [], out = new Map(own.filter((o) => o.wrong !== null || o.def.weightClass !== model.weightClass).map((o) => [o.index, o.wrong ? 'Has to be changed first' : `Fights at ${WEIGHT_CLASSES[o.def.weightClass].name.toLowerCase()}`])), men = [...fightersIn(model.weightClass), ...own.filter((o) => !out.has(o.index)).map((o) => o.index), ...out.keys()];
-    bar.classList.toggle('many', men.length > 4); bar.replaceChildren(...men.map((i) => {
+    const own = model.own ?? [], tag = new Map(own.map((o) => [o.index, o.tag])), out = new Map(own.filter((o) => o.wrong !== null || o.def.weightClass !== model.weightClass).map((o) => [o.index, o.wrong ? 'Has to be changed first' : `Fights at ${WEIGHT_CLASSES[o.def.weightClass].name.toLowerCase()}`])), /* his own come first: behind the four of the game they would be off the screen */ men = [...own.filter((o) => !out.has(o.index)).map((o) => o.index), ...fightersIn(model.weightClass), ...out.keys()];
+    bar.classList.toggle('many', men.length > 4); bar.scrollLeft = 0; bar.replaceChildren(...men.map((i) => {
       const f = ROSTER[i], no = out.get(i);
-      const t = h('button', { type: 'button', class: `tile ${no ? 'out' : ''}`, disabled: !!no, title: no ? `${no}. This is ${WEIGHT_CLASSES[model.weightClass].name.toLowerCase()}.` : undefined, style: `--main:${f.look.shorts.main};--trim:${f.look.shorts.trim}`, 'aria-label': `${f.first} ${f.last}, ${f.style.archetype}`,
+      const t = h('button', { type: 'button', class: `tile ${no ? 'out' : ''}`, disabled: !!no, title: no ? `${no}. This is ${WEIGHT_CLASSES[model.weightClass].name.toLowerCase()}.` : undefined, style: `--main:${f.look.shorts.main};--trim:${f.look.shorts.trim}`, 'aria-label': `${f.first} ${f.last}${tag.get(i) ?? ''}, ${no ?? f.style.archetype}`,
         on: {
           // Focus alone previews a fighter. Enter on him confirms; a mouse has the button for that, and people click twice.
           click: (e) => { if (model.active === null) return; if (model.picks[model.active] !== i) act.choose(i); else if (e.detail === 0) act.confirm(); },
           focus: () => { if (model.active !== null && model.picks[model.active] !== i) act.choose(i); },
         } },
-        h('span', { class: 'trunks' }), h('span', { class: 'body' }, h('strong', {}, f.last), h('span', {}, no ?? f.style.archetype)), h('span', { class: 'marks' }));
+        h('span', { class: 'trunks' }), h('span', { class: 'body' }, h('strong', {}, f.last, tag.get(i)), h('span', {}, no ?? f.style.archetype)), h('span', { class: 'marks' }));
       if (!no) tiles.set(i, t); return t;
     }));
-    builtFor = roll();
+    builtFor = roll(); requestAnimationFrame(edges);
   };
+  // More fighters than fit: the ends fade out and carry an arrow, a wheel moves the row, and nobody is left half cut off.
+  const step = (d: number): void => { bar.scrollBy({ left: d * Math.max(200, bar.clientWidth * 0.8), behavior: document.documentElement.classList.contains('calm') ? 'auto' : 'smooth' }); }, arrow = (d: -1 | 1): HTMLButtonElement => h('button', { type: 'button', class: `slip ${d < 0 ? 'back' : 'on'}`, tabindex: -1, 'aria-hidden': 'true', title: 'More fighters', hidden: true, on: { click: () => step(d) } }, d < 0 ? '‹' : '›'), back = arrow(-1), on = arrow(1);
+  const edges = (): void => { back.hidden = bar.scrollLeft < 4; on.hidden = bar.scrollLeft > bar.scrollWidth - bar.clientWidth - 4; };
+  bar.addEventListener('scroll', edges, { passive: true }); bar.addEventListener('wheel', (e) => { if (bar.scrollWidth <= bar.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; e.preventDefault(); bar.scrollLeft += e.deltaY; }, { passive: false }); strip.append(bar, back, on);
+  const show = (i: number): void => tiles.get(i)?.scrollIntoView({ block: 'nearest', inline: 'center' });
   const onTop = redrawer(), onCorners = redrawer(), onTiles = redrawer(), onFoot = redrawer();
   const draw = (): void => {
     onTop(JSON.stringify([model.heading, model.weightClass, model.canChangeWeight, model.back]), () => {
@@ -63,7 +68,7 @@ export function selectScreen(first: SelectModel, act: SelectActions, preview: Pr
           ? pick('Weight class', CLASS_ORDER.map((c) => [c, WEIGHT_CLASSES[c].name] as const), model.weightClass, act.weight)
           : h('p', { style: 'font-weight:620' }, `${wc.name}, ${wc.limit}`));
     });
-    onCorners(JSON.stringify([model.picks, model.empty]), () => corners.replaceChildren(cornerPanel('blue', model.picks[0], model.empty[0]), cornerPanel('red', model.picks[1], model.empty[1])));
+    const tagOf = (i: number | null): string => model.own?.find((o) => o.index === i)?.tag ?? ''; onCorners(JSON.stringify([model.picks, model.empty, model.own?.map((o) => o.code)]), () => corners.replaceChildren(cornerPanel('blue', model.picks[0], model.empty[0], tagOf(model.picks[0])), cornerPanel('red', model.picks[1], model.empty[1], tagOf(model.picks[1]))));
     if (builtFor !== roll()) buildTiles();
     onTiles(JSON.stringify([builtFor, model.picks, model.active, model.who]), () => {
       for (const [i, t] of tiles) {
@@ -81,11 +86,11 @@ export function selectScreen(first: SelectModel, act: SelectActions, preview: Pr
   };
   return {
     el: root,
-    enter() { preview.attach(stage); draw(); const p = model.active === null ? null : model.picks[model.active]; (p === null ? undefined : tiles.get(p))?.focus({ preventScroll: true }); },
+    enter() { preview.attach(stage); draw(); const p = model.active === null ? null : model.picks[model.active]; (p === null ? undefined : tiles.get(p))?.focus({ preventScroll: true }); if (p !== null) show(p); },
     update(m) {
       // Copied, because callers keep editing the object they pass in.
       const mine = (x: SelectModel): number | null => (x.active === null ? null : x.picks[x.active]), turn = m.active !== model.active || (mine(model) === null && mine(m) !== null); model = { ...m, picks: [...m.picks] }; draw();
-      if (turn && m.active !== null) { const p = m.picks[m.active]; (p === null ? [...tiles.values()][0] : tiles.get(p))?.focus({ preventScroll: true }); }
+      if (turn && m.active !== null) { const p = m.picks[m.active]; (p === null ? [...tiles.values()][0] : tiles.get(p))?.focus({ preventScroll: true }); if (p !== null) show(p); }
     },
     nav(n) {
       if (n !== 'tabPrev' && n !== 'tabNext') return false;
@@ -93,6 +98,6 @@ export function selectScreen(first: SelectModel, act: SelectActions, preview: Pr
       return true;
     },
     frame: (_n, dt) => preview.frame(dt),
-    resize: () => preview.fit(),
+    resize: () => { preview.fit(); edges(); },
   };
 }
