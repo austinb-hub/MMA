@@ -13,7 +13,7 @@ export interface Foot {
   down: boolean; t: number; dur: number; fx: number; fz: number; fyaw: number; gx: number; gz: number; gyaw: number; lift: number;
   heel: number;            // 0 flat .. 1 up on the toes, smoothed
   held: boolean;           // a kick, knee or check owns it
-  /** Hung up once already in this step: it is not put off again. */ dropped: boolean;
+  /** Hung up once already in this step: it is not put off again. */ dropped: boolean; /** ticks it has been late for */ over: number;
   /** Going to a spot of its own (stepping in behind a blow) rather than back to the stance. */ set: boolean;
   ankle: Vec; q: Quat; rest: number; since: number;
   /** Coming back from a kick or a check: how the foot was turned and how fast it was going when it was let go. */ from: Quat; free: boolean; /** extra foot angle in a step: + heel up, - toes up */ pitch: number; /** 0 a walking step .. 1 a hop that lands on the ball */ crisp: number; vx: number; vy: number; vz: number;
@@ -49,7 +49,7 @@ export class Feet {
   /** For the body above: 0..1 how much he walks, which foot carries him (-1 right .. 1 left), length of a step in metres. */ walk = 0; side = 0; reach = 0;
   /** 0..1 how much weight can sit on each foot, for the pelvis. */
   constructor(private readonly rig: Rig) {
-    const mk = (): Foot => ({ x: 0, z: 0, yaw: 0, y: 0, down: true, t: 0, dur: 0.2, fx: 0, fz: 0, fyaw: 0, gx: 0, gz: 0, gyaw: 0, lift: 0.05, heel: 0, held: false, dropped: false, set: false, ankle: v3(), q: q4(), rest: 0, since: 9, from: q4(), free: false, pitch: 0, crisp: 0, vx: 0, vy: 0, vz: 0 }); this.f = [mk(), mk()];
+    const mk = (): Foot => ({ x: 0, z: 0, yaw: 0, y: 0, down: true, t: 0, dur: 0.2, fx: 0, fz: 0, fyaw: 0, gx: 0, gz: 0, gyaw: 0, lift: 0.05, heel: 0, held: false, dropped: false, over: 0, set: false, ankle: v3(), q: q4(), rest: 0, since: 9, from: q4(), free: false, pitch: 0, crisp: 0, vx: 0, vy: 0, vz: 0 }); this.f = [mk(), mk()];
   }
   /** Where foot i belongs for a root at (x,z,yaw). */
   /** When a pair pose owns the stance, its foot positions replace the stance: [x, z, yaw] per foot. */
@@ -106,13 +106,13 @@ export class Feet {
     // who steps next
     if (walks) {
       const i = this.next, f = this.f[i], o = this.f[1 - i], on = Math.min((per - air) / 2 - 0.008, (0.2 * k) / sp + 0.3 * stroll); if (o.down && f.down) this.wait += dt; let late = 0; if (clock === clock) { late = ((clock / 60 / per) % 1) - (i === this.first ? 0 : 0.5); late -= Math.round(late); } // two screens that were half a stride apart: the one is a little quicker for a while, the other slower
-      if (f.down && (o.down ? this.wait > Math.max(0, per / 2 - air - dt) * (1 - Math.max(-0.6, Math.min(0.6, late * 4))) : false)) { { const to = reachOf(sp * (air + on), k, stroll) / sp; this.home(i, x + vx * to, z + vz * to, yaw, s, OFF); }
+      if (f.down && (o.down ? this.wait > Math.max(dt * 0.5 /* it has to be down for good */, per / 2 - air - dt) * (1 - Math.max(-0.6, Math.min(0.6, late * 4))) : false)) { { const to = reachOf(sp * (air + on), k, stroll) / sp; this.home(i, x + vx * to, z + vz * to, yaw, s, OFF); }
         if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > 0.045 * k) { this.sent = air; this.lift(i, Math.max(0.11, air) * (1 + 0.2 * lame[i]) * (1 - 0.08 * Math.max(-1, Math.min(1, late * 4))), (0.028 + 0.03 * Math.min(1.6, sp)) * k * (1 - 0.5 * heavy) * (1 - 0.4 * lame[i])); } this.next = 1 - i; this.wait = 0; }
     } else if (!locked) {
-      let best = -1, score = 0, way = 0; const fast = sp > 0.7 || hurry > 0.5;
+      let best = -1, score = 0, way = 0;
       for (let i = 0; i < 2; i++) {
         const f = this.f[i], o = this.f[1 - i]; if (!f.down || f.held || o.held) continue;
-        if (!o.down && !(fast && o.t > o.dur * 0.55)) continue;
+        if (!o.down && !(hurry > 0.9 && o.t > o.dur * 0.7)) continue; // one of them carries him
         const gy = this.home(i, x, z, yaw, s, OFF), ex = OFF[0] - f.x, ez = OFF[2] - f.z, err = Math.sqrt(ex * ex + ez * ez), ye = Math.abs(wrap(gy - f.yaw));
         const along = sp > 0.05 ? (ex * vx + ez * vz) / sp : 0;
         // the foot on the side we are travelling toward goes first
@@ -134,9 +134,11 @@ export class Feet {
   step(i: number, dx: number, dz: number, dur: number): boolean { const f = this.f[i], o = this.f[1 - i]; if (f.held || f.down && !o.down && !o.held && o.t < o.dur * 0.8 /* somebody has to stand */) return false; /* already in the air: this is where it goes instead */ if (this.next === i) { this.next = 1 - i; this.wait = 0; } dur = Math.max(dur, f.down ? 0.07 : 0.14) /* no leg is quicker */; this.sent = dur; this.lift(i, dur, Math.max(f.y, 0.022 * this.rig.k)); f.set = true; f.gx = f.x + dx; f.gz = f.z + dz; f.gyaw = f.yaw; return true; }
   /** A kick takes the foot from under him: it is off at once with the speed of the blow (`v` m/s along x, z, and up), swings, and is put down again (dx, dz) from where it stood. */
   knock(i: number, dx: number, dz: number, vx: number, vz: number, up: number, dur: number): void { const f = this.f[i]; if (f.held) return; this.lift(i, dur, 0); f.set = true; f.gx = f.x + dx; f.gz = f.z + dz; f.gyaw = f.yaw; f.free = true; qcopy(f.from, f.q); f.vx = vx; f.vz = vz; f.vy = up; }
+  /** The leg is not there yet: the foot is still on its way for a moment. False when it has had long enough: then it comes down where it is. */
+  late(i: number): boolean { const f = this.f[i]; if (f.over > 1 || this.over) return false; f.over++; this.wait = 0; f.down = false; f.t = f.dur * 0.97; f.fx = f.x; f.fz = f.z; f.fyaw = f.yaw; f.gx = f.x; f.gz = f.z; f.gyaw = f.yaw; f.set = true; f.free = false; f.lift = 0; return true; }
   /** Hung up on somebody else's leg and not where its step was to end: it comes down where it is. `ball`, `turn`: as it is drawn. */
   drop(i: number, ball: Vec, turn: Quat): void { const f = this.f[i], o = this.f[1 - i], y = Math.max(0, ball[1]); this.lift(i, Math.max(o.down || o.held ? 0.09 : 0.04 /* somebody has to stand */, Math.min(o.down ? 0.24 : 0.12, 0.06 + y * 0.5)), y); f.x = f.fx = f.gx = ball[0]; f.z = f.fz = f.gz = ball[2]; f.y = y; f.yaw = f.fyaw = f.gyaw = Math.atan2(2 * (turn[0] * turn[2] + turn[3] * turn[1]), 1 - 2 * (turn[0] * turn[0] + turn[1] * turn[1])); f.set = true; f.free = true; f.dropped = true; qcopy(f.from, turn); f.vx = f.vy = f.vz = 0; }
-  private lift(i: number, dur: number, h: number): void { const f = this.f[i]; f.down = false; f.set = false; f.dropped = false; f.t = 0; f.fx = f.x; f.fz = f.z; f.fyaw = f.yaw; f.gx = NaN; f.dur = dur; f.lift = h; f.free = false; f.pitch = 0; f.crisp = this.hurry; }
+  private lift(i: number, dur: number, h: number): void { const f = this.f[i]; f.down = false; f.set = false; f.dropped = false; f.over = 0; f.t = 0; f.fx = f.x; f.fz = f.z; f.fyaw = f.yaw; f.gx = NaN; f.dur = dur; f.lift = h; f.free = false; f.pitch = 0; f.crisp = this.hurry; }
   /** Ankle position and foot rotation from the ball, heel lift and pivot. */
   place(i: number, pivot = 0): void {
     const f = this.f[i], r = this.rig, a = r.leg[i].end * 3, t = r.id[i ? 'toeR' : 'toeL'] * 3, R = r.rest, ballY = R[t + 1];

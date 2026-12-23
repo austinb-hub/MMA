@@ -113,6 +113,7 @@ const lab = {
   runQuiet(n: number): void { const c = cameraFor(s!); if (c !== camMode) mr!.setCamera(camMode = c); lab.run([[n, '', 0, 0, '', 0, 0]], false); },
   /** Somebody hits the fence; somebody is knocked out by a clean hook. */
   fence(x: number, z: number, p: number): void { (mr as any).arena.cage.hit(x, 1.05, z, p); }, ko(i: number): void { const f = s!.fighters[i]; f.mode = 4; f.modeT = 0; Object.assign(f.react, { t: 0, dur: 30, region: 0, mag: 1.2, dx: -0.6, dy: 0.1, dz: i ? 0.8 : -0.8, result: 1 }); },
+  /** A camera in front of the referee, for `look`. */ refat(d = 3.4): number[] { const r = s!.ref, P = (mr as any).ref.solver.pose.P; return [P[0][0] + Math.sin(r.yaw + 0.5) * d, 1.35, P[0][2] + Math.cos(r.yaw + 0.5) * d, P[0][0], 0.95, P[0][2], 36]; },
   yawOf(i: number): number { return s!.fighters[i].yaw; },
   look(cam: number[]): void { const d = mr!.debug, c = d.op.cam; c.position.set(cam[0], cam[1], cam[2]); c.up.set(0, 1, 0); c.lookAt(cam[3], cam[4], cam[5]); c.fov = cam[6] ?? 30; c.updateProjectionMatrix(); (mr as any).arena.before(c, [...(mr as any).anim.f.map((f: any) => f.solver.caps), (mr as any).ref.solver.caps], s!.fighters[0].x, s!.fighters[0].z, cam[7] === 1); d.gl.render(d.scene, c); },
 };
