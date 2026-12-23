@@ -7,9 +7,9 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mh
-from skins import BONES, ID, META, NB, QUADS, ROOT, W, beard_region, coverage, earzone, hexc, landmarks, roster, rows, scalp, sm
+from skins import BONES, ID, META, NB, QUADS, ROOT, TMP, W, beard_region, coverage, earzone, hexc, landmarks, roster, rows, scalp, sm
 OUT = f'{ROOT}/public/assets/kit'
-_, _, F = mh.base(); ALLW = np.load('/tmp/headkicked_shared.npz')['W']
+_, _, F = mh.base(); ALLW = np.load(f'{TMP}/headkicked_shared.npz')['W']
 fingers = lambda s, j=None: [b for b in BONES if b[0] == 'f' and b[1].isdigit() and b.endswith(s) and (j is None or b[2] == str(j))]
 wsum = lambda ns: W[:, [ID[n] for n in ns]].sum(1)
 
@@ -148,7 +148,7 @@ def eyes(B):
 HAIR = {  # shells: top length, side length (m), clump size, wave; the fragment shader turns these into strands
  'bald': None, 'buzz': dict(top=.0055, side=.003, kind=0), 'short': dict(top=.014, side=.006, kind=1), 'curly': dict(top=.016, side=.010, kind=2), 'cornrows': dict(top=.008, side=.007, kind=3), 'topknot': dict(top=.010, side=.007, kind=4), 'mohawk': dict(top=.020, side=.0015, kind=1), 'long-tied': dict(top=.010, side=.007, kind=4)}
 BEARD = {'none': 0, 'stubble': 0, 'goatee': .0062, 'full': .0075, 'moustache': .0045}  # the undercoat only: single hairs reach further
-_SH = np.load('/tmp/headkicked_shared.npz'); RV_POS, RV_UV, RV_INV = _SH['pos_of'], _SH['uv'], _SH['inv']
+_SH = np.load(f'{TMP}/headkicked_shared.npz'); RV_POS, RV_UV, RV_INV = _SH['pos_of'], _SH['uv'], _SH['inv']
 def hair(L, B, J, b, n, A):
     """Scalp and beard patches with length per vertex. Drawn as shells."""
     hi = np.array(B['hi']); h = HAIR[L['hair']]; ln = np.zeros(NB); kind = np.zeros(NB); head = wsum(['head', 'neck', 'jaw']); noear = 1 - earzone(b, J, hi)
@@ -333,7 +333,7 @@ def pack(sid, kit, extra, skip):
 def main():
     os.makedirs(OUT, exist_ok=True); R = roster(); meta = {}
     for sid in (sys.argv[1:] or META['bodies']):
-        B = META['bodies'][sid]; J = {x: np.array(B['joints'][i]) for i, x in enumerate(BONES)}; v = np.load(f'/tmp/headkicked_{sid}.npy'); b = v[:NB]; n = mh.vnormals(b, QUADS); f = R.get(sid); L = f['l'] if f else None; kit = Kit(); A = landmarks(v, J); skip = np.zeros(NB, bool)
+        B = META['bodies'][sid]; J = {x: np.array(B['joints'][i]) for i, x in enumerate(BONES)}; v = np.load(f'{TMP}/headkicked_{sid}.npy'); b = v[:NB]; n = mh.vnormals(b, QUADS); f = R.get(sid); L = f['l'] if f else None; kit = Kit(); A = landmarks(v, J); skip = np.zeros(NB, bool)
         for part, sw in (('helper-upper-teeth', 0), ('helper-lower-teeth', 2)):
             q = F[part][:, :, 0]; u, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); tv = v[u].copy(); fr = tv[:, 2] > tv[:, 2].max() - .012  # the rows end in tall blocks at the back teeth: cut both to the height of the front, or they stand in the open mouth
             if 'lower' in part: tv[:, 1] = np.minimum(tv[:, 1], tv[fr, 1].max())
