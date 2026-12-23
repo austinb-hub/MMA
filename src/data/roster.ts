@@ -108,7 +108,7 @@ export interface WeightClassDef {
 }
 export const WEIGHT_CLASSES: readonly WeightClassDef[] = [
   { id: WeightClass.Lightweight, name: 'Lightweight', limit: '155 lb', moveSpeed: 1.6, accel: 7, strikeTime: 1.28, power: 1.04, staminaCost: 1, grappleTime: 1, scramble: 1, getUp: 1, chin: 0.98, trunk: 1, legs: 1, turn: 1, weight: 1 },
-  { id: WeightClass.Heavyweight, name: 'Heavyweight', limit: '265 lb', moveSpeed: 1.28, accel: 5.4, strikeTime: 1.44, power: 1.47, staminaCost: 1.35, grappleTime: 1.22, scramble: 0.6, getUp: 0.75, chin: 1.22, trunk: 1.38, legs: 1.42, turn: 0.8, weight: 1.25 },
+  { id: WeightClass.Heavyweight, name: 'Heavyweight', limit: '265 lb', moveSpeed: 1.28, accel: 5.4, strikeTime: 1.44, power: 1.47, staminaCost: 1.35, grappleTime: 1.22, scramble: 0.72, getUp: 0.86, chin: 1.22, trunk: 1.38, legs: 1.42, turn: 0.8, weight: 1.14 },
 ];
 /**
  * The classes between them: everything that makes a heavyweight different comes in with the kilos, so each number lies as far
