@@ -7,11 +7,12 @@ import { CAGE_APOTHEM } from '../../shared/constants';
 import { CAGE_NORMALS_X, CAGE_NORMALS_Z } from '../../sim/cage';
 import { type Vec, cross, len, norm, perp, q4, qbasis, qlook, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
+import { R2D, socket } from './anatomy';
 import { CURL, type Goals, HUNCH, JAW, L_QW, LID, THUMB, lo } from './goals';
 import type { Pose } from './solver';
 
 const enum P { HL, HR, SP, UP, HD, SL, SR, EL, ER, WL, WR, KL, KR, AL, AR, TL, TR, N }
-const MASS = [9, 9, 12, 10, 5, 3, 3, 2, 2, 1.4, 1.4, 6, 6, 3, 3, 0.8, 0.8], RAD = [0.115, 0.115, 0.12, 0.115, 0.1, 0.07, 0.07, 0.05, 0.05, 0.045, 0.045, 0.062, 0.062, 0.05, 0.05, 0.03, 0.03];
+const MASS = [9, 9, 12, 10, 5, 3, 3, 2, 2, 1.4, 1.4, 6, 6, 3, 3, 0.8, 0.8], RAD = [0.115, 0.115, 0.12, 0.115, 0.1, 0.07, 0.07, 0.05, 0.05, 0.045, 0.045, 0.062, 0.062, 0.062, 0.062, 0.03, 0.03];
 const LINKS: [P, P, number][] = [[P.HL, P.HR, 1], [P.HL, P.SP, 1], [P.HR, P.SP, 1], [P.SP, P.UP, 1], [P.UP, P.SL, 1], [P.UP, P.SR, 1], [P.SL, P.SR, 1], [P.SP, P.SL, 0.9], [P.SP, P.SR, 0.9], [P.HL, P.UP, 0.25], [P.HR, P.UP, 0.25], [P.UP, P.HD, 1], [P.SL, P.HD, 0.3], [P.SR, P.HD, 0.3], [P.SL, P.EL, 1], [P.SR, P.ER, 1], [P.EL, P.WL, 1], [P.ER, P.WR, 1], [P.HL, P.KL, 1], [P.HR, P.KR, 1], [P.KL, P.AL, 1], [P.KR, P.AR, 1], [P.AL, P.TL, 1], [P.AR, P.TR, 1], [P.KL, P.TL, 0.35], [P.KR, P.TR, 0.35]];
 /** Ties across joints. They hold the shape he had when it happened, and let go as he does: limbs first, then the neck; the trunk always keeps some. */
 const HOLD: [P, P, number, number][] = [[P.HL, P.AL, 0.5, 0], [P.HR, P.AR, 0.5, 0], [P.SL, P.WL, 0.35, 0], [P.SR, P.WR, 0.35, 0], [P.HL, P.SL, 0.8, 0.45], [P.HR, P.SR, 0.8, 0.45], [P.HL, P.SR, 0.8, 0.45], [P.HR, P.SL, 0.8, 0.45], [P.SP, P.HD, 0.8, 0.12]];
@@ -33,7 +34,7 @@ export class Ragdoll {
   }
   /** tone 0..1 pulls every mass toward the target pose; hips get their own, so he lands where the sim says he is. */
   step(aim: Vec[], tone: number, hipTone: number, others: readonly Solid[], hold = 0, slide = false, tip: Vec | null = null): void {
-    for (let i = 0; i < P.N; i++) vcopy(this.aim[i], aim[i]); this.thud = 0; this.firm = slide ? Math.max(SLACK, hold) : 1; const h = STEP; { let sx = 0, sz = 0; if (slide) { const g = 150 * hipTone * h * h; sx = ((this.aim[P.HL][0] + this.aim[P.HR][0] - this.x[P.HL][0] - this.x[P.HR][0]) / 2) * g; sz = ((this.aim[P.HL][2] + this.aim[P.HR][2] - this.x[P.HL][2] - this.x[P.HR][2]) / 2) * g; } // drawn along the canvas in one piece, never turned over
+    for (let i = 0; i < P.N; i++) vcopy(this.aim[i], aim[i]); this.thud = 0; const h = STEP; { let sx = 0, sz = 0; if (slide) { const g = 150 * hipTone * h * h; sx = ((this.aim[P.HL][0] + this.aim[P.HR][0] - this.x[P.HL][0] - this.x[P.HR][0]) / 2) * g; sz = ((this.aim[P.HL][2] + this.aim[P.HR][2] - this.x[P.HL][2] - this.x[P.HR][2]) / 2) * g; } // drawn along the canvas in one piece, never turned over
       for (let i = 0; i < P.N; i++) {
         const x = this.x[i], o = this.o[i], t = slide ? 0 : i <= P.HR ? hipTone : i === P.SP || i === P.UP ? Math.max(tone, hipTone * 0.5) : tone; vsub(A, x, o); vmul(A, A, 0.994); A[1] -= 9.81 * h * h; vsub(B, this.aim[i], x); const pull = 150 * t * h * h; vmad(A, A, B, pull); if (t > 0) vmul(A, A, 1 - 0.05 * t); if (slide) { A[0] += sx; A[2] += sz; if (x[1] < 0.3) vmul(A, A, 0.95); } // on the canvas a slack body soaks up its own bounce
         if (tip && (i <= P.HD || i === P.SL || i === P.SR)) vmad(A, A, tip, h * h * Math.min(1, x[1] / 0.45)); vcopy(o, x); vadd(x, x, A);
@@ -43,13 +44,13 @@ export class Ragdoll {
         for (let l = 0; l < LINKS.length; l++) {
           const [a, b, s] = LINKS[l], p = this.x[a], q = this.x[b]; vsub(A, q, p); const d = len(A) || 1e-6, soft = s < 0.5 ? (Math.abs(d - this.rest[l]) < this.rest[l] * 0.14 ? 0 : s) : s, e = ((d - this.rest[l]) / d) * soft, wa = 1 / MASS[a], wb = 1 / MASS[b], w = 1 / (wa + wb); vmad(p, p, A, e * wa * w); vmad(q, q, A, -e * wb * w);
         }
-        this.hinge(P.HL, P.KL, P.AL, 1); this.hinge(P.HR, P.KR, P.AR, 1); this.hinge(P.SL, P.EL, P.WL, -1); this.hinge(P.SR, P.ER, P.WR, -1); this.socket(P.HL, P.KL, P.AL, 1, false); this.socket(P.HR, P.KR, P.AR, -1, false); this.socket(P.SL, P.EL, P.WL, 1, true); this.socket(P.SR, P.ER, P.WR, -1, true); this.apart(P.KL, P.KR, 0.13); this.apart(P.AL, P.AR, 0.11); this.apart(P.WL, P.SP, 0.16); this.apart(P.WR, P.SP, 0.16); this.apart(P.HD, P.SP, 0.34); this.apart(P.SL, P.WL, 0.24); this.apart(P.SR, P.WR, 0.24); this.apart(P.HL, P.AL, 0.3); this.apart(P.HR, P.AR, 0.3); /* flesh between them: no limb folds flat */
+        for (let l = 0; l < 4; l++) this.joint(l, 0.15); this.ankle(0); this.ankle(1); this.apart(P.KL, P.KR, 0.13); this.apart(P.AL, P.AR, 0.11); this.apart(P.WL, P.SP, 0.16); this.apart(P.WR, P.SP, 0.16); this.apart(P.HD, P.SP, 0.34); this.apart(P.SL, P.WL, 0.24); this.apart(P.SR, P.WR, 0.24); this.apart(P.HL, P.AL, 0.3); this.apart(P.HR, P.AR, 0.3); if (slide) { this.apart(P.UP, P.KL, 0.56); this.apart(P.UP, P.KR, 0.56); } /* flesh between them: no limb folds flat */
         for (let l = 0; l < HOLD.length; l++) { const [a, b, s0, s1] = HOLD[l], s = s1 + (s0 - s1) * hold; if (s <= 0) continue; const p = this.x[a], q = this.x[b]; vsub(A, q, p); const d = len(A) || 1e-6, e = ((d - this.held[l]) / d) * s * 0.5, wa = 1 / MASS[a], wb = 1 / MASS[b], w = 1 / (wa + wb); vmad(p, p, A, e * wa * w); vmad(q, q, A, -e * wb * w); }
         this.cone(P.SP, P.UP, P.HD, 0.66); vlerp(D, this.x[P.HL], this.x[P.HR], 0.5); this.cone(-1, P.SP, P.UP, 0.6); this.collide(others);
       }
       // Held at one end and drawn along at the other a stiff body would vault. Hips, back and chest of a slack man only ever sink, whatever his limbs do.
-      if (slide) for (let i = 0; i <= P.UP; i++) { const x = this.x[i], top = this.was[i] + 0.15 * h; if (x[1] > top) { x[1] = top; this.o[i][1] = top; } }
-      for (let i = 0; i < 4; i++) this.bend(i, 0.11);
+      if (slide) for (let i = 0; i <= P.UP; i++) { const x = this.x[i], top = this.was[i] + 0.4 * h; if (x[1] > top) { x[1] = top; this.o[i][1] = top; } }
+      for (let l = 0; l < 4; l++) { for (let i = 0; i < 4; i++) { if (l > 1 || i < 1) this.joint(l, 0, l < 2 ? TURN / 2 : TURN * 1.6); if (l > 1) { this.ankle(l - 2, 0.02); this.above(l); } } this.bend(l, 0.11); }
     }
   }
   /** The hinge of each elbow and knee (arms, then legs), across the limb. A bent limb shows it; a straight one keeps what it had. Moved on once a step, so that it too is the same on every screen. */ readonly pole = [v3(), v3(), v3(), v3()];
@@ -70,23 +71,35 @@ export class Ragdoll {
     const M = this.x[m], E = this.x[e]; vsub(X, M, a < 0 ? D : this.x[a]); if (norm(X) < 1e-5) return; vsub(Y, E, M); const L = norm(Y); if (L < 1e-5) return; const c = X[0] * Y[0] + X[1] * Y[1] + X[2] * Y[2]; if (c >= min) return;
     vcopy(Z, Y); if (perp(Z, X) < 1e-4) return; const s = Math.sqrt(1 - min * min); for (let k = 0; k < 3; k++) { const to = M[k] + (X[k] * min + Z[k] * s) * L, d = (to - E[k]) * 0.6; E[k] += d; M[k] -= d * MASS[e] / (MASS[m] + MASS[e]) * 0.5; }
   }
-  /** Knees fold back, elbows fold forward: push the middle joint across if it is on the wrong side of the body's front. */
-  private hinge(a: P, m: P, e: P, s: number): void {
-    vsub(X, this.x[P.SL], this.x[P.SR]); if (s > 0) vsub(X, this.x[P.HL], this.x[P.HR]); vsub(Y, this.x[P.UP], this.x[P.SP]); if (s > 0) { vlerp(Y, this.x[P.HL], this.x[P.HR], 0.5); vsub(Y, this.x[P.SP], Y); } cross(Z, X, Y); if (norm(Z) < 1e-6) return;
-    vsub(B, this.x[e], this.x[a]); const L = norm(B); if (L < 1e-4) return; vcopy(C, Z); vmul(C, C, s); if (perp(C, B) < 0.15) return; vsub(D, this.x[m], this.x[a]); const f = C[0] * D[0] + C[1] * D[1] + C[2] * D[2]; if (f >= 0.004) return; const q = Math.min(0.0045, (0.004 - f) * 0.5); /* it comes round, it is not thrown: what is pushed gains no speed from it */ for (const [i, w] of [[m, q], [a, -q * 0.4], [e, -q * 0.4]]) { vmad(this.x[i], this.x[i], C, w); vmad(this.o[i], this.o[i], C, w); }
+  /**
+   * Shoulder with elbow, hip with knee: what the socket allows (anatomy.ts) and nothing else. The limb goes back the shortest way: a knee pushed the
+   * wrong way comes straight, it is not wound round. What the canvas will not let the limb do the trunk does instead: it is turned the other way, so a
+   * leg caught under a man rolls him over. Rounded, because the ranges are given in angles and sines differ from browser to browser.
+   */
+  private joint(l: number, share: number, most = TURN): void {
+    const x = this.x, s = l & 1, arm = l < 2, e = s ? -1 : 1, a = (arm ? P.SL : P.HL) + s, m = (arm ? P.EL : P.KL) + s, z = (arm ? P.WL : P.AL) + s, A0 = x[a], k = this.rig.k; if (!this.frame(arm)) return; if (share > 0 && !arm && Math.min(x[m][1] - RAD[m] * k, x[z][1] - RAD[z] * k) < 0.02) share = 0.65; // it lies on something: he turns, not it
+    vsub(A, x[m], A0); const L = norm(A); vsub(B, x[z], x[m]); const l2 = norm(B); if (L < 1e-5 || l2 < 1e-5) return; const loc = (o: Vec, v: Vec): Vec => vset(o, v[0] * X[0] + v[1] * X[1] + v[2] * X[2], v[0] * Y[0] + v[1] * Y[1] + v[2] * Y[2], v[0] * Z[0] + v[1] * Z[1] + v[2] * Z[2]); loc(J0, A); loc(J1, B);
+    const cb = J0[0] * J1[0] + J0[1] * J1[1] + J0[2] * J1[2]; vcopy(JF, J1); let n = perp(JF, J0); if (n < 0.03) { cross(C, this.pole[l], A); loc(JF, C); if (perp(JF, J0) < 1e-3) return; n = 0; }
+    vcopy(JD, J0); vcopy(JG, JF); if (!socket(arm, JD, JG, e, Math.atan2(n, cb) * R2D, 0.4)) return; perp(JF, JD); const c = Math.max(0, JF[0] * JG[0] + JF[1] * JG[1] + JF[2] * JG[2]), q = cb > 0 ? n * c : n; for (let i = 0; i < 3; i++) JU[i] = JD[i] * cb + JG[i] * q; if (norm(JU) < 1e-4) return;
+    vsub(C, JD, J0); vsub(D, JU, J1); const far = Math.max(len(C), len(D)), t = Math.min(1, most / Math.max(1e-9, far)); vmad(JD, J0, C, t); norm(JD); vmad(JU, J1, D, t); norm(JU); cross(C, J0, JD); cross(D, J1, JU); vmad(C, C, D, 0.5);
+    const w = (o: Vec, v: Vec): Vec => vset(o, X[0] * v[0] + Y[0] * v[1] + Z[0] * v[2], X[1] * v[0] + Y[1] * v[1] + Z[1] * v[2], X[2] * v[0] + Y[2] * v[1] + Z[2] * v[2]); w(E, C); w(C, vsub(C, JD, J0)); w(D, vsub(D, JU, J1)); const mv = (i: number, by: Vec, k: number): void => { for (let j = 0; j < 3; j++) { const d = Math.round(by[j] * k * 1e7) / 1e7; x[i][j] += d; this.o[i][j] += d; } };
+    mv(m, C, L * (1 - share)); vmul(A, C, L); vmad(A, A, D, l2); mv(z, A, 1 - share); if (!arm) mv(P.TL + s, A, 1 - share);
+    if (share > 0) for (const i of TRUNK) { if (i === a) continue; vsub(B, x[i], A0); cross(D, E, B); mv(i, D, -share); }
   }
-  /** How hard the ends of a joint's travel push back: less once a slack man lies, or they would hold a leg up in the air. */ private firm = 1;
-  /** Shoulders and hips have ends to their travel too (the ranges of anatomy.ts, in sines and cosines: nothing but sums, products and roots here, so that every browser gets the same masses). */
-  private socket(a: P, m: P, z0: P, e: number, arm: boolean): void {
-    if (arm) { vsub(X, this.x[P.SL], this.x[P.SR]); vsub(Y, this.x[P.UP], this.x[P.SP]); } else { vsub(X, this.x[P.HL], this.x[P.HR]); vlerp(Y, this.x[P.HL], this.x[P.HR], 0.5); vsub(Y, this.x[P.SP], Y); } if (norm(X) < 1e-6 || perp(Y, X) < 1e-4) return; cross(Z, X, Y);
-    const A0 = this.x[a], M = this.x[m]; vsub(C, M, A0); const L = len(C); if (L < 1e-5) return; const x = ((C[0] * X[0] + C[1] * X[1] + C[2] * X[2]) / L) * e, y = (C[0] * Y[0] + C[1] * Y[1] + C[2] * Y[2]) / L, z = (C[0] * Z[0] + C[1] * Z[1] + C[2] * Z[2]) / L;
-    const push = (n: Vec, by: number, sign: number): void => { if (by <= 0) return; const q = Math.min(0.03, by * L * 0.6) * this.firm * sign; vmad(M, M, n, q * 0.6); vmad(A0, A0, n, -q * 0.4); vmad(this.o[m], this.o[m], n, q * 0.5); vmad(this.o[a], this.o[a], n, -q * 0.34); };
-    push(Z, -z - (arm ? 0.72 - 0.3 * Math.max(0, y) : 0.52), 1); push(X, -x - (arm ? (z > 0.2 ? 0.72 : 0.38) : z > 0.4 ? 0.7 : 0.5), e); if (!arm) { push(Y, y - (z > 0.4 ? 0.7 : 0.1), -1); push(X, x - 0.92, -e); }
-    // and they roll only so far: which way the limb folds, against where it would fold unrolled (anatomy.ts, rollOf), in the frame of the trunk
-    const W = this.x[z0]; vsub(C, M, A0); if (norm(C) < 1e-5) return; vsub(D, W, M); const l = norm(D); if (l < 1e-5) return; vset(A, C[0] * X[0] + C[1] * X[1] + C[2] * X[2], C[0] * Y[0] + C[1] * Y[1] + C[2] * Y[2], C[0] * Z[0] + C[1] * Z[1] + C[2] * Z[2]); vset(B, D[0] * X[0] + D[1] * X[1] + D[2] * X[2], D[0] * Y[0] + D[1] * Y[1] + D[2] * Y[2], D[0] * Z[0] + D[1] * Z[1] + D[2] * Z[2]); const t = A[0] * B[0] + A[1] * B[1] + A[2] * B[2]; vmad(B, B, A, -t); const n = len(B); if (n < 0.15) return;
-    const c = arm ? A[2] : -A[1]; if (c < -0.9) return; vset(D, arm ? -e * 0.5736 : 0, arm ? 0.8192 : 0, arm ? 0 : -1); vset(E, 0, arm ? 0 : -1, arm ? 1 : 0); cross(E, E, A); cross(C, E, D); vadd(D, D, C); cross(C, E, C); vmad(D, D, C, 1 / (1 + c)); cross(E, A, D);
-    const fc = B[0] * D[0] + B[1] * D[1] + B[2] * D[2], fs = (B[0] * E[0] + B[1] * E[1] + B[2] * E[2]) * e, inn = fs > 0, lc = arm ? (inn ? 0 : 0.5) : inn ? 0.7 : 0.45, ls = arm ? (inn ? 1 : 0.866) : inn ? 0.714 : 0.893, over = Math.abs(fs) * lc - fc * ls; if (over <= 0) return;
-    cross(C, A, B); const q = ((Math.min(0.007, 0.25 * over * l) * this.firm) / n) * (inn ? -e : e), w: Vec = vset(A, X[0] * C[0] + Y[0] * C[1] + Z[0] * C[2], X[1] * C[0] + Y[1] * C[1] + Z[1] * C[2], X[2] * C[0] + Y[2] * C[1] + Z[2] * C[2]); for (const [i, u] of [[z0, q * 0.6], [m, -q * 0.25], [a, -q * 0.15]]) { vmad(this.x[i], this.x[i], w, u); vmad(this.o[i], this.o[i], w, u); } // turned, not thrown
+  /** A limb that lies is straight along the canvas, not broken over its middle: what lifts the end lifts the middle with it. */
+  private above(l: number): void { const s = l & 1, m = P.KL + s, z = P.AL + s, t = P.TL + s, k = this.rig.k, d = Math.max(0.07 * k - this.x[z][1], RAD[t] * k - this.x[t][1]); if (d <= 0) return; const q = Math.min(d, 0.02); this.x[t][1] += q; this.o[t][1] += q; this.x[z][1] += q; this.o[z][1] += q; this.x[m][1] += q * 0.5; this.o[m][1] += q * 0.5; }
+  /** X to his left, Y up the spine, Z out of the front: chest or pelvis. */
+  private frame(arm: boolean): boolean { const x = this.x; if (arm) { vsub(X, x[P.SL], x[P.SR]); vsub(Y, x[P.UP], x[P.SP]); } else { vsub(X, x[P.HL], x[P.HR]); vlerp(Y, x[P.HL], x[P.HR], 0.5); vsub(Y, x[P.SP], Y); } if (norm(X) < 1e-6 || perp(Y, X) < 1e-4) return false; cross(Z, X, Y); return true; }
+  /** Where the toes point from the ankle, as far as the ankle lets them. */
+  private toes(o: Vec, x: readonly Vec[], pole: readonly Vec[], s: number): boolean {
+    const k = x[P.KL + s], a = x[P.AL + s]; vsub(Y, k, a); vsub(B, x[P.TL + s], a); if (norm(Y) < 1e-5 || norm(B) < 1e-5) return false; vcopy(X, pole[2 + s]); if (perp(X, Y) < 1e-3) return false; cross(Z, X, Y);
+    let sx = B[0] * X[0] + B[1] * X[1] + B[2] * X[2], sy = B[0] * Y[0] + B[1] * Y[1] + B[2] * Y[2], sz = B[0] * Z[0] + B[1] * Z[1] + B[2] * Z[2]; vsub(D, x[P.HL + s], k); norm(D); const bent = Math.min(1, Math.max(0, 1 - (D[0] * Y[0] + D[1] * Y[1] + D[2] * Y[2])) / 0.36), up = 0.3 + 0.2 * bent, dn = -0.82, wide = 0.12 + 0.2 * bent;
+    sx = Math.max(-wide, Math.min(wide, sx)); if (sz < 0) sy = sy > 0 ? up : dn; sy = Math.max(dn, Math.min(up, sy)); sz = Math.sqrt(Math.max(0, 1 - sx * sx - sy * sy)); for (let i = 0; i < 3; i++) o[i] = X[i] * sx + Y[i] * sy + Z[i] * sz; return true;
+  }
+  /** The foot on its shin: toes up and down as far as an ankle goes, hardly at all sideways. The shin gives way to a foot that is flat on the canvas. */
+  private ankle(s: number, most = 0.012): void {
+    const x = this.x, k = x[P.KL + s], a = x[P.AL + s], t = x[P.TL + s]; vsub(B, t, a); const L = norm(B); if (L < 1e-5 || !this.toes(C, x, this.pole, s)) return; for (let i = 0; i < 3; i++) C[i] = (C[i] - B[i]) * L; const d = len(C); if (d < 1e-5) return; const q = Math.min(1, most / d);
+    vmad(t, t, C, q * 0.7); vmad(this.o[P.TL + s], this.o[P.TL + s], C, q * 0.7); vmad(k, k, C, -q * 0.2); vmad(this.o[P.KL + s], this.o[P.KL + s], C, -q * 0.2);
   }
   private collide(others: readonly Solid[]): void {
     const k = this.rig.k;
@@ -106,9 +119,10 @@ export class Ragdoll {
     vsub(Y, x[P.HD], x[P.UP]); norm(Y); vcopy(A, Z); vmad(A, A, X, 0.45 * limp); perp(A, Y); qlook(g.headQ, A, Y);
     for (let s = 0; s < 2; s++) {
       const el = x[P.EL + s], w = x[P.WL + s], kn = x[P.KL + s], an = x[P.AL + s], to = x[P.TL + s]; vcopy(g.pos[s], w); vsub(A, w, x[P.SL + s]); norm(A); cross(g.pole[s], A, pole[s]); norm(g.pole[s]); g.d[lo(s) + L_QW] = 0;
-      vsub(A, w, el); norm(A); vmad(g.pos[s], g.pos[s], A, 0.07 * r.k); vcopy(g.pos[2 + s], an); vsub(A, an, x[P.HL + s]); norm(A); cross(g.pole[2 + s], A, pole[2 + s]); norm(g.pole[2 + s]); vsub(A, to, an); norm(A); vsub(B, kn, an); norm(B); qlook(TQ, A, B); g.q[2 + s].set(TQ); g.d[lo(2 + s) + L_QW] = 0.8; g.d[CURL + s] = 0.38; g.d[THUMB + s] = 0.25;
+      vsub(A, w, el); norm(A); vmad(g.pos[s], g.pos[s], A, 0.07 * r.k); vcopy(g.pos[2 + s], an); vsub(A, an, x[P.HL + s]); norm(A); cross(g.pole[2 + s], A, pole[2 + s]); norm(g.pole[2 + s]); if (!this.toes(A, x, pole, s)) { vsub(A, to, an); norm(A); } vsub(B, kn, an); norm(B); qlook(TQ, A, B); g.q[2 + s].set(TQ); g.d[lo(2 + s) + L_QW] = 0.8; g.d[CURL + s] = 0.38; g.d[THUMB + s] = 0.25;
     }
     g.d[HUNCH] = 0.05; g.d[JAW] = 0.35 * limp; g.d[LID] = limp;
   }
 }
-const TQ = q4(), SLACK = 0.2;
+const TQ = q4(), J0 = v3(), J1 = v3(), JF = v3(), JG = v3(), JD = v3(), JU = v3(), TRUNK = [P.HL, P.HR, P.SP, P.UP, P.HD, P.SL, P.SR];
+/** Furthest a joint is turned back at a time (there are twelve a tick). */ const TURN = 0.025;
