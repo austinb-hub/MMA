@@ -1,6 +1,6 @@
 # Fighters
 
-Eight invented fighters, four in each of two divisions. Data: `src/data/roster.ts`. Names, records and biographies are fiction and are not meant to resemble real people.
+Twenty invented fighters, four in each of five divisions, and as many more as people make in the creator. Data: `src/data/roster.ts` (the eight who were there first, lightweight and heavyweight), `src/data/house.ts` (the twelve in between). Names, records and biographies are fiction and are not meant to resemble real people.
 
 The ratings are what the select screen shows: attributes combined into ten phases of a fight (`src/ui/ratings.ts`) and put into words. Elite is 86 or more, Strong 76, Solid 64, Limited 52, below that Weak. They are relative to the division.
 
@@ -117,3 +117,70 @@ Defensive grappler. Kutaisi, Georgia. 16–3–1. Judo and freestyle base. Lets 
 - **Weak spots:** Short, slow on the outside, rarely hunts the finish
 - **Playing him:** Get hold of them. Body lock, throw, side control, and stay heavy.
 - **Beating him:** Keep it long and moving. He is slow on the outside. Never tie up with him to rest.
+
+## The three divisions in between
+
+| | Limit | Moves at | Strikes take | Power | Stamina cost | Grappling moves take |
+|---|---|---|---|---|---|---|
+| Lightweight | 155 lb, 70.3 kg | 1.60 m/s | x1.28 | x1.04 | x1.00 | x1.00 |
+| Welterweight | 170 lb, 77.1 kg | 1.55 m/s | x1.31 | x1.11 | x1.06 | x1.04 |
+| Middleweight | 185 lb, 83.9 kg | 1.50 m/s | x1.33 | x1.18 | x1.11 | x1.07 |
+| Light heavyweight | 205 lb, 93.0 kg | 1.43 m/s | x1.37 | x1.27 | x1.19 | x1.12 |
+| Heavyweight | 265 lb, 120.2 kg | 1.28 m/s | x1.44 | x1.47 | x1.35 | x1.22 |
+
+The two outer rows are as they were. Every number of the three between lies as far between them as the men weigh (`between` in `roster.ts`). Class numbers in `WeightClass` are in the order they were added; `CLASS_ORDER` is the order by weight.
+
+| Division | Name | From | Record | Height | Reach | Fights like a | |
+|---|---|---|---|---|---|---|---|
+| Welterweight | Bence Szalai, “Northlight” | Szeged, Hungary | 18–5–0 | 181 cm | 185 cm | Karate stylist | Grew up on a karate floor above a bakery. Side on, in and out, and gone before you answer. |
+| Welterweight | Dele Okonjo, “Market Day” | Ibadan, Nigeria | 20–6–0 | 177 cm | 185 cm | Brawler | Hits first, hits hard, and asks how you are afterwards. |
+| Welterweight | Aron Lindqvist, “The Sawmill” | Umeå, Sweden | 16–3–1 | 179 cm | 181 cm | Ground and pound | Twelve years on the national mat. Would rather hit you down there than hold you. |
+| Welterweight | Haruki Yamagata, “Still Water” | Niigata, Japan | 22–7–2 | 175 cm | 178 cm | Jiu-jitsu specialist | Small, calm and always one grip ahead. Most of his wins end with somebody tapping. |
+| Middleweight | Davi Ferreira-Lobo, “Barefoot” | Recife, Brazil | 24–6–0 | 186 cm | 192 cm | Leg kicker | Has kicked the bark off every tree behind his gym. Your legs are next. |
+| Middleweight | Joseph Mwangi, “Slow Clock” | Nakuru, Kenya | 17–4–0 | 188 cm | 198 cm | Explosive counter striker | Waits with his hands low until you believe him. |
+| Middleweight | Iliya Petkov, “The Cellar” | Plovdiv, Bulgaria | 19–5–1 | 180 cm | 181 cm | Defensive grappler | Throws people for a living, and they land where he wants them. |
+| Middleweight | Eoin Callaghan, “Last Orders” | Limerick, Ireland | 21–8–0 | 182 cm | 185 cm | Pressure boxer | Ribs, ribs, ribs, chin. In that order, for fifteen minutes. |
+| Light heavyweight | Sione Tupuola, “Trade Wind” | Apia, Samoa | 15–2–0 | 187 cm | 192 cm | Complete mixed martial artist | Does everything, and does it going forward. |
+| Light heavyweight | Matthis Reinholt, “Lighthouse” | Bremerhaven, Germany | 25–9–0 | 194 cm | 201 cm | Technical kickboxer | Long legs, long arms, long evenings for whoever stands at the end of them. |
+| Light heavyweight | Ruslan Dautov, “The Winch” | Karaganda, Kazakhstan | 19–1–0 | 185 cm | 188 cm | Dominant wrestler | One takedown a round is all he needs. He usually gets three. |
+| Light heavyweight | Marcel Beaumont, “Closing Time” | Trois-Rivières, Canada | 23–10–0 | 190 cm | 194 cm | Muay Thai specialist | Learned to clinch as a doorman. Knees first, questions later. |
+
+The twelve are made of nothing but creator settings. Their skills are not written down: `spendFor` spends the points of the division the way their style asks.
+
+## The creator
+
+`src/shared/custom.ts` holds every setting with its range, `src/shared/customBuild.ts` turns settings into a fighter, `src/ui/creator` and `src/ui/screens/creator.ts` are the screen, `src/app/stable.ts` keeps saved fighters in the browser (`headkicked.fighters`, at most 48). A fighter is a list of whole numbers and four short names; its code starts with HK and has about 270 letters.
+
+**Everybody is a creator fighter.** `presetOf(i)` in `src/data/presets.ts` gives any of the twenty as creator settings, inside every range and inside the points of his division, with exactly the skills, style and size he has in the roster (`tests/unit/custom.test.ts`). The eight are drawn from their own files as long as nobody changes them; the settings were fitted to those files with `tools/assets/fitcreator.ts` (skin 0.5 to 1.0 mm apart in the middle, 2.5 to 5.1 mm at nine in ten).
+
+**Height, reach, weight.** Height 160 to 208 cm. Reach from 6 cm less to 16 cm more than height. What a man can weigh follows from his height: from 19.3 kilos per square metre up to 29 at 160 cm and 43 at 208 cm, never over 120.2 kg. Weight is muscle and fat: at one weight, more of one is less of the other. What he weighs decides his division: the first he does not have to lose weight for.
+
+**What a body does to his skills** (`bodyEffects`, against the usual man of the division): muscle gives strength and power and costs breath and quickness; fat softens blows to the body and helps on top, and costs breath, quickness and getting up; height and long arms give reach and submissions and cost hand speed, head movement and balance; long legs give kicks and cost balance.
+
+**Points.** A division has a budget (`budgetIn`). Every further step in a skill costs more: 0.4 below 45, 0.8 to 60, 1 to 75, 1.2 to 85, 1.5 to 90, then 2.4, times the price of the skill. Skills that decide more fights cost more (`WORTH`, measured). Longer arms than usual cost points, shorter ones give some back.
+
+**Is that fair?** Builds that put everything into one thing, against the four men of their division, computer against computer (contender), 100 fights each, so give or take 5. Per cent won:
+
+| Build | Lightweight | Heavyweight |
+|---|---|---|
+| Hands only, long arms | 68 | 45 |
+| Hands only, short and wide | 31 | 42 |
+| Longest reach there is | 65 | 38 |
+| Cannot be hurt | 24 | 38 |
+| Never tires, never stops | 38 | 52 |
+| Wrestling and nothing else | 34 | 56 |
+| Choke artist | 41 | 55 |
+| Kicks only | 71 | 56 |
+| One punch and a chin | 39 | 58 |
+| Cannot be found | 69 | 45 |
+| Everything the same | 61 | 65 |
+| Muscle to the limit | 39 | 56 |
+
+For comparison, the best of the four of a division win 59 to 67. At lightweight long arms with fast hands, kicks and footwork are still somewhat better than that.
+
+**Setting prices again** (after anything that changes what a skill does, or how the computer fights):
+1. `tools/heavy-lock.sh npx tsx tools/probe/custom.ts worth --n 2500 --wc 0,1` lets 160 men who differ in everything fight each other and fits what twenty points of each skill are worth. The last column is the share of the average skill: times 100, held between about 65 and 550, it is the price.
+2. Put it into `WORTH` in `src/shared/customBuild.ts`. `STEP` just above it is how prices rise, `bodyPrice` what reach costs, `budgetIn` the points.
+3. `budgetIn` has to cover the dearest of the eight. `npx tsx tools/probe/custom.ts table` lists what everybody costs under four price lists; `tests/unit/custom.test.ts` fails when one of the twenty is over.
+4. `... custom.ts extremes --n 25` and `... custom.ts class --n 30` check it; `... custom.ts search` looks for something better at random.
+Prices are not part of a saved code. A saved fighter who has become too dear is kept and marked.

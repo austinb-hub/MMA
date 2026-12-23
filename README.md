@@ -101,7 +101,7 @@ Read `docs/ARCHITECTURE.md` first. The whole design hangs on one idea: `stepMatc
 |---|---|
 | `src/sim` | The fight: combat, grappling, rules and referee, CPU opponent. Deterministic; no `Math.sin`, no clocks, no `Math.random` |
 | `src/shared` | Contracts between everything else |
-| `src/data` | The eight fighters |
+| `src/data` | The twenty fighters, and numbers for the ones people make |
 | `src/render` | three.js, animation, cage. Reads state, never writes it |
 | `src/net`, `src/server` | Prediction and rollback; rooms and authority |
 | `src/ui`, `src/input`, `src/app`, `src/audio` | Screens and HUD, keys and pads, the shell, sound |

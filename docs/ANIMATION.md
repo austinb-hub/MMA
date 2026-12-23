@@ -102,6 +102,10 @@ python3 tools/assets/clips.py    # strikes cut from motion capture
 `MH_DATA` and `CMU_DATA` point at the sources. One shared topology (26,756 triangles, 65 bones). Per-fighter looks live in `shapes.py` and in `src/data/roster.ts` (`physique`, `look`).
 Skinning is dual-quaternion (`gfx/dqs.ts`). Order in the pipeline matters: `bodies.py` writes scratch files that `skins.py` and `kit.py` read.
 
+### Bodies from sliders (`body/shape.ts`)
+`tools/assets/creator.py` takes the same MakeHuman targets apart: 27 whole bodies (muscle, weight, height) as 12 directions, and 145 single morphs. In the browser `ShapeKit.build` adds them up and then solves for what the sliders promise: legs and arms are turned until the hips are at his height and the span is his, "weight" until the volume of the skin is what he weighs in the cage (and, where that runs out, everything is made thinner or thicker). Joints move with the morphs. Anchors, capsules and damage spots are measured on the finished skin, the way `bodies.py` does it. The rig is then the usual `Rig`, so every solver works with him as with the eight. `tests/unit/shape.test.ts` builds the ends of all sliders and lets the most extreme pairs press everything for 20 seconds.
+Garments are bound to the nearest points of the skin, moved with it and held off it. Hair, beards and brows are one file per style. Rebuild: `HEADKICKED_TMP=<own folder> python3 tools/assets/bodies.py`, then `creator.py` (steps `shape kit hair skin ink`), then `npx tsx tools/assets/fitcreator.ts` if shapes changed.
+
 ### Skin, hair, cloth (phase 4)
 | File | What |
 |---|---|

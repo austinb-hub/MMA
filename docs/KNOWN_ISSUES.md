@@ -120,3 +120,14 @@ Ranges, sources and method: `docs/ANIMATION.md`, "Joints" and "From one thing to
 - Limbs still stop hard in one tick when a blow lands. That is most of what the jump count of the probe still finds (about 210 per 1000 for mashers, 510 before; 40 against 60 for the computer).
 - Two men on their feet cannot get closer than 76 cm, middle to middle (62 before). `pocket` in `sim/combat/move.ts` keeps what a blow from there is worth as it was. 600 fights a class: win rates 44 to 59%, knockouts 31% and 49% (35% and 58% before).
 - The fold under the buttock is still sharp in high kicks.
+
+## Creator and own fighters (December 2026)
+- The eight are still drawn from their own files. The same man out of the creator is the same man to look at, but not to the pixel: skin 0.5 to 1.0 mm apart in the middle (up to 5 mm at nine in ten points), lettering and side stripes of the shorts sit a little differently, Quintanal's band across the chest is a little lower, Vaskelis' beard greyer.
+- Breath decides far more than anything else when the computer fights itself: twenty points of cardio are worth about 28 of 100 fights, twenty of an ordinary skill four. The creator prices it accordingly. The cause is in the combat numbers and was not touched.
+- Prices were measured with the computer on both sides (contender). What people make of a build is not known. Blocking and head movement hardly help the computer; they may help people more than they cost.
+- An own fighter costs more to load the first time: up to 1.4 MB once, and 1 to 3 s of building and painting on the test machine without a graphics card. In a fight he costs the same.
+- Muay Thai shorts stand off a very thin thigh. Very deep bellies fold a little at the waistband in crouches.
+- The hall's light and the creator's differ: skin looks a touch lighter in the workshop.
+- Fighters live in one browser. Clearing its data deletes them; the code is the only backup. Names are checked against a short list of slurs; whoever wants to offend will find a way.
+- Own fighters have no win and loss record ("debut").
+- A saved fighter made under older prices may have to be changed before he can fight. The list says so.

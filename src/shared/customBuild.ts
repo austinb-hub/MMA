@@ -11,21 +11,21 @@ export const SKILLS = ['handSpeed', 'handPower', 'accuracy', 'kickSpeed', 'kickP
 export type Skill = (typeof SKILLS)[number];
 
 // ------------------------------------------------------------------------------------------------ what skills cost
-/** Price of the next point, in half points: every step towards the top costs more than the one before. */
-const STEP = (v: number): number => (v < 55 ? 1 : v < 65 ? 2 : v < 72 ? 3 : v < 78 ? 4 : v < 84 ? 6 : v < 90 ? 9 : 14);
+/** Price of the next point, in tenths of a point. It rises, but gently: were the top much dearer, the best man would be one who is the same at everything. The first points are cheap, so that little is won by letting something go altogether. */
+const STEP = (v: number): number => (v < 45 ? 4 : v < 60 ? 8 : v < 75 ? 10 : v < 85 ? 12 : v < 90 ? 15 : 24);
 const LADDER: readonly number[] = ((): number[] => { const o: number[] = []; let c = 0; for (let v = 0; v <= 100; v++) { o.push(c); if (v >= RANGE.handSpeed[0]) c += STEP(v); } return o; })();
 /** How much a skill decides, per cent of the usual price. Measured with tools/probe/custom.ts, see docs/FIGHTERS.md. */
-export const WORTH: Record<Skill, number> = { handSpeed: 100, handPower: 100, accuracy: 100, kickSpeed: 100, kickPower: 100, headMovement: 100, blocking: 100, footwork: 100, chin: 100, bodyToughness: 100, legToughness: 100, cardio: 100, recovery: 100, strength: 100, explosiveness: 100, balance: 100, clinch: 100, takedowns: 100, takedownDefense: 100, topControl: 100, gnp: 100, guardWork: 100, getUps: 100, submissions: 100, submissionDefense: 100 };
-export const costOf = (k: Skill, v: number): number => Math.round((LADDER[Math.max(0, Math.min(100, v))] * WORTH[k]) / 200);
+export const WORTH: Record<Skill, number> = { handSpeed: 145, handPower: 150, accuracy: 140, kickSpeed: 115, kickPower: 145, headMovement: 95, blocking: 75, footwork: 110, chin: 115, bodyToughness: 125, legToughness: 80, cardio: 500, recovery: 80, strength: 125, explosiveness: 80, balance: 90, clinch: 125, takedowns: 85, takedownDefense: 95, topControl: 145, gnp: 70, guardWork: 70, getUps: 95, submissions: 80, submissionDefense: 70 };
+export const costOf = (k: Skill, v: number): number => Math.round((LADDER[Math.max(0, Math.min(100, v))] * WORTH[k]) / 1000);
 /** How far a class is from lightweight (0) to heavyweight (1). */
 const UP: Record<WeightClass, number> = { [WeightClass.Lightweight]: 0, [WeightClass.Welterweight]: 0.16, [WeightClass.Middleweight]: 0.33, [WeightClass.LightHeavyweight]: 0.54, [WeightClass.Heavyweight]: 1 };
 const along = (c: WeightClass, light: number, heavy: number): number => light + (heavy - light) * UP[c];
 /** Points to spend, before the body is paid for. */
-export const budgetIn = (c: WeightClass): number => Math.round(along(c, 1400, 1600));
+export const budgetIn = (c: WeightClass): number => Math.round(along(c, 1262, 1262));
 /** The height a class is measured from, cm. */
 export const usual = (c: WeightClass): number => Math.round(along(c, 178, 190));
 /** Points that a longer reach and a longer body take away, or a shorter one gives back. */
-export function bodyPrice(s: CustomSpec): number { const r = s.height + s.ape - usual(classOf(s)) - 4; return Math.round(r * (r > 0 ? 6 : 3)); }
+export function bodyPrice(s: CustomSpec): number { const r = s.height + s.ape - usual(classOf(s)) - 4; return Math.round(r * (r > 0 ? 6 : 2)); }
 export const budgetOf = (s: CustomSpec): number => budgetIn(classOf(s)) - bodyPrice(s);
 export const spentOf = (s: CustomSpec): number => { let c = 0; for (const k of SKILLS) c += costOf(k, s[k]); return c; };
 
@@ -69,10 +69,10 @@ export const STYLES: readonly Style[] = [
   { name: 'Dominant wrestler', about: 'Shoots, holds you down, does it again', like: 2, s: st(70, 85, 35, 45, 45, 20, 110, 5, 69, 20, 35, 60, 8, 15), pts: { strength: 86, explosiveness: 86, balance: 86, takedowns: 90, takedownDefense: 88, topControl: 88, clinch: 80, getUps: 84, cardio: 82, gnp: 82, handPower: 70, footwork: 74 } },
   { name: 'Jiu-jitsu specialist', about: 'Long limbs, patience and a finish from anywhere', like: 3, s: st(45, 30, 20, 70, 60, 45, 85, 25, 58, 35, 80, 60, 35, 95), pts: { submissions: 92, guardWork: 92, submissionDefense: 88, takedowns: 82, topControl: 80, clinch: 78, cardio: 80, chin: 78, kickPower: 72, handPower: 70, accuracy: 72 } },
   { name: 'Explosive counter striker', about: 'Waits for the mistake and ends it with one', like: 4, s: st(60, 25, 25, 30, 70, 85, 80, 70, 20, 95, 5, 2, 25, 2), pts: { handSpeed: 88, handPower: 90, accuracy: 87, headMovement: 86, footwork: 84, explosiveness: 84, takedownDefense: 82, getUps: 80, chin: 80, gnp: 78 } },
-  { name: 'Muay Thai specialist', about: 'Kicks, elbows and knees from the clinch', like: 5, s: st(25, 5, 15, 100, 50, 15, 75, 10, 65, 40, 86, 5, 60, 3), pts: { kickPower: 88, kickSpeed: 78, clinch: 90, legToughness: 88, bodyToughness: 82, chin: 80, blocking: 78, accuracy: 76, balance: 78, strength: 78, handPower: 74 } },
+  { name: 'Muay Thai specialist', about: 'Kicks, elbows and knees from the clinch', like: 5, s: st(25, 5, 15, 100, 50, 15, 75, 10, 65, 40, 86, 5, 60, 3), pts: { kickPower: 88, kickSpeed: 78, clinch: 90, legToughness: 88, bodyToughness: 82, chin: 80, blocking: 78, accuracy: 76, balance: 78, strength: 78, handPower: 76, cardio: 76, takedownDefense: 72 } },
   { name: 'Complete mixed martial artist', about: 'No hole anywhere, no single weapon either', like: 6, s: st(50, 40, 45, 70, 30, 45, 100, 30, 60, 50, 25, 22, 35, 30), pts: { handSpeed: 74, handPower: 76, kickPower: 72, accuracy: 76, footwork: 75, blocking: 74, chin: 78, cardio: 76, takedowns: 74, takedownDefense: 75, topControl: 73, submissionDefense: 72, submissions: 64, clinch: 74, strength: 76, balance: 76 } },
   { name: 'Defensive grappler', about: 'Ties you up, throws you and stays on top', like: 7, s: st(75, 50, 5, 55, 55, 20, 70, 0, 35, 60, 65, 27, 5, 25), pts: { strength: 90, balance: 90, clinch: 88, takedownDefense: 88, takedowns: 78, topControl: 80, submissionDefense: 82, bodyToughness: 84, chin: 82, handPower: 74, gnp: 76 } },
-  { name: 'Brawler', about: 'Throws everything he has and takes what comes back', like: 1, s: st(45, 35, 15, 40, 10, 15, 110, 75, 100, 10, 25, 8, 15, 5), pts: { handPower: 90, chin: 90, explosiveness: 82, strength: 80, bodyToughness: 84, handSpeed: 76, recovery: 80, gnp: 82, takedownDefense: 70 } },
+  { name: 'Brawler', about: 'Throws everything he has and takes what comes back', like: 1, s: st(45, 35, 15, 40, 10, 15, 110, 75, 100, 10, 25, 8, 15, 5), pts: { handPower: 88, chin: 86, handSpeed: 80, accuracy: 74, explosiveness: 78, strength: 78, bodyToughness: 82, cardio: 76, recovery: 76, gnp: 80, takedownDefense: 74 } },
   { name: 'Karate stylist', about: 'Side on, in and out, strange angles', like: 4, s: st(90, 45, 90, 25, 80, 100, 115, 60, 45, 70, 5, 3, 70, 3), pts: { kickSpeed: 86, footwork: 90, kickPower: 78, handSpeed: 80, accuracy: 80, headMovement: 80, balance: 80, explosiveness: 80, takedownDefense: 76, getUps: 78 } },
   { name: 'Ground and pound', about: 'Takes you down to hit you, not to hold you', like: 2, s: st(60, 60, 30, 60, 30, 25, 105, 25, 85, 20, 45, 55, 15, 10), pts: { takedowns: 86, topControl: 82, gnp: 90, strength: 84, handPower: 82, explosiveness: 80, cardio: 78, chin: 78, takedownDefense: 78, clinch: 76 } },
   { name: 'Leg kicker', about: 'Takes your legs first, then everything else', like: 0, s: st(35, 20, 40, 80, 45, 35, 95, 30, 60, 35, 15, 5, 100, 3), pts: { kickPower: 90, kickSpeed: 86, balance: 84, legToughness: 84, accuracy: 80, footwork: 78, cardio: 80, blocking: 76, takedownDefense: 76, handSpeed: 70 } },

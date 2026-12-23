@@ -1,7 +1,7 @@
 /**
  * Own fighters against each other, the way two people do it: two browsers, one invite link, each with his own saved men.
  * As the website (no server: the host's browser is the authority) or, with --server=1, through the game server.
- * --out=DIR --secs=30
+ * --out=DIR --secs=30 --lobby=1 (stops before the fight)
  */
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
@@ -33,16 +33,16 @@ const play = async (tag, trouble) => {
   const [x, y] = await both(async (p) => [(await p.locator('.verdict').innerText()).replace(/\n+/g, ' | '), await p.locator('.stats').innerText()]); console.log(`      ${x[0]}`); ok(x[0] === y[0] && x[1] === y[1], 'both players see the same result and the same numbers');
 };
 try {
-  await A.goto(`${base}?${soft}&secs=${args.secs ?? 30}&rounds=1`); await button(A, 'Play a friend').click(); await A.waitForSelector('.roomcode', { timeout: 20000 }); const link = await A.getByLabel('Invite link').inputValue();
+  await A.goto(`${base}?${soft}&secs=${args.secs ?? 30}&rounds=1`); await button(A, 'Play a friend').click(); await A.waitForSelector('.roomcode', { timeout: 20000 }); const link = args.server ? `${base}?room=${await A.locator('.roomcode').innerText()}` : await A.getByLabel('Invite link').inputValue();
   await B.goto(`${link}&${soft}`); await both((p) => p.waitForSelector('.select', { timeout: 100000 })); ok(true, 'both are in the room');
   await tile(A, 'Brackenridge').click(); await B.waitForFunction(() => document.querySelector('.select')?.textContent.includes('Brackenridge'), null, { timeout: 15000 }); ok((await B.innerText('.select')).includes('The Kettle'), 'the friend sees who the host has made: name, nickname, numbers');
   ok((await tile(B, 'Asante-Bohl').isDisabled()) && (await tile(B, 'Asante-Bohl').innerText()).includes('Fights at welterweight'), 'a man for another weight is there with the reason why not'); await tile(B, 'Farnesi').click(); await A.waitForFunction(() => document.querySelector('.select')?.textContent.includes('Farnesi'), null, { timeout: 15000 }); ok(true, 'and the host sees the friend’s'); await A.waitForTimeout(9000); await shot(A, '1-select-host'); await shot(B, '1-select-guest');
   // somebody who changes his page to send a man the class does not allow
-  const cheat = await B.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find((x) => x.textContent.includes('Asante')); t.disabled = false; t.click(); return true; }); await B.waitForTimeout(1200); ok(cheat && (await A.innerText('.select')).includes('Farnesi') && !(await A.locator('.corner, .panel, .select').first().innerText()).includes('Long Division'), 'pressing him all the same changes nothing on the other side'); await shot(B, '1-refused');
+  const cheat = await B.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find((x) => x.textContent.includes('Asante')); t.disabled = false; t.click(); return true; }); await B.waitForTimeout(1200); ok(cheat && (await A.innerText('.select')).includes('Farnesi') && !(await A.locator('.corner, .panel, .select').first().innerText()).includes('Long Division'), 'pressing him all the same changes nothing on the other side'); await tile(B, 'Asante-Bohl').scrollIntoViewIfNeeded(); await B.waitForTimeout(600); await shot(B, '1-refused'); if (args.lobby) throw new Error('lobby only');
   await tile(B, 'Farnesi').click(); await B.waitForTimeout(600); await button(A, 'Ready').click(); await button(B, 'Ready').click(); await play('2-fight');
   ok((await A.innerText('.results')).toUpperCase().includes('BRACKENRIDGE') && (await A.innerText('.results')).toUpperCase().includes('FARNESI'), 'the card names both'); await shot(A, '3-results');
   await button(A, 'Rematch').click(); await button(B, 'Rematch').click(); await play('4-rematch', async () => { const t = Date.now(); await B.reload(); await B.waitForSelector('.hud', { state: 'attached', timeout: 90000 }); ok(true, `the friend reloads in the middle of the rematch and is back after ${since(t)}`); });
   await button(A, 'Change fighters').click(); await both((p) => p.waitForSelector('.select', { timeout: 20000 })); await button(A, 'Welterweight').click(); await B.waitForFunction(() => document.querySelector('.select')?.textContent.includes('Szalai'), null, { timeout: 15000 }); ok(!(await tile(B, 'Asante-Bohl').isDisabled()) && (await tile(B, 'Farnesi').isDisabled()), 'at welterweight it is the other way round');
   await tile(A, 'Asante-Bohl').click(); await tile(B, 'Asante-Bohl').click(); await A.waitForTimeout(2000); await button(A, 'Ready').click(); await button(B, 'Ready').click(); await play('5-same-man');
-} catch (e) { errors.push(`stopped: ${e.message.slice(0, 700)}`); await shot(A, '99-host'); await shot(B, '99-guest'); }
+} catch (e) { if (!args.lobby || !e.message.includes('lobby only')) errors.push(`stopped: ${e.message.slice(0, 700)}`); await shot(A, '99-host'); await shot(B, '99-guest'); }
 console.log(errors.length ? errors.join('\n') : 'ok'); await Promise.all(browsers.map((b) => b.close())); process.exit(errors.length ? 1 : 0);

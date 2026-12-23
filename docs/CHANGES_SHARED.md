@@ -104,3 +104,12 @@ One line each: who, what, why.
 - **p4-motion, last notes.** To p4-fighters: no introduction, celebration or decision raises an arm above the shoulder any more (`stage.ts`, tested), so shoulder weights are only seen up to there and in guards, hooks and overhands. To p4-arena: a seated man's hips stay at (f.x, f.z); the referee lifts a wrist to shoulder height, not overhead; he does not step round a fallen man, that is a known issue. To p4-contact: `reactTrunk` / `reactHead` in `dressPair` now come from `shock.ts` (springs, stepped once a tick), so blows in holds move trunk and head more than before.
 - **p4-contact, done.** For everybody: `slam` and `tdLanded` come at 80% of a takedown, when he lands (`LANDING`). After the bell `grapple.pos` can stay set for up to about 3 s in `RoundBreak` and `Decision` while they come apart (`letGo`), with `mode` already `Walkout`; there is no `rules.untangle`. `HEADS` was measured again. `pose-store.test.ts` takes 40 s alone because `MatchAnim.update` now draws every tick between two looks; its limit is 180 s.
 - feel: `state.ts` FighterState gains `kx, kz` (0 at the start): the part of `vx, vz` a blow gave him. Set to 0 wherever a man is placed, grabbed or walked. The codec picks them up.
+
+## Creator (December 2026)
+- New: `shared/custom.ts` (settings, ranges, code, classes by weight), `shared/customBuild.ts` (points, what a body does, `checkCustom`, `readCustom`, `buildDef`), `shared/customLooks.ts` (names of drawings, places, patterns).
+- `ids.ts`: `WeightClass` gains `Welterweight = 2`, `Middleweight = 3`, `LightHeavyweight = 4`. Order by weight: `CLASS_ORDER`.
+- `fighter.ts`: `FighterDef` gains optional `code` (made in the creator), `moves` (whose combinations), `manner`, `stage` (whose habits and entrances, 0 to 7).
+- `lobby.ts`: `LobbyPlayer.custom`, error `bad-fighter`, `pickCustom(code)`, event `refused` with a reason in words.
+- `renderer.ts`: `StudioView`, `StudioFocus`, `StudioMove` (the creator's picture).
+- `net/protocol.ts`: version 5. `pick.custom`, `match.customs`, `refused`.
+- `ROSTER` can grow while the game runs (`data/registry.ts`). Do not loop over it to list the game's fighters: use `ROSTER.slice(0, PROS)` or `fightersIn`.

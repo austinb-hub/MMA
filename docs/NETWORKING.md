@@ -70,6 +70,13 @@ Stages: `waiting` -> `select` -> `confirm` -> `fighting` -> `results` -> (`fight
 Both lock in a fighter, then both accept the match-up. The host is always seat 0 and alone sets weight class, rounds and length. Rematch needs both players; going back to select needs one.
 Codes have 5 characters from 25 that cannot be confused (no 0 O 1 I L 2 Z 5 S 8 B).
 
+### Own fighters
+`pick` carries either a roster number or `custom`, the code of a fighter from the creator. Whoever runs the match (server, or the host's browser on the website) reads the code itself: length, checksum, every range, names, points, division of the room (`readCustom`). Nobody is asked what his fighter can do; everybody works it out from the code. A refusal comes back as `refused` with the reason, and the screen shows it in words. The choice before stays.
+
+An accepted fighter gets a number from 96 on (`src/data/registry.ts`), one per room and seat, freed when he is replaced or the room closes. `match` tells both players which codes belong to which numbers (`customs`), before the first tick, and again to somebody who comes back. The state and its hash hold the number only. The fingerprint both sides compare at the start includes two built creator fighters, so two versions that would build different men do not play each other. Protocol version 5: an older page gets the message that it has to be reloaded.
+
+Tests: `tests/integration/custom-online.test.ts` (identical hashes, rematch, rejoin, forged codes, wrong division, dishonest host), `tests/e2e/creator-online.mjs` (two browsers, website and `--server=1`).
+
 ### Disconnects
 | Situation | Result |
 |---|---|
