@@ -3,7 +3,8 @@
  * poses, which frame and how far along all come from state; this file only adds what flesh does in between -
  * steps in the clinch, weight, strain, breath, blows and the closing of a submission.
  */
-import { Move, Pos, SubStage } from '../../../shared/ids';
+import { ActionKind, Limb, Move, Pos, SubStage } from '../../../shared/ids';
+import { STRIKES } from '../../../sim/combat/strikes';
 import type { MatchState } from '../../../shared/state';
 import { LANDING, POSITIONS, moveFrames } from '../../../sim/grapple';
 import { type Quat, qaxis, qmul, qrot, sat, smooth, q4, v3, vcopy, vset } from '../../core/q';
@@ -53,7 +54,7 @@ export class GrappleLayer {
       if (!ka) pp.mixStanding(this.stand, kb ?? from, fb, u); else if (!kb) pp.mixStanding(this.stand, ka, fa, 1 - u); else pp.mix(ka, fa, kb, fb, u);
     } else this.settled(curr, from);
     this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); pp.calm = this.calm; this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); pp.finish(moving && p > 0.5 ? g.toTop : g.top, 3, dt);
-    for (let i = 0; i < 2; i++) this.blows[i].play(this.f[i], v[i], this.f[1 - i].solver, !POSITIONS[g.pos].standing, dt, () => { pp.clear(i as 0 | 1); }); this.was = true; return true;
+    for (let i = 0; i < 2; i++) this.blows[i].play(this.f[i], v[i], this.f[1 - i].solver, !POSITIONS[g.pos].standing, dt, () => { pp.clear(i as 0 | 1); }, moving && !entry && !exit && POSITIONS[g.pos].standing && !POSITIONS[g.to].standing ? 1 - smooth(0.08, 0.3, p) : 1); this.was = true; return true;
   }
   /** The hold on the picture: its four keys (from, setup, locked, finishing), which submission it is and how deep, 0..3. Outlives the submission until the grip has been let go. */
   private calm = 0; private hold: PairKeyGoals[] | null = null; private holdId = 0; private depth = 0;
@@ -80,10 +81,11 @@ export class GrappleLayer {
   /** Seconds since somebody was put on the canvas, who, and how hard. */ private hit = 9; private hitMan = 0; private hitBy = 0;
   /** The canvas hits back: a man who lands is driven flat, his head and shoulders whip, arms and legs fly up and fall; whoever put him there comes down on him. */
   private impact(s: MatchState, dt: number, moving: boolean, p: number): void {
-    const g = s.grapple, how = moving ? HARD[g.move] : undefined; if (how && p >= LANDING && this.hit > 0.8) { this.hit = Math.min(0.1, ((p - LANDING) * g.mdur) / 60); this.hitMan = 1 - g.mover; this.hitBy = how; } else if (this.hit < 9) this.hit += dt; if (this.hit > 0.6) return;
+    const g = s.grapple, how = moving ? HARD[g.move] : undefined; if (how && p >= LANDING && this.hit > 0.8) { this.hit = Math.min(0.1, ((p - LANDING) * g.mdur) / 60); this.hitMan = 1 - g.mover; this.hitBy = how; } else if (this.hit < 9) this.hit += dt; if (this.hit > 1.5) return;
     const t = this.hit, blow = (t / 0.045) * Math.exp(1 - t / 0.045) * this.hitBy, fly = Math.sin(Math.PI * sat(t / 0.26)) * this.hitBy, whip = Math.sin(Math.PI * sat((t - 0.02) / 0.2)) * this.hitBy, turn = (o: Quat, a: number): void => { vset(X, 1, 0, 0); qrot(X, o, X); qaxis(Q, X[0], X[1], X[2], a); qmul(Q2, Q, o); o.set(Q2); };
     const v = this.f[this.hitMan].g, N = this.effort.nudge[this.hitMan], a = this.f[1 - this.hitMan].g; vset(X, 0, 0, 1); qrot(X, v.chestQ, X); const supine = X[1] > 0.2; // on his back the head goes back, on his belly it is thrown forward
     v.pelvis[1] -= 0.035 * blow; v.d[HUNCH] += 0.12 * blow; turn(v.headQ, (supine ? -0.4 : 0.3) * whip); turn(v.chestQ, (supine ? -0.09 : 0.08) * whip); for (let l = 0; l < 4; l++) { N[l][1] += (l < 2 ? 0.07 : 0.12) * fly * (l & 1 ? 0.8 : 1); qrot(X, v.chestQ, vset(X, (l & 1 ? -1 : 1) * 0.09, 0, 0)); N[l][0] += X[0] * fly; N[l][2] += X[2] * fly; }
+    { const on = smooth(0, 0.12, t) * (1 - smooth(0.35, 1.5, t)) * Math.min(1, this.hitBy); turn(a.chestQ, 0.42 * on); turn(a.pelvisQ, 0.16 * on); turn(a.headQ, 0.1 * on); a.pelvis[1] -= 0.04 * on; } // he stays where he has come down, his weight on the other, and sits up when he has his breath
     turn(a.chestQ, 0.13 * whip); a.pelvis[1] -= 0.03 * blow; turn(a.headQ, 0.12 * whip);
   }
   private readonly effort = new Effort();
@@ -98,7 +100,7 @@ export class GrappleLayer {
     if (entry) { const to = this.base(there as Pos, g.toTop, g.toSide)!; for (let i = 0; i < 2; i++) { toWorld(to.by[i].g, this.fe, this.tmp); this.ahead[i] = this.spots(this.tmp, this.f[i].rig); } }
     this.pp.feet = [0, 1].map((i) => {
       const f = this.f[i], G = f.g, R = f.rig, over = this.spots(G, R), sh = this.effort.shift[i], up = [0, 1].map((j) => G.pos[FL + j][1] > 0.2 * R.k && !(entry || exit) || (entry || exit) && f.feet.f[j].held), a = v[i].s.action; f.walks = true; for (const q of over) { q[0] += sh[0]; q[1] += sh[2]; }
-      if (!entry && !exit) { f.feet.over = over; for (let j = 0; j < 2; j++) if (f.feet.f[j].held !== up[j]) f.feet.hold(j, up[j]); f.feet.update(dt, v[i].x, v[i].z, v[i].yaw, Math.sin(g.yaw) * g.driveV * 0.8, Math.cos(g.yaw) * g.driveV * 0.8, 0, f.spot, 0.5, 0.2, [v[i].s.body.leftLeg, v[i].s.body.rightLeg], [0.12, 0.12], a.kind === 1 && a.strike >= 28); f.feet.over = null; }
+      if (!entry && !exit) { f.feet.over = over; for (let j = 0; j < 2; j++) if (f.feet.f[j].held !== up[j]) f.feet.hold(j, up[j]); f.feet.update(dt, v[i].x, v[i].z, v[i].yaw, Math.sin(g.yaw) * g.driveV * 0.8, Math.cos(g.yaw) * g.driveV * 0.8, 0, f.spot, 0.5, 0.2, [v[i].s.body.leftLeg, v[i].s.body.rightLeg], [0.12, 0.12], a.kind === ActionKind.Strike && STRIKES[a.strike].limb >= Limb.LeadLeg); f.feet.over = null; }
       return [0, 1].map((j) => (up[j] ? null : (o: Goals): void => { const q = f.feet.f[j]; o.pos[FL + j].set(q.ankle); o.q[FL + j].set(q.q); o.d[15 + (FL + j) * 11 + 10] = 1; f.solver.plant[j] = q.down; }));
     });
   }

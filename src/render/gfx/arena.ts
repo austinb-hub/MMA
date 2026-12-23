@@ -70,5 +70,5 @@ export function environment(r: THREE.WebGLRenderer, studio = false): THREE.Textu
   const s = new THREE.Scene(), box = (w: number, h: number, x: number, y: number, z: number, c: number, i: number): void => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
   s.background = new THREE.Color(studio ? 0x9a9b9e : 0x10131b); if (studio) { box(6, 4, 0, 7, 3, 0xffffff, 6); box(3, 6, -7, 2, 2, 0xfff3e2, 3.5); box(2, 6, 7, 2, -3, 0xdde8ff, 4); } else for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283; box(1.6, 1.0, Math.sin(a) * 5, 6.4, Math.cos(a) * 5, k % 2 ? 0xfff4e6 : 0xe6eeff, 14); }
   box(14, 14, 0, -2.4, 0, studio ? 0xd0cec8 : 0xa79f93, studio ? 0.9 : 0.62);
-  const g = new THREE.PMREMGenerator(r), t = g.fromScene(s, 0.03).texture; g.dispose(); s.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); return t;
+  const g = new THREE.PMREMGenerator(r), t = g.fromScene(s, 0.03, 0.1, 100, { size: studio ? 64 : 256 }).texture; g.dispose(); s.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); return t;
 }

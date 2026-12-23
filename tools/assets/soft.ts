@@ -4,7 +4,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
-import { ASSETS, loadRaw } from '../../src/render/body/loadNode';
+import { ASSETS, loadRaw, nodeShape, nodeSkin } from '../../src/render/body/loadNode';
 import type { Pose } from '../../src/render/anim/solver';
 import { ROSTER } from '../../src/data/roster';
 
@@ -89,5 +89,7 @@ export class Sheet {
   }
 }
 export const BLUE = [150, 185, 235], RED = [240, 165, 140];
-export const meshOf = (roster: number): Mesh => loadMesh(ROSTER[roster].id);
+export const meshOf = (roster: number): Mesh => { const code = ROSTER[roster].code; return code ? own(code) : loadMesh(ROSTER[roster].id); };
+/** Somebody out of the creator. */
+function own(code: string): Mesh { const hit = cache.get(code); if (hit) return hit; const S = nodeSkin(), b = nodeShape(code), of = S.of as Uint16Array, n = of.length, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = b.pos[of[i] * 3 + k]; const m = { pos, index: S.index as Uint16Array, of, bi: S.bi as Uint8Array, bw: S.bw as Uint8Array, n }; cache.set(code, m); return m; }
 export const orbit = (at: number[], yaw: number, pitch: number, d: number, fov = 32): Cam => ({ at, fov, eye: [at[0] + Math.sin(yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(yaw) * Math.cos(pitch) * d] });

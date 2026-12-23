@@ -124,13 +124,18 @@ export function assemble(S: Shared, id: string, p: Parts, tex: Pictures, keepPor
   eyes.setAttribute('position', attr(E.v, 3)); eyes.setAttribute('normal', attr(weldedNormals(E.v, E.tri), 3)); eyes.setAttribute('uv', attr(E.uv, 2)); bones(eyes, eb, ew); eyes.setIndex(new THREE.BufferAttribute(E.tri, 1)); eyes.boundingSphere = big;
   return { id, rig, body, kit, eyes, hair, roots, strands, strandRoots: sr, shorts: p.shorts, ...tex };
 }
+/** The inside of each leg borrows a strip 18 wide from the front of the left one, letters and all, and the right leg then has the left one's colour. The plain cloth next to it, on its own side, is what is really there. */
+export function insideLegs(v: Float32Array, uv: Float32Array, tri: Uint16Array | Uint32Array): void {
+  const inner = new Set<number>(), U = (p: number): number => uv[p * 2] * 1024; for (let t = 0; t < tri.length; t += 3) { const a = U(tri[t]), b = U(tri[t + 1]), c = U(tri[t + 2]), lo = Math.min(a, b, c), hi = Math.max(a, b, c); if (lo > 195.5 && hi < 214.5 && hi - lo < 3) inner.add(tri[t]).add(tri[t + 1]).add(tri[t + 2]); }
+  for (const p of inner) uv[p * 2] = (160 + (v[p * 3] < 0 ? -1 : 1) * (U(p) - 188)) / 1024;
+}
 export function loadFighter(id: string): Promise<FighterAssets> {
   let p = cache.get(id); if (p) return p;
   p = (async () => {
     const [S, b, k, albedo, masks, relief, kitMap] = await Promise.all([loadShared(), bin(`bodies/${id}.bin`), bin(`kit/${id}.bin`), texture(`skin/${id}_a.webp`, true), texture(`skin/${id}_m.webp`, false), texture(`skin/${id}_n.webp`, false), texture(`kit/${id}_k.webp`, true)]);
     const rb = S.raw.bodies[id], NP = S.raw.positions, r = new Reader(b), q = r.u16(NP * 3), face = r.i8(NP * 18), lift = r.i8(NP * 3), liftN = r.i8(NP * 3), pos = new Float32Array(NP * 3); for (let i = 0; i < NP * 3; i++) pos[i] = rb.lo[i % 3] + (q[i] / 65535) * (rb.hi[i % 3] - rb.lo[i % 3]);
     const M = S.kit[id], R = new Reader(k), kit = { v: R.f32(M.kv * 3), uv: R.f32(M.kv * 2), bi: R.u8(M.kv * 4), bw: R.u8(M.kv * 4), mat: R.u8(M.kv * 4), tri: R.u32(M.kt * 3) }, eyes = { v: R.f32(M.ev * 3), uv: R.f32(M.ev * 2), tri: R.u32(M.et * 3), right: R.u32(M.ev) };
-    const hair = M.hv ? { v: R.f32(M.hv * 3), n: R.f32(M.hv * 3), uv: R.f32(M.hv * 2), len: R.f32(M.hv * 4), bi: R.u8(M.hv * 4), bw: R.u8(M.hv * 4), tri: R.u32(M.ht * 3) } : null, drop = R.u8(Math.ceil(raw(S) / 8)), sn = M.sn, strands = { n: sn, root: R.u16(sn), off: R.i16(sn * 3), dir: R.i8(sn * 3), how: R.u8(sn * 4), kind: R.u8(sn) };
+    if (id !== 'referee') insideLegs(kit.v, kit.uv, kit.tri); const hair = M.hv ? { v: R.f32(M.hv * 3), n: R.f32(M.hv * 3), uv: R.f32(M.hv * 2), len: R.f32(M.hv * 4), bi: R.u8(M.hv * 4), bw: R.u8(M.hv * 4), tri: R.u32(M.ht * 3) } : null, drop = R.u8(Math.ceil(raw(S) / 8)), sn = M.sn, strands = { n: sn, root: R.u16(sn), off: R.i16(sn * 3), dir: R.i8(sn * 3), how: R.u8(sn * 4), kind: R.u8(sn) };
     return assemble(S, id, { rb, pos, face, lift, liftN, kit, eyes, hair, drop, strands, shorts: M.shorts }, { albedo, masks, relief, kitMap });
   })();
   cache.set(id, p); p.catch(() => cache.delete(id)); return p;

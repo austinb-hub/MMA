@@ -75,7 +75,7 @@ export class Feet {
       if (u >= 1) { f.down = true; f.free = false; f.pitch = 0; f.set = false; f.y = 0; f.t = 0; f.since = 0; }
     }
     // a body thrown forward drags the feet off the canvas whether they were ready or not
-    if (!locked || hurry > 0.9) for (let i = 0; i < 2; i++) { const f = this.f[i]; if (!f.down || f.held) continue; this.home(i, x, z, yaw, s, OFF); if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > 0.4 * k) this.lift(i, 0.19, 0.045 * k); }
+    if (!locked || hurry > 0.9 || this.over /* tied up and driven he hops along on it */) for (let i = 0; i < 2; i++) { const f = this.f[i]; if (!f.down || f.held) continue; this.home(i, x, z, yaw, s, OFF); if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > (this.over && locked ? 0.3 : 0.4) * k) this.lift(i, 0.19, 0.045 * k); }
     // who steps next
     if (!locked) {
       let best = -1, score = 0, way = 0; const fast = sp > 0.7 || hurry > 0.5;
@@ -100,6 +100,8 @@ export class Feet {
   step(i: number, dx: number, dz: number, dur: number): void { const f = this.f[i]; if (f.held) return; /* already in the air: this is where it goes instead */ this.lift(i, dur, Math.max(f.y, 0.022 * this.rig.k)); f.set = true; f.gx = f.x + dx; f.gz = f.z + dz; f.gyaw = f.yaw; }
   /** A kick takes the foot from under him: it is off at once with the speed of the blow (`v` m/s along x, z, and up), swings, and is put down again (dx, dz) from where it stood. */
   knock(i: number, dx: number, dz: number, vx: number, vz: number, up: number, dur: number): void { const f = this.f[i]; if (f.held) return; this.lift(i, dur, 0); f.set = true; f.gx = f.x + dx; f.gz = f.z + dz; f.gyaw = f.yaw; f.free = true; qcopy(f.from, f.q); f.vx = vx; f.vz = vz; f.vy = up; }
+  /** Hung up on somebody else's leg and not where its step was to end: it comes down where it is. `ball`, `turn`: as it is drawn. */
+  drop(i: number, ball: Vec, turn: Quat): void { const f = this.f[i], o = this.f[1 - i], y = Math.max(0, ball[1]); this.lift(i, Math.max(o.down || o.held ? 0.09 : 0.04 /* somebody has to stand */, Math.min(0.24, 0.06 + y * 0.5)), y); f.x = f.fx = f.gx = ball[0]; f.z = f.fz = f.gz = ball[2]; f.y = y; f.yaw = f.fyaw = f.gyaw = Math.atan2(2 * (turn[0] * turn[2] + turn[3] * turn[1]), 1 - 2 * (turn[0] * turn[0] + turn[1] * turn[1])); f.set = true; f.free = true; qcopy(f.from, turn); f.vx = f.vy = f.vz = 0; }
   private lift(i: number, dur: number, h: number): void { const f = this.f[i]; f.down = false; f.set = false; f.t = 0; f.fx = f.x; f.fz = f.z; f.fyaw = f.yaw; f.gx = NaN; f.dur = dur; f.lift = h; f.free = false; f.pitch = 0; f.crisp = this.hurry; }
   /** Ankle position and foot rotation from the ball, heel lift and pivot. */
   place(i: number, pivot = 0): void {

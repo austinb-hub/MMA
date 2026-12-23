@@ -21,9 +21,11 @@ import { INTROS, WINS, clear, newAct, play } from '../anim/stage';
 import { v3, vset } from '../core/q';
 import type { Rig } from '../body/rig';
 import type { FighterAssets } from './assets';
+import { watchDownloads } from './download';
 import { environment } from './arena';
 import { FighterMesh, strandTexture } from './fighterMesh';
 import { type Kitbag, buildOwn, loadGrown, loadKitbag, pictures, wardrobe } from './own';
+import { typeface } from './ownCloth';
 import { type Paint, paintMan } from './ownPaint';
 import { LEVELS, makeGL } from './renderer';
 
@@ -53,7 +55,7 @@ class Studio implements StudioView {
   private bag: Kitbag | null = null; private want: CustomSpec | null = null; private has: CustomSpec | null = null; private busy = false; private dead = false;
   private a: FighterAssets | null = null; private mesh: FighterMesh | null = null; private paint: Paint | null = null; private anim: FighterAnim | null = null; private face = new Face(5); private rebuild = 0;
   private s: MatchState | null = null; private prev: MatchState | null = null; private rest: FighterState | null = null; private readonly v = newView(); private owed = 0; private script: [number, InputFrame][] = []; /** how far away the man stands whom nobody sees */ private gap = 1.22; private act: { t: number; kind: 'intro' | 'win' } | null = null; private readonly pose = newAct(); private readonly look = v3();
-  private ease = 1; private easeTo = 1; private readonly now = { yaw: 0.35, pitch: 0.04, at: 0.505, tall: 2.28 }; private readonly to = { yaw: 0.35, pitch: 0.04, at: 0.505, tall: 2.28 }; private idle = 0; ready = false;
+  private ease = 1; private easeTo = 1; private readonly now = { yaw: 0.35, pitch: 0.04, at: 0.505, tall: 2.28 }; private readonly to = { yaw: 0.35, pitch: 0.04, at: 0.505, tall: 2.28 }; private idle = 0; ready = false; progress = 0; private fitted: [number, number, number] | null = null;
   constructor(canvas: HTMLCanvasElement, private readonly o: { quality: Quality }, private readonly fail: (e: unknown) => void) {
     const lite = o.quality === 'lite', r = (this.gl = makeGL(canvas, true, lite)); r.setClearColor(0, 0); this.env = lite ? new THREE.Texture() : environment(r, true); if (lite) this.scene.add(new THREE.HemisphereLight(0xf2f4f8, 0xb9b2a8, 2.2)); else { this.scene.environment = this.env; this.scene.environmentIntensity = 0.55; }
     // The lights stand still and the camera goes round, so every side of him is seen in the light it is in.
@@ -68,14 +70,19 @@ class Studio implements StudioView {
     try { while (this.want && !this.dead) { const s = this.want; this.want = null; await this.take(s); await new Promise((ok) => setTimeout(ok, 0)); } } catch (e) { if (!this.dead) this.fail(e); } finally { this.busy = false; }
   }
   private async take(s: CustomSpec): Promise<void> {
-    this.bag ??= await loadKitbag(); const b = this.bag, g = await loadGrown(s, b.index); if (this.dead) return; const old = this.has, diff = old ? (Object.keys(s) as (keyof CustomSpec)[]).filter((k) => s[k] !== old[k]) : null; if (diff && !diff.length) return;
+    if (!this.bag) { const off = watchDownloads((v) => { this.progress = Math.max(this.progress, 0.05 + v * 0.4); }); try { this.bag = await loadKitbag(); } finally { off(); } } const b = this.bag, [g] = await Promise.all([loadGrown(s, b.index), typeface(s)]); if (this.dead) return; if (!this.ready) this.progress = 0.5; const old = this.has, diff = old ? (Object.keys(s) as (keyof CustomSpec)[]).filter((k) => s[k] !== old[k]) : null; if (diff && !diff.length) return;
     const def = buildDef(s); putFighter(DRAFT, def); this.has = s;
-    if (!this.paint) this.paint = paintMan(this.gl, b, s, g, this.o.quality === 'lite' ? 1024 : 2048); else { if (diff!.some((k) => ON_SKIN.has(k as Field))) this.paint.skin(s, g); if (diff!.some((k) => ON_CLOTH.has(k))) this.paint.cloth(s); }
+    const first = !this.paint; if (!this.paint) this.paint = paintMan(this.gl, b, s, g, this.o.quality === 'lite' ? 1024 : 2048); else { if (diff!.some((k) => ON_SKIN.has(k as Field))) this.paint.skin(s, g); if (diff!.some((k) => ON_CLOTH.has(k))) this.paint.cloth(s); }
     if (!diff || diff.some(isShape) || diff.includes('eyes')) {
       const a = { ...buildOwn(b, s, g, 'draft'), ...pictures(this.paint) };
       if (!this.mesh || !old || wardrobe(old).join() !== wardrobe(s).join() || diff!.includes('eyes') || !this.follow(a)) this.stand(a); else this.rebuild = 0.35;
       this.start(def.weightClass, a.rig, !!diff && !diff.some((k) => ['stance', 'width', 'crouch', 'bounce', 'guardh', 'lead', 'blade', 'rhythm', 'manner'].includes(k)));
     } else if (diff.includes('hairc')) this.stand(this.a!);
+    if (first) {
+      // Everything the card has to be taught, side by side and while the page goes on; then one picture the size of a stamp for what only a picture brings about, shadows above all.
+      this.progress = 0.6; await Promise.all([this.paint.made.then(() => { this.progress = Math.max(this.progress, 0.75); }), Promise.race([this.gl.compileAsync(this.scene, this.cam).catch(() => undefined), new Promise((ok) => setTimeout(ok, 20000))])]); if (this.dead) return; this.progress = 0.9; await new Promise((ok) => setTimeout(ok, 0)); if (this.dead) return;
+      const c = this.gl.domElement, w = c.width, h = c.height; this.gl.setSize(16, 16, false); this.frame(1 / 60); this.gl.setPixelRatio(1); this.gl.setSize(w, h, false); if (this.fitted) this.resize(...this.fitted); this.progress = 1;
+    }
     this.ready = true;
   }
   /** A new body in the same meshes: only numbers are sent, nothing is made. False when it has other parts than the old one. */
@@ -116,10 +123,11 @@ class Studio implements StudioView {
       if (this.rebuild > 0 && (this.rebuild -= dt) <= 0 && !this.busy && this.has) { const b = this.bag!, h = this.has; void loadGrown(h, b.index).then((g) => { if (this.dead || this.has !== h) return; const a = { ...buildOwn(b, h, g, 'draft'), ...pictures(this.paint!) }; a.rig = Object.assign(this.a!.rig, a.rig); this.stand(a); }).catch(this.fail); }
       const f = this.s.fighters[0]; this.face.update(this.anim.pose, null, 0, dt, this.look, 9999); this.mesh.update(this.anim.pose, dt, f, { sweat: 0.12, flush: 0.1 }, this.face);
     }
+    if (!this.ready && this.progress < 0.9) return; // drawing now would teach the card everything one after the other
     const H = this.tall, wide = this.cam.aspect, tan = Math.tan((this.cam.fov * Math.PI) / 360), far = Math.max(0, Math.min(1, (N.tall - 1.5) / 0.7)), d = Math.max(N.tall, (N.tall * 0.62) / wide) / (2 * tan), y = N.at * (H + (2.08 - H) * far), cp = Math.cos(N.pitch), P = this.anim?.pose, near = Math.max(0, Math.min(1, (1.5 - N.tall) / 1)), cx = P ? P.P[P.rig.id[N.at > 0.8 ? 'head' : 'hips']][0] * near : 0, cz = P ? P.P[P.rig.id[N.at > 0.8 ? 'head' : 'hips']][2] * near : 0, drop = P && N.at > 0.8 ? P.P[P.rig.id.head][1] - P.rig.rest[P.rig.id.head * 3 + 1] : 0;
     this.cam.position.set(cx + Math.sin(N.yaw) * d * cp, y + drop + Math.sin(N.pitch) * d, cz + Math.cos(N.yaw) * d * cp); this.cam.lookAt(cx, y + drop, cz); this.marks.rotation.y = N.yaw; (this.marks.material as THREE.MeshBasicMaterial).opacity = 0.75 * far * Math.max(0, 1 - Math.abs(N.pitch) * 2.5); this.marks.visible = far > 0.02; this.gl.render(this.scene, this.cam);
   }
-  resize(w: number, h: number, dpr: number): void { this.gl.setPixelRatio(Math.min(dpr, LEVELS[this.o.quality].dpr)); this.gl.setSize(w, h, false); this.cam.aspect = w / Math.max(1, h); this.cam.updateProjectionMatrix(); }
+  resize(w: number, h: number, dpr: number): void { this.fitted = [w, h, dpr]; this.gl.setPixelRatio(Math.min(dpr, LEVELS[this.o.quality].dpr)); this.gl.setSize(w, h, false); this.cam.aspect = w / Math.max(1, h); this.cam.updateProjectionMatrix(); }
   dispose(): void { this.dead = true; this.mesh?.dispose(); this.paint?.dispose(); this.env.dispose(); this.strands.dispose(); this.floor.geometry.dispose(); this.marks.geometry.dispose(); const mm = this.marks.material as THREE.MeshBasicMaterial; mm.map?.dispose(); mm.dispose(); (this.floor.material as THREE.Material).dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
 }
 export const createStudio = (canvas: HTMLCanvasElement, o: { quality: Quality; fail(e: unknown): void }): StudioView => new Studio(canvas, o, o.fail);

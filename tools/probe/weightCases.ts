@@ -23,7 +23,7 @@ export const CASES: Record<string, Case> = {
   walk: { name: 'start, stop', d: 4, ticks: 90, in: (t, w) => (w || t < 0 || t > 40 ? {} : { mx: 127 }) }, turn: { name: 'forward, then back', d: 4, ticks: 90, in: (t, w) => (w || t < 0 ? {} : { mx: t < 30 ? 127 : -127 }) }, side: { name: 'one way, then the other', d: 2.2, ticks: 90, in: (t, w) => (w || t < 0 ? {} : { mz: t < 30 ? 127 : -127 }) },
   bump: { name: 'walking into a man who stands', d: 1.6, ticks: 90, in: (t, w) => (w || t < 0 ? {} : { mx: 127 }) },
   clinch: { name: 'tied up: one pushes', d: 0.95, ticks: 170, in: (t, w) => (w ? {} : { b: t >= 0 && t < 2 ? Btn.Grapple : 0, mx: t > 60 ? 127 : 0 }) }, clinch2: { name: 'tied up: both push', d: 0.95, ticks: 170, in: (t, w) => (w ? { mx: t > 60 ? 127 : 0 } : { b: t >= 0 && t < 2 ? Btn.Grapple : 0, mx: t > 60 ? 127 : 0 }) },
-  double: { name: 'a double leg', d: 1.35, ticks: 150, in: (t, w) => (w ? {} : { b: t >= 0 && t < 2 ? Btn.Grapple | Btn.Body : t > 25 && t % 12 < 2 ? Btn.Grapple : 0, mx: t > 4 ? 127 : 0 }) },
+  double: { name: 'a double leg', d: 1.35, ticks: 230, in: (t, w) => (w ? {} : { b: t >= 0 && t < 2 ? Btn.Grapple | Btn.Body : t > 25 && t % 12 < 2 ? Btn.Grapple : 0, mx: t > 4 ? 127 : 0 }) },
   ko: { name: 'knocked out by an overhand', d: 1.0, ticks: 150, strike: StrikeId.Overhand, in: (t, w) => (w ? {} : { b: t >= 0 && t < 2 ? button(StrikeId.Overhand) : 0 }) }, down: { name: 'knocked down by a hook', d: 0.88, ticks: 150, strike: StrikeId.LeadHook, in: (t, w) => (w ? {} : { b: t >= 0 && t < 2 ? button(StrikeId.LeadHook) : 0 }) },
 };
 export interface Shown { s: MatchState; an: MatchAnim; /** ticks after the blow landed (or after the start, where nothing lands) */ t: number; hit: number }

@@ -58,7 +58,7 @@
 .subpad .atk, .subpad .def { position: absolute; transform: translate(-50%, -50%); }
 .subpad .atk { width: 0.85rem; height: 0.85rem; box-shadow: 0 0 0 0.1rem var(--chalk); } .subpad .def { width: 2rem; height: 2rem; border: 0.3rem solid; border-radius: 50%; box-shadow: 0 0 0 0.08rem var(--chalk), inset 0 0 0 0.08rem var(--chalk); }
 .subpad .atk.blue { background: var(--blue); } .subpad .atk.red { background: var(--red); } .subpad .def.blue { border-color: var(--blue); } .subpad .def.red { border-color: var(--red); }
-.subpad .tell { font-size: 0.95rem; font-weight: 700; line-height: 1.22; min-height: 2.5rem; display: flex; align-items: center; flex-wrap: wrap; gap: 0 0.3rem; white-space: pre-wrap; }
+.subpad .tell { font-size: 0.95rem; font-weight: 700; line-height: 1.32; min-height: 2.6rem; } .subpad .tell kbd { margin: 0 0.1rem; }
 .subpad .tell.now { background: var(--tape); color: var(--ink); padding: 0 0.4rem; } .subpad .more { font-size: 0.78rem; margin-top: 0.35rem; opacity: 0.9; }
 .gauge { display: grid; grid-template-columns: 3.1rem 1fr; align-items: center; font-size: 0.78rem; font-weight: 600; margin-top: 0.22rem; } .gauge div { position: relative; height: 0.46rem; background: rgb(255 255 255 / 0.22); } .gauge i { display: block; height: 100%; background: var(--chalk); }
 /* The post is where a grip becomes a finish. */
@@ -71,7 +71,7 @@
 .third.blue { border-color: var(--blue); } .third.red { border-color: var(--red); }
 .third h2 { font-size: 2.9rem; margin: 0.12rem 0 0.35rem; } .third h2 small { display: block; font-size: 1.2rem; font-weight: 560; font-stretch: 100%; letter-spacing: 0; line-height: 1.2; }
 .third p { font-size: 1.05rem; white-space: pre-wrap; } .third .kicker { font-weight: 640; font-size: 1.15rem; }
-.cardline { border-top: 0.06rem solid var(--ink-soft); padding: 0.28rem 0; } .cardline { display: grid; grid-template-columns: 1fr 7.5rem 7.5rem; } .cardline strong { font-size: 1.3rem; font-weight: 820; text-align: center; } .cardline.names { border: 0; } .cardline.names strong { font-size: 1rem; font-weight: 640; white-space: nowrap; } .cardline.unread strong { visibility: hidden; }
+.cardline { border-top: 0.06rem solid var(--ink-soft); padding: 0.28rem 0; } .cardline { display: grid; grid-template-columns: 1fr 7.5rem 7.5rem; } .cardline strong { font-size: 1.3rem; font-weight: 820; text-align: center; } .cardline.names { border: 0; } .cardline.names strong { font-size: 1rem; font-weight: 640; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 0.3rem; } .cardline.unread strong { visibility: hidden; }
 @keyframes lay { from { clip-path: polygon(0 0, 0 0, 0 12%, 0 25%, 0 38%, 0 52%, 0 64%, 0 78%, 0 90%, 0 100%, 0 100%); } }
 
 .breakpanel { position: absolute; left: 3rem; right: 3rem; bottom: 1.5rem; background: var(--chalk); display: grid; grid-template-columns: 13rem 1fr 21rem; gap: 2.4rem; padding: 1rem 1.8rem 1.1rem; align-items: start; }
@@ -88,6 +88,9 @@
 .calm .bug, .calm .refsays, .calm .loading .pull { transition: none; } .calm .third.on { animation: none; }
 /* Narrow windows: the strip gives way before the text does. */
 @media (max-aspect-ratio: 4/3) { .third { width: 80vw; } .breakpanel { grid-template-columns: 1fr 1fr; } .breakpanel header { grid-column: 1 / -1; } }
+/* While it teaches it is a band over the two heads: a card in the corner stood on the pupil's own face. */
+.lesson.band { left: 50%; top: 0.8rem; transform: translateX(-50%); width: min(100% - 2rem, 54rem); display: grid; grid-template-columns: 11rem 1fr auto; gap: 0.1rem 1.4rem; align-items: center; padding: 0.6rem 1.1rem 0.7rem; }
+.lesson.band h2 { font-size: 1.15rem; margin: 0; align-self: end; } .lesson.band .stepno { grid-column: 1; grid-row: 2; align-self: start; font-size: 0.9rem; } .lesson.band .say { grid-column: 2; grid-row: 1 / span 2; font-weight: 620; font-size: 1.05rem; line-height: 1.35; } .lesson.band .lkeys { grid-column: 3; grid-row: 1 / span 2; margin: 0; } .lesson.band .wrong, .lesson.band .steps { grid-column: 1 / -1; margin: 0.25rem 0 0; } .lesson.band .steps { margin-top: 0.45rem; padding: 0; max-width: none; }
 .lesson .lkeys { margin: 0.7rem 0; min-height: 1.7rem; font-size: 1.15rem; }
 .lesson .btn:not(.main) { background: var(--canvas-worn); }
 .lesson .wrong { background: var(--tape); padding: 0.35rem 0.6rem; font-weight: 600; margin-bottom: 0.5rem; }

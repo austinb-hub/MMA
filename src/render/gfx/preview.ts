@@ -13,7 +13,7 @@ import { dressed } from './dress';
 import { FighterMesh, strandTexture } from './fighterMesh';
 import { LEVELS, makeGL } from './renderer';
 
-interface Slot { mesh: FighterMesh; anim: FighterAnim; face: Face; state: FighterState; roster: number; t: number }
+interface Slot { mesh: FighterMesh; anim: FighterAnim; face: Face; state: FighterState; roster: number; id: string; t: number }
 class Preview implements FighterPreview {
   private readonly gl: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.PerspectiveCamera(24, 1, 0.1, 30); private readonly env: THREE.Texture; private readonly strands = strandTexture();
   private readonly slots: (Slot | null)[] = [null, null]; private readonly want: (number | null)[] = [null, null]; private readonly v = newView(); private readonly look = v3(); private dead = false;
@@ -24,12 +24,13 @@ class Preview implements FighterPreview {
   }
   async show(slot: 0 | 1, i: number | null): Promise<void> {
     this.want[slot] = i; const drop = (): void => { const s = this.slots[slot]; if (s) { this.scene.remove(s.mesh.group); s.mesh.dispose(); this.slots[slot] = null; } };
-    if (i === null) { drop(); return; } if (this.slots[slot]?.roster === i) return;
+    if (i === null) { drop(); return; } if (this.slots[slot]?.roster === i && this.slots[slot]?.id === ROSTER[i].id) return; // a number of one's own can stand for another man by now
     const [S, got] = await Promise.all([loadShared(), loadMan(i)]); if (this.dead || this.want[slot] !== i) return; const a = await dressed(this.gl, got); if (this.dead || this.want[slot] !== i) { a.release?.(); return; } drop();
-    const mesh = new FighterMesh(a, ROSTER[i], slot, S.detail, this.strands, LEVELS[this.o.quality].layers), state = createFighterState(i, 0); state.x = state.z = 0; this.scene.add(mesh.group); this.slots[slot] = { mesh, anim: new FighterAnim(a.rig, i, S.clips), face: new Face(i + 4), state, roster: i, t: 0 };
+    const mesh = new FighterMesh(a, ROSTER[i], slot, S.detail, this.strands, LEVELS[this.o.quality].layers), state = createFighterState(i, 0); state.x = state.z = 0; this.scene.add(mesh.group); this.slots[slot] = { mesh, anim: new FighterAnim(a.rig, i, S.clips), face: new Face(i + 4), state, roster: i, id: ROSTER[i].id, t: 0 };
   }
   frame(dt: number): void {
-    const n = this.slots.filter(Boolean).length, v = this.v; let tall: number = PREVIEW_STAGE.shortest;
+    // Whoever is still loading has his place and his height already, or the first man would stand in the middle and jump aside when the second arrives.
+    const n = this.want.filter((w) => w !== null).length, v = this.v; let tall: number = PREVIEW_STAGE.shortest; for (const w of this.want) if (w !== null && ROSTER[w]) tall = Math.max(tall, ROSTER[w].physique.heightM);
     for (let i = 0; i < 2; i++) {
       const s = this.slots[i]; if (!s) continue; s.t += dt; const f = s.state, k = s.anim.rig.k; f.breath = (s.t * 0.27) % 1;
       v.s = f; v.x = f.x = n === 2 ? (i ? PREVIEW_STAGE.stand : -PREVIEW_STAGE.stand) : 0; v.z = 0; v.yaw = f.yaw = n === 2 ? (i ? -0.35 : 0.35) : 0.18 * Math.sin(s.t * 0.25); v.tick = s.t * 60; v.breath = f.breath; v.reactT = 9999; tall = Math.max(tall, s.anim.rig.height);

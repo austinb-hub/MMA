@@ -7,7 +7,7 @@
  */
 import type { LobbyView } from '../../shared/lobby';
 import { NetLobby, type Link, type LinkEvents, type LobbyEnv } from '../lobby';
-import { CODE_ALPHABET, CODE_LENGTH, normalizeCode, type S2C } from '../protocol';
+import { CODE_ALPHABET, CODE_LENGTH, PROTOCOL, normalizeCode, type S2C } from '../protocol';
 import { LOCAL, type FromHost, type ToHost } from './wire';
 import { meet, type Line, type Meeting } from './meet';
 
@@ -24,7 +24,7 @@ const bare: Pick<Link, 'control' | 'transport'> = { control: (_: S2C) => {}, tra
 /** The worker with the match in it, and everybody connected to it. */
 class Host {
   private readonly w = new Worker(new URL('./hostWorker.ts', import.meta.url), { type: 'module' }); private readonly ends = new Map<number, LinkEvents>(); private next = LOCAL + 1; private readonly meeting: Meeting;
-  constructor(readonly code: string, short: boolean, trouble: () => void) {
+  constructor(readonly code: string, short: boolean, trouble: () => void, /** What this game calls itself, and what to do when a guest's calls itself something else. */ private readonly sim: number, private readonly stranger: () => void) {
     this.w.onmessage = (e: MessageEvent<FromHost>) => { const m = e.data, x = this.ends.get(m.id); if (!x) return; if (m.k === 'text') x.text(m.s); else if (m.k === 'fast') x.binary(m.b); else { this.ends.delete(m.id); x.closed(); } };
     this.say({ k: 'start', code, short }); this.meeting = meet(code, (l) => this.greet(l), trouble);
   }
@@ -36,10 +36,12 @@ class Host {
     let id = -1, visit = ''; const out = (): void => { if (id < 0) return; this.ends.delete(id); this.say({ k: 'close', id }); id = -1; };
     l.onText = (s) => {
       if (s.startsWith(KNOCK)) { if (id >= 0 && visit === s) { l.text(WELCOME); return; } out(); visit = s; id = this.next++; this.ends.set(id, { open: () => {}, text: (t) => l.text(t), binary: (b) => l.fast(b), closed: () => { id = -1; l.text(BYE); } }); this.say({ k: 'open', id }); l.text(WELCOME); }
-      else if (s === BYE) out(); else if (id >= 0) this.say({ k: 'text', id, s });
+      else if (s === BYE) out(); else if (id >= 0) { if (s.startsWith('{"k":"hello"')) this.compare(s); this.say({ k: 'text', id, s }); }
     };
     l.onFast = (b) => { if (id >= 0) this.say({ k: 'fast', id, b }); }; l.onClosed = out;
   }
+  /** The match in the worker turns another version away and tells the guest. Only one of the two pages is old, and it may be this one: say so here as well. */
+  private compare(hello: string): void { try { const m = JSON.parse(hello) as { v?: number; sim?: number }; if (m.v !== PROTOCOL || m.sim !== this.sim) this.stranger(); } catch { /* not a greeting */ } }
   /** Tell everybody that it is over. */
   farewell(): void { for (const l of this.meeting.lines.values()) l.text(GONE); }
   close(): void { this.meeting.leave(); this.w.terminate(); this.ends.clear(); }
@@ -73,16 +75,16 @@ const BLOCKED_MS = 10000;
 
 export class PeerLobby extends NetLobby {
   override readonly peer = true;
-  private readonly desk: { end: Host | Guest | null };
+  private readonly desk: { end: Host | Guest | null }; private readonly finger: () => number;
   constructor(env: LobbyEnv, private readonly short: boolean) {
     // There is no address to dial: whichever end is open right now is the connection.
     const desk: { end: Host | Guest | null } = { end: null };
-    super({ ...env, dial: (e) => desk.end!.dial(e), patience: [7000, 20000], answerWithin: 45000 }); this.desk = desk;
+    super({ ...env, dial: (e) => desk.end!.dial(e), patience: [7000, 20000], answerWithin: 45000 }); this.desk = desk; this.finger = () => env.fingerprint();
   }
   private use(code: string, host: boolean): void {
     const end = this.desk.end; if (end?.code === code && host === end instanceof Host) return;
     end?.close(); remember(host ? code : null);
-    this.desk.end = host ? new Host(code, this.short, () => this.blocked()) : new Guest(code, () => this.blocked(), () => this.hostLeft());
+    this.desk.end = host ? new Host(code, this.short, () => this.blocked(), this.finger(), () => this.emit('error', 'friend-version')) : new Guest(code, () => this.blocked(), () => this.hostLeft());
   }
   private blocked(): void {
     const end = this.desk.end; if (end instanceof Host) { if (this.view && !this.view.players[1]) this.emit('error', 'path-blocked'); return; }

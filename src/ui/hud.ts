@@ -127,7 +127,7 @@ export class Hud {
       const d = s.fighters[i].def, f = ROSTER[d], p = f.physique;
       return this.setThird(`intro${i}`, i ? 'red' : 'blue', () => [
         h('p', { class: 'kicker' }, `${i ? 'Red' : 'Blue'} corner${this.o.tags ? `, fought by ${this.o.tags[i]}` : ''}`), h('h2', {}, h('small', {}, f.first), f.last),
-        h('p', {}, [f.nickname && `“${f.nickname}”`, f.from && `from ${f.from}`].filter(Boolean).join(', ')), h('p', { class: 'num' }, `${f.record.replace(/-/g, '–')}   ${lengthText(p.heightM, u)}   ${weightText(p.massKg, u)}   ${reachText(p.reachM, u)} reach`)]);
+        h('p', {}, [f.nickname && `“${f.nickname}”`, f.from && `from ${f.from}`].filter(Boolean).join(', ')), h('p', { class: 'num' }, `${f.record ? `${f.record.replace(/-/g, '–')}   ` : ''}${lengthText(p.heightM, u)}   ${weightText(p.massKg, u)}   ${reachText(p.reachM, u)} reach`)]);
     }
     if (s.phase === MatchPhase.Stopped && s.phaseT > secs(2)) {
       const side = s.winner === 0 ? 'blue' : s.winner === 1 ? 'red' : 'wide', a = announce(s);
@@ -179,7 +179,8 @@ export class Hud {
     const st = this.session.status;
     if (!st.online) return;
     const bad = st.opponent !== 'ok' || st.self !== 'ok' || st.lossPct > 5 || st.rttMs > 180;
-    this.netText(st.self === 'reconnecting' ? 'Reconnecting' : `${Math.round(st.rttMs / 10) * 10} ms${st.lossPct >= 2 ? `, ${Math.round(st.lossPct)}% lost` : ''}${bad && st.opponent === 'unstable' ? ', opponent unstable' : ''}`);
+    // How fast the line is says nothing while nobody is at the other end of it, or before it has been measured.
+    this.netText(st.self === 'reconnecting' ? 'Reconnecting' : st.opponent === 'gone' || st.rttMs <= 0 ? '' : `${Math.round(st.rttMs / 10) * 10} ms${st.lossPct >= 2 ? `, ${Math.round(st.lossPct)}% lost` : ''}${bad && st.opponent === 'unstable' ? ', opponent unstable' : ''}`);
     this.net.classList.toggle('bad', bad);
     const n = Math.ceil(st.graceSeconds), c = Math.ceil(st.countdownSeconds ?? 0);
     const text = st.self === 'reconnecting' ? ['Your connection dropped', 'Trying to get back in. The fight is paused.'] : st.opponent === 'gone' ? ['Your opponent lost connection', `The fight is paused. They have ${n} seconds to come back, or you win.`]

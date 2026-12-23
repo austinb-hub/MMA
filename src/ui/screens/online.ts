@@ -5,7 +5,7 @@ import { button, h } from '../dom';
 import { header, mat, pick } from '../parts';
 
 /** Something is on its way, or did not arrive. There is always a way on. */
-export interface WaitScreen extends Screen { busy(text: string): void; error(text: string, retry?: () => void, code?: () => void): void }
+export interface WaitScreen extends Screen { busy(text: string): void; error(text: string, retry?: () => void, code?: () => void, retryLabel?: string): void }
 export function waitScreen(title: string, text: string, back: () => void): WaitScreen {
   const head = h('div', {}), body = h('div', { class: 'stack', style: 'gap:1.2rem;align-items:flex-start' });
   const put = (t: string, ...k: HTMLElement[]): void => { head.replaceChildren(header(t, back, 'Main menu')); body.replaceChildren(...k); };
@@ -13,8 +13,8 @@ export function waitScreen(title: string, text: string, back: () => void): WaitS
   return {
     el: h('main', { class: 'screen scroll' }, mat(), head, body),
     busy(t) { line.textContent = t; },
-    error(t, retry, code) {
-      put('That did not work', h('p', { class: 'alert', role: 'alert' }, t), h('div', { class: 'row' }, ...(retry ? [button('Try again', retry, { class: 'main', data: { first: 1 } })] : []), ...(code ? [button('Enter a code', code)] : []), button('Main menu', back)));
+    error(t, retry, code, retryLabel = 'Try again') {
+      put('That did not work', h('p', { class: 'alert', role: 'alert' }, t), h('div', { class: 'row' }, ...(retry ? [button(retryLabel, retry, { class: 'main', data: { first: 1 } })] : []), ...(code ? [button('Enter a code', code)] : []), button('Main menu', back)));
       body.querySelector('button')?.focus();
     },
   };

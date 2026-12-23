@@ -42,6 +42,12 @@ export class Inertia {
     rig.names.forEach((s, i) => { this.limit[i] = /^f[1-5]|^eye|^jaw/.test(s) ? 1e9 : /^(uarm|farm|hand|delt|thigh|shin|foot|toe|glute)/.test(s) ? 520 : /^clav/.test(s) ? 320 : 230; });
   }
   reset(): void { this.n = 0; this.quiet = 9; for (const o of this.o) o.clear(); this.hip.clear(); }
+  /** Go on from what was drawn (`now`, and a tick earlier `was`), not from what was wanted: between the two stood layers that are not there any more. */
+  seed(now: Pose, was: Pose, dt: number): void {
+    const par = this.rig.parent, u = (o: Vec, a: Quat, b: Quat): void => { qconj(Q, a); qmul(Q, b, Q); if (Q[3] < 0) for (let k = 0; k < 4; k++) Q[k] *= -1; qlog(o, Q); vmul(o, o, 1 / dt); };
+    for (let i = 0; i < this.rig.n; i++) { const o = this.o[i], q = q4(); o.clear(); if (i) { qrel(this.want[i], now.W[par[i]], now.W[i]); qrel(q, was.W[par[i]], was.W[i]); } else { qcopy(this.want[0], now.W[0]); qcopy(q, was.W[0]); } u(o.u, q, this.want[i]); limit(o.u, 12); }
+    const h = this.hip; h.clear(); vcopy(this.hipWant, now.P[0]); vsub(h.u, now.P[0], was.P[0]); vmul(h.u, h.u, 1 / dt); limit(h.u, 4); this.n = 3;
+  }
   /** Something is being hidden right now, so the pose no longer is exactly what the solver made. */ get active(): boolean { return this.quiet < 1; }
   /**
    * `cue`: the caller knows this is a seam. Rewrites the pose in place. hipSlack: metres the hips may legitimately move this
@@ -63,7 +69,7 @@ export class Inertia {
     }
     const h = this.hip; if (old) {
       vsub(V, hips, this.hipWant); const fresh = h.wait > 0; if (fresh) { vmad(h.v, h.v, V, -h.wait / dt); h.wait = 0; } h.step(w, dt);
-      if (len(V) > 1.2) h.clear(); else if (!fresh || cue) { vmul(U, h.u, dt); vsub(J, U, V); const j = len(J), most = trust ? 9 : Math.max(0.006, hipSlack * 0.35), part = cue ? 1 : j <= most ? 0 : 1 - most / j; if (part > 0) { if (!cue && j * part > 0.03) this.why = 'hips'; vmad(h.x, h.x, J, part); vmad(h.v, h.v, h.u, part); h.wait = part; } } vmul(h.u, V, 1 / dt);
+      if (len(V) > 1.2) h.clear(); else if (!fresh || cue) { vmul(U, h.u, dt); vsub(J, U, V); const j = len(J), most = trust ? 9 : Math.max(0.006, hipSlack * 0.35), part = cue ? 1 : j <= most ? 0 : 1 - most / j; if (part > 0) { if (!cue && j * part > 0.03) this.why = 'hips'; vmad(h.x, h.x, J, part); vmad(h.v, h.v, h.u, part); h.wait = part; } } vmul(h.u, V, 1 / dt); limit(h.u, 4); /* a wish that has jumped for one tick is not a man under way */
       for (let k = 0; k < 3; k++) h.v[k] = clampN(h.v[k], -4, 4);
     } else h.clear();
     vcopy(this.hipWant, hips); if (len(h.x) > 2e-4) busy = true;

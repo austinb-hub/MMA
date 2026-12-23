@@ -66,7 +66,7 @@ export class Effort {
   /** Who drives leans in low behind it, head and chest first, legs far back; who is driven is stood up straight, sits against it with his hips and gives way step by step. `part`: his share of the weight of both. */
   private load(i: number, G: FighterAnim['g'], sign: number, k: number, part: number): void {
     const v = this.drive * sign, a = clampN(this.surge * sign, -3, 3), in_ = sat(v / 0.8 + 0.12 * Math.max(0, a)), back = sat(-v / 0.8 + 0.16 * Math.max(0, -a)), w = 1.5 - part; void i;
-    if (in_ > 0.01) { G.pelvis[1] -= 0.07 * in_ * k; vmad(G.pelvis, G.pelvis, F, -0.07 * in_ * k); tilt(G.pelvisQ, 0.12 * in_, 0, 0); tilt(G.chestQ, 0.3 * in_, 0, 0); tilt(G.headQ, 0.1 * in_, 0, 0); G.d[HUNCH] += 0.08 * in_; }
+    if (in_ > 0.01) { const up = 1 - 0.85 * smooth(0.25, 0.7, -qrot(X, G.chestQ, vset(X, 0, 0, 1))[1]); /* who is bent over double already does not bend further: his chest would go through his thigh */ G.pelvis[1] -= 0.07 * in_ * up * k; vmad(G.pelvis, G.pelvis, F, -0.07 * in_ * k); tilt(G.pelvisQ, 0.12 * in_ * up, 0, 0); tilt(G.chestQ, 0.3 * in_ * up, 0, 0); tilt(G.headQ, 0.1 * in_, 0, 0); G.d[HUNCH] += 0.08 * in_; }
     if (back > 0.01) { G.pelvis[1] -= 0.035 * back * w * k; vmad(G.pelvis, G.pelvis, F, 0.03 * back * w * k); tilt(G.chestQ, -0.2 * back * w, 0, 0); tilt(G.headQ, -0.06 * back * w, 0, 0); }
   }
   private pace(standing: boolean, below: boolean): number { return standing ? 1.25 : below ? 1.35 : 1.7; }

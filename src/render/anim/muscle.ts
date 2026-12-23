@@ -10,7 +10,7 @@
  * A planted foot belongs to the canvas and is left alone.
  */
 import { type Vec, clampN, cross, dot, norm, perp, q4, qaxis, qexp, qlog, qmul, qrel, qrot, qrotInv, twistAngle, v3, vcopy, vset, vsub } from '../core/q';
-import { RANGE, R2D, rollOf, rolled, socket, stop } from './anatomy';
+import { RANGE, R2D, rollAbove, rollOf, rolled, socket, stop } from './anatomy';
 import type { BodySolver } from './solver';
 
 /** Numbers of a limb: map x and y, roll, bend, then three for the hand (turn of the forearm, wrist bent, wrist sideways) or the foot (turn, up and down, sole in and out). */
@@ -21,7 +21,7 @@ const MID = [v3(0.42, -0.38, 0.82), v3(0.2, -0.78, 0.59)]; for (const m of MID) 
 const AX = MID.map((m) => { const a = v3(1, 0, 0); perp(a, m); return a; }), AY = MID.map((m, i) => cross(v3(), m, AX[i]));
 /** What muscles can add to or take from the speed of each number in a tick and it is still a movement, radians per second squared: an arm that hits is allowed more. */
 const MOST = [[320, 320, 420, 520, 420, 420, 420], [260, 260, 300, 420, 320, 320, 320]], FREE = 2.6;
-/** Fastest any joint turns, rad/s: a hard punch opens the elbow at about 20. */ const TOP = 26;
+/** Fastest any joint turns, rad/s: a hard punch opens the elbow at about 20. */ const SLOW = 26; /** that of a limb which is hitting, */ const WHIP = 38; /** and of one that is only taking another hold of a man */ const HOLD = 16;
 const D = v3(), F = v3(), U = v3(), V = v3(), Q = q4(), QB = q4(), R = q4(), UP = v3(0, 1, 0);
 
 /**
@@ -30,27 +30,41 @@ const D = v3(), F = v3(), U = v3(), V = v3(), Q = q4(), QB = q4(), R = q4(), UP 
  */
 /** Share of a speed that is wrong put right in a tick, and of a distance closed. Together they are just short of swinging over. */ const GRIP = 0.55, CLOSE = 0.14;
 /** Most that a blow which has to land is helped along in a tick: when the plan has a bad moment just then, the arm does not follow it there. */ const PULL = 0.5;
+/** Share of its top speed that a ball joint has, all its ways of turning together. */ const BALL = 0.7; const from = new Float64Array(N), before = new Float64Array(N);
+/** and how much faster than it was going that leaves it, rad/s: a push onto the target is not a swing. */ const GAIN = 3;
 /** Wider than any joint, but a hinge does not swing through its end. */ const LO = [-2.4, -2.4, -2.4, 0, -2.2, -1.7, -1.2], HI = [2.4, 2.4, 2.4, 2.65, 2.2, 1.7, 1.2];
 class Track {
-  readonly r = new Float64Array(N); readonly y = new Float64Array(N); private readonly was = new Float64Array(N); private readonly v = new Float64Array(N); /** how fast the wanted limb moves, as far as that can be believed */ private readonly up = new Float64Array(N); private readonly odd = new Uint8Array(N); private known = 0; private sure = 0; late = 0;
-  clear(): void { this.known = 0; this.sure = 0; this.v.fill(0); this.up.fill(0); }
-  step(dt: number, most: readonly number[], k: number, sure: number): boolean {
-    const { r, y, was, v, up, odd } = this; this.late = 0; if (this.known === 0) { y.set(r); was.set(r); this.known = 1; return false; } const keep = sure > this.sure ? (1 - sure) / Math.max(1e-6, 1 - this.sure) : 1; this.sure = sure;
+  readonly r = new Float64Array(N); readonly y = new Float64Array(N); private readonly was = new Float64Array(N); private readonly v = new Float64Array(N); /** how fast the wanted limb moves, as far as that can be believed */ private readonly up = new Float64Array(N); private readonly odd = new Uint8Array(N); private known = 0; private sure = 0; late = 0; /** 0..1 how much he goes by way of the middle of his reach */ private round = 0;
+  clear(): void { this.known = 0; this.sure = 0; this.round = 0; this.v.fill(0); this.up.fill(0); }
+  /** Somebody else has put it there, and has taken its speed. */ put(read: (o: Float64Array) => void): void { read(this.y); this.v.fill(0); }
+  /** What a socket has not let him do he has not done: he goes on from where the joint really is, or the difference would be made up in one tick on some other side of him. */
+  legal(o: Float64Array, /** the middle of the reach is free: not down in the canvas */ open: boolean): void { const y = this.y, off = Math.hypot(o[L.X] - y[L.X], o[L.Y] - y[L.Y]); if (off > 0.05 && open) this.round = Math.min(0.9, this.round + 0.15); /* the straight way ends at a stop: by way of the middle of the reach every place can be got to */ if (Math.hypot(o[L.X] - y[L.X], o[L.Y] - y[L.Y]) + 0.5 * Math.abs(o[L.ROLL] - y[L.ROLL]) > 0.25) for (let i: number = L.X; i <= L.ROLL; i++) y[i] = o[i]; }
+  step(dt: number, most: readonly number[], k: number, sure: number, TOP: number): boolean {
+    const { r, y, was, v, up, odd } = this; this.late = 0; if (this.round > 0) { this.round = Math.max(0, this.round - 0.03); const q = 1 - this.round * (1 - sure); r[L.X] *= q; r[L.Y] *= q; } if (this.known === 0) { y.set(r); was.set(r); this.known = 1; return false; } const keep = sure > this.sure ? (1 - sure) / Math.max(1e-6, 1 - this.sure) : 1; this.sure = sure;
     for (let i = 0; i < N; i++) {
-      const A = most[i] * k, g = A * dt + 0.6, now = (r[i] - was[i]) / dt, jump = Math.abs(now - up[i]) > 1.6 * g && !odd[i], u = (up[i] = jump ? up[i] : clampN(clampN(now, up[i] - g, up[i] + g), -TOP, TOP)); odd[i] = jump ? 1 : 0; /* a plan that has jumped has not moved fast */ was[i] = r[i]; const y0 = y[i], left = r[i] - y[i] - u * dt, d0 = Math.abs(left), want = clampN(u + Math.sign(left) * Math.min(d0 * CLOSE / dt, Math.sqrt(0.9 * A * d0)), -TOP, TOP);
-      v[i] += clampN(((want - v[i]) * GRIP) / dt, -A, A) * dt; y[i] += v[i] * dt; if (y[i] < LO[i] || y[i] > HI[i]) { y[i] = clampN(y[i], LO[i], HI[i]); v[i] = 0; } let d = r[i] - y[i]; if (keep < 1 || sure > 0.98) { const by = clampN(d * (sure > 0.98 ? 1 : 1 - keep), -PULL, PULL); y[i] += by; d -= by; if (sure > 0.98) { v[i] = clampN((y[i] - y0) / dt, -TOP, TOP); up[i] = clampN(now, -TOP, TOP); } /* what it was stopped by has taken its speed as well: let go again it does not fly on */ } if (Math.abs(d) < 1e-4) { y[i] = r[i]; } else this.late = Math.max(this.late, Math.abs(d)); r[i] = y[i];
+      const A = most[i] * k, g = A * dt + 0.6, now = (r[i] - was[i]) / dt, jump = Math.abs(now - up[i]) > 1.6 * g && !odd[i], u = (up[i] = jump ? up[i] : clampN(clampN(now, up[i] - g, up[i] + g), -TOP, TOP)); odd[i] = jump ? 1 : 0; /* a plan that has jumped has not moved fast */ before[i] = was[i]; was[i] = r[i]; const y0 = y[i], left = r[i] - y[i] - u * dt, d0 = Math.abs(left), want = clampN(u + Math.sign(left) * Math.min(d0 * CLOSE / dt, Math.sqrt(0.9 * A * d0)), -TOP, TOP);
+      v[i] += clampN(((want - v[i]) * GRIP) / dt, -A, A) * dt; from[i] = y0;
+    }
+    const swing = Math.hypot(v[L.X], v[L.Y], v[L.ROLL]), most1 = TOP * BALL; if (swing > most1) for (let i: number = L.X; i <= L.ROLL; i++) v[i] *= most1 / swing; // shoulder and hip turn as one joint, whatever way they turn
+    for (let i = 0; i < N; i++) {
+      const y0 = from[i], now = (r[i] - before[i]) / dt; y[i] += v[i] * dt; if (y[i] < LO[i] || y[i] > HI[i]) { y[i] = clampN(y[i], LO[i], HI[i]); v[i] = 0; } let d = r[i] - y[i]; if (keep < 1 || sure > 0.98) { const by = clampN(d * (sure > 0.98 ? 1 : 1 - keep), -PULL, PULL); y[i] += by; d -= by; if (sure > 0.98) { const had = Math.abs(v[i]) + GAIN; v[i] = clampN((y[i] - y0) / dt, -Math.min(had, TOP), Math.min(had, TOP)); up[i] = clampN(now, -TOP, TOP); } /* what it was stopped by has taken its speed as well: let go again it does not fly on */ } if (Math.abs(d) < 1e-4) { y[i] = r[i]; } else this.late = Math.max(this.late, Math.abs(d)); r[i] = y[i];
     }
     return this.late > 0;
   }
 }
+const NOW = new Float64Array(N);
 export class Muscles {
   private readonly t = [new Track(), new Track(), new Track(), new Track()];
   constructor(private readonly S: BodySolver) {}
   clear(): void { for (const t of this.t) t.clear(); }
   forget(limb: number): void { this.t[limb].clear(); }
+  /** It has been put somewhere else than muscles brought it, and goes on from there. */ adopt(limb: number): void { this.t[limb].put((o) => this.read(limb, o)); }
   /** After everything else has had its say. `sure`: 0..1, the limb has to be where it is wanted (a blow that is landing). `free`: it is striking. */
   move(limb: number, dt: number, free: boolean, sure: number): void {
-    const t = this.t[limb], arm = limb < 2; this.read(limb, t.r); if (t.step(dt, MOST[arm ? 0 : 1], free ? FREE : 1, sure)) this.write(limb, t.r);
+    const t = this.t[limb], arm = limb < 2; this.read(limb, t.r); if (t.step(dt, MOST[arm ? 0 : 1], free ? FREE : 1, sure, free ? WHIP : this.S.close ? HOLD : SLOW)) { this.write(limb, t.r); this.read(limb, NOW); t.legal(NOW, this.open(limb)); }
+  }
+  private open(limb: number): boolean {
+    const S = this.S, arm = limb < 2, s = limb & 1, l = arm ? S.rig.arm[s] : S.rig.leg[s], y = S.pose.P[l.root][1]; if (!S.forced || y > l.a) return true; vcopy(V, MID[arm ? 0 : 1]); if (s) V[0] *= -1; qrot(V, S.pose.W[arm ? S.rig.id.upper : S.rig.id.hips], V); return V[1] * l.a + y > 0.1;
   }
   private read(limb: number, o: Float64Array): void {
     const S = this.S, P = S.pose, W = P.W, id = S.rig.id, s = limb & 1, arm = limb < 2, k = arm ? 0 : 1, e = s ? -1 : 1, l = arm ? S.rig.arm[s] : S.rig.leg[s], base = W[arm ? id.upper : id.hips]; vsub(D, P.P[l.mid], P.P[l.root]); norm(D); vsub(U, P.P[l.end], P.P[l.mid]); norm(U); o[L.BEND] = Math.acos(clampN(dot(D, U), -1, 1));
@@ -61,7 +75,10 @@ export class Muscles {
   }
   private write(limb: number, o: Float64Array): void {
     const S = this.S, P = S.pose, W = P.W, id = S.rig.id, s = limb & 1, arm = limb < 2, k = arm ? 0 : 1, e = s ? -1 : 1, l = arm ? S.rig.arm[s] : S.rig.leg[s], base = W[arm ? id.upper : id.hips], f = S.forced, B = arm ? RANGE.elbow : RANGE.knee, bend = Math.max(0, stop(o[L.BEND] * R2D, -999, B.flex + B.more * f)) / R2D;
-    const a = Math.min(2.6, Math.hypot(o[L.X], o[L.Y])), g = a > 1e-6 ? Math.sin(a) / Math.hypot(o[L.X], o[L.Y]) : 1, c = Math.cos(a); for (let i = 0; i < 3; i++) D[i] = MID[k][i] * c + (AX[k][i] * o[L.X] + AY[k][i] * o[L.Y]) * g; norm(D); D[0] *= e; rolled(F, arm, D, o[L.ROLL], e); socket(arm, D, F, e, bend * R2D, f); qrot(D, base, D); qrot(F, base, F);
+    const a = Math.min(2.6, Math.hypot(o[L.X], o[L.Y])), g = a > 1e-6 ? Math.sin(a) / Math.hypot(o[L.X], o[L.Y]) : 1, c = Math.cos(a); for (let i = 0; i < 3; i++) D[i] = MID[k][i] * c + (AX[k][i] * o[L.X] + AY[k][i] * o[L.Y]) * g; norm(D); D[0] *= e; rolled(F, arm, D, o[L.ROLL], e); socket(arm, D, F, e, bend * R2D, f);
+    const root = P.P[l.root], low = arm ? 0.045 : 0.06; if (f && root[1] < l.a + l.b) { // the way from here to there is not through the canvas: knee and elbow slide along it, and the outer half turns over above it
+      const y = clampN((low - root[1]) / l.a, -1, 1), lay = rollOf(arm, D, F, e); qrot(D, base, D); if (D[1] < y) { const h = Math.hypot(D[0], D[2]) || 1e-6, w = Math.sqrt(1 - y * y) / h; vset(D, D[0] * w, y, D[2] * w); } qrotInv(D, base, D); vset(U, 0, 1, 0); qrotInv(U, base, U); rolled(F, arm, D, rollAbove(arm, D, o[L.ROLL], lay, e, bend, U, (low - root[1] - dot(D, U) * l.a) / l.b), e); }
+    qrot(D, base, D); qrot(F, base, F);
     if (arm) {
       const T = RANGE.forearm, Wr = RANGE.wrist, n = T.more * f, m = Wr.more * f, an = S.an, p = stop(o[L.E0] * R2D, -T.out - n, T.in + n) / R2D, w = stop(o[L.E1] * R2D, -Wr.ext - m, Wr.flex + m) / R2D, q = stop(o[L.E2] * R2D, -Wr.ulnar - m, Wr.radial + m) / R2D, x = an.hx[s], y = an.hy[s], d = l.dLo;
       S.place(limb, D, F, bend, W[l.end]); for (let i = 0; i < 3; i++) V[i] = -e * (x[i] * (w - an.wrist[s]) + y[i] * (q - an.wristSide[s])); qexp(R, V); qaxis(QB, d[0], d[1], d[2], (an.thumb[s] - p) * e); qmul(R, QB, R); S.setHand(s, R); return;
