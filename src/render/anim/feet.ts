@@ -4,7 +4,7 @@
  * the stance will be when it lands. Leading foot first, never crossing, one at a time unless in a hurry.
  * Everything a planted foot does (heel rising, turning over on a punch) happens about the ball, so it cannot skate.
  */
-import { type Quat, type Vec, q4, qcopy, qeuler, qrot, qslerp, sat, smooth, v3, vadd, vset } from '../core/q';
+import { type Quat, type Vec, q4, qcopy, qeuler, qrot, qslerp, mix, sat, smooth, v3, vadd, vset } from '../core/q';
 import type { Rig } from '../body/rig';
 
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
@@ -32,8 +32,18 @@ const chance = (a: number, b: number): number => { let h = Math.imul(a ^ 0x5bd1e
 export const stepBeat = (c: Cadence, tick: number): number => {
   const n = Math.floor(tick / c.every), at = tick - n * c.every - Math.floor(chance(n, c.seed) * 3), half = Math.round(c.every / 2); return at >= 0 && at < OPEN ? 0 : at >= half && at < half + OPEN ? 1 : -1;
 };
+/**
+ * How somebody walks at a given speed: one foot after the other, each in the air for a little less than half of the time, so that one is always under him.
+ * Every step is as long as the way his body makes in one stride, and it lands as far in front of its place in the stance as it will be behind it when it
+ * leaves again: that is what keeps a man over his feet. A foot that waits until the body has gone and then runs after it can never do that.
+ */
+const STRIDE = { base: 0.17, per: 0.235, most: 0.62, strollBase: 0.55, strollPer: 0.65, strollMost: 1.5 };
+/** Above this speed (m/s) he walks; below, he shifts a foot now and then. */ const WALKS = 0.22;
+/** Share of a stride with both feet down, slow and fast. */ const BOTH = 0.3, BOTH_FAST = 0.1;
 export class Feet {
   readonly f: [Foot, Foot]; private hurry = 0;
+  /** Whose turn it is to step, -1 while he is not walking; which foot is on the side he travels to; how long both have been standing; for how long the foot in the air was sent. */ private next = -1; private first = 0; private wait = 0; private sent = 0; private readonly way = [0, 0];
+  /** For the body above: 0..1 how much he walks, which foot carries him (-1 right .. 1 left), length of a step in metres. */ walk = 0; side = 0; reach = 0;
   /** 0..1 how much weight can sit on each foot, for the pelvis. */
   constructor(private readonly rig: Rig) {
     const mk = (): Foot => ({ x: 0, z: 0, yaw: 0, y: 0, down: true, t: 0, dur: 0.2, fx: 0, fz: 0, fyaw: 0, gx: 0, gz: 0, gyaw: 0, lift: 0.05, heel: 0, held: false, set: false, ankle: v3(), q: q4(), rest: 0, since: 9, from: q4(), free: false, pitch: 0, crisp: 0, vx: 0, vy: 0, vz: 0 }); this.f = [mk(), mk()];
@@ -56,13 +66,25 @@ export class Feet {
    * vx, vz, yawV: root velocity. hurry: 0 calm .. 1 burst. heavy: 0 fresh .. 1 dragging feet. lameL/R: 0..1 leg damage.
    * pivot[i]: extra yaw asked of a planted foot; heel[i]: heel lift asked for.
    */
-  update(dt: number, x: number, z: number, yaw: number, vx: number, vz: number, yawV: number, s: StanceSpot, hurry: number, heavy: number, lame: readonly number[], heel: readonly number[], locked: boolean, /** 0 fighting .. 1 walking somewhere */ stroll = 0, /** `stepBeat` his cadence, or -2 for someone without one */ beat = -2): void {
-    const sp = Math.sqrt(vx * vx + vz * vz), k = this.rig.k; this.hurry = sat(hurry * 1.4);
+  update(dt: number, x: number, z: number, yaw: number, vx: number, vz: number, yawV: number, s: StanceSpot, hurry: number, heavy: number, lame: readonly number[], heel: readonly number[], locked: boolean, /** 0 fighting .. 1 walking somewhere */ stroll = 0, /** `stepBeat` his cadence, or -2 for someone without one */ beat = -2, /** the fight's clock in ticks, for the stride */ clock = NaN): void {
+    const sp = Math.sqrt(vx * vx + vz * vz), k = this.rig.k; this.hurry = sat(hurry * 1.4); const walks = !locked && !this.over && hurry < 0.3 && sp > (this.next >= 0 ? WALKS * 0.6 : WALKS) && !this.f[0].held && !this.f[1].held;
+    this.walk += ((walks ? 1 : 0) - this.walk) * (1 - Math.exp(-dt * 10)); if (!walks) this.next = -1; let len = 0, per = 0.5, air = 0.4;
+    if (walks) {
+      const slow = 1 / (1 + 0.25 * heavy); len = Math.min((STRIDE.base + STRIDE.per * sp) * slow + ((STRIDE.strollBase + STRIDE.strollPer * sp) - (STRIDE.base + STRIDE.per * sp)) * stroll, STRIDE.most + (STRIDE.strollMost - STRIDE.most) * stroll) * k;
+      // feet one behind the other may come close but not pass each other
+      this.home(0, 0, 0, yaw, s, OFF); const ax = OFF[0], az = OFF[2]; this.home(1, 0, 0, yaw, s, OFF); const bx = ax - OFF[0], bz = az - OFF[2], along = Math.abs(bx * vx + bz * vz) / sp, across = Math.abs(bx * vz - bz * vx) / sp; if (across < 0.2 * k) len = Math.min(len, Math.max(0.16 * k, 2 * (along - 0.07 * k)));
+      per = len / sp; this.reach = len; const both = mix(BOTH + (BOTH_FAST - BOTH) * sat(sp / 1.4), 0.22, stroll); air = (per / 2) * (1 - both);
+      if (this.next < 0 || this.way[0] * vx + this.way[1] * vz < 0.5 * sp) { // sets off, or turns about: the foot on the side he goes to
+        const lead = (bx * vx + bz * vz) / sp; this.first = Math.abs(lead) < 0.04 * k ? s.lead : lead > 0 ? 0 : 1; const fa = this.f[this.first], fb = this.f[1 - this.first]; this.next = ((fa.x - fb.x) * vx + (fa.z - fb.z) * vz) / sp > along + 0.3 * len ? 1 - this.first /* his legs are apart already: the other one comes up first */ : this.first; this.wait = 9; this.way[0] = vx / sp; this.way[1] = vz / sp; }
+      else { const c = 1 - Math.exp(-dt * 8); this.way[0] += (vx / sp - this.way[0]) * c; this.way[1] += (vz / sp - this.way[1]) * c; }
+    }
     for (let i = 0; i < 2; i++) {
       const f = this.f[i]; f.since += dt; if (f.held || f.down) continue;
-      f.t += dt; const u = sat(f.t / f.dur), left = Math.max(0, f.dur - f.t);
+      f.t += dt * (walks && !f.set && !f.free && this.sent > air ? this.sent / air : 1); /* he is getting faster: so is the step */ const u = sat(f.t / f.dur), left = Math.max(0, f.dur - f.t);
       // aim at the stance as it will be shortly after landing, so the foot is useful for the whole of its stance phase
       const ahead = left + Math.min(0.16, 0.09 + 0.05 * sp) * (1 + 0.8 * stroll), far = sp * ahead, lead = far > 1e-6 ? (0.26 * k * Math.tanh(far / (0.26 * k))) / sp : 0 /* nobody keeps up a dash: by the time the foot lands he has braked */, gy = this.home(i, x + vx * lead, z + vz * lead, yaw + yawV * left, s, OFF);
+      if (walks && !f.set) { // where it belongs when it lands, and as far in front of that as he goes over it afterwards
+        const on = (per - air) / 2 - 0.008; this.home(i, x + vx * (left + on), z + vz * (left + on), yaw + yawV * left, s, OFF); }
       if (!f.set) { if (Number.isNaN(f.gx)) { f.gx = OFF[0]; f.gz = OFF[2]; f.gyaw = gy; } else { const c = 1 - Math.exp(-dt * 24 * (1 - smooth(0.6, 1, u))); f.gx += (OFF[0] - f.gx) * c; f.gz += (OFF[2] - f.gz) * c; f.gyaw += wrap(gy - f.gyaw) * c; } }
       if (f.free) { // a kicked leg comes down with the swing it still has
         const e = u * u * (3 - 2 * u), c = u * (1 - u) * (1 - u) * f.dur; f.x = f.fx + (f.gx - f.fx) * e + f.vx * c; f.z = f.fz + (f.gz - f.fz) * e + f.vz * c; f.yaw = f.fyaw + wrap(f.gyaw - f.fyaw) * e; f.y = Math.max(0, f.lift * (1 - e) + f.vy * c + 0.03 * Math.sin(Math.PI * u) * k); f.pitch = 0;
@@ -75,9 +97,13 @@ export class Feet {
       if (u >= 1) { f.down = true; f.free = false; f.pitch = 0; f.set = false; f.y = 0; f.t = 0; f.since = 0; }
     }
     // a body thrown forward drags the feet off the canvas whether they were ready or not
-    if (!locked || hurry > 0.9 || this.over /* tied up and driven he hops along on it */) for (let i = 0; i < 2; i++) { const f = this.f[i]; if (!f.down || f.held) continue; this.home(i, x, z, yaw, s, OFF); const hop = !!this.over && locked; if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > (hop ? 0.25 : 0.4) * k) this.lift(i, hop ? 0.12 : 0.19, (hop ? 0.02 : 0.045) * k); }
+    if (!locked || hurry > 0.9 || this.over /* tied up and driven he hops along on it */) for (let i = 0; i < 2; i++) { const f = this.f[i]; if (!f.down || f.held) continue; this.home(i, x, z, yaw, s, OFF); const hop = !!this.over && locked; if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > (hop ? 0.25 : walks ? 0.62 : 0.4) * k) this.lift(i, hop ? 0.12 : 0.19, (hop ? 0.02 : 0.045) * k); }
     // who steps next
-    if (!locked) {
+    if (walks) {
+      const i = this.next, f = this.f[i], o = this.f[1 - i], on = (per - air) / 2 - 0.008; if (o.down && f.down) this.wait += dt; let late = 0; if (clock === clock) { late = ((clock / 60 / per) % 1) - (i === this.first ? 0 : 0.5); late -= Math.round(late); } // two screens that were half a stride apart: the one is a little quicker for a while, the other slower
+      if (f.down && (o.down ? this.wait > Math.max(0, per / 2 - air - dt) * (1 - Math.max(-0.6, Math.min(0.6, late * 4))) : false)) { this.home(i, x + vx * (air + on), z + vz * (air + on), yaw, s, OFF);
+        if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > 0.045 * k) { this.sent = air; this.lift(i, Math.max(0.11, air) * (1 + 0.2 * lame[i]) * (1 - 0.08 * Math.max(-1, Math.min(1, late * 4))), (0.028 + 0.03 * Math.min(1.6, sp)) * k * (1 - 0.5 * heavy) * (1 - 0.4 * lame[i])); } this.next = 1 - i; this.wait = 0; }
+    } else if (!locked) {
       let best = -1, score = 0, way = 0; const fast = sp > 0.7 || hurry > 0.5;
       for (let i = 0; i < 2; i++) {
         const f = this.f[i], o = this.f[1 - i]; if (!f.down || f.held || o.held) continue;
@@ -94,6 +120,7 @@ export class Feet {
         this.lift(best, (Math.max(0.19, 0.33 - 0.04 * Math.min(2, sp) - 0.2 * Math.min(0.7, hurry) + 0.05 * heavy) + 0.2 * stroll * Math.min(1, sp * 1.5)) * (1 + 0.25 * lame[best]) * (0.92 + 0.08 * k) + (sp < 0.12 ? 0.03 : 0) + 0.5 * (Math.min(0.5, way) - 0.2) * (1 - Math.min(1, 1.7 * hurry)), (0.03 + 0.016 * Math.min(1.5, sp)) * k * (1 - 0.55 * heavy) * (1 - 0.4 * lame[best]));
       }
     }
+    { const w = (i: number): number => (this.f[i].down ? 1 : 0); this.side += (w(0) - w(1) - this.side) * (1 - Math.exp(-dt * 14)); }
     for (let i = 0; i < 2; i++) { const f = this.f[i], want = f.held ? 0.3 : f.down ? heel[i] : heel[i] * (0.55 + 0.25 * f.crisp); f.heel += (want - f.heel) * (1 - Math.exp(-dt * 22)); this.place(i); }
   }
   /** The hip above this foot has no more room behind it: the foot cannot stay, whatever he is doing. */
