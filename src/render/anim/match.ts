@@ -11,6 +11,7 @@ import type { ClipLibrary } from './clips';
 import { FighterAnim, type FView, newView } from './fighter';
 import { type CapsuleSet, Pose } from './solver';
 import { Face } from './face';
+import type { Blow } from './live';
 import { GrappleLayer } from './grapple/layer';
 import { HEARING, INTROS, LOSSES, READY, WAITING, WINS, newAct, play } from './stage';
 import { Flesh } from './flesh';
@@ -97,18 +98,19 @@ export class MatchAnim {
   private weigh(c: MatchState, held: boolean, cut: readonly boolean[]): void {
     const F = this.f, up = [0, 1].map((i) => !held && !cut[i] && this.started && !F[i].grounded && c.fighters[i].mode === Mode.Standing);
     for (let i = 0; i < 2; i++) { const f = F[i]; if (!up[i]) { f.live.clear(); continue; } f.ready(this.v[i]); f.live.begin(f.solver.pose); }
-    for (let i = 0; i < 2; i++) { const b = up[i] ? F[i].shock.fresh : null; if (!b) continue; F[i].shock.fresh = null; F[i].live.strike(b, this.v[i].yaw); const a = c.fighters[1 - i].action, d = a.kind === ActionKind.Strike ? STRIKES[a.strike] : null; if (d && up[1 - i] && d.limb <= Limb.RearHand) { const lead = c.fighters[1 - i].stance === 0 ? 0 : 1; F[1 - i].live.recoil(d.limb === Limb.LeadHand ? lead : 1 - lead, b.n, b.m); } }
+    for (let i = 0; i < 2; i++) { const b = up[i] ? F[i].shock.fresh : null, w = this.due[i]; if (w.m > 0) { if (up[i]) F[i].live.strike(w, this.v[i].yaw); w.m = 0; } if (!b) continue; F[i].shock.fresh = null; w.m = b.m; w.region = b.region; w.spot = b.spot; w.result = b.result; vset(w.n, b.n[0], b.n[1], b.n[2]); const a = c.fighters[1 - i].action, d = a.kind === ActionKind.Strike ? STRIKES[a.strike] : null; if (d && up[1 - i] && d.limb <= Limb.RearHand) { const lead = c.fighters[1 - i].stance === 0 ? 0 : 1; F[1 - i].live.recoil(d.limb === Limb.LeadHand ? lead : 1 - lead, b.n, b.m); } }
     for (let n = 0; n < 2; n++) for (let i = 0; i < 2; i++) if (up[i]) F[i].live.half(up[1 - i] ? F[1 - i].live : null, up[1 - i] ? F[1 - i].solver.caps : null);
     for (let i = 0; i < 2; i++) if (up[i]) { F[i].live.dress(F[i].solver, F[i].solver.plant); F[i].human(); F[i].flow(this.v[i], DT); F[i].settle(DT); } else { F[i].human(); F[i].flow(this.v[i], DT); }
     if (cut[0] || cut[1]) this.flesh.clear(); this.flesh.part([F[0].stands, F[1].stands], [F[0].lands, F[1].lands]); for (let m = 0; m < 2; m++) if (!held) for (let i = 0; i < 2; i++) { const v = this.flesh.shove[m][i], l = Math.hypot(v[0], v[2]); if (l < 1e-5) continue; const k = Math.min(1, 0.008 / l); F[m].feet.f[i].x += v[0] * k; F[m].feet.f[i].z += v[2] * k; } for (const f of F) f.drew(); 
   }
+  /** The blow that landed in this tick, for the body to feel in the next. */ private readonly due: [Blow, Blow] = [{ m: 0, region: 0, spot: 0, result: 0, n: v3() }, { m: 0, region: 0, spot: 0, result: 0, n: v3() }];
   /** One tick for both men. */
   private step(p: MatchState, c: MatchState, alpha: number): void {
     const dt = DT; for (let i = 0; i < 2; i++) this.was[i].copy(this.f[i].solver.pose);
     for (let i = 0; i < 2; i++) { fillView(this.v[i], p, c, i, alpha); this.standClear(c, i, dt); }
     const cut = [0, 1].map((i) => !this.started || Math.hypot(this.v[i].x - this.lx[i], this.v[i].z - this.lz[i]) > 0.5);
     for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.v[i]; if (!this.started) vset(this.head[i], w.x, 1.6 * f.rig.k, w.z); else f.headCentre(this.head[i], f.solver.pose); }
-    for (let i = 0; i < 2; i++) { const o = c.fighters[1 - i]; this.f[i].threat = o.action.kind === ActionKind.Strike || o.action.kind === ActionKind.Shoot || o.action.kind === ActionKind.TieUp; this.f[i].foeHurt = o.body.stunTicks > 0 ? 1 : Math.max(0, 0.6 * (o.body.head - c.fighters[i].body.head)); }
+    for (let i = 0; i < 2; i++) { const o = c.fighters[1 - i]; this.f[i].threat = o.action.kind === ActionKind.Strike || o.action.kind === ActionKind.Shoot || o.action.kind === ActionKind.TieUp; this.f[i].shaken = (o.react.t < 32 || o.body.stunTicks > 0 || o.action.kind === ActionKind.Stunned || o.action.kind === ActionKind.Stumble) && o.headMove === 0; this.f[i].foeHurt = o.body.stunTicks > 0 ? 1 : Math.max(0, 0.6 * (o.body.head - c.fighters[i].body.head)); }
     this.stage(c); for (let i = 0; i < 2; i++) if (cut[i]) this.f[i].solver.forget(); else this.f[i].solver.begin(dt);
     if (GrappleLayer.active(c)) for (const f of this.f) f.solver.alone = false;
     const held = GrappleLayer.active(c) && this.pair.update(p, c, alpha, dt, this.v, (i) => this.f[i].update(this.v[i], dt, undefined, this.head[1 - i], cut[i]));

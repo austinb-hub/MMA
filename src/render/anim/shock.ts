@@ -47,9 +47,6 @@ export class Shock {
   /** One tick. `limp` 0..1: how badly he is hurt. Asked twice for the same tick it does nothing the second time. */
   step(f: FighterState, tick: number, yaw: number, dt: number, limp: number): void {
     if (tick === this.tick) return; this.tick = tick; this.fresh = null; this.swept = -1; this.jolt *= 0.55; const r = f.react;
-    if (r.t < this.lastT && r.t < 5 && r.mag > 0) { this.given = r.mag; this.hit(f, felt(r.mag), yaw); }
-    else if (r.t < 60 && r.mag > this.given + 0.02 && r.t < r.dur) { this.hit(f, felt(r.mag) - felt(this.given), yaw); this.given = r.mag; } // told as a touch first, in full a moment later (net/doubts.ts)
-    this.lastT = r.t;
     // his own kick met a shin: it hurts him too
     const a = f.action, stung = a.kind === ActionKind.Strike && a.resolved === HitResult.Checked; if (stung && !this.stung) { const d = STRIKES[a.strike]; if (d.limb >= Limb.LeadLeg) { const lead = f.stance === 0 ? 0 : 1, i = d.limb === Limb.LeadLeg ? lead : 1 - lead; vset(A, -Math.sin(yaw), 0, -Math.cos(yaw)); vmad(this.knee[i].v, this.knee[i].v, A, 5); vmad(this.hips.v, this.hips.v, A, 0.3); this.sore[i] = 1; this.rest[i] = 0; this.want = 0.3; this.keep = 0.3; this.since = 0; this.side = 0; vset(this.over, Math.cos(yaw), 0, -Math.sin(yaw)); } } this.stung = stung;
     // the liver takes its time: nothing much at first, then it closes him up
@@ -63,6 +60,10 @@ export class Shock {
       this.giveV += (-70 * this.give - 11.5 * this.giveV) * h; this.give += this.giveV * h;
     }
     for (let i = 0; i < 2; i++) { const mine = this.side === 0 ? 0.55 : (this.side > 0) === (i === 0) ? 1 : 0.15; this.cover[i] += (Math.min(1, this.fold * 1.7) * mine - this.cover[i]) * (1 - Math.exp(-dt * 16)); this.rest[i] += dt; this.spare[i] += (this.sore[i] * smooth(0.05, 0.16, this.rest[i]) * (1 - smooth(0.35 + 0.35 * this.sore[i], 0.8 + 0.7 * this.sore[i], this.rest[i])) - this.spare[i]) * (1 - Math.exp(-dt * 14)); }
+    // The picture in which it lands shows the fist on the skin and the head still where it was; from the next one on the head is on its way.
+    if (r.t < this.lastT && r.t < 5 && r.mag > 0) { this.given = r.mag; this.hit(f, felt(r.mag), yaw); }
+    else if (r.t < 60 && r.mag > this.given + 0.02 && r.t < r.dur) { this.hit(f, felt(r.mag) - felt(this.given), yaw); this.given = r.mag; } // told as a touch first, in full a moment later (net/doubts.ts)
+    this.lastT = r.t;
   }
 
   private hit(f: FighterState, m: number, yaw: number): void {

@@ -24,7 +24,7 @@ const p06 = (x: number): number => { const r = Math.sqrt(x); return r * (0.84 + 
 /** Newton seconds a clean one carries. `load` 0.5 plain .. 1 with everything behind it. */
 export function momentumOf(f: FighterState, d: StrikeDef, load: number): number {
   const at = ROSTER[f.def].attr, w = d.weapon, leg = w === Weapon.Shin || w === Weapon.Foot || w === Weapon.Heel || w === Weapon.Knee;
-  const base = w === Weapon.Fist ? 10 + 17 * d.damage : w === Weapon.Elbow ? 8 + 13 * d.damage : w === Weapon.Knee ? 18 + 24 * d.damage : w === Weapon.Shin ? 20 + 36 * d.damage : w === Weapon.Foot ? (d.zone === Zone.Body ? 58 + 40 * d.damage : 28 + 20 * d.damage) : d.zone === Zone.Body ? 38 + 32 * d.damage : 25 + 20 * d.damage;
+  const base = w === Weapon.Fist ? 10 + 17 * d.damage : w === Weapon.Elbow ? 8 + 13 * d.damage : w === Weapon.Knee ? 18 + 24 * d.damage : w === Weapon.Shin ? 18 + 30 * d.damage : w === Weapon.Foot ? (d.zone === Zone.Body ? 58 + 40 * d.damage : 28 + 20 * d.damage) : d.zone === Zone.Body ? 38 + 32 * d.damage : 25 + 20 * d.damage;
   return base * p06(massOf(f) / REF_MASS) * (0.8 + 0.4 * (leg ? at.kickPower : at.handPower) * 0.01) * (0.86 + 0.28 * load);
 }
 /** A man who is hit also gives ground by himself: he ends up further back than a sack of his weight would. */ const GIVES = 1.6;
@@ -38,7 +38,7 @@ export function push(f: FighterState, dx: number, dz: number, ns: number): void 
 /** One tick of catching himself: the harder he was sent off the harder he works, and with nothing under him it takes longer. */
 export function stepPush(f: FighterState, standing: boolean): void {
   const v = Math.sqrt(f.kx * f.kx + f.kz * f.kz); if (v === 0) return;
-  const a = standing ? (1.5 + 2 * v) * (0.55 + 0.45 * clamp01(f.balance)) : 5, k = v <= a * DT ? 0 : 1 - (a * DT) / v;
+  const a = standing ? (2.2 + 2.2 * v) * (0.55 + 0.45 * clamp01(f.balance)) : 5, k = v <= a * DT ? 0 : 1 - (a * DT) / v;
   f.kx *= k; f.kz *= k;
 }
 /** Where the other man, the fence or a hold stopped him, the push is gone as well. */

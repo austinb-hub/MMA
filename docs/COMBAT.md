@@ -68,13 +68,18 @@ Knocked down: hold `Guard` to cover, kick to upkick, move or `Disengage` to get 
 
 Other consequences: legs lose mobility, kick power and balance, and at 1.0 the leg is gone; body shots drain both stamina pools, and a hard liver or solar shot folds him 10 to 24 ticks later; blocking damages arms and wears the guard open; cuts bleed into the eyes; swelling follows bruising over minutes.
 
+**Momentum (`weight.ts`).** Every blow has Newton seconds: weapon, technique, the thrower's mass (to the power 0.6), his power, how much is loaded. A cross of a 70 kg man carries about 26 to 30 Ns (measured: 2.9 kg at 9.1 m/s, Walilko et al. 2005), a body kick about 60 (estimate; no agreed figure exists), a teep about 90. It goes into whoever stops it, on the chin or on the gloves: a block takes 15% of the push and most of the damage. What it does to him is divided by his own mass, more when he is tired or off balance. `kx, kz` in the state is the part of his velocity that came from blows: he works it off with his legs in under a second, and his own walking is unaffected, so controls answer as before. Hooks and round kicks push to the side. The kicker gets 40% back, the puncher 25%. A miss carries a man on by what he had put into it, and after a power punch his head and shoulders are over his front knee for a third of a second (`stepPosture`). A man who is knocked down or out goes with the blow.
+Nothing in it knows weight classes: mass comes from the `FighterDef`, any body from 57 to 120 kg.
+
+Clinch: both push with their strength and their share of the weight of both; two bodies take time to get going and do not stop when the stick is let go (`driveFrame`). Who breaks away pushes himself off, the lighter one goes further. A takedown slides on for a hand or two (`slide`).
+
 Anti-stunlock: `stagger` shortens each successive hit reaction. Timed defence pays: after a slip, parry, check or catch the other man's next strike starts 20% faster and lands harder.
 
 Anti-spam: `repeatN` counts a favourite. It rises with each repeat, falls with anything different and by one every 9 seconds, and is weighted by commitment (less quality, easier to cover, wider parry window), stamina escalation inside a combination, `evade` for head movement.
 
 Stamina has a short pool (`stamina`) and a ceiling (`staminaMax`) that falls with everything spent, faster when already empty. `recoverBetweenRounds(s, who, seconds)` gives part of it back.
 
-Division physics (`WEIGHT_CLASSES` in `src/data/roster.ts`) is the only place a weight class is special-cased: speed, power, costs, and how much more it takes to hurt, shove and turn a bigger man. The referee's patience is `WORRY` in `src/sim/match`.
+Division physics (`WEIGHT_CLASSES` in `src/data/roster.ts`) is the only place a weight class is special-cased: speed, power, costs, and how much more it takes to hurt and turn a bigger man. (`shove` is no longer read: how far a blow moves somebody follows from his mass.) The referee's patience is `WORRY` in `src/sim/match`.
 
 What damage takes away: arms slow punches and open the guard; the back leg takes power from punches and kicks; body damage slows recovery of breath and makes everything dearer; head trauma makes the next clean shot worse, slows head movement and shortens the parry window; a swollen eye leaves that side less covered. An empty tank (under 12%) costs far more than a tired one. Measure with `tools/probe/hurt.ts`.
 

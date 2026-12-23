@@ -79,7 +79,7 @@ export class Live {
   }
   /** Half a tick. `foe`: the other man's body as it is now. */
   half(foe: Live | null, caps: CapsuleSet | null): void {
-    const soft = 1 - 0.5 * this.slack - 0.28 * this.limp, arms = 1 - 0.72 * this.slack - 0.3 * this.limp;
+    const soft = 1 - 0.5 * this.slack - 0.28 * this.limp, arms = 1 - 0.58 * this.slack - 0.3 * this.limp;
     for (let i = 0; i < M.N; i++) {
       const d = this.d[i], v = this.v[i], tone = Math.max(0.2, i >= M.EL ? arms : i >= M.SP ? soft : 0.5 + 0.5 * soft), w = PULL[i] * tone * (d[0] * v[0] + d[1] * v[1] + d[2] * v[2] < 0 ? SLOW : QUICK[i]), c = 2 * DAMP[i] * w; for (let k = 0; k < 3; k++) v[k] += (-w * w * d[k] - c * v[k]) * H;
       if (i >= M.EL) v[1] -= 9.81 * (1 - tone) * 0.8 * H; // tired or stunned arms are held up by less
@@ -92,7 +92,7 @@ export class Live {
       for (let s = 0; s < 2; s++) { this.apart(M.WL + s, M.HD, 0.135 * k); this.apart(M.WL + s, M.UP, 0.15 * k); this.apart(M.EL + s, M.SP, 0.17 * k); } this.apart(M.HD, M.SP, 0.3 * k);
     }
     if (foe && caps) this.meet(foe, caps);
-    for (let i = 0; i < M.N; i++) { vsub(A, x[i], this.T[i]); const L = len(A), most = i >= M.EL ? 0.5 : i === M.HD ? 0.34 : i >= M.UP ? 0.26 : 0.2; if (L > most) vmul(A, A, most / L); vsub(B, A, this.was[i]); vmad(this.v[i], this.v[i], B, 1 / H); const s = len(this.v[i]); if (s > 9) vmul(this.v[i], this.v[i], 9 / s); vcopy(this.d[i], A); }
+    for (let i = 0; i < M.N; i++) { vsub(A, x[i], this.T[i]); const L = len(A), most = i >= M.EL ? 0.5 : i === M.HD ? 0.34 : i >= M.UP ? 0.26 : 0.2; if (L > most) vmul(A, A, most / L); vsub(B, A, this.was[i]); vmad(this.v[i], this.v[i], B, 1 / H); const s = len(this.v[i]), top = i >= M.EL ? 9 : i === M.HD ? 6.5 : 3.6; if (s > top) vmul(this.v[i], this.v[i], top / s); vcopy(this.d[i], A); }
   }
   private free(i: number): number { return (1 - (i >= M.WL ? this.busy[i - M.WL] : 0)) / MASS[i]; }
   private apart(a: number, b: number, m: number): void { const r = Math.min(m, len(vsub(A, this.T[b], this.T[a])) * 0.97), x = this.x; vsub(A, x[b], x[a]); const L = len(A); if (L >= r || L < 1e-5) return; const wa = this.free(a), wb = this.free(b), w = wa + wb; if (w <= 0) return; const e = (L - r) / L; vmad(x[a], x[a], A, (e * wa) / w); vmad(x[b], x[b], A, (-e * wb) / w); }
@@ -136,13 +136,18 @@ export class Live {
   }
   /** Hips no further from a standing foot than the leg is long: he sinks onto it. */
   private hold(P: Pose, planted: readonly boolean[]): void {
-    const R = this.rig, hips = P.P[0], t = this.tug, o = this.ground.off; vcopy(C, hips);
-    for (let it = 0; it < 2; it++) for (let i = 0; i < 2; i++) {
-      if (!planted[i]) continue; const l = R.leg[i], r = l.root * 3; vset(A, R.rest[r] - R.rest[0], R.rest[r + 1] - R.rest[1], R.rest[r + 2] - R.rest[2]); qmul(QA, QP, P.W[0]); qrot(A, QA, A); vadd(A, A, hips); vsub(B, A, this.end[2 + i]); const L = len(B), m = (l.a + l.b) * 0.985; if (L <= m) continue;
-      const over = L - m, flat = Math.hypot(B[0], B[2]) || 1e-6, k = Math.min(0.05, over * 0.65) / flat; hips[0] -= B[0] * k; hips[2] -= B[2] * k; hips[1] -= Math.min(0.05, (over * 0.6 * L) / Math.max(0.3, B[1]));
-    }
+    const hips = P.P[0], t = this.tug, o = this.ground.off; vcopy(C, hips); this.within(P, planted, 0.968);
     // a leg that is stretched holds him back and lets him down a little: a pull that grows and goes, not a jerk
     vsub(B, hips, C); for (let i = 0; i < 3; i++) { t[i] += (B[i] - t[i]) * 0.45; hips[i] = C[i] + t[i]; } o[0] += t[0] * 0.3; o[2] += t[2] * 0.3;
+    vcopy(C, hips); this.within(P, planted, 0.997); vsub(B, hips, C); o[0] += B[0]; o[2] += B[2]; // but a foot that stands is never dragged along
+  }
+  /** 0..1 how long each foot has been standing. */ readonly firm = [1, 1];
+  /** Hips brought within `most` of the length of every leg that stands. */
+  private within(P: Pose, planted: readonly boolean[], most: number): void {
+    const R = this.rig, hips = P.P[0]; for (let it = 0; it < 3; it++) for (let i = 0; i < 2; i++) {
+      if (!planted[i]) continue; const l = R.leg[i], r = l.root * 3; vset(A, R.rest[r] - R.rest[0], R.rest[r + 1] - R.rest[1], R.rest[r + 2] - R.rest[2]); qmul(QA, QP, P.W[0]); qrot(A, QA, A); vadd(A, A, hips); vsub(B, A, this.end[2 + i]); const L = len(B), m = (l.a + l.b) * (most + 0.2 * (1 - this.firm[i])); if (L <= m) continue; // a foot that is only just coming down gives way instead: it stays where it can be reached
+      const over = L - m, flat = Math.hypot(B[0], B[2]) || 1e-6, k = Math.min(flat, over * 0.7) / flat; hips[0] -= B[0] * k; hips[2] -= B[2] * k; hips[1] -= Math.min(0.06, (over * 0.5 * L) / Math.max(0.3, B[1]));
+    }
   }
   private readonly tug = v3();
 }
