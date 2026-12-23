@@ -49,6 +49,10 @@ class Limb {
   private keep(at: Vec, o: Float64Array): void {
     if (this.lands < 0.02 || this.corner > 1) return; const near = this.corner === 1 ? this.mid : this.end; qrot(W3, this.base, this.w); qexp(Q, W3); vsub(A, near, this.root); qrot(A, Q, A); vsub(B, at, this.root); const k = this.lands * smooth(0.1, 0.18, dist(A, B)); if (k <= 0) return; norm(A); qrotInv(A, this.base, A); const t = o[0] * A[0] + o[1] * A[1] + o[2] * A[2]; for (let i = 0; i < 3; i++) o[i] += (A[i] * t - o[i]) * k; if (!this.corner) o[3] *= 1 - k;
   }
+  /** The canvas is one more body, and one that does not give way: out of it, upwards. */
+  rise(): boolean {
+    let any = false; for (const p of this.parts) for (const q of [p.a, p.b]) { const d = p.r * (p.low ? 0.8 : 0.9) - 0.015 - q[1]; if (d <= 0) continue; any = true; vcopy(LOW, q); this.push(p, LOW, UP, d); this.lay(); } return any;
+  }
   /** Out along n by up to `d` metres. */
   push(part: Part, at: Vec, n: Vec, d: number): void { const o = ROW; this.reach(part, at, n, o); if (o[3] > 0 && this.bend >= this.room || o[3] < 0 && this.bend <= -this.bend0 + 0.03) o[3] = 0; const g = Math.min(d, 0.06) / (o[0] * o[0] + o[1] * o[1] + o[2] * o[2] + o[3] * o[3] + 0.006); for (let k = 0; k < 3; k++) this.w[k] += o[k] * g; const m = len(this.w); if (m > MOST) for (let k = 0; k < 3; k++) this.w[k] *= MOST / m; this.bend = clampN(this.bend + o[3] * g, -this.bend0, this.room); }
   /** Put on the body what has been found, no faster than flesh is moved. */
@@ -59,7 +63,7 @@ class Limb {
     qexp(Q, W3); qrot(D, Q, this.up0); qrot(F, Q, this.fold0); const bend = this.bend0 + this.bend; if (arm) qrel(REL, S.fore[s], W[l.end]); else qrel(REL, W[l.mid], W[l.end]); S.place(this.i, D, F, bend, W[l.end]); if (arm) S.setHand(s, REL); else { qmul(HELD, W[l.mid], REL); S.setFoot(s, HELD); }
   }
 }
-const HELD: Quat = q4(), REL = q4();
+const HELD: Quat = q4(), REL = q4(), LOW = v3(), UP = v3(0, 1, 0);
 /** A man's trunk as one piece, that can be moved a little, and his head, that turns aside on its neck. */
 class Trunk {
   /** where he has been moved to, metres, world */ readonly go = v3(); /** how his head is turned aside, in the frame of his chest */ readonly w = v3(); private readonly was = v3(); private readonly wasW = v3(); private readonly v = v3(); private readonly vw = v3(); readonly head: WorldCapsule; readonly a0 = v3(); readonly b0 = v3(); readonly root = v3(); readonly base = q4(); readonly caps: WorldCapsule[]; private readonly at0: Vec[];
@@ -87,12 +91,12 @@ const apart = (a: Vec, b: Vec, c: Vec, d: Vec, r: number): boolean => { const x 
 interface Side { n: Vec; at: number; /** ticks he has been on the wrong side of it without a way back */ stuck: number }
 interface Touch { a: Limb | null; p: Part | null; b: Limb | null; q: Part | null; c: WorldCapsule | null; e: WorldCapsule | null; /** trunks concerned: 0, 1 or -1 */ ta: number; tb: number; m: number; wa: number; wb: number; /** on which side of the other he was */ side: Vec }
 export class Flesh {
-  private readonly l: Limb[][]; private readonly t: Trunk[]; private readonly near: Touch[] = [];
+  private readonly l: Limb[][]; private readonly t: Trunk[]; private readonly near: Touch[] = []; private readonly low: Limb[] = [];
   constructor(private readonly S: readonly [BodySolver, BodySolver]) { this.l = S.map((x) => [0, 1, 2, 3].map((i) => new Limb(x, i))); this.t = S.map((x) => new Trunk(x)); }
   clear(): void { this.sides.clear(); for (const m of this.l) for (const x of m) x.clear(); for (const t of this.t) t.clear(); }
   /** This limb is planned from where it has been pushed to: nothing is left to turn it by. */ let(man: number, limb: number): void { this.l[man][limb].clear(); }
   /** `stands[man][foot]`, `lands[man][limb]` 0..1: a blow is arriving with it. */
-  part(stands: readonly (readonly boolean[])[], lands: readonly ArrayLike<number>[], /** with what: see Limb.corner */ corner: readonly number[]): void {
+  part(stands: readonly (readonly boolean[])[], lands: readonly ArrayLike<number>[], /** with what: see Limb.corner */ corner: readonly number[], /** men who are on the canvas: their limbs lie on it, not in it */ floor: readonly boolean[]): void {
     const L = this.l, T = this.t, N = this.near; this.now++; for (const s of this.S) s.caps.update();
     // trunks and heads first, for the limbs hang on them
     N.length = 0; for (const t of T) t.begin(); const P0 = this.S[0].pose.P[0], P1 = this.S[1].pose.P[0], meet = Math.hypot(P0[0] - P1[0], P0[2] - P1[2]) < 2.4; if (meet) for (const c of T[0].caps) for (const e of T[1].caps) if (c.name !== 'neck' && e.name !== 'neck') N.push({ a: null, p: null, b: null, q: null, c, e, ta: 0, tb: 1, m: c.r + e.r - GIVE * 1.5, wa: 0.5, wb: 0.5, side: this.sideOf(c, e) });
@@ -108,7 +112,8 @@ export class Flesh {
       if (meet) for (const c of this.S[1 - m].caps.torso) add(a, p, null, null, c, GIVE); if (meet && m === 0) for (const b of L[1]) for (const q of b.parts) add(a, p, b, q, null, GIVE);
       const k = a.parts.indexOf(p); for (const c of this.S[m].caps.torso) if (!joined(a.i, k, c.name)) add(a, p, null, null, c, GIVE + 0.012); for (const b of L[m]) if (b.i > a.i) for (const q of b.parts) if (!(p.low === 0 && q.low === 0)) add(a, p, b, q, null, GIVE + 0.006);
     }
-    if (N.length) for (let it = 0; it < ROUNDS; it++) { let any = false; for (const n of N) { const d = this.depth(n); if (d <= 0) continue; any = true; if (n.wa > 0) { n.a!.push(n.p!, AT, NN, d * n.wa); n.a!.lay(); } if (n.b && n.wb > 0) { for (let k = 0; k < 3; k++) NN[k] *= -1; n.b.push(n.q!, BT, NN, d * n.wb); n.b.lay(); } } if (!any) break; }
+    const low = this.low; low.length = 0; for (let m = 0; m < 2; m++) if (floor[m]) for (const a of L[m]) if (!a.stands) low.push(a);
+    if (N.length || low.length) for (let it = 0; it < ROUNDS; it++) { let any = false; for (const a of low) any = a.rise() || any; for (const n of N) { const d = this.depth(n); if (d <= 0) continue; any = true; if (n.wa > 0) { n.a!.push(n.p!, AT, NN, d * n.wa); n.a!.lay(); } if (n.b && n.wb > 0) { for (let k = 0; k < 3; k++) NN[k] *= -1; n.b.push(n.q!, BT, NN, d * n.wb); n.b.lay(); } } if (!any) break; }
     for (const m of L) for (const x of m) x.finish(); for (const s of this.S) s.caps.update();
     // two men who stand on each other's feet shuffle off them
     for (const m of this.shove) for (const v of m) v.fill(0); if (meet) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (stands[0][i] || stands[1][j]) for (const [p, q] of [['foot', 'foot'], ['shin', 'foot'], ['foot', 'shin'], ['shin', 'shin']]) {

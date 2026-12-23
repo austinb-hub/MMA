@@ -3,7 +3,8 @@
  * poses, which frame and how far along all come from state; this file only adds what flesh does in between -
  * steps in the clinch, weight, strain, breath, blows and the closing of a submission.
  */
-import { Move, Pos, SubStage } from '../../../shared/ids';
+import { ActionKind, Limb, Move, Pos, SubStage } from '../../../shared/ids';
+import { STRIKES } from '../../../sim/combat/strikes';
 import type { MatchState } from '../../../shared/state';
 import { LANDING, POSITIONS, moveFrames } from '../../../sim/grapple';
 import { type Quat, qaxis, qmul, qrot, sat, smooth, q4, v3, vcopy, vset } from '../../core/q';
@@ -99,7 +100,7 @@ export class GrappleLayer {
     if (entry) { const to = this.base(there as Pos, g.toTop, g.toSide)!; for (let i = 0; i < 2; i++) { toWorld(to.by[i].g, this.fe, this.tmp); this.ahead[i] = this.spots(this.tmp, this.f[i].rig); } }
     this.pp.feet = [0, 1].map((i) => {
       const f = this.f[i], G = f.g, R = f.rig, over = this.spots(G, R), sh = this.effort.shift[i], up = [0, 1].map((j) => G.pos[FL + j][1] > 0.2 * R.k && !(entry || exit) || (entry || exit) && f.feet.f[j].held), a = v[i].s.action; f.walks = true; for (const q of over) { q[0] += sh[0]; q[1] += sh[2]; }
-      if (!entry && !exit) { f.feet.over = over; for (let j = 0; j < 2; j++) if (f.feet.f[j].held !== up[j]) f.feet.hold(j, up[j]); f.feet.update(dt, v[i].x, v[i].z, v[i].yaw, Math.sin(g.yaw) * g.driveV * 0.8, Math.cos(g.yaw) * g.driveV * 0.8, 0, f.spot, 0.5, 0.2, [v[i].s.body.leftLeg, v[i].s.body.rightLeg], [0.12, 0.12], a.kind === 1 && a.strike >= 28); f.feet.over = null; }
+      if (!entry && !exit) { f.feet.over = over; for (let j = 0; j < 2; j++) if (f.feet.f[j].held !== up[j]) f.feet.hold(j, up[j]); f.feet.update(dt, v[i].x, v[i].z, v[i].yaw, Math.sin(g.yaw) * g.driveV * 0.8, Math.cos(g.yaw) * g.driveV * 0.8, 0, f.spot, 0.5, 0.2, [v[i].s.body.leftLeg, v[i].s.body.rightLeg], [0.12, 0.12], a.kind === ActionKind.Strike && STRIKES[a.strike].limb >= Limb.LeadLeg); f.feet.over = null; }
       return [0, 1].map((j) => (up[j] ? null : (o: Goals): void => { const q = f.feet.f[j]; o.pos[FL + j].set(q.ankle); o.q[FL + j].set(q.q); o.d[15 + (FL + j) * 11 + 10] = 1; f.solver.plant[j] = q.down; }));
     });
   }
