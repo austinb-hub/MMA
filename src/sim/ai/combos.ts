@@ -40,6 +40,15 @@ const SIGNATURE: Record<string, readonly Beat[][]> = {
   rawhiti: [[S.Jab, S.Cross, S.RearLowKick], [S.Jab, S.Cross, Entry.Double], [S.Overhand, S.LeadHook], [S.Jab, S.RearBodyKick], [S.LeadHook, Entry.TieUp], [S.Jab, S.LeadBodyHook], [S.Cross, S.LeadHook, S.RearLowKick], [S.LeadTeep]],
   kobakhia: [[Entry.TieUp], [S.Overhand, Entry.TieUp], [S.Jab, Entry.TieUp], [S.LeadHook, Entry.TieUp], [S.Overhand], [S.RearHook, Entry.TieUp], [S.LeadHook, S.RearHook]],
 };
+/** Somebody nobody has seen before: the schools his style comes from, each as far as he belongs to it. */
+const SCHOOLS: readonly { list: readonly Beat[][]; of: (f: FighterDef) => number }[] = [
+  { of: (f) => f.style.kickBias * 1.5, list: [[S.Jab, S.Cross, S.RearLowKick], [S.LeadHook, S.RearLowKick], [S.Cross, S.LeadHook, S.RearBodyKick], [S.Jab, S.RearHeadKick], [S.LeadTeep, S.Cross], [S.Jab, S.LeadBodyKick], [S.RearLowKick], [S.LeadHeadKick]] },
+  { of: (f) => 1.1 - f.style.kickBias - 0.6 * f.style.takedownBias, list: [[S.Jab, S.LeadBodyHook, S.LeadHook], [S.LeadBodyHook, S.RearUppercut], [S.Jab, S.Cross, S.LeadHook], [S.BodyJab, S.Overhand], [S.RearBodyHook, S.LeadHook], [S.LeadHook, S.Cross]] },
+  { of: (f) => f.style.takedownBias * 1.6, list: [[S.Jab, Entry.Double], [S.Cross, Entry.Double], [S.Overhand, Entry.Double], [S.Jab, S.Cross, Entry.Single], [Entry.Single], [S.Jab, S.Overhand]] },
+  { of: (f) => f.style.clinchBias * 1.2, list: [[S.Jab, Entry.TieUp], [S.Cross, Entry.TieUp], [S.LeadHook, Entry.TieUp], [Entry.TieUp], [S.LeadElbow, S.RearElbow], [S.RearKnee], [S.Jab, S.RearElbow]] },
+  { of: (f) => f.style.clinchBias * f.attr.clinch * 0.008 * (f.style.kickBias + 0.3), list: [[S.Jab, Entry.Plum], [S.Cross, Entry.Plum], [Entry.Plum]] },
+  { of: (f) => f.style.swagger * 0.7, list: [[S.SupermanPunch], [S.SpinningBackfist], [S.SpinningBackKick], [S.Jab, S.FlyingKnee], [S.SpinningHeelKick]] },
+];
 /** Counters: quick, straight at the opening. */
 export const COUNTERS: readonly Beat[][] = [[S.Cross], [S.Cross, S.LeadHook], [S.LeadHook], [S.RearUppercut, S.LeadHook], [S.Jab, S.Cross], [S.RearLowKick], [S.Overhand]];
 /** For a man coming in with his hands reaching. */
@@ -63,7 +72,7 @@ export function repertoire(f: FighterDef, maxBeats: number): Combo[] {
   const out: Combo[] = [], add = (list: readonly Beat[][], k: number): void => {
     for (const beats of list) { const cut = beats.slice(0, maxBeats); let sum = 0; for (const b of cut) sum += fit(f, b); const last = cut[cut.length - 1]; out.push({ beats: cut, weight: (isEntry(last) ? fit(f, last) : sum / cut.length) * k }); }
   };
-  add(COMMON, 0.55); add(SIGNATURE[f.id] ?? [], 1.9);
+  add(COMMON, 0.55); if (SIGNATURE[f.id]) add(SIGNATURE[f.id], 1.9); else for (const s of SCHOOLS) { const k = s.of(f); if (k > 0.12) add(s.list, 1.9 * Math.min(1, k)); }
   return out;
 }
 export const firstReach = (b: Beat): number => (isEntry(b) ? (b === Entry.Double || b === Entry.Single ? 1.42 : b === Entry.Plum ? 0.95 : 1.02) : STRIKES[b].maxRange);

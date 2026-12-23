@@ -2,21 +2,22 @@
 import type { FighterDef } from '../../shared/fighter';
 import { Btn, type InputFrame } from '../../shared/input';
 import type { MatchState } from '../../shared/state';
-import { ActionKind, Limb, Mode, Phase, StrikeId as S, Weapon, Zone } from '../../shared/ids';
+import { ActionKind, Mode, Phase, StrikeId as S, Zone } from '../../shared/ids';
 import { clamp, clamp01, dsin, hypot2, rightX, rightZ } from '../../shared/math';
 import { CAGE_APOTHEM, secs } from '../../shared/constants';
 import { ROSTER } from '../../data/roster';
-import { rangeScale } from '../combat/body';
-import { STRIKES, isKick, isLegStrike } from '../combat/strikes';
+import { limbSide, rangeScale } from '../combat/body';
+import { STRIKES, isLegStrike } from '../combat/strikes';
 import { fatigueOf } from '../combat/condition';
 import { effective } from '../match/judges';
 import { fenceDistance } from '../cage';
 import { COUNTERS, INTERCEPT, INSIDE, ENTRY_BITS, Entry, SWARM, firstReach, isEntry, minReach, pressFor, repertoire, type Beat, type Combo } from './combos';
 import { Senses, type Dice, type Sight } from './senses';
+import { BEAT_HIM, REPLY, answer, type Reaction } from './answers';
+import { KIND, Kind, alike, type Opponent } from './model';
 import type { Skill } from './index';
 
-interface Reaction { at: number; until: number; b: number; mx: number; mz: number; counter: boolean }
-const isFist = (id: number): boolean => STRIKES[id].weapon === Weapon.Fist;
+const kindOf = (b: Beat): Kind => (isEntry(b) ? (b === Entry.Double || b === Entry.Single ? Kind.Shot : Kind.Clinch) : KIND[b]);
 
 export class Standing {
   private readonly def: FighterDef; private readonly armS: number; private readonly legS: number; private readonly combos: Combo[];
@@ -24,35 +25,37 @@ export class Standing {
   private nextAttack = 70; private exit = 0;
   /** Ticks until, and left of, a step in that means nothing: half of striking is making him guess. */
   private probeIn = 90; private probe = 0;
-  private react: Reaction | null = null; private readStrike = -1; private readT = 0;
+  private react: Reaction | null = null; /** what he will do about the one after that */ private then: Reaction | null = null;
+  /** Ticks before he guesses again, and how long he will still hold his own attack back to let the expected one come. */
+  private guessWait = 60; private patience = 50; private ready = false;
+  /** The other man's reach against the average, as anybody can see it. */
+  private readonly his: FighterDef; private readonly hisArm: number; private readonly hisLeg: number;
   /** How much this fighter wants to stay out of the other one's hands, 0..1. */
   private wary = 0;
   private want = 1.6; private circle = 1; private feetT = 0; /** ticks left of standing set, or (negative) of moving */ private set = 0; private bob = 0; private cover = 0;
-  /** What he has thrown at us so far, by zone. Better opponents remember. */
-  private readonly habit = [3, 1, 2];
-  /** How often each technique has come lately, and which one he leans on. */
-  private readonly seenN = new Float64Array(S.COUNT); private total = 0; private fav = 0; private favShare = 0;
   /** Ticks of covering up left after finishing his own attack: the hands come home before anything else. */
   private home = 0;
   /** How long the other man has been in his chest, in ticks, forgotten at half speed. */
   private crowd = 0;
 
-  constructor(private readonly who: 0 | 1, def: number, private readonly k: Skill, private readonly dice: Dice) {
-    this.def = ROSTER[def]; this.armS = rangeScale(this.def, false); this.legS = rangeScale(this.def, true);
+  constructor(private readonly who: 0 | 1, def: number, his: number, private readonly k: Skill, private readonly dice: Dice, private readonly opp: Opponent) {
+    this.def = ROSTER[def]; this.his = ROSTER[his]; this.hisArm = rangeScale(this.his, false); this.hisLeg = rangeScale(this.his, true); this.armS = rangeScale(this.def, false); this.legS = rangeScale(this.def, true);
     this.combos = repertoire(this.def, k.combo);
   }
   /** Ticks before he looks to grab again. Everyone needs a moment after a scramble, and so does the other man. */
   private entryWait = 0;
   /** `clinched`: we just came out of a tie-up or off the floor. */
-  reset(clinched = false): void { if (clinched) this.entryWait = this.dice.range(360, 1100) * (1.25 - 0.8 * Math.max(this.def.style.takedownBias, this.def.style.subBias)); this.plan = []; this.react = null; this.nextAttack = this.dice.range(25, 70); this.exit = 0; this.readStrike = -1; }
+  reset(clinched = false): void { if (clinched) this.entryWait = this.dice.range(360, 1100) * (1.25 - 0.8 * Math.max(this.def.style.takedownBias, this.def.style.subBias)); this.plan = []; this.react = null; this.nextAttack = this.dice.range(25, 70); this.exit = 0; this.then = null; this.ready = false; }
 
-  think(s: MatchState, seen: Sight): InputFrame {
+  /** `news`: a strike of his noticed on this tick, or 0. */
+  think(s: MatchState, seen: Sight, news: number): InputFrame {
     const me = s.fighters[this.who], out: InputFrame = { b: 0, mx: 0, mz: 0 }, d = this.def, st = d.style, dice = this.dice, now = s.tick;
     if (this.entryWait > 0) this.entryWait--;
     const o = Senses.project(seen, now), dist = hypot2(o.x - me.x, o.z - me.z), tired = fatigueOf(me);
 
     if (seen.mode === Mode.KnockedDown || seen.mode === Mode.GettingUp) return this.hunt(s, seen, dist, out);
-    this.watch(s, seen, dist);
+    if (news) this.watch(s, seen, dist, news); else this.expect(s, seen, o, dist);
+    if (!this.react && this.then && now >= this.then.at - 3) { this.react = this.then; this.then = null; }
     const r = this.react;
     if (r && now >= r.at) {
       if (now < r.until) {
@@ -62,7 +65,8 @@ export class Standing {
         this.react = null;
         // Made to miss or parried, he is open. Merely blocked, he may have another one on the way.
         const open = me.action.kind === ActionKind.Parry || (r.b === Btn.Head && me.react.t > 20) || (me.action.kind === ActionKind.CheckKick && me.react.t < 30);
-        if (r.counter && dist < 1.55 && dice.chance(this.k.punish * (open ? 0.9 : 0.25 + 0.4 * st.counter))) this.begin(this.choose(COUNTERS, dist), now);
+        const will = open ? 0.9 * this.k.punish + (0.97 - 0.9 * this.k.punish) * r.known : r.guess ? 0 : this.k.punish * (0.25 + 0.4 * st.counter);
+        if (r.counter && dist < 1.5 * this.armS + 0.05 && dice.chance(will)) this.begin(this.choose(open || r.known > 0.3 ? REPLY[r.kind] : COUNTERS, dist), now);
       }
     }
     // --- hurt: survive first
@@ -79,15 +83,15 @@ export class Standing {
     if (this.plan.length) return this.press(s, seen, dist, out);
 
     // --- someone who wants to grab him is walking in: hit him on the way or be somewhere else
-    if (this.wary > 0.15 && dist < 1.4 && !seen.hurt) {
+    // Somebody who only knows forward gets the same welcome.
+    const wary = Math.max(this.wary, 1.4 * (this.opp.pressing - 0.35) * this.k.learn);
+    if (wary > 0.15 && dist < 1.4 * Math.max(1, this.hisArm) && !seen.hurt) {
       const l = dist || 1, closing = -((seen.vx - me.vx) * (o.x - me.x) + (seen.vz - me.vz) * (o.z - me.z)) / l;
       if (closing > 0.5 && me.action.kind === ActionKind.None) {
         if (dice.chance(0.045 * (0.5 + this.k.punish))) { this.begin(this.choose(INTERCEPT, dist), now); return this.press(s, seen, dist, out); }
-        out.mx = -127; out.mz = this.roomSide(s) * 127; if (me.stamina > 0.5 && dice.chance(0.05 * this.wary)) out.b = Btn.Burst; return out;
+        out.mx = -127; out.mz = this.roomSide(s) * 127; if (me.stamina > 0.5 && dice.chance(0.05 * wary)) out.b = Btn.Burst; return out;
       }
     }
-    // --- a man with one weapon: guess. Lifting a shin at the right distance costs nothing if nothing comes.
-    if (me.action.kind === ActionKind.None && this.favShare > 0.45 && STRIKES[this.fav].zone === Zone.Legs && seen.kind !== ActionKind.Strike && dist < (STRIKES[this.fav].maxRange + 0.12) * this.legS && dice.chance(0.05 * this.k.reads)) { out.b = Btn.Guard | Btn.LeadKick; return out; }
     // --- smothered, or with the fence behind him: waiting for a better moment is how he loses the round
     const cornered = fenceDistance(me.x, me.z).dist < 0.95 && dist < 1.5, close = dist < 0.92 * this.armS; this.crowd = close ? Math.min(400, this.crowd + 1) : Math.max(0, this.crowd - 0.5);
     const smothered = close && this.crowd > 80;
@@ -97,7 +101,7 @@ export class Standing {
       if (this.crowd > 200 && dice.chance(0.03 * this.k.punish * (0.2 + this.def.attr.clinch * 0.008))) { out.b = Btn.Grapple; out.mx = out.mz = 0; return out; }
       if (me.stamina > 0.06 && dice.chance(0.05 * this.k.punish)) { out.b = Btn.Burst; out.mx = -90; out.mz = this.roomSide(s) * 127; return out; }
     }
-    if (smothered && me.stamina > 0.18) this.nextAttack = Math.min(this.nextAttack, dice.range(60, 170) / (0.3 + this.k.punish) / (0.3 + me.stamina)); else if (cornered || this.favShare > 0.5) this.nextAttack -= 2.5 * this.k.punish;
+    if (smothered && me.stamina > 0.18) this.nextAttack = Math.min(this.nextAttack, dice.range(60, 170) / (0.3 + this.k.punish) / (0.3 + me.stamina)); else if (cornered) this.nextAttack -= 2.5 * this.k.punish;
     // --- pick the next moment
     if (this.exit > 0) this.exit--;
     // A big miss: go only if he will still be stuck when the punch arrives.
@@ -105,18 +109,20 @@ export class Standing {
     if (stuck > 9 + Math.max(0, dist - 1.2) * 32 && dist < 1.9 && dice.chance(this.k.punish * 0.22 * (0.6 + st.counter))) { this.begin(this.choose(COUNTERS, dist), now); return this.press(s, seen, dist, out); }
     // Counter fighters let him come first, but nobody waits for ever.
     const waiting = st.counter > 0.8 && !seen.hurt ? 1.15 : 1;
+    // He is about to do the one thing he does: let him, and be ready for it. Not for ever.
+    if (this.ready && this.nextAttack < 4 && this.patience-- > 0) this.nextAttack = 4;
     if (--this.nextAttack <= 0) {
       // Swinging into the middle of his combination is how you get knocked out. Let it pass, then go.
       if (seen.kind === ActionKind.Strike && seen.phase !== Phase.Recovery && dist < 1.6 && dice.chance(this.k.reads)) { this.nextAttack = dice.range(8, 20); return out; }
       const swarm = seen.hurt === 1 && !this.easy;
-      this.begin(swarm ? this.choose(SWARM, dist) : smothered && dice.chance(0.3 + this.k.punish) ? this.choose(INSIDE, dist) : this.pickCombo(seen, dist, tired), now);
+      this.begin(swarm ? this.choose(SWARM, dist) : smothered && dice.chance(0.3 + this.k.punish) ? this.choose(INSIDE, dist) : this.pickCombo(s, seen, dist, tired), now);
       this.nextAttack = this.interval(s, tired, swarm) * waiting;
       // Show him something first.
-      this.feint = !swarm && dice.chance(this.k.feint * (0.5 + 0.5 * st.counter + 0.3 * st.swagger)) ? (dice.chance(0.5) ? 1 : 2) : 0;
+      this.feint = !swarm && dice.chance(this.k.feint * (0.5 + 0.5 * st.counter + 0.3 * st.swagger) * (1 + 3 * this.k.learn * this.opp.bites)) ? (dice.chance(0.5) ? 1 : 2) : 0;
     }
     // Hands up while standing in the pocket is a habit, not a reaction. Which half of him he covers is what he has learned.
     if (this.home > 0) this.home--;
-    if ((this.cover || this.home > 0) && dist < 1.6 && (me.action.kind === ActionKind.None || (me.action.kind === ActionKind.Strike && me.action.phase === Phase.Recovery))) { out.b |= Btn.Guard | (this.low ? Btn.Body : 0); out.mx = Math.trunc(out.mx * 0.8); }
+    if ((this.cover || this.home > 0) && dist < 1.55 * Math.max(1, this.hisArm) + 0.05 && (me.action.kind === ActionKind.None || (me.action.kind === ActionKind.Strike && me.action.phase === Phase.Recovery))) { out.b |= Btn.Guard | (this.low ? Btn.Body : 0); out.mx = Math.trunc(out.mx * 0.8); }
     return out;
   }
 
@@ -126,7 +132,7 @@ export class Standing {
   private drop(): void { this.plan = []; this.sent = false; this.feint = 0; }
   private begin(beats: readonly Beat[], now: number): void { this.plan = beats.slice(); this.planT = now; this.planAt = now; this.sent = false; }
   private choose(list: readonly (readonly Beat[])[], dist: number): readonly Beat[] {
-    const w = list.map((c) => { const id = c[0]; if (isEntry(id)) return 0; const leg = isLegStrike(STRIKES[id]), sc = dist / (leg ? this.legS : this.armS); return (sc < STRIKES[id].maxRange + 0.35 && sc > STRIKES[id].minRange * 0.9 ? 1 : 0.05) * (leg ? 0.2 + this.def.style.kickBias : 1); });
+    const st = this.def.style, w = list.map((c) => { const id = c[0]; if (isEntry(id)) return this.entryWait > 0 ? 0 : st.takedownBias * this.def.attr.takedowns * 0.02 * this.opp.worth(Kind.Shot); const leg = isLegStrike(STRIKES[id]), sc = dist / (leg ? this.legS : this.armS); return (sc < STRIKES[id].maxRange + 0.35 && sc > STRIKES[id].minRange * 0.9 ? 1 : 0.05) * (leg ? 0.2 + st.kickBias : 1) * this.opp.worth(KIND[id]); });
     return list[this.dice.pick(w)].slice(0, Math.max(1, this.k.combo));
   }
   private interval(s: MatchState, tired: number, swarm: boolean): number {
@@ -137,11 +143,13 @@ export class Standing {
     // The better the fighter, the more he keeps in the tank.
     const keep = 0.25 + 0.3 * this.k.reads + clamp((72 - this.def.attr.cardio) * 0.008, 0, 0.16), have = s.fighters[this.who].stamina;
     if (have < keep) base *= 1 + (1.2 + 1.6 * this.k.reads) * ((keep - have) / keep);
+    // A man who only covers up is not going to punish you for working.
+    base *= 1 - 0.3 * this.k.learn * clamp01(this.opp.handsHigh * 1.6 - 0.6);
     // Fight the clock: chase a round that is slipping away, coast on one that is won.
     if (this.k.reads > 0.5 && s.clock < secs(60)) { const lead = effective(s, this.who) - effective(s, 1 - this.who); base *= lead < -1 ? 0.6 : lead > 4 ? 1.3 : 0.9; }
     return base;
   }
-  private pickCombo(seen: Sight, dist: number, tired: number): readonly Beat[] {
+  private pickCombo(s: MatchState, seen: Sight, dist: number, tired: number): readonly Beat[] {
     const w = this.combos.map((c) => {
       let v = c.weight; const first = c.beats[0], last = c.beats[c.beats.length - 1];
       const leg = !isEntry(first) && isLegStrike(STRIKES[first]), sc = dist / (leg ? this.legS : this.armS);
@@ -161,9 +169,27 @@ export class Standing {
         // A submission artist has no business trading: the worse the exchange suits him, the more he wants out of it.
         v *= 1 + 7 * Math.max(0, this.def.style.subBias - 0.5) * this.k.reads;
       }
-      return v;
+      return v * this.opening(c.beats, s);
     });
     return this.combos[this.dice.pick(w)].beats;
+  }
+
+  /** Where this man is open: what has landed on him, where his hands are, which way he walks, whether he ducks or backs straight up. */
+  private opening(beats: readonly Beat[], s: MatchState): number {
+    const o = this.opp, l = this.k.learn, me = s.fighters[this.who]; if (l === 0) return 1; let v = 0;
+    const high = clamp01(o.handsHigh * 1.5 - 0.3) * l, low = clamp01(o.handsLow * 1.8 - 0.2) * l, duck = clamp01(o.ducks * 2) * l, back = clamp01(o.retreats * 1.6 - 0.2) * l, round = o.circling * l;
+    for (const b of beats) {
+      const k = kindOf(b); let m = o.worth(k);
+      if (k === Kind.BodyPunch || k === Kind.BodyKick || k === Kind.Low || k === Kind.Teep || k === Kind.Knee) m *= (1 + 1.3 * high) * (k === Kind.Low ? 1 + 0.6 * low : 1 - 0.5 * low);
+      else if (k === Kind.Shot || k === Kind.Clinch) m *= (1 + 0.6 * high) * (1 - 0.3 * low);
+      else if (k === Kind.Upper) m *= (1 + 1.2 * high) * (1 + 1.6 * duck);
+      else m *= (1 - 0.45 * high) * (1 + 0.7 * low) * (1 - 0.35 * duck);
+      if (k === Kind.Knee || k === Kind.HeadKick) m *= 1 + 0.8 * duck;
+      // Throw at where he is walking to. His right is my left.
+      if (!isEntry(b) && STRIKES[b].arcSide > 0.2) m *= 1 - 0.9 * round * limbSide(me, STRIKES[b].limb) * (Math.abs(round) > 0.25 ? 1 : 0);
+      v += m;
+    }
+    return (v / beats.length) * (beats.length > 1 ? 1 + 0.6 * back : 1);
   }
 
   /** Close the gap for the next beat, then ask for it at the right moment. */
@@ -174,7 +200,7 @@ export class Standing {
     if (this.sent) {
       if (a.kind === ActionKind.Strike && a.t <= 2) {
         if (this.feint === 1) {
-          this.feint = 0; this.sent = false; this.planAt = now; out.b = Btn.Disengage;
+          this.feint = 0; this.sent = false; this.planAt = now; out.b = Btn.Disengage; this.opp.feint(now);
           // He covers what he was shown. Go to the other half of him.
           if (!isEntry(this.plan[0]) && this.dice.chance(this.k.reads)) this.plan = (STRIKES[this.plan[0]].zone === Zone.Head ? this.dice.chance(0.5) ? [S.RearBodyHook, S.LeadHook] : [S.BodyCross, S.LeadHook] : [S.Cross, S.LeadHook]).slice(0, this.k.combo);
           return out;
@@ -193,7 +219,7 @@ export class Standing {
     if (sc > reach) { out.mx = 127; if (sc > reach + 0.55 && this.def.attr.explosiveness > 78 && first && me.stamina > 0.65 && this.dice.chance(0.02)) out.b = Btn.Burst; return out; }
     if (sc < minReach(beat) * 0.85) { out.mx = -110; return out; }
     out.mx = 60;
-    if (this.feint === 2) { this.feint = 0; out.b = Btn.Burst; out.mx = 0; out.mz = 0; this.planAt = now; return out; }
+    if (this.feint === 2) { this.feint = 0; out.b = Btn.Burst; out.mx = 0; out.mz = 0; this.planAt = now; this.opp.feint(now); return out; }
     // A strike pressed inside a burst step comes out as its flying or spinning version, so wait the step out.
     // Presses are remembered for about 13 ticks, so ask a little early rather than exactly on time.
     const ready = a.kind === ActionKind.None || (a.kind === ActionKind.Strike && a.phase === Phase.Recovery) || (a.kind === ActionKind.Burst && a.t > 13) || a.kind === ActionKind.Parry;
@@ -212,61 +238,37 @@ export class Standing {
 
   // ---------------------------------------------------------------------------------------------- defence
   /** Notice a strike, a human moment after it began, and decide what to do about it. */
-  private watch(s: MatchState, seen: Sight, dist: number): void {
-    if (seen.kind !== ActionKind.Strike) { this.readStrike = -1; return; }
-    const began = seen.tick - seen.t;
-    if (this.readStrike === seen.strike && Math.abs(began - this.readT) < 4) return;
-    this.readStrike = seen.strike; this.readT = began;
-    if (seen.phase !== Phase.Startup) return;
-    const d = STRIKES[seen.strike], at = this.def.attr, dice = this.dice, now = s.tick;
-    this.habit[d.zone] = this.habit[d.zone] * 0.97 + 1; this.learn(seen.strike);
-    // A favourite is expected: seen sooner, answered on time.
-    const known = this.fav === seen.strike ? clamp01((this.favShare - 0.25) * 2) * this.k.reads : 0;
-    if (dist > d.maxRange + 0.5) return;
-    const lands = began + seen.startup, left = lands - now;
-    const skill = (d.zone === Zone.Legs ? at.footwork : Math.max(at.headMovement, at.blocking)) * 0.01;
-    let p = this.k.defend * (0.45 + 0.65 * skill) * (1 - 0.35 * fatigueOf(s.fighters[this.who])) * (1 + 0.4 * known);
+  private watch(s: MatchState, seen: Sight, dist: number, id: number): void {
+    const me = s.fighters[this.who], o = this.opp, k = this.k, dice = this.dice, now = s.tick, d = STRIKES[id], kind = KIND[id], at = this.def.attr;
+    // --- what usually follows? That is easier to be ready for than the thing itself.
+    if (o.chain && dice.chance(o.sure)) this.then = this.meet(s, o.top, o.nextLands(), o.sure, true);
+    else if (kind === Kind.Jab && o.sure < 0.1 && dice.chance(0.3 * k.reads)) this.then = this.meet(s, Kind.Straight, o.lands + 20, 0, true); // everybody has a one-two
+    if (seen.phase !== Phase.Startup || dist > d.maxRange * (isLegStrike(d) ? this.hisLeg : this.hisArm) + d.step + 0.35) return;
+    // Already on his way with the answer to this one.
+    if (this.react && this.react.guess && this.react.kind === kind && this.react.until >= o.lands - 2) return;
+    // --- he sees what he expects to see. A favourite is recognised at once, and something that starts like it is taken for it.
+    const sure = o.wasSure, fav = o.wasTop, take = kind !== fav && dice.chance(sure * k.fooled * alike(kind, fav)) ? fav : kind, known = take === fav ? sure : 0;
+    const skill = (d.zone === Zone.Legs ? at.footwork : Math.max(at.headMovement, at.blocking)) * 0.01, left = o.lands - now;
+    let p = k.defend * (0.45 + 0.65 * skill) * (1 - 0.35 * fatigueOf(me)); p += (k.best - p) * known;
     if (left < 2) p *= 0.15 + 0.5 * known; // already on its way: only luck helps now
-    // What follows a punch is easier to read than the punch. A one-two gets its second punch parried or slipped; a kicker's
-    // hands get a shin lifted behind them.
-    if ((seen.strike === S.Cross || seen.strike === S.LeadHook) && ROSTER[s.fighters[1 - this.who].def].style.kickBias > 0.3 && dice.chance(this.k.reads * (0.25 + 0.5 * this.habitOf(Zone.Legs)))) {
-      const t = lands + 21; this.react = { at: t - 10, until: t - 8, b: Btn.Guard | Btn.LeadKick, mx: 0, mz: 0, counter: true }; return;
-    }
-    if (seen.strike === S.Jab && dice.chance(this.k.reads * 0.8)) {
-      const t = now + Math.max(5, left + 16);
-      this.react = dice.chance(at.headMovement / (at.headMovement + at.blocking * 0.9)) ? { at: t - 8, until: t + 5, b: Btn.Head, mx: 0, mz: dice.chance(0.5) ? 127 : -127, counter: true } : { at: t - 4, until: t + 9, b: Btn.Guard, mx: 0, mz: 0, counter: true };
-      return;
-    }
-    // The cheapest defence is not being there. At the end of his reach, half a step back makes him pay for the whole strike.
-    const reachK = dist / (isLegStrike(d) ? this.legS : this.armS) / d.maxRange;
-    if (left > 3 && reachK > 0.74 && dice.chance(p * (0.35 + 0.6 * at.footwork * 0.01)) && fenceDistance(s.fighters[this.who].x, s.fighters[this.who].z).dist > 0.8) {
-      this.react = { at: now, until: lands + 3, b: 0, mx: -127, mz: 0, counter: true }; return;
-    }
-    if (!dice.chance(p)) return;
-    const late = Math.round(dice.range(0, 5) * (1.3 - this.k.reads) * (1 - known));
-    const r: Reaction = { at: now + late, until: lands + 6, b: Btn.Guard, mx: 0, mz: 0, counter: true };
-    if (d.zone === Zone.Legs) { r.b = Btn.Guard | Btn.LeadKick; r.at = Math.max(now, lands - 12); r.until = r.at + 2; }
-    else if (d.zone === Zone.Body) { r.b = Btn.Guard | Btn.Body; if (isKick(d) && dice.chance(this.k.timing)) r.at = Math.max(now, lands - 5); }
-    else {
-      const slip = at.headMovement / (at.headMovement + at.blocking), straight = d.arcSide < 0.1 && d.arcUp < 0.3;
-      if (straight && isFist(seen.strike) && dice.chance(this.k.timing)) r.at = Math.max(now, lands - 5);               // parry
-      else if (left > 5 && dice.chance(slip * 1.1)) {
-        r.b = Btn.Head; r.until = lands + 5;
-        if (straight) { if (dice.chance(0.75)) r.mz = dice.chance(0.5) ? 127 : -127; else r.mx = -127; }
-        else if (d.limb >= Limb.LeadLeg) r.mx = -127;                                                                    // nobody ducks into a head kick on purpose
-        else if (dice.chance(0.45)) { r.mx = 127; r.mz = dice.chance(0.5) ? 127 : -127; } // roll under and come up on the other side
-        else r.mx = dice.chance(0.6) ? 127 : -127;
-      }
-    }
-    this.react = r;
+    if (dice.chance(p)) this.react = this.meet(s, take, o.lands, known, false);
   }
-
-  private learn(id: number): void {
-    this.total = this.total * 0.96 + 1; let best = 0;
-    for (let i = 0; i < this.seenN.length; i++) { this.seenN[i] = this.seenN[i] * 0.96 + (i === id ? 1 : 0); if (this.seenN[i] > this.seenN[best]) best = i; }
-    this.fav = best; this.favShare = this.total > 5 ? this.seenN[best] / this.total : 0;
+  private meet(s: MatchState, kind: Kind, lands: number, known: number, guess: boolean): Reaction | null {
+    const me = s.fighters[this.who], r = answer(kind, this.def, s.tick, Math.round(lands), known, this.k.timing, fenceDistance(me.x, me.z).dist, this.roomSide(s), this.dice);
+    if (r) r.guess = guess; return r;
   }
-  private habitOf(z: Zone): number { return this.habit[z] / (this.habit[0] + this.habit[1] + this.habit[2]); }
+  /** Nothing has started yet, but he knows this man by now: be ready, guess, or get there first. */
+  private expect(s: MatchState, seen: Sight, at: { x: number; z: number }, dist: number): void {
+    const o = this.opp, me = s.fighters[this.who], q = o.sure, now = s.tick, dice = this.dice; if (this.guessWait > 0) this.guessWait--;
+    this.ready = false; if (q <= 0.05 || o.chain || seen.kind === ActionKind.Strike || seen.hurt) return;
+    const l = dist || 1, closing = -((seen.vx - me.vx) * (at.x - me.x) + (seen.vz - me.vz) * (at.z - me.z)) / l, due = o.due(now, dist, closing);
+    if (due < 0.5) { if (this.patience < 50) this.patience++; return; }
+    this.ready = q > 0.3;
+    if (this.react || this.then || this.plan.length || this.guessWait > 0 || me.action.kind !== ActionKind.None || !dice.chance((1.6 * q * due) / o.window)) return;
+    this.guessWait = Math.round(dice.range(35, 80));
+    if (dice.chance(0.4 * this.k.punish)) { this.begin(this.choose(BEAT_HIM[o.top], dist), now); return; }
+    this.react = this.meet(s, o.top, now + Math.min(15, o.startupOf(o.top)), q, true);
+  }
 
   // ---------------------------------------------------------------------------------------------- feet
   /** +1 or -1: which way along his own right hand has more cage. */
@@ -285,14 +287,13 @@ export class Standing {
       const his = ROSTER[s.fighters[1 - this.who].def].style, threat = clamp01(his.takedownBias + his.clinchBias - st.takedownBias - st.clinchBias);
       this.want = home + dice.range(-0.14, 0.2) + 0.3 * tired + 0.42 * threat * this.k.reads;
       this.wary = threat * this.k.reads;
-      // One weapon has one range. Do not stand in it: crowd a kicker, stay off a hooker.
-      const pull = clamp01((this.favShare - 0.35) * 2.2) * this.k.reads;
-      if (pull > 0 && this.fav !== S.Jab) { const d = STRIKES[this.fav]; this.want += ((d.maxRange > 1.38 ? 1.0 * this.armS : d.maxRange + 0.62) - this.want) * pull; }
+      // One weapon has one range. Stand outside it, so that he has to walk in and show it; now and then stand right in it, ready, and let him have what he wants.
+      const q = this.opp.sure; if (q > 0.15 && !this.opp.chain) { const d = this.opp.fromOf(this.opp.top); this.want += ((dice.chance(0.4 * this.k.reads) ? d : Math.max(d + 0.35, this.want)) - this.want) * q; }
       this.circle = dice.chance(0.24) ? 0 : dice.chance(0.5) ? 1 : -1;
       // Against the other stance, step to the outside of his lead foot.
       if (this.k.reads > 0.4 && seen.stance !== me.stance && dice.chance(0.6)) this.circle = me.stance === 0 ? -1 : 1;
       this.cover = dice.chance(clamp01(this.k.defend * (0.45 + 0.6 * st.handHeight) * this.def.attr.blocking * 0.0135)) ? 1 : 0;
-      this.low = this.k.reads > 0.4 && dice.chance((this.habitOf(Zone.Body) - 0.35) * 2);
+      this.low = dice.chance((this.opp.low() - 0.35) * 2 * this.k.learn);
     }
     // In and out, never standing on one distance.
     this.bob += (0.05 + 0.09 * st.bounce) * st.rhythm;
