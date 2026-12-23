@@ -8,18 +8,21 @@
 import { type Quat, type Vec, dist, dot, norm, perp, q4, qarc, qconj, qcopy, qdot, qexp, qlog, qmul, qrel, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vmad, vset, vsub } from '../../core/q';
 import type { Rig } from '../../body/rig';
 import { CURL, FL, Goals, L_QW, THUMB, lo } from '../goals';
-import { type Frame, type KeyCache, type PairKeyGoals, PairPlayer, toWorld } from '../pair';
+import { type Frame, type KeyCache, type PairKeyGoals, PairPlayer, mirrorKey, toWorld } from '../pair';
 import { BodySolver } from '../solver';
 import type { PairPose } from './poseSpec';
+import type { Movement } from './mats';
+import { WAYS } from './ways';
 import { K, Weave, type WeaveReport } from './weave';
 
-/** Moments a movement is laid out in. */ export const MOMENTS = 27;
 const ROUNDS = 110;
 /** What a bone is made of, for a grip on it to be kept: points of weave.ts. */
 function pointsOf(bone: string): number[] {
   const s = bone.endsWith('R') ? 1 : 0, b = bone.replace(/[LR]$/, ''); if (/^(uarm|uarmT|delt)$/.test(b)) return [K.ShL + s, K.ElbL + s]; if (/^(farm|farmT|hand|f\d)/.test(b)) return [K.ElbL + s, K.WrL + s]; if (b === 'thigh') return [K.HipL + s, K.KnL + s]; if (b === 'shin') return [K.KnL + s, K.AnL + s]; if (b === 'foot' || b === 'toe') return [K.AnL + s, K.ToL + s];
   if (/^(hips|spine1|glute)/.test(b)) return [K.HipL, K.HipR, K.PelT, K.PelF]; if (/^spine2/.test(b)) return [K.PelT, K.RibB, K.PelF, K.RibF]; if (/^(neck|head|jaw|eye)/.test(b)) return [K.Skull, K.HeadF, K.HeadT, K.HeadS]; return [K.RibB, K.RibF, K.RibS, K.RibU];
 }
+/** A detour: around `t` (0..1 of the movement, `w` to each side) a hand or foot, or somebody's hips, go by way of somewhere else. who = man in the role: 0 top, 1 bottom; part = 0..3 limb, 4 hips. Found by tools/grapple-ways.ts. */
+export type Via = readonly [who: number, part: number, t: number, w: number, x: number, y: number, z: number];
 export interface TrackKey { t: number; key: PairKeyGoals; f: Frame }
 export interface Track { /** which bone of the other man every hand and foot holds at every moment, or -1: [moment * 8 + man * 4 + limb] */ grip: Int16Array; /** goals of fighter 0 and 1 at every moment, in the frame the movement starts from */ g: [Goals, Goals][]; /** progress at which it ends: before 1 when standing men take over */ until: number; report?: WeaveReport }
 const ORIGIN: Frame = { x: 0, z: 0, yaw: 0 };
@@ -32,15 +35,15 @@ export class Loom {
   private readonly S: [BodySolver, BodySolver]; private readonly pp: PairPlayer; readonly w: Weave;
   constructor(a: Rig, b: Rig, cache?: KeyCache) { this.S = [new BodySolver(a), new BodySolver(b)]; for (const s of this.S) s.closeUp(); this.pp = new PairPlayer(this.S, undefined, cache); this.w = new Weave(this.S); }
   /** The whole movement through these keys. The first and the last are kept exactly. */
-  make(keys: readonly TrackKey[], n = MOMENTS, rounds = ROUNDS): Track {
-    const { pp, S, w } = this, segs = keys.length - 1, end = keys[segs].t, plan: { w0: number; w1: number; same: boolean; h: number }[][] = [], P = pp.phase, grip = new Int16Array(n * 8).fill(-1); w.begin(n);
+  make(keys: readonly TrackKey[], n: number, vias: readonly Via[] = [], top = 0, rounds = ROUNDS): Track {
+    const { pp, S, w } = this, segs = keys.length - 1, end = keys[segs].t, plan: { w0: number; w1: number; same: boolean; h: number }[][] = [], P = pp.phase, grip = new Int16Array(n * 8).fill(-1), loose = new Float64Array(8); w.begin(n);
     for (let s = 0; s < segs; s++) plan.push(this.windows(keys[s], keys[s + 1]));
     const local: Goals[][] = []; for (let f = 0; f < n; f++) {
       const p = (f / (n - 1)) * end; let s = 0; while (s < segs - 1 && p >= keys[s + 1].t) s++; const a = keys[s], b = keys[s + 1], v = sat((p - a.t) / (b.t - a.t)), u = through(v, s > 0 ? 1 : 0, s < segs - 1 ? 1 : 0), W = plan[s];
-      for (let k = 0; k < 8; k++) { const q = W[k], h = q.same ? v : smooth(q.w0, q.w1, v); P[k] = q.same ? u : h; pp.lift[k] = q.h * 4 * h * (1 - h); } pp.sketch(a.key, a.f, b.key, b.f, u); w.put(f);
+      for (let k = 0; k < 8; k++) { const q = W[k], h = q.same ? v : smooth(q.w0, q.w1, v); P[k] = q.same ? u : h; pp.lift[k * 3] = pp.lift[k * 3 + 2] = 0; pp.lift[k * 3 + 1] = q.h * 4 * h * (1 - h); } pp.lift.fill(0, 24); loose.fill(0); for (const [who, part, t, wide, x, y, z] of vias) { const m = who ? 1 - top : top, d = Math.abs(p / end - t) / wide; if (d >= 1) continue; const b = (1 - d * d) ** 2, at = part > 3 ? 24 + m * 3 : (m * 4 + part) * 3; pp.lift[at] += x * b; pp.lift[at + 1] += y * b; pp.lift[at + 2] += z * b; if (part < 4) loose[m * 4 + part] = Math.max(loose[m * 4 + part], b); } pp.sketch(a.key, a.f, b.key, b.f, u); w.put(f);
       local.push([this.keep(0), this.keep(1)]);
       for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) {
-        const q = W[i * 4 + l], h = P[i * 4 + l], near = q.same ? 1 : Math.max(1 - h * 12, 1 - (1 - h) * 12); if (near <= 0) continue; const hold = (h < 0.5 ? a : b).key.by[i].hold[l], other = (h < 0.5 ? b : a).key.by[i].hold[l], end0 = w.at(f, i, l < 2 ? K.WrL + l : K.AnL + l - 2), G = pp.out[i], lost = S[i].miss[l];
+        const q = W[i * 4 + l], h = P[i * 4 + l], near = (q.same ? 1 : Math.max(1 - h * 12, 1 - (1 - h) * 12)) - 6 * loose[i * 4 + l]; if (near <= 0) continue; const hold = (h < 0.5 ? a : b).key.by[i].hold[l], other = (h < 0.5 ? b : a).key.by[i].hold[l], end0 = w.at(f, i, l < 2 ? K.WrL + l : K.AnL + l - 2), G = pp.out[i], lost = S[i].miss[l];
         if (hold.who === 2) { if (lost > 0.03) continue; const an = S[1 - i].rig.anchors[hold.anchor]; if (near > 0.6) grip[f * 8 + i * 4 + l] = an.bone; for (const j of pointsOf(S[1 - i].rig.names[an.bone])) w.tie(f, end0, w.at(f, 1 - i, j), 0.22 * near); }
         else if (hold.who === 0 && (hold.planted || l < 2 && G.pos[l][1] < 0.09) && (!q.same || other.planted || l < 2) && lost < 0.02) { w.pin(f, end0, 0.45 * near); if (l >= FL) w.pin(f, w.at(f, i, K.ToL + l - 2), 0.45 * near); }
       }
@@ -49,11 +52,16 @@ export class Loom {
     for (let q = 1; q < parts.length; q++) { w.run(Math.round(rounds * parts[q - 1]), Math.round(rounds * parts[q]), rounds); for (let f = 0; f < n; f++) { out[f] = [this.goals(f, 0, local[f][0]), this.goals(f, 1, local[f][1])]; if (q < parts.length - 1) for (let i = 0; i < 2; i++) { S[i].trunk(this.palms(S[i], out[f][i])); w.shoulders(f, i); } } }
     for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) calm(out.map((g) => g[i].q[l])); return { g: out, until: end, grip };
   }
+  private readonly stills = new Map<PairPose, PairKeyGoals[]>();
+  private still(p: PairPose, top: number): PairKeyGoals { let c = this.stills.get(p); if (!c) this.stills.set(p, (c = [])); return (c[top] ??= this.key(p, top)); }
+  /** A movement of the list. */
+  lay(m: Movement, vias: readonly Via[] = WAYS[m.way] ?? []): Track { return this.make(m.keys.map((k) => { const q = this.still(k.pose, k.top); return { t: k.t, key: k.flip ? mirrorKey(q) : q, f: k.f }; }), m.moments, vias, m.top); }
   /** A pose of the book, for these two. */ key(p: PairPose, top: number): PairKeyGoals { return this.settle(this.pp.raw(p, top)); }
   /** One key on its own: two men who lie on and round each other, not in each other. Grips are taken where the hands have come to. */
   settle(k: PairKeyGoals, rounds = 150): PairKeyGoals {
     const { pp, S, w } = this; w.begin(1); pp.phase.fill(0); pp.lift.fill(0); pp.sketch(k, ORIGIN, k, ORIGIN, 0); w.put(0); const was = [this.keep(0), this.keep(1)];
     for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) { const h = k.by[i].hold[l], e = w.at(0, i, l < 2 ? K.WrL + l : K.AnL + l - 2); if (h.who === 2 && S[i].miss[l] < 0.08) { const an = S[1 - i].rig.anchors[h.anchor]; for (const j of pointsOf(S[1 - i].rig.names[an.bone])) w.tie(0, e, w.at(0, 1 - i, j), 0.06); } else if (h.who === 0 && (h.planted || l < 2 && k.by[i].g.pos[l][1] < 0.09)) { w.pin(0, e, 0.06); } }
+    for (let i = 0; i < 2; i++) w.lies[i] = S[i].pose.P[0][1] < 0.24 * S[i].rig.k;
     w.start([false, false]); let g = was; for (let q = 0; q < 3; q++) { w.run(Math.round((rounds * q) / 3), Math.round((rounds * (q + 1)) / 3), rounds); g = [this.goals(0, 0, was[0]), this.goals(0, 1, was[1])]; for (let i = 0; i < 2; i++) { pose(S[i], g[i]); w.shoulders(0, i); } }
     const by = [0, 1].map((i) => {
       const o = new Goals().copy(k.by[i].g), G = g[i], P = S[i].pose, hold = k.by[i].hold.map((h) => ({ ...h, off: v3(h.off[0], h.off[1], h.off[2]) })); vcopy(o.pelvis, G.pelvis); qcopy(o.pelvisQ, G.pelvisQ); qcopy(o.chestQ, G.chestQ); qcopy(o.headQ, G.headQ);
@@ -63,7 +71,7 @@ export class Loom {
   }
   /** When each hand and foot goes, within the way from one key to the next. */
   private windows(a: TrackKey, b: TrackKey): { w0: number; w1: number; same: boolean; h: number }[] {
-    const { pp, S } = this, M = 11, o: { w0: number; w1: number; same: boolean; h: number }[] = [], far = Array.from({ length: 8 }, () => [new Float64Array(M), new Float64Array(M), new Float64Array(M)]); pp.lift.fill(0);
+    const { pp, S } = this, M = 7, o: { w0: number; w1: number; same: boolean; h: number }[] = [], far = Array.from({ length: 8 }, () => [new Float64Array(M), new Float64Array(M), new Float64Array(M)]); pp.lift.fill(0);
     for (let m = 0; m < M; m++) { const u = m / (M - 1); pp.phase.fill(u); pp.sketch(a.key, a.f, b.key, b.f, u); for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) { pp.ways(i, l, A, B); const d = l < 2 ? S[i].rig.arm[l] : S[i].rig.leg[l - 2], r = S[i].pose.P[d.root], q = far[i * 4 + l], L = d.a + d.b + (l < 2 ? 0.06 : 0); q[0][m] = dist(A, r) / L; q[1][m] = dist(B, r) / L; q[2][m] = dist(A, B); } }
     for (let i = 0; i < 2; i++) for (const [x, y] of [[0, 1], [2, 3]]) {
       const q = [x, y].map((l) => { const ha = a.key.by[i].hold[l], hb = b.key.by[i].hold[l], F = far[i * 4 + l], travel = F[2].reduce((p, c) => p + c, 0) / M, low = (h: typeof ha, g: Goals): boolean => h.who === 0 && (h.planted || l < 2 && g.pos[l][1] < 0.09), same = ha === hb || travel < 0.07 || ha.who !== 0 && ha.who === hb.who && ha.anchor === hb.anchor && travel < 0.12; let leave = 0, arrive = M - 1; while (leave < M - 1 && F[0][leave + 1] < 1) leave++; while (arrive > 0 && F[1][arrive - 1] < 1) arrive--;

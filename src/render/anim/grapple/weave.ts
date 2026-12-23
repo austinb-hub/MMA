@@ -82,6 +82,8 @@ export class Weave {
   tie(f: number, i: number, j: number, w: number): void { this.ties.push({ f, i, j, d: this.gap(i, j), w }); }
   pin(f: number, i: number, w: number, y = -1): void { this.pins.push({ f, i, x: this.x[i], y: y < 0 ? this.x[i + 1] : y, z: this.x[i + 2], w }); }
 
+  /** Who lies on the canvas, for a position on its own: he sinks onto it as far as the other man lets him. */ readonly lies = [false, false];
+  /** Air under his back or belly, metres. */ private air(m: number): number { let y = 9; for (const c of this.men[m].caps) if (c.limb < 0 && c.name !== 'neck' && c.name !== 'head') { this.end(m * N3, c.ia, c.ca, P1); y = Math.min(y, P1[1] - c.r); this.end(m * N3, c.ib, c.cb, P1); y = Math.min(y, P1[1] - c.r); } return y; }
   /** Everything is laid out: what it was is remembered. */
   start(hold: readonly [boolean, boolean] = [true, true]): void {
     const { n, x, g } = this, last = n - 1; this.ends = [hold[0], hold[1]]; g.set(x);
@@ -98,7 +100,7 @@ export class Weave {
       const a = it / Math.max(1, rounds - 1); if (it % 8 === 0) this.look();
       // the smoothest way: every point against what its neighbours in time say, and a little towards where the plan has it
       const soft = a > 0.93 ? 0.25 : 0.62, to = 0.05 * (1 - smooth(0.2, 0.9, a)) + 0.004;
-      if (still) { const to1 = 0.02 * (1 - smooth(0.3, 0.8, a)); for (let i = 0; i < F3; i++) x[i] += (g[i] - x[i]) * to1; } else for (let s = 0; s < (a > 0.93 ? 1 : 3); s++) {
+      if (still) { const to1 = 0.02 * (1 - smooth(0.3, 0.8, a)); for (let i = 0; i < F3; i++) x[i] += (g[i] - x[i]) * to1; if (a < 0.8) for (let m = 0; m < 2; m++) if (this.lies[m] && this.air(m) > 0.008) for (let i = 0; i < N; i++) x[m * N3 + i * 3 + 1] -= 0.0011; } else for (let s = 0; s < (a > 0.93 ? 1 : 3); s++) {
         y.set(x); for (let f = f0; f <= f1; f++) { const o = f * F3, p1 = Math.max(0, f - 1) * F3, p2 = Math.max(0, f - 2) * F3, n1 = Math.min(last, f + 1) * F3, n2 = Math.min(last, f + 2) * F3, k = soft * sm[f]; for (let i = 0; i < F3; i++) x[o + i] = y[o + i] - (k * (y[p2 + i] - 4 * y[p1 + i] + 6 * y[o + i] - 4 * y[n1 + i] + y[n2 + i])) / 8 + (g[o + i] - y[o + i]) * to; }
       }
       if (!still) for (let f = 1; f <= last; f++) for (let m = 0; m < 2; m++) { const o = f * F3 + m * N3; for (let i = 0; i < N; i++) this.link(o + i * 3, o - F3 + i * 3, f > f1 ? 0 : 1, f - 1 < f0 ? 0 : 1, 0, i < K.ElbL ? FAST[0] : FAST[1], 0.8); }
@@ -171,6 +173,10 @@ export class Weave {
   }
   private move(o: number, I: number[], S: number[], g: number): void { const x = this.x; for (let i = 0; i < I.length; i++) { const k = o + I[i] * 3, v = g * S[i] * W[I[i]]; x[k] += HD.x * v; x[k + 1] += HD.y * v; x[k + 2] += HD.z * v; } }
 
+  /** One number for how bad a movement still is: how deep and how long bodies are in each other and in the canvas, and how fast anything has to go. */
+  cost(): number { let c = 0; const sq = (v: number, free: number): number => (v > free ? (v - free) ** 1.5 : 0), x = this.x; for (let f = 0; f < this.n; f++) { for (let m = 0; m < 2; m++) { for (const k of this.men[m].caps) for (const [I, S] of [[k.ia, k.ca], [k.ib, k.cb]]) { this.end(f * F3 + m * N3, I, S, P1); c += sq((k.r - P1[1]) * 100, 3); } if (f) { const o = f * F3 + m * N3; for (let i = 0; i < N; i++) { const q = o + i * 3; c += 0.25 * sq(this.gap(q, q - F3) * 100, i < K.ElbL ? 9 : 19); } } if (f > 1) { const o = f * F3 + m * N3; for (let i = 0; i < N; i++) { const q = o + i * 3; c += 0.12 * sq(Math.hypot(x[q] - 2 * x[q - F3] + x[q - 2 * F3], x[q + 1] - 2 * x[q + 1 - F3] + x[q + 1 - 2 * F3], x[q + 2] - 2 * x[q + 2 - F3] + x[q + 2 - 2 * F3]) * 100, 7); } } } for (const p of this.pairs) { this.touch(p, f); const d = (HD.need + GIVE - HD.d) * 100; if (d > 2.5) c += sq(d, p.own ? 5 : p.p.limb < 0 && p.q.limb < 0 ? 2.5 : 3.2); } } return c; }
+  /** Where it is worst: [when 0..1, man, limb or -1 for his trunk, how bad]. */
+  hot(): [number, number, number, number][] { const o: [number, number, number, number][] = [], x = this.x, last = Math.max(1, this.n - 1); for (let f = 0; f < this.n; f++) { for (const p of this.pairs) { this.touch(p, f); const d = (HD.need + GIVE - HD.d) * 100 - (p.own ? 5 : 3); if (d > 0) o.push([f / last, p.bp, p.p.limb, d], [f / last, p.bq, p.q.limb, d]); } for (let m = 0; m < 2; m++) { for (const k of this.men[m].caps) for (const [I, S] of [[k.ia, k.ca], [k.ib, k.cb]]) { this.end(f * F3 + m * N3, I, S, P1); const d = (k.r - P1[1]) * 100 - 3; if (d > 0) o.push([f / last, m, k.limb, d]); } if (f) for (const [i, l] of [[K.WrL, 0], [K.WrR, 1], [K.AnL, 2], [K.AnR, 3], [K.PelT, -1]]) { const q = f * F3 + m * N3 + i * 3, d = this.gap(q, q - F3) * 100 - (l < 0 ? 9 : 19); void x; if (d > 0) o.push([f / last, m, l, d * 0.4]); } } } return o; }
   /** What is left that should not be: the deepest anything goes, centimetres. */
   report(): WeaveReport { const o: WeaveReport = { floor: 0, trunk: 0, limb: 0, cross: 0, at: '' }; const at = { floor: '', trunk: '', limb: '', cross: '' };
     for (let f = 0; f < this.n; f++) { for (let m = 0; m < 2; m++) for (const c of this.men[m].caps) for (const [I, S] of [[c.ia, c.ca], [c.ib, c.cb]]) { this.end(f * F3 + m * N3, I, S, P1); const d = (c.r - P1[1]) * 100; if (d > o.floor) { o.floor = d; at.floor = `${m}${c.name}@${f}`; } } for (const p of this.pairs) { if (p.own) continue; this.touch(p, f); const d = (HD.need + GIVE - HD.d) * 100, k = p.p.limb < 0 && p.q.limb < 0 ? 'trunk' : p.p.limb < 0 || p.q.limb < 0 ? 'limb' : 'cross'; if (d > o[k]) { o[k] = d; at[k] = `${p.p.name}/${p.q.name}@${f}`; } } } o.at = Object.values(at).join('  '); return o; }
