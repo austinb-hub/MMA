@@ -773,7 +773,7 @@ export class FighterAnim {
  * What knocks him over hard he takes on his back before he gets an elbow under him; from the rest he sits down on his hands. No two times the same.
  */
 interface Catch { pose: BodyPose; at: readonly [number, number, number, number] }
-const CATCH: Record<'winded' | 'sat' | 'propped' | 'laid', Catch> = { winded: { pose: WINDED, at: [0.55, 0.95, 1, 1.7] }, sat: { pose: SAT, at: [0.24, 0.5, 0.9, 1.65] }, propped: { pose: PROPPED, at: [0.3, 0.6, 0.95, 1.7] }, laid: { pose: DOWN, at: [0.7, 1.4, 1.4, 1.5] } };
+const CATCH: Record<'winded' | 'sat' | 'propped' | 'laid', Catch> = { winded: { pose: WINDED, at: [0.55, 0.95, 1, 1.7] }, sat: { pose: SAT, at: [0.24, 0.5, 0.9, 1.65] }, propped: { pose: PROPPED, at: [0.3, 0.6, 0.95, 1.7] }, laid: { pose: DOWN, at: [0.48, 1.15, 1.15, 1.25] } };
 const catchOf = (f: FallState): Catch => { if (f.region === Region.Body) return CATCH.winded; const u = (f.seed * 13.7) % 1, hard = f.region === Region.Head ? sat((f.mag - 0.5) / 0.7) : 0; return u < 0.6 - 0.35 * hard ? CATCH.sat : u < 0.9 - 0.25 * hard ? CATCH.propped : CATCH.laid; };
 /** Ways up: from where, through what and when (each runs into the next), when he starts to stand, and when and how high the front foot steps. Shares of the time it takes. */
 interface Way { from: BodyPose; via: readonly (readonly [BodyPose, number, number])[]; up: number; foot: readonly [number, number, number] }

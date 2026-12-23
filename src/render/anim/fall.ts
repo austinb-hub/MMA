@@ -50,7 +50,8 @@ export class Fall {
       this.doll.step(this.start, this.solids, W); return;
     }
     // a man who is still there falls no less, but he sees the canvas coming: hands and feet go where they will catch him, and his back stays off it if it can
-    W.trunk = (body ? 0.8 : 0.55) * smooth(0.08, 0.4, T); W.arms = 2.4 * smooth(0.04, 0.16, T); W.legs = 0.9 * smooth(0.06, 0.35, T); H[1] = 0.4 * (1 - smooth(0.02, 0.1, T)); W.home = 14 * smooth(0.05, 0.3, T); this.doll.step(this.aims, this.solids, W);
+    const y = this.doll.x, up = smooth(0.3, 0.6, Math.max(y[2][1], y[3][1], (y[0][1] + y[1][1]) / 2) / this.rig.k); // what is down is down: his back keeps him upright only while there is some way to go
+    W.trunk = (body ? 0.8 : 0.55) * smooth(0.08, 0.4, T) * up; W.arms = 2.4 * smooth(0.04, 0.16, T); W.legs = 0.9 * smooth(0.06, 0.35, T) * (0.4 + 0.6 * up); H[1] = 0.4 * (1 - smooth(0.02, 0.1, T)); W.home = 14 * smooth(0.05, 0.3, T); this.doll.step(this.aims, this.solids, W);
   }
   /**
    * Where the arms of a man who is still there go: out of the guard and down to where they catch him, or round his ribs. He puts them there himself, so they are asked for,
