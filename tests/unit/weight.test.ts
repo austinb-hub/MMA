@@ -12,7 +12,8 @@ import { ROSTER } from '../../src/data/roster';
 import { MatchAnim } from '../../src/render/anim/match';
 import { Ground, newPush } from '../../src/render/anim/ground';
 import { nodeClips, nodeRig } from '../../src/render/body/loadNode';
-import { v3 } from '../../src/render/core/q';
+import { qangle, v3 } from '../../src/render/core/q';
+import { masher } from '../../tools/probe/masher';
 import { run as play } from '../../tools/probe/weightCases';
 
 const none: InputFrame = { b: 0, mx: 0, mz: 0 }, roster = ROSTER as FighterDef[], kept = [...ROSTER];
@@ -77,4 +78,10 @@ describe('what the picture makes of it', () => {
   it('nobody\'s hips are thrown about by an invisible hand: behind a blow they gather and lose speed as fast as strong legs could, not faster', () => {
     for (const [k, was] of [['jab', 36], ['bodyKick', 30], ['missJab', 74]] as const) for (const F of [[0, 1], [6, 7]] as [number, number][]) { const z: number[] = []; play(k, F, 30, ({ an }) => { z.push(an.f[0].solver.pose.P[0][2]); }); const v = (n: number): number => (z[n] - z[n - 3]) * 20; let most = 0; for (let n = 10; n < z.length; n++) most = Math.max(most, Math.abs(v(n) - v(n - 3)) * 20); expect(most, `${k} by ${F[0]}, m/s2; it was ${was}`).toBeLessThan(26); }
   }, 60000);
+});
+
+it('a man folded over his own arms by a knee does not go on with his pelvis the wrong way round', () => {
+  const F: [number, number] = [2, 3], seed = 522, s = createMatch({ seed, weightClass: ROSTER[2].weightClass, fighters: F, rounds: 3, roundSeconds: 300 }), who = [masher(seed + 1), masher(seed + 77)], an = new MatchAnim([nodeRig(2), nodeRig(3)], F, nodeClips()); let worst = 0;
+  for (let t = 0; t < 180; t++) { const p = cloneState(s); stepMatch(s, [who[0](), who[1]()]); an.update(p, s, 1, 1 / 60); for (const f of an.f) if (!f.grounded) worst = Math.max(worst, qangle(f.g.pelvisQ, f.solver.pose.W[f.rig.id.hips]) * 57.3); }
+  expect(worst).toBeLessThan(60);
 });
