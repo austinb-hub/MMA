@@ -131,8 +131,8 @@ export class BodySolver {
    */
   private readonly ref = [v3(), v3(), v3(), v3()]; private readonly now = [v3(), v3(), v3(), v3()]; private known = false; private turn = 0;
   /** Limbs that are hitting this frame: allowed to turn faster, and never mistaken for a seam. */ readonly loose = [false, false, false, false];
-  /** Twists of arm and forearm remember which way round they came. Only for men on their feet: somebody tumbling would wind himself up. */ winds = true; private readonly wound = [0, 0]; private readonly windNow = [0, 0];
-  begin(dt: number): void { this.wound[0] = this.windNow[0]; this.wound[1] = this.windNow[1]; this.loose.fill(false); this.through = -1; if (this.turn > 0) { for (let i = 0; i < 4; i++) vcopy(this.ref[i], this.now[i]); this.known = true; } else this.known = false; this.turn = dt; }
+  /** Twists of arm and forearm remember which way round they came. Only for men on their feet: somebody tumbling would wind himself up. */ winds = true; private readonly rolled = [0, 0]; private readonly rolledNow = [0, 0]; private readonly wound = [0, 0]; private readonly windNow = [0, 0];
+  begin(dt: number): void { this.rolled[0] = this.rolledNow[0]; this.rolled[1] = this.rolledNow[1]; this.wound[0] = this.windNow[0]; this.wound[1] = this.windNow[1]; this.loose.fill(false); this.through = -1; if (this.turn > 0) { for (let i = 0; i < 4; i++) vcopy(this.ref[i], this.now[i]); this.known = true; } else this.known = false; this.turn = dt; }
   forget(): void { this.windNow.fill(0); this.known = false; this.turn = 0; this.swings.fill(false); }
   /** Shared two-bone solve. Writes mid joint, end joint and both segment rotations; returns the reach error. */
   private two(l: LimbDef, target: Vec, pole: Vec, min: number, limb: number): number {
@@ -306,9 +306,9 @@ export class BodySolver {
     const more = this.forced, R = RANGE.ankle, turnMost = foot ? R.turn + (R.turnBent - R.turn) * smooth(5, 50, bend) + R.more * more : 0, cost = (a: number): number => {
       const cs = Math.cos(a), sn = Math.sin(a); for (let i = 0; i < 3; i++) { const m = u[i] * cs + v[i] * sn; d[i] = (D[i] * x + m * h) / l.a; f[i] = -m; } perp(f, d); let k = arm ? armCost(d, f, e, more) : legCost(d, f, e, bend, more);
       if (foot) { for (let i = 0; i < 3; i++) R7[i] = (D[i] * c - d[i] * l.a) / l.b; vcopy(R8, R6); if (perp(R8, R7) > 0.3) { for (let i = 0; i < 3; i++) f[i] = u[i] * cs + v[i] * sn; perp(f, R7); cross(R9, f, R8); const t = Math.abs(Math.atan2(dot(R9, R7), dot(f, R8))) * R2D - turnMost + 5; if (t > 0) k += t * t; } }
-      return k + 0.02 * a * a * R2D * R2D;
+      return k + 0.15 * a * a * R2D * R2D;
     };
-    const c0 = cost(0); if (c0 < 1) return false; const st = 0.14; let sg = cost(0.02) <= cost(-0.02) ? 1 : -1, a = 0, k = c0, next = cost(st * sg); if (next >= k) { next = cost(-st * sg); if (next < k) sg = -sg; }
+    const c0 = cost(0); if (c0 < 0.05) return false; const st = 0.14; let sg = cost(0.02) <= cost(-0.02) ? 1 : -1, a = 0, k = c0, next = cost(st * sg); if (next >= k) { next = cost(-st * sg); if (next < k) sg = -sg; }
     let n = 0; while (next < k && n++ < 21) { a += st * sg; k = next; next = cost(a + st * sg); } let lo1 = a - st, hi1 = a + st; for (let i = 0; i < 9; i++) { const p = lo1 + (hi1 - lo1) * 0.382, q = lo1 + (hi1 - lo1) * 0.618; if (cost(p) < cost(q)) hi1 = q; else lo1 = p; } a = (lo1 + hi1) / 2; if (Math.abs(a) < 1e-3) return false;
     for (let i = 0; i < 3; i++) VQ[i] = u[i] * Math.cos(a) + v[i] * Math.sin(a); qrot(VQ, base, VQ); const t = this.turn; this.turn = 0; this.two(l, T, VQ, min, limb); this.turn = t; return true;
   }
@@ -331,7 +331,9 @@ export class BodySolver {
     qaxis(QB, T1[0], T1[1], T1[2], tw * 0.72); qmul(W[id['farmT' + n]], W[l.mid], QB); qaxis(QB, T1[0], T1[1], T1[2], tw * 0.22); qmul(QC, W[l.mid], QB);
     // upper arm: deltoid follows half the swing, biceps half the twist
     // How far that is, is read from the same zero as the range of the shoulder (anatomy.ts): it never passes half a turn, and says something for an arm overhead too.
-    const clav = W[id['clav' + n]]; vcopy(T2, l.dUp); const ut = this.rolledArm(s) - this.an.roll[s];
+    const clav = W[id['clav' + n]]; vcopy(T2, l.dUp); let ut = this.rolledArm(s) - this.an.roll[s];
+    if (this.known && this.turn > 0 && !this.close) { const top = 13 * this.turn; ut = this.rolled[s] + clampN(ut - this.rolled[s], -top, top); } this.rolledNow[s] = ut; // only the skin's share of the twist: it may lag, it may not whip
+   
     qcopy(QD, W[l.root]); qcopy(W[id['uarmT' + n]], QD);
     qaxis(QB, T2[0], T2[1], T2[2], -ut * 0.55); qmul(W[l.root], QD, QB);
     qaxis(QB, T2[0], T2[1], T2[2], -ut * 0.9); qmul(QA, QD, QB); qslerp(W[id['delt' + n]], clav, QA, 0.5);
@@ -394,7 +396,7 @@ export class BodySolver {
     }
     this.miss[limb] = this.two(l, T, pole, LIMITS.kneeMin, limb); // the last word on the ankle: the ball of a planted foot stays, a free one clears the canvas
     this.relieve(l, limb, T, LIMITS.kneeMin, qw > 0 && this.plant[s] ? g.q[limb] : null); this.settle(l, limb, T, LIMITS.kneeMin); this.ankleLimit(g, s, qw, Wf); // the foot goes with the shin as it stands now
-    if (this.plant[s] && qw > 0) { vcopy(V6, T); this.ballStays(g, s, Wf, T); if (dist(V6, T) > 1e-4) { const t = this.turn; this.turn = 0; vcopy(VQ, this.now[limb]); this.two(l, T, VQ, LIMITS.kneeMin, limb); this.turn = t; } }
+    vcopy(V6, T); if (this.plant[s] && qw > 0) this.ballStays(g, s, Wf, T); else this.sole(s, Wf, T); { if (dist(V6, T) > 1e-4) { const t = this.turn; this.turn = 0; vcopy(VQ, this.now[limb]); this.two(l, T, VQ, LIMITS.kneeMin, limb); this.turn = t; } }
     this.dressLeg(g, s);
   }
   /** The ankle ran out of range: the heel moves, the ball of the foot does not. */
@@ -431,7 +433,7 @@ export class BodySolver {
   private readonly other: WorldCapsule[][] = [[], []];
   private otherLeg(s: number): WorldCapsule[] { if (!this.other[s].length) { const n = s ? 'L' : 'R'; this.other[s].push(this.caps.by['thigh' + n], this.caps.by['shin' + n]); } return this.other[s]; }
   /** Lift the ankle until heel, ball and toes are on or above the canvas. */
-  private sole(s: number, q: Quat, T: Vec): void {
+  sole(s: number, q: Quat, T: Vec): void {
     const r = this.rig.rest, a = this.rig.leg[s].end, t = this.ids[s ? 'toeR' : 'toeL'], h = r[a * 3 + 1]; let low = 1e9;
     vset(T1, 0, -h, -0.045 * this.rig.k); qrot(T1, q, T1); low = Math.min(low, T1[1]);
     vset(T1, r[t * 3] - r[a * 3], -h, r[t * 3 + 2] - r[a * 3 + 2]); qrot(T1, q, T1); low = Math.min(low, T1[1]);

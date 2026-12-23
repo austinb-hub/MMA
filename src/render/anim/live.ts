@@ -140,6 +140,10 @@ export class Live {
     }
     if (this.known < 2) this.known++;
   }
+  /** What is drawn in the end is where he goes on from: hand, elbow and palm as the joints' limits have left them. */
+  mark(S: BodySolver): void {
+    const P = S.pose, R = this.rig; for (let i = 0; i < 2; i++) { const l = R.arm[i]; vsub(X, P.P[l.end], P.P[l.root]); if (this.known > 1) { vsub(Y, X, this.hand[i]); vadd(this.go[i], this.go[i], Y); } vcopy(this.hand[i], X); S.kneeOf(this.out[i], Y, i); qcopy(this.palm[i], P.W[l.end]); }
+  }
   private readonly head0 = q4();
   /** Necks have an end to their travel, and come up against it softly. */
   private neck(w: Quat, chest: Quat, share: number): void { qrel(QB, chest, w); if (QB[3] < 0) for (let k = 0; k < 4; k++) QB[k] *= -1; qlog(C, QB); const a = len(C), top = 0.62 * share, end = 0.98 * share; if (a <= top) return; vmul(C, C, (top + (end - top) * Math.tanh((a - top) / (end - top))) / a); qexp(QB, C); qmul(w, chest, QB); }
