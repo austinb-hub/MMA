@@ -43,11 +43,12 @@ function chooseSpot(s: MatchState, mx: number, mz: number, r: number): number {
   return best;
 }
 
-function move(s: MatchState, tx: number, tz: number, top: number, accel: number, clear: number): void {
+function move(s: MatchState, tx: number, tz: number, top: number, accel: number, clear: number, rest = 0.12): void {
   const ref = s.ref, dx = tx - ref.x, dz = tz - ref.z, d = hypot2(dx, dz);
-  const sp = d < 0.06 ? 0 : Math.min(top, d * 2.6);
-  ref.vx = approach(ref.vx, d < 0.06 ? 0 : (dx / d) * sp, accel * DT);
-  ref.vz = approach(ref.vz, d < 0.06 ? 0 : (dz / d) * sp, accel * DT);
+  // He stands and watches. Only when he would have to go some way for a better view does he set off, and then he goes all of it: a man who corrects every hand's breadth is never still.
+  const rests = ref.vx * ref.vx + ref.vz * ref.vz < 0.0025 && d < rest, sp = d < 0.12 || rests ? 0 : Math.min(top, d * 2.6);
+  ref.vx = approach(ref.vx, sp === 0 ? 0 : (dx / d) * sp, accel * DT);
+  ref.vz = approach(ref.vz, sp === 0 ? 0 : (dz / d) * sp, accel * DT);
   ref.x += ref.vx * DT; ref.z += ref.vz * DT;
   // Fighters back into him all the time. He gives way, sliding along the fence if that is all there is.
   for (let n = 0; n < 4; n++) {
@@ -95,7 +96,7 @@ export function stepReferee(s: MatchState): void {
   const step = now + clamp(turn, -0.6, 0.6), rr = Math.abs(turn) > 0.6 ? Math.max(r, 1.8) : r;
   const crowd = Math.min(hypot2(ref.x - a.x, ref.z - a.z), hypot2(ref.x - b.x, ref.z - b.z));
   const worried = Math.max(s.rules.worry[0], s.rules.worry[1]);
-  move(s, mx + dsin(step) * rr, mz + dcos(step) * rr, crowd < 1.4 ? 3.4 : 1.7 + worried * 1.5, crowd < 1.4 ? 12 : 6, down ? CLEAR_DOWN : CLEAR_UP);
+  move(s, mx + dsin(step) * rr, mz + dcos(step) * rr, crowd < 1.4 ? 3 : 1.35 + worried * 1.8, crowd < 1.4 ? 9 : 4, down ? CLEAR_DOWN : CLEAR_UP, crowd < 1.4 || worried > 0.3 ? 0.12 : 0.65);
   face(s, mx, mz, 0.16);
   if (ref.signal !== RefSignal.None && ref.signal !== RefSignal.Watching && ref.t > secs(1.4)) signal(s, down ? RefSignal.Watching : RefSignal.None);
   else if (ref.signal === RefSignal.None && down) signal(s, RefSignal.Watching);

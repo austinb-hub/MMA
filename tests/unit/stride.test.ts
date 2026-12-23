@@ -24,7 +24,7 @@ describe('both screens draw the same men', () => {
     // for 9 ticks out of every 90 the second screen has him up to 10 cm away and 0.8 m/s off
     const a = new Feet(rig), b = new Feet(rig), late: number[] = []; let on = false;
     for (let t = 0; t < S.length; t++) { const f = S[t].fighters[0], u = t % 90, e = u < 9 ? 1 : 0, w = Math.floor(t / 90) * 2.4, sh = 0.1 * Math.sin((Math.PI * u) / 9) * e; if (f.mode !== Mode.Standing) { on = false; continue; } if (!on) { a.snap(f.x, f.z, f.yaw, spot); b.snap(f.x, f.z, f.yaw, spot); on = true; }
-      const beat = stepBeat({ every: 26, seed: 1 }, t), go = (q: Feet, d: number, v: number): void => q.update(1 / 60, f.x + d * Math.cos(w), f.z + d * Math.sin(w), f.yaw, f.vx + v * Math.cos(w), f.vz + v * Math.sin(w), f.yawV, spot, 0, 0.1, [0, 0], [0, 0.3], false, 0, beat); go(a, 0, 0); go(b, sh, 0.8 * e);
+      const beat = stepBeat({ every: 26, seed: 1 }, t), go = (q: Feet, d: number, v: number): void => q.update(1 / 60, f.x + d * Math.cos(w), f.z + d * Math.sin(w), f.yaw, f.vx + v * Math.cos(w), f.vz + v * Math.sin(w), f.yawV, spot, 0, 0.1, [0, 0], [0, 0.3], false, 0, beat, t); go(a, 0, 0); go(b, sh, 0.8 * e);
       if (u > 72) late.push(Math.max(...[0, 1].map((i) => Math.hypot(a.f[i].x - b.f[i].x, a.f[i].z - b.f[i].z)))); }
     late.sort((x, y) => x - y); expect(late.length).toBeGreaterThan(200); /* steps take their real time now (0.2 to 0.35 s), so two screens agree to a few centimetres, not exactly */ expect(late[late.length >> 1]).toBeLessThan(0.06); expect(late[Math.floor(late.length * 0.75)]).toBeLessThan(0.16);
   }, 60000);
