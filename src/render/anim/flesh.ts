@@ -53,6 +53,10 @@ class Limb {
   rise(): boolean {
     let any = false; for (const p of this.parts) for (const q of [p.a, p.b]) { const d = p.r * (p.low ? 0.8 : 0.9) - 0.015 - q[1]; if (d <= 0) continue; any = true; vcopy(LOW, q); this.push(p, LOW, UP, d, true); this.lay(); } return any;
   }
+  /** Still in the canvas, and deeper than before anybody pushed: then he is not turned so far, whatever is in the way. True when hardly anything is left of the turn: it was the wrong way round. */
+  dry(): boolean {
+    const w = this.w, x = w[0], y = w[1], z = w[2], b = this.bend; for (let f = 0.75; f > -0.1; f -= 0.25) { let deep = 0; for (const p of this.parts) for (const [q, o] of [[p.a, p.a0], [p.b, p.b0]] as const) deep = Math.max(deep, Math.min(o[1], p.r * (p.low ? 0.8 : 0.9) - 0.015) - q[1]); if (deep < 0.02) return f < 0.3; w[0] = x * f; w[1] = y * f; w[2] = z * f; this.bend = b * f; this.lay(); } return true;
+  }
   /** Out along n by up to `d` metres. */
   push(part: Part, at: Vec, n: Vec, d: number, /** the canvas: a blow that is landing gives way to it like anything else */ hard = false): void { const o = ROW; this.reach(part, at, n, o, hard); if (o[3] > 0 && this.bend >= this.room || o[3] < 0 && this.bend <= -this.bend0 + 0.03) o[3] = 0; const g = Math.min(d, 0.06) / (o[0] * o[0] + o[1] * o[1] + o[2] * o[2] + o[3] * o[3] + 0.006); for (let k = 0; k < 3; k++) this.w[k] += o[k] * g; const m = len(this.w); if (m > MOST) for (let k = 0; k < 3; k++) this.w[k] *= MOST / m; this.bend = clampN(this.bend + o[3] * g, -this.bend0, this.room); }
   /** Put on the body what has been found, no faster than flesh is moved. */
@@ -114,7 +118,7 @@ export class Flesh {
     }
     const low = this.low; low.length = 0; for (let m = 0; m < 2; m++) if (floor[m]) for (const a of L[m]) if (!a.stands) low.push(a);
     if (N.length || low.length) for (let it = 0; it < ROUNDS; it++) { let any = false; for (const a of low) any = a.rise() || any; for (const n of N) { const d = this.depth(n); if (d <= 0) continue; any = true; if (n.wa > 0) { n.a!.push(n.p!, AT, NN, d * n.wa); n.a!.lay(); } if (n.b && n.wb > 0) { for (let k = 0; k < 3; k++) NN[k] *= -1; n.b.push(n.q!, BT, NN, d * n.wb); n.b.lay(); } } if (!any) break; }
-    for (const a of low) for (let it = 0; it < 4 && a.rise(); it++); // held between the other man and the canvas a limb is squeezed against him: flesh gives, the canvas does not
+    for (const a of low) { for (let it = 0; it < 4 && a.rise(); it++); if (a.dry()) for (const p of a.parts) { this.sides.delete(p.cap); for (const t of this.sides.values()) t.delete(p.cap); } } // held between the other man and the canvas a limb is squeezed against him: flesh gives, the canvas does not
     for (const m of L) for (const x of m) x.finish(); for (const s of this.S) s.caps.update();
     // two men who stand on each other's feet shuffle off them
     for (const m of this.shove) for (const v of m) v.fill(0); if (meet) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (stands[0][i] || stands[1][j]) for (const [p, q] of [['foot', 'foot'], ['shin', 'foot'], ['foot', 'shin'], ['shin', 'shin']]) {

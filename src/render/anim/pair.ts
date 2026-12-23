@@ -158,7 +158,7 @@ export class PairPlayer {
     this.press.between(a.sides ?? null, b.sides ?? null, u); this.start(fa, fb, u);
   }
   /** A man on his back who turns over to get at a leg lifts his hips to do it: turned where they lie, his own thighs would have to go through the canvas. */
-  turnOver(): void { const u = this.u, w = 4 * u * (1 - u); if (w > 0.01) for (let i = 0; i < 2; i++) { const o = this.out[i]; o.pelvis[1] += LIFT * w * smooth(0.7, 1.8, qangle(this.wa[i].g.pelvisQ, this.wb[i].g.pelvisQ)) * (1 - smooth(0.3, 0.5, o.pelvis[1])); } }
+  turnOver(): void { const u = this.u, w = (4 * u * (1 - u)) ** 1.5; if (w > 0.01) for (let i = 0; i < 2; i++) { const o = this.out[i]; o.pelvis[1] += LIFT * w * smooth(0.7, 1.8, qangle(this.wa[i].g.pelvisQ, this.wb[i].g.pelvisQ)) * (1 - smooth(0.3, 0.5, o.pelvis[1])); } }
   private start(fa: Frame, fb: Frame, u: number): void { this.fa = fa; this.fb = fb; this.u = u; for (let i = 0; i < 2; i++) { const o = this.out[i], a = this.wa[i].g, b = this.wb[i].g; o.blend(a, b, u); spine(o, a, b, u); if (u > 0 && u < 1) for (let l = 0; l < 4; l++) turnPole(o.pole[l], a, b, o, l, u); } }
   /** Coming together or letting go: one end of the blend is the standing layer (world goals), the other a pair key. */
   mixStanding(stand: [Goals, Goals], b: PairKeyGoals, fb: Frame, u: number): void {
