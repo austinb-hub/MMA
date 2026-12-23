@@ -40,7 +40,8 @@ export class Photographer {
     }
     g.setRenderTarget(null); g.setClearColor(was, wasA); g.shadowMap.autoUpdate = auto; this.scene.background = bg; m.group.traverse((o) => o.layers.disable(LAYER)); rt.dispose(); return most;
   }
-  ask(who: 0 | 1, kind: PortraitKind, into: HTMLCanvasElement, done?: (j: Joints) => void): void { const i = this.queue.findIndex((q) => q.into === into); if (i >= 0) this.queue.splice(i, 1); this.queue.push({ who, kind, into, done }); }
+  /** Whoever is waiting already keeps his turn: a face changes faster than a slow machine draws, and sent to the back every time the second man would never be reached. */
+  ask(who: 0 | 1, kind: PortraitKind, into: HTMLCanvasElement, done?: (j: Joints) => void): void { const job = { who, kind, into, done }, i = this.queue.findIndex((q) => q.into === into); if (i >= 0) this.queue[i] = job; else this.queue.push(job); }
   clear(): void { this.queue.length = 0; this.poses.clear(); }
 
   /** Stands him at the origin facing `yaw`, arms a little away from his sides. */

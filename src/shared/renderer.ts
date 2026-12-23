@@ -66,6 +66,7 @@ export type StudioFocus = 'body' | 'face' | 'profile' | 'torso' | 'back' | 'arms
 export type StudioMove = 'combo' | 'uppercut' | 'lowkick' | 'headkick' | 'knee' | 'teep' | 'guard' | 'move' | 'intro' | 'win';
 /** The creator's picture of the man being made (src/render/gfx/studio.ts). */
 export interface StudioView {
+  /** How far it has got with the first picture, 0..1. */ readonly progress: number;
   /** Changes him into this. May be called as often as a slider moves; only the newest counts. */
   show(s: CustomSpec): void;
   focus(f: StudioFocus): void;

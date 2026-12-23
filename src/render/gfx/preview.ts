@@ -13,7 +13,7 @@ import { dressed } from './dress';
 import { FighterMesh, strandTexture } from './fighterMesh';
 import { LEVELS, makeGL } from './renderer';
 
-interface Slot { mesh: FighterMesh; anim: FighterAnim; face: Face; state: FighterState; roster: number; t: number }
+interface Slot { mesh: FighterMesh; anim: FighterAnim; face: Face; state: FighterState; roster: number; id: string; t: number }
 class Preview implements FighterPreview {
   private readonly gl: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.PerspectiveCamera(24, 1, 0.1, 30); private readonly env: THREE.Texture; private readonly strands = strandTexture();
   private readonly slots: (Slot | null)[] = [null, null]; private readonly want: (number | null)[] = [null, null]; private readonly v = newView(); private readonly look = v3(); private dead = false;
@@ -24,9 +24,9 @@ class Preview implements FighterPreview {
   }
   async show(slot: 0 | 1, i: number | null): Promise<void> {
     this.want[slot] = i; const drop = (): void => { const s = this.slots[slot]; if (s) { this.scene.remove(s.mesh.group); s.mesh.dispose(); this.slots[slot] = null; } };
-    if (i === null) { drop(); return; } if (this.slots[slot]?.roster === i) return;
+    if (i === null) { drop(); return; } if (this.slots[slot]?.roster === i && this.slots[slot]?.id === ROSTER[i].id) return; // a number of one's own can stand for another man by now
     const [S, got] = await Promise.all([loadShared(), loadMan(i)]); if (this.dead || this.want[slot] !== i) return; const a = await dressed(this.gl, got); if (this.dead || this.want[slot] !== i) { a.release?.(); return; } drop();
-    const mesh = new FighterMesh(a, ROSTER[i], slot, S.detail, this.strands, LEVELS[this.o.quality].layers), state = createFighterState(i, 0); state.x = state.z = 0; this.scene.add(mesh.group); this.slots[slot] = { mesh, anim: new FighterAnim(a.rig, i, S.clips), face: new Face(i + 4), state, roster: i, t: 0 };
+    const mesh = new FighterMesh(a, ROSTER[i], slot, S.detail, this.strands, LEVELS[this.o.quality].layers), state = createFighterState(i, 0); state.x = state.z = 0; this.scene.add(mesh.group); this.slots[slot] = { mesh, anim: new FighterAnim(a.rig, i, S.clips), face: new Face(i + 4), state, roster: i, id: ROSTER[i].id, t: 0 };
   }
   frame(dt: number): void {
     const n = this.slots.filter(Boolean).length, v = this.v; let tall: number = PREVIEW_STAGE.shortest;
