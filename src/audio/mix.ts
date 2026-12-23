@@ -3,7 +3,7 @@
  * away. Works on any kind of audio context: live in the game, or offline (tools/audio-check), where a whole fight is
  * mixed faster than it happens and measured.
  */
-import { ActionKind, HitResult, MatchPhase, Mode, Pos, RefSignal, Region, StrikeId, Weapon, WeightClass } from '../shared/ids';
+import { ActionKind, HitResult, MatchPhase, Mode, Pos, RefSignal, Region, StrikeId, Weapon } from '../shared/ids';
 import type { MatchState, SimEvent } from '../shared/state';
 import { STRIKES } from '../sim/combat';
 import { ROSTER } from '../data/roster';
@@ -19,6 +19,7 @@ import type { Made } from './soundWorker';
 export type Bus = 'master' | 'crowd' | 'effects' | 'ui';
 interface Shot { at: number; gain: number; pan?: number; /** Playback speed: pitch and length together. */ rate?: number; /** Share sent into the hall. */ wet?: number; /** Muffles it. */ dark?: number; bus?: 'effects' | 'ui' | 'crowd' }
 /** How much of a man comes down, 1 for 70 kg. */ const weightOf = (def: number): number => clamp(ROSTER[def].physique.massKg / 70, 0.7, 1.7);
+/** A sound's number for a man of 70 kg and for one of 112, and everybody between and beyond by his own weight, whatever class he fights in. */ const byWeight = (def: number, light: number, heavy: number): number => light + ((heavy - light) * (weightOf(def) - 1)) / 0.6;
 const clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? b : x);
 
 export class Mix {
@@ -76,7 +77,7 @@ export class Mix {
 
   /** One picture's worth. `at`: when, on the context's clock, the moment `curr` is heard. */
   update(curr: MatchState, events: readonly SimEvent[], dt: number, local: 0 | 1, at: number): void {
-    const heavy = curr.weightClass === WeightClass.Heavyweight, fighting = curr.phase === MatchPhase.Fighting, [a, b] = curr.fighters, apart = Math.min(0.34, 0.08 + 0.1 * Math.hypot(a.x - b.x, a.z - b.z)), side = (i: number): number => (i === local ? -apart : apart); let voices = 0; this.n = (this.n + curr.tick) | 0;
+    const fighting = curr.phase === MatchPhase.Fighting, [a, b] = curr.fighters, apart = Math.min(0.34, 0.08 + 0.1 * Math.hypot(a.x - b.x, a.z - b.z)), side = (i: number): number => (i === local ? -apart : apart); let voices = 0; this.n = (this.n + curr.tick) | 0;
     let night = this.night; if (!night) { night = this.own ??= new Night(1); if (curr.tick !== this.ownTick) { this.ownTick = curr.tick; night.step(curr, events); } }
     for (const e of events) {
       if (voices > 14) break; // a correction can deliver a pile at once; nobody needs to hear all of it
@@ -85,22 +86,22 @@ export class Mix {
         case 'knockdown': { // his weight is on the canvas well after the blow, and not all of it at once: a knee or the seat, then the back, then an arm that follows
           const f = curr.fighters[e.who], big = weightOf(f.def), T = at + FALL_TIME; this.play('thud', { at: T - 0.1, gain: 0.3 * big, pan: side(e.who), rate: 0.9 / Math.sqrt(big) }); this.play('slam', { at: T, gain: 0.72 * Math.sqrt(big), pan: side(e.who), wet: 0.4, rate: 1.04 / Math.sqrt(big) ** 0.6 }); this.play('thud', { at: T + 0.004, gain: 0.55 * big, pan: side(e.who), wet: 0.3, rate: 0.72 }); this.play('tap', { at: T + 0.16, gain: 0.12, pan: side(e.who) }); this.play('rustle', { at: T + 0.02, gain: 0.2, pan: side(e.who) }); this.dip(T - 0.02, 0.6, 0.2); voices++; break; }
         case 'slam': { const big = (weightOf(a.def) + weightOf(b.def)) / 2; this.play('slam', { at, gain: 0.35 + 0.5 * Math.min(1.3, e.power), pan: side(e.who), wet: 0.42, rate: 1.03 / Math.sqrt(big) ** 0.6 }); this.play('thud', { at: at + 0.004, gain: (0.35 + 0.4 * e.power) * big, pan: side(e.who), wet: 0.3, rate: 0.72 }); } this.play('rustle', { at: at + 0.03, gain: 0.25 }); this.play('grunt', { at: at + 0.04, gain: 0.10, pan: side(e.who) }); this.dip(at, 0.55, 0.2); voices++; break;
-        case 'fence': this.play('fence', { at, gain: 0.22 + 0.4 * Math.min(1.2, e.power), pan: side(e.who) * 1.3, wet: 0.28, rate: heavy ? 0.93 : 1 }); this.play('thud', { at, gain: 0.12 + 0.2 * e.power, pan: side(e.who) }); voices++; break;
+        case 'fence': this.play('fence', { at, gain: 0.22 + 0.4 * Math.min(1.2, e.power), pan: side(e.who) * 1.3, wet: 0.28, rate: byWeight(curr.fighters[e.who].def, 1, 0.93) }); this.play('thud', { at, gain: 0.12 + 0.2 * e.power, pan: side(e.who) }); voices++; break;
         case 'grapple': if (e.outcome !== 'fail') this.play('rustle', { at, gain: e.outcome === 'start' ? 0.13 : 0.2, pan: side(e.who) * 0.5, wet: 0.12 }); break;
         case 'bell': if (e.kind === 'tenSeconds') this.play('clack', { at, gain: 0.5, pan: 0.35, wet: 0.5 }); else { this.play('horn', { at, gain: 0.34, pan: 0.2, wet: 0.6, rate: 1 }); this.dip(at, 0.6, 1.1); } break;
         case 'ref': if (e.signal === RefSignal.None || e.signal === RefSignal.Watching) break; this.play('order', { at: at + 0.02, gain: e.signal === RefSignal.Work ? 0.17 : 0.3, pan: 0, wet: 0.3 }); if (e.signal === RefSignal.Stop || e.signal === RefSignal.WaveOff) this.play('order', { at: at + 0.34, gain: 0.3, wet: 0.3 }); this.dip(at, 0.72, 0.4); break;
         default: break;
       }
     }
-    for (const i of this.cues.step(curr)) { const d = STRIKES[curr.fighters[i].action.strike], leg = d.limb >= 2; if (d.commit > 0.25) this.play(leg ? 'swoosh' : 'swish', { at, gain: (leg ? 0.055 : 0.04) + 0.08 * d.commit, pan: side(i), wet: 0.06 }); this.play('puff', { at: at + 0.012, gain: 0.035 + 0.06 * d.commit, pan: side(i), wet: 0.08, rate: heavy ? 0.9 : 1 }); }
-    for (let i = 0; i < 2; i++) this.body(curr, i, i === local, dt, at, side(i), heavy, fighting);
+    for (const i of this.cues.step(curr)) { const d = STRIKES[curr.fighters[i].action.strike], leg = d.limb >= 2; if (d.commit > 0.25) this.play(leg ? 'swoosh' : 'swish', { at, gain: (leg ? 0.055 : 0.04) + 0.08 * d.commit, pan: side(i), wet: 0.06 }); this.play('puff', { at: at + 0.012, gain: 0.035 + 0.06 * d.commit, pan: side(i), wet: 0.08, rate: byWeight(curr.fighters[i].def, 1, 0.9) }); }
+    for (let i = 0; i < 2; i++) this.body(curr, i, i === local, dt, at, side(i), fighting);
     this.corners(curr, night, dt, at, local); this.house(curr, night, dt, at);
   }
-  private body(s: MatchState, i: number, mine: boolean, dt: number, at: number, pan: number, heavy: boolean, fighting: boolean): void {
+  private body(s: MatchState, i: number, mine: boolean, dt: number, at: number, pan: number, fighting: boolean): void {
     const f = s.fighters[i], v = Math.hypot(f.vx, f.vz), up = f.mode === Mode.Standing || f.mode === Mode.Walkout || (s.grapple.pos !== Pos.None && s.grapple.pos <= Pos.SingleLegShot);
-    if (up) { this.stride[i] += (v + Math.abs(f.yawV) * 0.12) * dt; if (this.stride[i] > (heavy ? 0.52 : 0.44)) { this.stride[i] = this.chance() * 0.1; const k = Math.min(1, v / 2.4); this.play('step', { at, gain: 0.05 + 0.10 * k * (heavy ? 1.3 : 1), pan, wet: 0.1, rate: heavy ? 0.85 : 1.05 }); if (this.chance() < 0.45 + 0.3 * k) this.play('scuff', { at: at + 0.01, gain: 0.02 + 0.05 * k, pan, wet: 0.08 }); if (Math.abs(f.yawV) > 3 && this.chance() < 0.35) this.play('squeak', { at, gain: 0.018, pan, wet: 0.15 }); } }
+    if (up) { this.stride[i] += (v + Math.abs(f.yawV) * 0.12) * dt; if (this.stride[i] > byWeight(f.def, 0.44, 0.52)) { this.stride[i] = this.chance() * 0.1; const k = Math.min(1, v / 2.4); this.play('step', { at, gain: 0.05 + 0.10 * k * byWeight(f.def, 1, 1.3), pan, wet: 0.1, rate: byWeight(f.def, 1.05, 0.85) }); if (this.chance() < 0.45 + 0.3 * k) this.play('scuff', { at: at + 0.01, gain: 0.02 + 0.05 * k, pan, wet: 0.08 }); if (Math.abs(f.yawV) > 3 && this.chance() < 0.35) this.play('squeak', { at, gain: 0.018, pan, wet: 0.15 }); } }
     else { this.roll[i] += v * dt; if (this.roll[i] > 0.22) { this.roll[i] = 0; this.play('rustle', { at, gain: 0.06 + 0.07 * Math.min(1, v), pan: pan * 0.5, wet: 0.1 }); } }
-    if (fighting && s.grapple.pos !== Pos.None && f.action.kind === ActionKind.None && s.grapple.move !== 0 && s.grapple.mover === i && s.grapple.mt === 6 && this.chance() < 0.5) this.play('grunt', { at, gain: 0.05, pan: pan * 0.6, rate: heavy ? 0.86 : 0.98, wet: 0.1 });
+    if (fighting && s.grapple.pos !== Pos.None && f.action.kind === ActionKind.None && s.grapple.move !== 0 && s.grapple.mover === i && s.grapple.mt === 6 && this.chance() < 0.5) this.play('grunt', { at, gain: 0.05, pan: pan * 0.6, rate: byWeight(f.def, 0.98, 0.86), wet: 0.1 });
     // In through the nose, out through the mouth; nobody hears it until he is tired.
     const b = this.breath[i]; if (!b) return; const w = f.body.wind, inhale = f.breath < 0.42, ph = inhale ? f.breath / 0.42 : (f.breath - 0.42) / 0.58, env = Math.sin(Math.PI * Math.min(1, ph * (inhale ? 1 : 1.25))), near = s.phase === MatchPhase.RoundBreak ? (mine ? 1.8 : 0.2) : mine ? 1 : 0.55, amp = s.phase === MatchPhase.Over ? 0 : clamp(w * 0.9 + (1 - f.stamina) * 0.5 - 0.14, 0, 1) * 0.05 * env * near * (inhale ? 0.7 : 1);
     b.gain.gain.setTargetAtTime(amp, at, 0.03); b.low.frequency.setTargetAtTime(inhale ? 1500 : 720 + 260 * w, at, 0.05); b.high.frequency.setTargetAtTime(inhale ? 3100 : 1900 + 300 * w, at, 0.05);

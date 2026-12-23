@@ -386,7 +386,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
 }
 /** Lesser reactions: timing broken, a strike spoiled. Shrinks with `stagger` so there is always a way out. */
 function reactToHit(s: MatchState, victim: number, d: StrikeDef, h: number, wasStriking: boolean, zone: number): void {
-  const v = s.fighters[victim], a = v.action, relief = 1 - 0.75 * v.stagger;
+  const v = s.fighters[victim], a = v.action, relief = 1 - 0.88 * v.stagger;
   if (wasStriking && a.phase === Phase.Startup) {
     if (h * relief > 0.42 + 0.35 * STRIKES[a.strike].commit) { setHitAction(v, ActionKind.HitReact, Math.round((7 + 7 * h) * relief)); v.stagger = clamp01(v.stagger + 0.3); }
   } else if (wasStriking) { a.recovery += Math.round(clamp(h * 4, 0, 7) * relief); }
@@ -408,7 +408,7 @@ export function stepHurt(s: MatchState, who: number, inp: InputFrame, emit: Emit
   if (f.mode === Mode.Standing) {
     if (f.crumpleT > 0 && --f.crumpleT === 0) {
       if (f.crumple > 1.28) { knockDown(s, 1 - who, who, Math.round(150 + 150 * (f.crumple - 1)), emit); f.react.region = f.fall.region = 1; f.body.wind = 1; f.stamina *= 0.5; }
-      else { setHitAction(f, ActionKind.Stunned, 38); f.action.dir = -1; f.stamina *= 0.75; f.body.wind = clamp01(f.body.wind + 0.4); }
+      else { setHitAction(f, ActionKind.Stunned, Math.round(38 * (1 - 0.6 * f.stagger))); f.stagger = clamp01(f.stagger + 0.5); f.action.dir = -1; f.stamina *= 0.75; f.body.wind = clamp01(f.body.wind + 0.4); }
     }
   } else if (f.mode === Mode.KnockedDown) {
     if (f.downT > 0) f.downT--;

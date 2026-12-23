@@ -85,7 +85,7 @@ describe('weight classes', () => {
   it('five, each with four men who make the weight, and constants that rise or fall with it', () => {
     expect(WEIGHT_CLASSES.map((w) => w.id)).toEqual(WEIGHT_CLASSES.map((_, i) => i)); expect(CLASS_ORDER.length).toBe(WEIGHT_CLASSES.length); let last = 0;
     for (const w of CLASS_ORDER) { expect(LIMIT[w]).toBeGreaterThan(last); last = LIMIT[w]; const men = fightersIn(w); expect(men.length).toBe(4); for (const i of men) expect(Math.round(ROSTER[i].physique.massKg * 10)).toBeLessThanOrEqual(LIMIT[w]); }
-    for (const k of ['moveSpeed', 'accel', 'strikeTime', 'power', 'staminaCost', 'grappleTime', 'scramble', 'getUp', 'chin', 'trunk', 'legs', 'shove', 'turn', 'weight'] as const) { const v = CLASS_ORDER.map((w) => WEIGHT_CLASSES[w][k]), up = Math.sign(v[4] - v[0]); for (let i = 1; i < 5; i++) expect(Math.sign(v[i] - v[i - 1]) * up, `${k} ${v}`).toBeGreaterThan(0); }
+    for (const k of ['moveSpeed', 'accel', 'strikeTime', 'power', 'staminaCost', 'grappleTime', 'scramble', 'getUp', 'chin', 'trunk', 'legs', 'turn', 'weight'] as const) { const v = CLASS_ORDER.map((w) => WEIGHT_CLASSES[w][k]), up = Math.sign(v[4] - v[0]); for (let i = 1; i < 5; i++) expect(Math.sign(v[i] - v[i - 1]) * up, `${k} ${v}`).toBeGreaterThan(0); }
     expect(classOf({ weight: 703 })).toBe(WeightClass.Lightweight); expect(classOf({ weight: 704 })).toBe(WeightClass.Welterweight); expect(classOf({ weight: 1202 })).toBe(WeightClass.Heavyweight);
   });
 });

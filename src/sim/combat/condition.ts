@@ -70,7 +70,7 @@ export function resolveStrikeTiming(s: MatchState, who: number, strike: number, 
 /** All exertion goes through here. `amount` is in units of the short-term pool for an average lightweight (a cross is 0.014). */
 export function spendStamina(s: MatchState, who: number, amount: number): void {
   const f = s.fighters[who], at = ROSTER[f.def].attr;
-  const c = amount * TUNE.staminaCost * WEIGHT_CLASSES[s.weightClass].staminaCost * (1.6 - 0.008 * at.cardio) * (1 + 0.9 * f.body.body);
+  const c = amount * TUNE.staminaCost * WEIGHT_CLASSES[s.weightClass].staminaCost * (1.249 - 0.0035 * at.cardio) * (1 + 0.9 * f.body.body);
   f.stamina = Math.max(0, f.stamina - c);
   // Going to the well when it is already dry costs far more in the long run.
   f.staminaMax = Math.max(0.3, f.staminaMax - c * TUNE.longTerm * (1 + 1.5 * clamp01(1 - f.stamina * 2)));
@@ -85,7 +85,7 @@ export function stepCondition(s: MatchState, who: number, effort: number): void 
   const f = s.fighters[who], b = f.body, at = ROSTER[f.def].attr;
   if (f.react.t < 9999) f.react.t++;
   if (f.mode === Mode.Unconscious) { b.wind = Math.max(0.15, b.wind - DT * 0.1); f.breath += DT * 0.22; if (f.breath >= 1) f.breath -= 1; return; }
-  const regen = TUNE.regen * (0.55 + 0.6 * at.cardio * 0.01) * (1 - 0.75 * b.body) * (1 - 0.85 * clamp01(effort));
+  const regen = TUNE.regen * (0.823 + 0.25 * at.cardio * 0.01) * (1 - 0.75 * b.body) * (1 - 0.85 * clamp01(effort));
   f.stamina = Math.min(f.staminaMax, f.stamina + regen * DT);
   const want = clamp01((1 - f.stamina) * 1.05 + b.body * 0.2);
   b.wind += (want - b.wind) * DT * (want > b.wind ? 0.9 : 0.22);
@@ -306,7 +306,7 @@ function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDe
   if (x >= TUNE.rock) {
     if (b.stunTicks === 0) emit({ type: 'rocked', tick: s.tick, who: victim });
     b.stun = clamp01(b.stun + 0.4); b.stunTicks = Math.max(b.stunTicks, Math.round(130 * (1.35 - at.recovery * 0.007)));
-    if (!grappling && !down) setHitAction(v, ActionKind.Stunned, Math.round(26 * (1 - 0.6 * v.stagger)));
+    if (!grappling && !down) setHitAction(v, ActionKind.Stunned, Math.round(26 * (1 - 0.72 * v.stagger)));
     v.stagger = clamp01(v.stagger + 0.5); v.balance = Math.max(0, v.balance - 0.35);
     return StrikeOutcome.Rocked;
   }
@@ -321,7 +321,7 @@ function bodyShot(s: MatchState, victim: number, spot: Spot, impact: number, gra
   b.wind = clamp01(b.wind + h * prime * 0.2);
   const fold = h * prime * (1 + 1.3 * b.body) * (1 + 0.3 * fatigueOf(v)) * randRange(s, 1 - TUNE.noise, 1 + TUNE.noise);
   // The liver takes a moment to file its complaint.
-  if (fold > TUNE.crumple && prime > 1 && !grappling && v.mode === Mode.Standing && v.crumpleT === 0) { v.crumpleT = Math.round(randRange(s, 10, 24)); v.crumple = fold / TUNE.crumple; return StrikeOutcome.Hurt; }
+  if (fold > TUNE.crumple * (1 + 0.4 * v.stagger) && prime > 1 && !grappling && v.mode === Mode.Standing && v.crumpleT === 0) { v.crumpleT = Math.round(randRange(s, 10, 24)); v.crumple = fold / TUNE.crumple; return StrikeOutcome.Hurt; }
   return h > 0.5 ? StrikeOutcome.Hurt : StrikeOutcome.None;
 }
 function legShot(s: MatchState, victim: number, region: Region, impact: number, grappling: boolean, emit: Emit): StrikeOutcome {
@@ -346,7 +346,7 @@ export function setHitAction(v: FighterState, kind: ActionKind, ticks: number): 
 /** Lose his feet without going down. `action.dir` is the way he is carried, in his own frame like a Burst: 0 forward, + right. */
 export function stumble(s: MatchState, attacker: number, victim: number, ticks: number): void {
   const v = s.fighters[victim], a = s.fighters[attacker];
-  setHitAction(v, ActionKind.Stumble, Math.round(ticks * (1 - 0.45 * v.stagger)));
+  setHitAction(v, ActionKind.Stumble, Math.round(ticks * (1 - 0.65 * v.stagger)));
   v.action.dir = wrapAngle(v.yaw - yawTo(a.x, a.z, v.x, v.z));
 }
 export function clearAction(f: FighterState): void {

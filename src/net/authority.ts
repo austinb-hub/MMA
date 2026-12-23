@@ -1,7 +1,7 @@
 /** What server and clients must do identically around stepMatch. */
 import { Btn, type InputFrame } from '../shared/input';
-import { freshSpec } from '../shared/custom';
-import { buildDef } from '../shared/customBuild';
+import { SKILLS, budgetOf, buildDef, costOf } from '../shared/customBuild';
+import { CLASS_ORDER, LIMIT, freshSpec } from '../shared/custom';
 import { Finish } from '../shared/ids';
 import type { Emit, MatchState, SimEvent } from '../shared/state';
 import { hashState } from '../shared/stateCodec';
@@ -63,5 +63,7 @@ export function simFingerprint(): number {
   }
   // The same for fighters somebody made: both sides build them from a code, so both must build the same man.
   for (const more of [{}, { weight: 1066, height: 190, fat: 14, tone: 71, arch: 7 }]) { const d = JSON.stringify(buildDef({ ...freshSpec(), ...more })); for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d.charCodeAt(i), 0x01000193) >>> 0; }
+  // And what skills cost: with another price list one side would refuse a man the other has just let in.
+  for (const v of [...SKILLS.flatMap((k) => [40, 70, 95].map((n) => costOf(k, n))), ...CLASS_ORDER.flatMap((c) => [170, 200].map((height) => budgetOf({ ...freshSpec(), height, weight: LIMIT[c] })))]) h = Math.imul(h ^ v, 0x01000193) >>> 0;
   return h;
 }

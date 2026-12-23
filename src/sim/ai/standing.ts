@@ -8,7 +8,7 @@ import { CAGE_APOTHEM, secs } from '../../shared/constants';
 import { ROSTER } from '../../data/roster';
 import { limbSide, rangeScale } from '../combat/body';
 import { STRIKES, isLegStrike } from '../combat/strikes';
-import { fatigueOf } from '../combat/condition';
+import { fatigueOf, legDamage } from '../combat/condition';
 import { effective } from '../match/judges';
 import { fenceDistance } from '../cage';
 import { COUNTERS, INTERCEPT, INSIDE, ENTRY_BITS, Entry, SWARM, firstReach, isEntry, minReach, pressFor, repertoire, type Beat, type Combo } from './combos';
@@ -37,13 +37,15 @@ export class Standing {
   private want = 1.6; private circle = 1; private feetT = 0; /** ticks left of standing set, or (negative) of moving */ private set = 0; private bob = 0; private cover = 0;
   /** Ticks of covering up left after finishing his own attack: the hands come home before anything else. */
   private home = 0;
+  /** Ticks until he may think about the other foot in front again. */
+  private stanceT: number;
   /** How long the other man has been in his chest, in ticks, forgotten at half speed. */
   private crowd = 0;
 
   constructor(private readonly who: 0 | 1, def: number, his: number, private readonly k: Skill, private readonly dice: Dice, private readonly opp: Opponent) {
     this.def = ROSTER[def]; this.his = ROSTER[his]; this.hisArm = rangeScale(this.his, false); this.hisLeg = rangeScale(this.his, true);
     const a = this.def.attr, b = this.his.attr; this.shoots = clamp01((a.takedowns - 40) / 30) * clamp01(0.45 + (a.takedowns - b.takedownDefense) * 0.015); this.holds = clamp01(0.4 + (a.clinch + 0.4 * a.strength - b.clinch - 0.4 * b.strength) * 0.025); this.armS = rangeScale(this.def, false); this.legS = rangeScale(this.def, true);
-    this.combos = repertoire(this.def, k.combo);
+    this.combos = repertoire(this.def, k.combo); this.stanceT = dice.range(700, 2600);
   }
   /** Ticks before he looks to grab again. Everyone needs a moment after a scramble, and so does the other man. */
   private entryWait = 0;
@@ -86,6 +88,7 @@ export class Standing {
 
     this.feet(s, seen, o, dist, tired, out);
     if (this.plan.length) return this.press(s, seen, dist, out);
+    if (this.stanceT-- <= 0 && this.turnRound(s, dist)) { out.b = Btn.SwitchStance; return out; }
 
     // --- someone who wants to grab him is walking in: hit him on the way or be somewhere else
     // Somebody who only knows forward gets the same welcome.
@@ -314,6 +317,20 @@ export class Standing {
   }
 
   // ---------------------------------------------------------------------------------------------- feet
+  /**
+   * The other foot in front? To take a leg away from somebody who is working on it, or, for men who like to be looked at, as a different
+   * question for a few seconds. His second side is a little worse than his first (the simulation says so), so he comes back.
+   */
+  private turnRound(s: MatchState, dist: number): boolean {
+    const me = s.fighters[this.who], st = this.def.style, k = this.k, own = me.stance === this.def.stance, front = legDamage(me, true), back = legDamage(me, false);
+    if (me.action.kind !== ActionKind.None || dist < 1.45 * Math.max(1, this.hisArm) || this.react || this.then || k.reads === 0) return false;
+    const sore = front > 0.34 - 0.16 * k.learn * this.opp.height(Kind.Low) && front > back + 0.14;
+    if (sore) { if (!this.dice.chance(0.4 + 0.6 * k.reads)) { this.stanceT = 240; return false; } this.stanceT = this.dice.range(900, 1800); return true; }
+    if (!own && back < front + 0.1) { this.stanceT = this.dice.range(1500, 4500); return true; }
+    this.stanceT = this.dice.range(500, 1500);
+    if (!own || !this.dice.chance(k.reads * clamp01((st.swagger + st.bounce) * 0.5 + (this.def.attr.footwork - 80) * 0.02 - 0.3))) return false;
+    this.stanceT = this.dice.range(360, 900); return true;
+  }
   /** +1 or -1: which way along his own right hand has more cage. */
   private roomSide(s: MatchState): number {
     const f = s.fighters[this.who], rx = rightX(f.yaw), rz = rightZ(f.yaw);
