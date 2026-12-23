@@ -49,7 +49,7 @@ export class Live {
     // 0..1 hips to chest, 2 neck and head, 3 legs, 4 arms and collarbones
     const up = new Set(['neck', 'head', 'jaw', 'eyeL', 'eyeR']), sp = new Map(SPINE); this.part = Float64Array.from(rig.names, (n, i) => { if (up.has(n)) return 2; const q = sp.get(n); if (q !== undefined) return q; for (let p = i; p > 0; p = rig.parent[p]) { if (rig.names[p] === 'upper' || rig.names[p] === 'chest') return 4; if (/^(thigh|glute)/.test(rig.names[p])) return 3; } return 0; });
   }
-  clear(): void { for (let i = 0; i < M.N; i++) { this.d[i].fill(0); this.v[i].fill(0); } this.ground.clear(); this.tug.fill(0); this.snap.fill(0); this.twist.fill(0); this.push.hit.fill(0); this.seen = 0; this.slack = 0; this.lean.fill(0); this.busy[0] = this.busy[1] = 0; }
+  clear(): void { for (let i = 0; i < M.N; i++) { this.d[i].fill(0); this.v[i].fill(0); } this.ground.clear(); this.tug.fill(0); this.snap.fill(0); this.twist.fill(0); this.push.hit.fill(0); this.seen = 0; this.slack = 0; this.lean.fill(0); this.busy[0] = this.busy[1] = 0; this.kick = 0; this.behind.fill(0); }
   private read(p: Pose, o: Vec[]): void { for (let i = 0; i < M.N; i++) vcopy(o[i], p.P[this.bone[i]]); vset(A, 0, 0.09 * this.rig.k, 0.03 * this.rig.k); p.point(o[M.HD], this.bone[M.HD], A); }
 
   /** Momentum at the place it landed. `n`: the way the blow was going. Speeds are what that part of him gains in the first instant. */
@@ -118,7 +118,7 @@ export class Live {
     vlerp(A, T[M.HL], T[M.HR], 0.5); vlerp(B, x[M.HL], x[M.HR], 0.5); this.delta(QP, this.frame(QA, T[M.HL], T[M.HR], A, T[M.SP]), this.frame(QB, x[M.HL], x[M.HR], B, x[M.SP])); this.delta(QC, this.frame(QA, T[M.SL], T[M.SR], T[M.SP], T[M.UP]), this.frame(QB, x[M.SL], x[M.SR], x[M.SP], x[M.UP]));
     vsub(A, T[M.HD], T[M.UP]); norm(A); vsub(B, x[M.HD], x[M.UP]); norm(B); qarc(QH, A, B); // the head keeps looking where it looked as well as it can
     qexp(QI, this.twist); qmul(QA, QI, QC); qcopy(QC, QA); qexp(QS, this.snap); vmul(A, this.snap, 0.5); qexp(QN, A);
-    vlerp(A, this.d[M.HL], this.d[M.HR], 0.5); vadd(hips, hips, A); vadd(hips, hips, G); this.hold(P, planted);
+    vlerp(A, this.d[M.HL], this.d[M.HR], 0.5); vadd(hips, hips, A); vadd(hips, hips, G); this.thrust(P); this.hold(P, planted);
     qcopy(this.head0, W[id.head]);
     for (let i = 0; i < R.n; i++) { const q = this.part[i]; if (q === 3) qcopy(QA, QP); else if (q === 4) qcopy(QA, QC); else if (q === 2) { qslerp(QB, QC, QH, i === id.neck ? 1 : 0.62); qmul(QA, i === id.neck ? QN : QS, QB); } else qslerp(QA, QP, QC, q); qcopy(QI, W[i]); qmul(W[i], QA, QI); if (i === id.neck || i === id.head) this.neck(W[i], W[id.upper], i === id.neck ? 0.6 : 1); else if (q === 2) { qrel(QB, this.head0, QI); qmul(W[i], W[id.head], QB); } if (i) P.fk(i); }
     for (let i = 0; i < 2; i++) { const b = this.busy[i]; vmad(this.end[i], this.end[i], this.d[M.WL + i], 1 - b); vmad(this.end[i], this.end[i], G, 1 - b * this.reach); if (this.into * b > 0.03) this.leanIn(P, i, this.into * b); this.bend(i, T[M.SL + i], T[M.EL + i], T[M.WL + i], x[M.SL + i], x[M.EL + i], x[M.WL + i]); S.hangArm(i, this.end[i], this.turn[i], this.mid[i]); }
@@ -135,6 +135,11 @@ export class Live {
     if (this.going && !this.aim) m.fill(0); if (this.aim) { vsub(m, this.aim, e); const short = len(m) - 0.085 * k; norm(m); vmul(m, m, Math.max(0, Math.min(0.15 * k, short)) * smooth(0.6, 0.42, short)); /* what is out of reach stays out of reach */ }
     vmad(e, e, m, w); vsub(B, e, sh); const over = len(B) - 0.985 * (l.a + l.b); if (over < 0.002) return; norm(B); vsub(A, sh, hips); vmul(B, B, Math.min(over, 0.09 * k)); B[1] = 0; vadd(B, A, B); norm(A); norm(B); qarc(QA, A, B);
     for (let n = 1; n < R.n; n++) { const q = this.part[n]; if (q === 3) continue; qslerp(QB, QI0, QA, q === 2 ? 0.5 : q === 4 ? 1 : 0.5 + 0.5 * q); qcopy(QI, P.W[n]); qmul(P.W[n], QB, QI); P.fk(n); }
+  }
+  /** A push kick that is landing (0..1) and with which leg: the hips go in behind it, or a straight leg on hips that are still late would stop a hand short of him. */ kick = 0; kicks = 0; private readonly behind = v3();
+  private thrust(P: Pose): void {
+    const o = this.behind; vset(B, 0, 0, 0); if (this.kick > 0.01) { const R = this.rig, l = R.leg[this.kicks], r = l.root * 3; vset(A, R.rest[r] - R.rest[0], R.rest[r + 1] - R.rest[1], R.rest[r + 2] - R.rest[2]); qmul(QA, QP, P.W[0]); qrot(A, QA, A); vadd(A, A, P.P[0]); vsub(B, this.end[2 + this.kicks], A); const over = len(B) - 0.985 * (l.a + l.b); norm(B); vmul(B, B, Math.max(0, Math.min(over, 0.16 * R.k)) * this.kick); B[1] = 0; }
+    for (let i = 0; i < 3; i++) o[i] += Math.max(-0.02, Math.min(0.02, B[i] - o[i])); vadd(P.P[0], P.P[0], o);
   }
   private readonly head0 = q4();
   /** Necks have an end to their travel, and come up against it softly. */
