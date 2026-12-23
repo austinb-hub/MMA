@@ -16,13 +16,13 @@ import { handFromPalm } from './pair';
 const A = v3(), B = v3(), C = v3(), QY = q4(), PI2 = 2 * Math.PI, wrap = (a: number): number => a - PI2 * Math.round(a / PI2);
 /** A value that is brought to where it is wanted by something with weight: no jolt at either end. */
 class Eased { v = 0; private s = 0; constructor(private readonly w: number) {} set(x: number): void { this.v = x; this.s = 0; } to(x: number, dt: number): number { for (let n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; n > 0; n--) { this.s += (this.w * this.w * (x - this.v) - 2 * this.w * this.s) * h; this.v += this.s * h; } return this.v; } }
-/** How far hips and feet turn towards the way he walks, radians. */ const TURN = 0.95;
+/** How far hips and feet turn towards the way he walks, radians. */ const TURN = 1.1;
 
 export class RefAnim {
   readonly solver: BodySolver; private readonly g = new Goals(); private readonly feet: Feet; private readonly joints: Joints; private started = false; /** he backs away rather than turning round */ private backs = false;
   private readonly spot: StanceSpot = { lead: 0, fwdLead: 0.05, fwdRear: -0.05, side: 0.12, toeLead: 0.12, toeRear: -0.12 };
   /** down on his haunches; hands up ready; hips turned; walking; looking (turn, nod) */
-  private readonly low = new Eased(4.2); private readonly ready = new Eased(5); private readonly turn = new Eased(3.6); private readonly look = [new Eased(9), new Eased(8)]; private readonly lean = new Eased(5);
+  private readonly low = new Eased(4.2); private readonly ready = new Eased(5); private readonly turn = new Eased(6); private readonly look = [new Eased(9), new Eased(8)]; private readonly lean = new Eased(5);
   private readonly hand = Array.from({ length: 2 }, () => [new Eased(11), new Eased(11), new Eased(11)]); private readonly flat = new Eased(12); private readonly over = [new Eased(9), new Eased(9)];
   private readonly want = [v3(), v3()]; private readonly none = [true, true]; private readonly free = [false, false];
   constructor(readonly rig: Rig) { this.solver = new BodySolver(rig); this.feet = new Feet(rig); this.joints = new Joints(this.solver); }
@@ -30,7 +30,7 @@ export class RefAnim {
   /** heads: where the two fighters' heads are; hold: the hand he lifts at the decision. */
   update(p: MatchState, c: MatchState, al: number, dt: number, heads: [Vec, Vec], hold: Vec | null): void {
     const a = p.ref, r = c.ref, cut = !this.started || Math.hypot(r.x - a.x, r.z - a.z) > 0.5, k = cut ? 1 : al, x = a.x + (r.x - a.x) * k, z = a.z + (r.z - a.z) * k, yaw = a.yaw + wrap(r.yaw - a.yaw) * k, g = this.g, R = this.rig, K = R.k, s = this.solver, d = g.d, t = (r.t + k - 1) / 60, sig = r.signal, clock = c.tick - 1 + k, time = clock / 60;
-    dt = Math.min(dt, 0.1); const vx = r.vx, vz = r.vz, sp = Math.hypot(vx, vz), going = smooth(0.15, 0.6, sp);
+    dt = Math.min(dt, 0.1); const vx = r.vx, vz = r.vz, sp = Math.hypot(vx, vz), going = smooth(0.05, 0.4, sp);
     // ---------------------------------------------------------------- how low, how ready
     const down = Math.min(heads[0][1], heads[1][1]) < 0.9, tied = c.grapple.pos !== 0 || c.fighters.some((f) => f.mode === Mode.KnockedDown || f.body.stunTicks > 0), lowW = down ? (sig === RefSignal.WaveOff && t < 2.3 ? 0.1 : 1 - 0.45 * going) : 0;
     // hips go where he goes: forwards when he can, backwards when he must, never sideways with crossed legs
