@@ -46,6 +46,7 @@ const A = v3(), B = v3(), C = v3(), D = v3(), E3 = v3(), F3 = v3(), N3 = v3(), Q
 
 
 const UP = v3(0, 1, 0), FIST = [1, 1] as const;
+/** What an elbow opens in a tick at the end of a punch, radians. */ const OPEN = 0.42;
 /** Fastest a fist gets across the canvas in front of him, m/s. */ const HAND = 11;
 
 export class FighterAnim {
@@ -199,7 +200,7 @@ export class FighterAnim {
   }
 
   /** Fill this.g (world goals) and solve. opp: the other body as it was last solved. */
-  update(v: FView, dt: number, opp: CapsuleSet | undefined, oppPos: Vec, cut: boolean): void {
+  update(v: FView, dt: number, opp: CapsuleSet | undefined, oppPos: Vec, cut: boolean): void { this.view = v;
     const f = v.s, st = this.def.style, k = this.rig.k, g = this.g, S = this.solver, a = f.action;
     this.relax += ((f.mode === Mode.Walkout ? 1 : this.mood.ease) - this.relax) * (1 - Math.exp(-dt * 4)); this.stance(v); const spot = this.spot, lead = spot.lead, e = lead ? -1 : 1, rear = 1 - lead;
     if (this.first || cut) { this.pivoted.fill(0); this.pivot.fill(0); this.shock.clear(); this.feet.snap(v.x, v.z, v.yaw, spot); this.first = false; this.leadBlend = e; this.guardW = f.guard === Guard.High ? 1 : 0; this.lowW = f.guard === Guard.Low ? 1 : 0; }
@@ -540,7 +541,7 @@ export class FighterAnim {
     this.lean(T, l.a + l.b + 0.07 * k, reach, 0.3, l.root);
     qcopy(this.guardQ, g.q[s]); const held = g.d[lo(s) + L_QW]; // every pass turns the fist from where the guard had it, not from where the last pass left it
     for (let it = 0; it < 6; it++) {
-      if (it) this.keepLegs(-1); S.trunk(g); if (it === 0) S.caps.update(); S.arm(g, s, undefined); qcopy(g.q[s], this.guardQ); g.d[lo(s) + L_QW] = held; this.fistTurn(sp, s, smooth(0.3, 0.95, u) * hold); S.arm(g, s, undefined); this.tip(A, sp, s); if (sp.spin) vcopy(Q1_, Q0); else this.beforeShoulder(Q1_, Q0, l.root); vsub(B, Q1_, A); this.weaponError = len(B); if (this.weaponError < 0.003 || it === 5) break; vmad(g.pos[limb], g.pos[limb], B, w);
+      if (it) this.keepLegs(-1); S.trunk(g); if (it === 0) S.caps.update(); S.arm(g, s, undefined); qcopy(g.q[s], this.guardQ); g.d[lo(s) + L_QW] = held; this.fistTurn(sp, s, smooth(0.3, 0.95, u) * hold); S.arm(g, s, undefined); this.tip(A, sp, s); if (sp.spin) vcopy(Q1_, Q0); else { this.beforeShoulder(Q1_, Q0, l.root); if (b.past <= 0) this.opened(Q1_, T0, l, -b.past); } vsub(B, Q1_, A); this.weaponError = len(B); if (this.weaponError < 0.003 || it === 5) break; vmad(g.pos[limb], g.pos[limb], B, w);
       if (it > 0 && S.miss[limb] > 0.003 && u > 0.98 && stopped) { vcopy(C, B); const q = norm(C), mv = Math.min(0.06, q) * 0.6 * hold; g.pelvis[0] += C[0] * mv; g.pelvis[2] += C[2] * mv; } if (w < 0.999 && it > 0) break;
     }
     this.keepLegs(-1); S.trunk(g); this.homeHand(1 - s); S.limbs(g, opp); this.tip(A, sp, s); this.weaponError = dist(A, T);
@@ -551,6 +552,14 @@ export class FighterAnim {
    */
   private beforeShoulder(o: Vec, at: Vec, root: number): void {
     const P = this.solver.pose, W = P.W[this.rig.id.upper], m = this.rig.armLen * 0.5; vsub(o, at, P.P[root]); qrotInv(o, W, vcopy(D2, o)); const r2 = o[0] * o[0] + o[1] * o[1], r = Math.sqrt(r2), least = r < m ? Math.sqrt(m * m - r2) : m - r, k = 0.03, d = o[2] - least; o[2] = least + (d + Math.sqrt(d * d + 4 * k * k)) / 2; qrot(o, W, vcopy(D2, o)); vadd(o, o, P.P[root]);
+  }
+  /**
+   * An elbow opens only so fast. However far the shoulder still has to come, the arm is by now as open as it must be to be at the target
+   * when the blow lands: `left` ticks from now. Without this a jab out of a kick is kept folded for the hips and has two ticks to unfold in.
+   */
+  private opened(o: Vec, T: Vec, l: { root: number; a: number; b: number }, left: number): void {
+    const P = this.solver.pose.P[l.root], b = l.b + 0.1 * this.rig.k /* to the knuckles */, S = l.a * l.a + b * b, D2_ = 2 * l.a * b, d1 = Math.min(dist(T, P), (l.a + b) * 0.995), end = Math.acos(clampN((d1 * d1 - S) / D2_, -1, 1)), least = Math.sqrt(Math.max(0, S + D2_ * Math.cos(Math.min(Math.PI, end + OPEN * left)))), d = dist(o, P); if (d >= least) return;
+    vsub(C, T, o); const far = norm(C); vsub(D, o, P); norm(D); vmad(o, o, C, Math.min(far, (least - d) / Math.max(0.35, dot(C, D))));
   }
   /** Where the blow landed. */ private readonly struck = v3();
   private readonly sat = [v3(), v3()];
@@ -648,8 +657,9 @@ export class FighterAnim {
       // outside him: straight in to the nearest skin. Inside: back out the way the blow came.
       const q = smooth(0.4, 1, d / c.r); vmul(L3, L3, q / Math.max(1e-6, d)); vmad(L3, L3, dir, -(1 - q)); norm(L3); vmad(L1, L2, L3, c.r);
     }
-    const hit = res > 0 && res !== HitResult.Slipped; vlerp(T, T, L1, 1 - (hit ? smooth(0.3, 0.5, Math.abs(best)) : this.shaken ? smooth(0.3, 0.5, Math.abs(best)) : smooth(0.12, 0.3, Math.abs(best))));
+    const O = this.foeAt, sure = res < 0 && Math.hypot(this.view.tx - O.x, this.view.ty - O.y, this.view.tz - O.z) < 0.17, hit = sure || res > 0 && res !== HitResult.Slipped; /* what is going to hit goes for where he is drawn from the start: not past him and then back */ vlerp(T, T, L1, 1 - (hit ? smooth(0.3, 0.5, Math.abs(best)) : this.shaken ? smooth(0.3, 0.5, Math.abs(best)) : smooth(0.12, 0.3, Math.abs(best))));
   }
+  /** Where the simulation has what he strikes at now; a blow whose aim falls short of it is out of reach. */ readonly foeAt = { x: 0, y: 0, z: 0 }; private view!: FView;
   private fistTurn(sp: StrikeSpec, s: number, w: number): void {
     if (w <= 0 || sp.tip !== 'fist') return; const P = this.solver.pose, R = this.rig, l = R.arm[s], sd = s ? -1 : 1, g = this.g; vsub(D, P.P[l.end], P.P[l.mid]); if (norm(D) < 1e-6) return;
     const n = sp.palm ?? 'down'; vset(F3, n === 'in' ? -sd : n === 'chop' ? -sd * 0.6 : 0, n === 'down' ? -1 : n === 'up' ? 0.75 : n === 'chop' ? -0.6 : -0.12, n === 'up' ? -1 : 0); qrot(F3, QH, F3); if (sp.spin && this.B.past <= 0) { qaxis(Q1, 0, 1, 0, this.turned - (this.spot.lead ? -1 : 1) * sp.spin); qrot(F3, Q1, F3); } vcopy(BALL, F3); if (perp(F3, D) < 0.25) vcopy(F3, BALL); /* knuckles in line with the forearm, whichever way that slopes: a fist that lands with the wrist bent is a slap, and a broken hand */ handFromPalm(Q1, R, s, F3, D); this.solver.turnHand(g.q[s], Q1, s, w); g.d[lo(s) + L_QW] = mix(g.d[lo(s) + L_QW], 1, w);
