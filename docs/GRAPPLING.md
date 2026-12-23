@@ -35,6 +35,15 @@ There is no dice roll at the end. A move has progress, and the two fighters push
 
 **Shots** read the defender at the instant they start (`tryEnterGrapple`): mid-kick is best, then mid-punch, just hit, off-angle, hands high, walking forward. Shooting from beyond 1.25 m with no set-up is much worse. While the shot is coming the defender can sprawl (Grapple + away, or Disengage), whizzer (Grapple + toward), take the neck (Sub), throw a knee (kick) or uppercut (punch), or just hold Guard + away.
 
+## What stamina decides
+Constants in `GT`, `contest.ts`. Tests: `tests/unit/guard-bar.test.ts`, `grapple.test.ts` ("nobody is ever stuck").
+- Lying there costs both men all the time. Half a minute without doing anything: underneath a mount 22 points of 100, underneath in guard 11, on top 4. An empty man pays less, so that he can still afford an honest try now and then.
+- A technique on the floor costs twice its table value, takedowns and shots 1.6 times, and half of that again when it fails. Submissions cost more to start, to squeeze and to lose.
+- The fresher man has an edge (`fresherUp`, `fresherDown`, `fresher`), at most 0.22. It does not decide alone.
+- A man on top who fails, or loses a submission, cannot start anything for about a second, and in that time the way up is easier (`opening`).
+- Straight after going down a way to the feet is harder (`flat`, gone after 7 s). Held in one bad place, escapes get easier (`held`, from 4 s to 20 s). A man on top who does nothing loses control.
+- A shot is worth more on a man who is punching or has just been hit, less from far out.
+
 ## The quantities on the ground
 
 - `control` 0..1: how settled the top fighter is. Feeds every contest from the position.

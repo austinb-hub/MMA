@@ -14,15 +14,15 @@ Quick feet, quick hands, long fights. Scrambles are common and getting up is rea
 | Reach | 185 cm | 174 cm | 178 cm | 193 cm |
 | Fight weight | 70 kg | 70 kg | 70 kg | 70 kg |
 | Stance | Orthodox | Orthodox | Southpaw | Orthodox |
-| Hands | Solid | Strong | Solid | Solid |
-| Kicks | Strong | Weak | Limited | Solid |
+| Hands | Strong | Strong | Solid | Solid |
+| Kicks | Strong | Weak | Weak | Solid |
 | Defence | Strong | Strong | Solid | Solid |
-| Clinch | Limited | Solid | Strong | Solid |
-| Takedowns | Limited | Limited | Elite | Strong |
-| Staying up | Solid | Strong | Elite | Limited |
-| Ground | Weak | Limited | Strong | Strong |
+| Clinch | Limited | Strong | Strong | Solid |
+| Takedowns | Limited | Limited | Elite | Solid |
+| Staying up | Strong | Elite | Elite | Limited |
+| Ground | Weak | Limited | Solid | Solid |
 | Submissions | Weak | Weak | Limited | Elite |
-| Engine | Strong | Elite | Elite | Strong |
+| Engine | Strong | Elite | Strong | Strong |
 | Durability | Solid | Strong | Strong | Solid |
 
 ### Ruben Achterberg, “The Metronome”
@@ -72,14 +72,14 @@ Compared with a lightweight: moves at 1.5 m/s instead of 1.95, strikes take 14% 
 | Fight weight | 107 kg | 114 kg | 110 kg | 120 kg |
 | Stance | Southpaw | Orthodox | Orthodox | Southpaw |
 | Hands | Elite | Solid | Strong | Solid |
-| Kicks | Strong | Strong | Solid | Weak |
+| Kicks | Limited | Strong | Solid | Weak |
 | Defence | Strong | Limited | Solid | Limited |
-| Clinch | Solid | Elite | Strong | Elite |
-| Takedowns | Limited | Limited | Strong | Strong |
-| Staying up | Elite | Solid | Strong | Elite |
-| Ground | Limited | Limited | Solid | Solid |
-| Submissions | Weak | Weak | Solid | Solid |
-| Engine | Solid | Solid | Solid | Solid |
+| Clinch | Solid | Strong | Strong | Elite |
+| Takedowns | Weak | Limited | Solid | Strong |
+| Staying up | Strong | Solid | Strong | Elite |
+| Ground | Weak | Limited | Solid | Solid |
+| Submissions | Weak | Weak | Limited | Solid |
+| Engine | Solid | Solid | Strong | Solid |
 | Durability | Strong | Elite | Strong | Elite |
 
 ### Emeka Obiora-Lund, “Cold Front”
@@ -145,7 +145,7 @@ The two outer rows are as they were. Every number of the three between lies as f
 | Light heavyweight | Ruslan Dautov, “The Winch” | Karaganda, Kazakhstan | 19–1–0 | 185 cm | 188 cm | Dominant wrestler | One takedown a round is all he needs. He usually gets three. |
 | Light heavyweight | Marcel Beaumont, “Closing Time” | Trois-Rivières, Canada | 23–10–0 | 190 cm | 194 cm | Muay Thai specialist | Learned to clinch as a doorman. Knees first, questions later. |
 
-The twelve are made of nothing but creator settings. Their skills are not written down: `spendFor` spends the points of the division the way their style asks.
+The twelve are made of nothing but creator settings. Their skills are written out in `TRAINED` (`src/data/house.ts`), so that nobody changes when a price or a style does; `custom.test.ts` keeps them inside the points of their division.
 
 ## The creator
 
@@ -165,7 +165,7 @@ The twelve are made of nothing but creator settings. Their skills are not writte
 
 **Points.** A division has a budget (`budgetIn`). Every further step in a skill costs more: 0.4 below 45, 0.8 to 60, 1 to 75, 1.2 to 85, 1.5 to 90, then 2.4, times the price of the skill. Skills that decide more fights cost more (`WORTH`, measured). Longer arms than usual cost points, shorter ones give some back.
 
-**Is that fair?** Builds that put everything into one thing, against the four men of their division, computer against computer (contender), 100 fights each, so give or take 5. Per cent won:
+**Is that fair?** Not measured again since the computer became busier and since the stamina rules and the guard bar (23 December); a first look with 24 fights each is in `KNOWN_ISSUES.md`. The table is older than that. Builds that put everything into one thing, against the four men of their division, computer against computer (contender), 100 fights each, so give or take 5. Per cent won:
 
 | Build | Lightweight | Heavyweight |
 |---|---|---|

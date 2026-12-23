@@ -10,8 +10,8 @@ Owner: Agent 5. Code: `src/sim/ai`. `createCpu(who, level, seed).think(state)` r
 | Level | Delay | Learns | Character |
 |---|---|---|---|
 | Sparring | 24 ticks | hardly (0.12) | Covers up when hit, mostly light strikes, never swarms |
-| Regional | 20 | slowly (0.45) | Two-strike combinations, basic plan |
-| Contender | 14 | 0.8 | Three-strike combinations; reads damage, the clock and stance |
+| Regional | 20 | 0.8 | Two-strike combinations, basic plan |
+| Contender | 14 | 0.85 | Three-strike combinations; reads damage, the clock and stance |
 | Champion | 12 | 1 | Four-strike combinations. Stronger mostly because it reads you, not because it hits more |
 
 Nothing looks at a weight class or a roster index: reach, mass, attributes and style come from the `FighterDef` (tested with a 2.25 m reach, a 1.60 m man of 125 kg, a pure grappler and a pure kicker, on both sides).
@@ -85,6 +85,21 @@ Ladder: regional beats sparring 83%, contender beats regional 84%, champion beat
 - Knockouts: `load` chances in `press`, `pace` and `punish`. How hard it is for somebody who mixes: `pace`, `punish`, `defend`. How hard for somebody who does not: `learn`, `best`. How much a change of plan pays: `fooled`.
 
 Tests: `tests/unit/ai.test.ts`, `tests/unit/ai-learning.test.ts`. About 20 microseconds a tick, twice the old one.
+
+## Pace, nights and the guard (23 December)
+- **Pace** (`busy`): what he means to throw in a two-minute round, whatever the other man does. Measured against somebody who stands still, two-minute rounds: 44 to 47 strikes a round as played at regional and up, no round under 35. `tools/probe/pace.ts`, `ai-pace.test.ts`.
+- **Heavy**: how often he puts everything into one and swarms.
+- **Nights** (`NIGHT`): how sharp, busy and reckless he is is drawn once a fight from the seed. The same seed gives the same fight.
+- **Guard**: he swarms a man whose guard is broken or battered, punches in flurries from on top, and (regional and up) steps out before his own guard goes. He covers less on his back once it is worn.
+
+Won by scripted people, 23 December, final roster, 40 fights a cell unless noted (+-8):
+| | Sparring | Regional | Contender | Champion |
+|---|---|---|---|---|
+| Ordinary hand, mixes | 80% | 40% | 24% | 15% |
+| Expert hand, mixes | | | 46% | 33% (100 fights) |
+| Expert, walks in swinging | | | 40% | 34% (100 fights) |
+| Expert, one-two only | | | 8% | 3% |
+| Expert, low kicks only | | | 0% | 0% |
 
 ## Measured before the learning (22 Dec, phase 3, level 2 against level 2)
 `tools/probe/rates.ts`, fresh seeds, on the tree with grappling commit eccd60d and the final roster: 504 fights a division (lightweight seeds 51 to 53; heavyweight seeds 41, 42, 51). One set of 168 fights moves a fighter by up to 14 points, so never judge a change by one set.
