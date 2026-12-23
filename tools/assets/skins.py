@@ -55,10 +55,12 @@ def seg(p, a, b):
     d = b - a; t = np.clip(((p - a) @ d) / (d @ d), 0, 1); return np.linalg.norm(p - a - t[:, None] * d, axis=1), t
 
 # ------------------------------------------------------------------ hair regions, also used by hair.py
+RECESS = dict(short=.10, buzz=.05, curly=.0, cornrows=.02, topknot=.0, mohawk=.04, bald=.0)
+CUTS = {}  # haircuts of the creator with edges of their own (creator.py): density from (points, elevation, azimuth, distance to the hairline, density)
 def scalp(P, J, hi, style):
     """1 on the hair-bearing scalp. P bind positions. Hairline from elevation over the brow as a function of azimuth round the head."""
     c = np.array([0, hi[1] - .098, J['head'][2] + .012]); d = P - c; az = np.abs(np.arctan2(d[:, 0], d[:, 2])); el = np.arctan2(d[:, 1], np.hypot(d[:, 0], d[:, 2]))
-    recess = dict(short=.10, buzz=.05, curly=.0, cornrows=.02, topknot=.0, mohawk=.04, bald=.0).get(style, 0)
+    recess = RECESS.get(style, 0)
     # forehead, receding corner, temple point, sideburn in front of the ear, over the ear, nape. A smooth curve: straight pieces read as a cut-out.
     line = _hairline(recess)(np.clip(az, 0, 3.15)); wob = (.16 * (fbm(P, 30, 3, 51) - .5) + .22 * (fbm(P, 170, 3, 52) - .5))
     return el - line - wob, az, el
@@ -70,6 +72,7 @@ def coverage(P, J, hi, style):
     """How much hair grows here, 0..1: thins out over a couple of centimetres at every edge, faded up the sides the way a barber does it."""
     sc, az, el = scalp(P, J, hi, style); (lo_, mid, up), wd = HAIRCUT[style]; side = np.interp(el, [-.45, 0, .45], [lo_, mid, up]); back = np.interp(az, [0, .7, 1.0], [1, .6, 0]); den = sm(0, wd, sc) * (side * (1 - back) + back)
     if style == 'mohawk': den = np.maximum(den, sm(0, wd, sc) * sm(.050, .016, np.abs(P[:, 0])) * (el > -.5))
+    if style in CUTS: den = CUTS[style](P, el, az, sc, den)
     return np.clip(den, 0, 1)
 def rows(P, J, hi):
     """Cornrows run from the hairline over the crown to the nape. Returns the row number (whole at the middle of a braid) and the place along it (m)."""
@@ -88,12 +91,16 @@ def beard_region(P, J, hi, A):
     must = sm(1.05, 1.3, lip) * sm(mw * 1.38, mw * 1.0, x) * sm(mo[1] - .012, mo[1] - .002, y) * sm(mo[1] + .0235, mo[1] + .018, y) * sm(ch[2] - .035, ch[2] - .02, z)
     phil = sm(.0, .004, np.abs(P[:, 0])) * .5 + .5
     goat = sm(mw * 1.2, mw * .72, x) * sm(mo[1] - .004, mo[1] - .012, y) * sm(A['jawY'] - .03, A['jawY'] - .012, y) * front; goat = np.maximum(goat * sm(1.0, 1.3, lip), must * .9)
-    return dict(full=np.maximum(full, must * phil), stubble=np.maximum(full, must * phil), goatee=goat, moustache=must * phil, none=full * 0)
+    out = dict(full=np.maximum(full, must * phil), stubble=np.maximum(full, must * phil), goatee=goat, moustache=must * phil, none=full * 0)
+    for k, f in SHAVES.items(): out[k] = f(P, A, full, must * phil, goat, jawl, mw)
+    return out
+SHAVES = {}  # more beards, for the creator
 
+BROWS = {}  # arch and thickness of the creator's brows
 def brow_shape(sid, P, J, B, L):
     """Density of the eyebrows 0..1 at points P, and the place along them (0 at the nose, 1 at the tail). Paint and single hairs both follow it."""
-    seed = sum(map(ord, sid)) % 97; ex, ey, ez = np.abs(J['eyeL'][0]), J['eyeL'][1], J['eyeL'][2]; r = B['eye']['L']['r']; X, Y = np.abs(P[:, 0]), P[:, 1]; asym = .0012 * np.sign(P[:, 0]) * (1 if seed % 2 else -1); t = (X - (ex - 1.12 * r)) / (2.75 * r); arch = {'obiora': .0045, 'rawhiti': .003, 'kobakhia': -.001, 'quintanal': .0005}.get(sid, .002)
-    yb = ey + 1.12 * r + asym + arch * np.sin(np.pi * np.clip(t, 0, 1)) * 1.6 + .0018 * np.clip(t, 0, 1) - .0045 * np.clip(t - .72, 0, 1) * 3; thick = {'kobakhia': .0062, 'rawhiti': .0050, 'quintanal': .0056, 'vaskelis': .0046, 'obiora': .0038, 'varnhagen': .0038}.get(sid, .0042) * np.interp(t, [-.05, .12, .6, 1.05], [.62, 1, .78, .2])
+    seed = sum(map(ord, sid)) % 97; ex, ey, ez = np.abs(J['eyeL'][0]), J['eyeL'][1], J['eyeL'][2]; r = B['eye']['L']['r']; X, Y = np.abs(P[:, 0]), P[:, 1]; asym = .0012 * np.sign(P[:, 0]) * (1 if seed % 2 else -1); t = (X - (ex - 1.12 * r)) / (2.75 * r); arch = BROWS[sid][0] if sid in BROWS else {'obiora': .0045, 'rawhiti': .003, 'kobakhia': -.001, 'quintanal': .0005}.get(sid, .002)
+    yb = ey + 1.12 * r + asym + arch * np.sin(np.pi * np.clip(t, 0, 1)) * 1.6 + .0018 * np.clip(t, 0, 1) - .0045 * np.clip(t - .72, 0, 1) * 3; thick = (BROWS[sid][1] if sid in BROWS else {'kobakhia': .0062, 'rawhiti': .0050, 'quintanal': .0056, 'vaskelis': .0046, 'obiora': .0038, 'varnhagen': .0038}.get(sid, .0042)) * np.interp(t, [-.05, .12, .6, 1.05], [.62, 1, .78, .2])
     w = sm(1.25, .35, np.abs(Y - yb) / thick) * sm(-.10, .10, t) * sm(1.10, .85, t) * (P[:, 2] > ez - .02)
     if sid == 'kobakhia': w = np.maximum(w, .22 * sm(.0050, .001, np.abs(Y - yb)) * (t <= .05) * (P[:, 2] > ez))
     if sid == 'quintanal': w *= 1 - .95 * sm(.045, .02, np.abs(t - .66 - .25 * (Y - yb) / thick * .3)) * (P[:, 0] > 0)  # old scar through the left brow

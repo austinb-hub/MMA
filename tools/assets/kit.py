@@ -147,6 +147,7 @@ def eyes(B):
 
 HAIR = {  # shells: top length, side length (m), clump size, wave; the fragment shader turns these into strands
  'bald': None, 'buzz': dict(top=.0055, side=.003, kind=0), 'short': dict(top=.014, side=.006, kind=1), 'curly': dict(top=.016, side=.010, kind=2), 'cornrows': dict(top=.008, side=.007, kind=3), 'topknot': dict(top=.010, side=.007, kind=4), 'mohawk': dict(top=.020, side=.0015, kind=1), 'long-tied': dict(top=.010, side=.007, kind=4)}
+LENGTH = {}  # haircuts of the creator that are not simply short at the sides and longer on top (creator.py)
 BEARD = {'none': 0, 'stubble': 0, 'goatee': .0062, 'full': .0075, 'moustache': .0045}  # the undercoat only: single hairs reach further
 _SH = np.load(f'{TMP}/headkicked_shared.npz'); RV_POS, RV_UV, RV_INV = _SH['pos_of'], _SH['uv'], _SH['inv']
 def hair(L, B, J, b, n, A):
@@ -156,6 +157,7 @@ def hair(L, B, J, b, n, A):
         sc, az, el = scalp(b, J, hi, L['hair']); den = coverage(b, J, hi, L['hair']) * head * noear; top = sm(.1, .95, el); ln = den ** .8 * (h['side'] + (h['top'] - h['side']) * top); kind[:] = h['kind']  # hair starts at nothing on the hairline and gains its length inside it, so there is no step
         if L['hair'] == 'mohawk': strip = sm(.050, .012, np.abs(b[:, 0])) * sm(0, .25, sc) * sm(-.5, .1, el) * head; ln = np.maximum(den * h['side'], strip * h['top'] * np.interp(az, [0, 1.5, 3.1], [.95, 1, .7]))
         if L['hair'] == 'short': ln *= np.interp(az, [0, .6, 1.4, 3.1], [1.0, .95, .8, .75])
+    if L['hair'] in LENGTH: ln = LENGTH[L['hair']](b, n, hi, ln, den, sc, az, el, head)
     bl = BEARD[L['beard']]
     if bl:
         r = beard_region(b, J, hi, A)[L['beard']] * noear; q = r * bl * (1 + .55 * sm(A['jawY'] + .02, A['jawY'] - .004, b[:, 1])); sel = q > ln; kind[sel] = 5; ln = np.maximum(ln, q)
@@ -170,6 +172,7 @@ def hair(L, B, J, b, n, A):
     beard = kind[used] == 5; uv = np.where(beard[:, None], np.stack([d[:, 0] * 1.0, d[:, 1]], 1), np.where(kind[used][:, None] == 3, np.stack([row, along], 1), np.stack([el * np.sin(a), el * np.cos(a)], 1) * .1))  # metres-ish over the scalp, equidistant from the crown
     return dict(v=b[used], n=n[used], w=WR[used], uv=uv, uv2=RV_UV[used], len=ln[used], kind=kind[used], t=np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]))
 
+WHISKERS = {'full': (3000, .0135), 'goatee': (1150, .011), 'moustache': (500, .008), 'stubble': (1500, .0019)}  # how many, how long
 GROW = {  # strands: how many, length against the shell under them, how far they lie over (0 stands, 1 flat), curl, width mm
  'bald': (0, 1, 0, 0, .1), 'buzz': (2600, 1.0, .35, 0, .16), 'short': (3000, 1.75, .62, .12, .20), 'curly': (3400, 2.0, .35, 1.0, .20), 'cornrows': (500, .9, .8, .3, .13), 'topknot': (1700, 1.3, .93, .02, .16), 'mohawk': (3400, 2.0, .42, .12, .22), 'long-tied': (1700, 1.3, .93, .02, .16)}
 CHEST = {'kobakhia': 1500, 'quintanal': 700, 'vaskelis': 650, 'achterberg': 260, 'referee': 300}
@@ -197,7 +200,7 @@ def strands(sid, L, B, J, b, n, A):
         keep = (ln * kl > .0026) & (D > (.5 if st == 'cornrows' else .22)) if st != 'cornrows' else np.ones(len(P), bool); P, N, D, root, v0, ln, away = (x[keep] for x in (P, N, D, root, v0, ln, away)); jit = rng.normal(size=(len(P), 3)) * (.5 if st == 'curly' else .22); d = N * (1 - lie) + away * lie + jit * (1 - .6 * lie); put(P, root, b[v0], d, ln * kl * rng.uniform(.7, 1.15, len(P)), wd * rng.uniform(.8, 1.2, len(P)), curl * rng.uniform(.6, 1.2, len(P)), rng.uniform(.75, 1.3, len(P)), 0)
     br = L['beard']; R = beard_region(b, J, hi, A)
     if br != 'none':
-        q = R[br] * noear; c, l0 = {'full': (3000, .0135), 'goatee': (1150, .011), 'moustache': (500, .008), 'stubble': (1500, .0019)}[br]; P, N, D, root, v0 = sow(c, np.clip(q, 0, 1)); low = sm(A['jawY'] + .02, A['jawY'] - .004, P[:, 1]); lipy = np.exp(-((P[:, 1] - A['mouth'][1] - .012) / .012) ** 2) * (np.abs(P[:, 0]) < .03) * (P[:, 1] > A['mouth'][1])
+        q = R[br] * noear; c, l0 = WHISKERS[br]; P, N, D, root, v0 = sow(c, np.clip(q, 0, 1)); low = sm(A['jawY'] + .02, A['jawY'] - .004, P[:, 1]); lipy = np.exp(-((P[:, 1] - A['mouth'][1] - .012) / .012) ** 2) * (np.abs(P[:, 0]) < .03) * (P[:, 1] > A['mouth'][1])
         d = flat(np.stack([P[:, 0] * (2.5 + 14 * lipy), 0 * D - 1, 0 * D + .15], 1), N) * .75 + N * (.55 if br != 'stubble' else .9) + rng.normal(size=(len(P), 3)) * .2; ln = l0 * (.3 + .7 * np.clip(D, 0, 1)) * (1 + .5 * low) * (1 - .35 * lipy) * rng.uniform(.65, 1.2, len(P)); put(P, root, b[v0], d, ln, .17 * rng.uniform(.75, 1.2, len(P)), .35 * rng.random(len(P)), rng.uniform(.7, 1.45, len(P)), 1)
     # brows: from the root they stand up, over the arch they lie outward, at the tail they run down
     from skins import brow_shape
@@ -351,4 +354,4 @@ def main():
         else: skip |= referee(kit, B, J, b, n)
         meta[sid] = pack(sid, kit, dict(eyes=eyes(B), hair=hair(L or dict(hair='short', beard='none'), B, J, b, n, A), strands=strands(sid, L or dict(hair='short', beard='none'), B, J, b, n, A)), skip); meta[sid]['shorts'] = SPAN.get(sid, [0, 0, 0]); atlas(sid, L); print(sid, meta[sid], os.path.getsize(f'{OUT}/{sid}.bin') // 1024, 'KB')
     if len(sys.argv) == 1: json.dump(meta, open(f'{OUT}/kit.json', 'w'), separators=(',', ':'))
-main()
+if __name__ == '__main__': main()

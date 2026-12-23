@@ -8,7 +8,8 @@ import { FighterAnim, newView } from '../anim/fighter';
 import { Face } from '../anim/face';
 import { v3, vset } from '../core/q';
 import { environment } from './arena';
-import { loadFighter, loadShared, rosterId } from './assets';
+import { loadMan, loadShared } from './assets';
+import { dressed } from './dress';
 import { FighterMesh, strandTexture } from './fighterMesh';
 import { LEVELS, makeGL } from './renderer';
 
@@ -24,7 +25,7 @@ class Preview implements FighterPreview {
   async show(slot: 0 | 1, i: number | null): Promise<void> {
     this.want[slot] = i; const drop = (): void => { const s = this.slots[slot]; if (s) { this.scene.remove(s.mesh.group); s.mesh.dispose(); this.slots[slot] = null; } };
     if (i === null) { drop(); return; } if (this.slots[slot]?.roster === i) return;
-    const [S, a] = await Promise.all([loadShared(), loadFighter(rosterId(i))]); if (this.dead || this.want[slot] !== i) return; drop();
+    const [S, got] = await Promise.all([loadShared(), loadMan(i)]); if (this.dead || this.want[slot] !== i) return; const a = await dressed(this.gl, got); if (this.dead || this.want[slot] !== i) { a.release?.(); return; } drop();
     const mesh = new FighterMesh(a, ROSTER[i], slot, S.detail, this.strands, LEVELS[this.o.quality].layers), state = createFighterState(i, 0); state.x = state.z = 0; this.scene.add(mesh.group); this.slots[slot] = { mesh, anim: new FighterAnim(a.rig, i, S.clips), face: new Face(i + 4), state, roster: i, t: 0 };
   }
   frame(dt: number): void {
