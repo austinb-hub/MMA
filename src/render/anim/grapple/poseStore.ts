@@ -38,14 +38,12 @@ export const packed = (m: number, t: Track): TrackAnswer => ({ m, d: t.d, n: t.n
 export const slot = (top: number, mirror: boolean): number => top * 2 + (mirror ? 1 : 0);
 
 export class PoseStore {
-  readonly cache: KeyCache = new Map(); private workers: Worker[] = []; private next = 0; private readonly tracks = new Map<string, Track>(); private loom: Loom | null = null; private nextTrack = 0; /** movements that had to be made in the middle of a frame */ late = 0;
+  readonly cache: KeyCache = new Map(); private workers: Worker[] = []; private next = 0; private readonly tracks = new Map<string, Track>(); private loom: Loom | null = null; /** movements that had to be made in the middle of a frame */ late = 0;
   /** A movement for this side. Made on the spot if nobody has made it yet. */
   track(m: Movement, side: number): Track { const k = m.id + side; let t = this.tracks.get(k); if (t) return t; if (side) t = mirrorTrack(this.track(m, 0), [this.a, this.b]); else { this.late++; t = this.make(m); } this.tracks.set(k, t); return t; }
   /** Is it there, or is there nobody else who would make it? */ ready(m: Movement): boolean { return this.has(m) || !this.busy; }
   private has(m: Movement): boolean { return this.tracks.has(m.id + 0); }
   private make(m: Movement): Track { return (this.loom ??= new Loom(this.a, this.b)).lay(m); }
-  /** Without a worker: one movement in a spare moment. False when there is none left, or somebody else is at it. */
-  spareTrack(): boolean { if (this.busy) return false; const L = movements(); while (this.nextTrack < L.length) { const m = L[this.nextTrack++]; if (!this.has(m)) { this.tracks.set(m.id + 0, this.make(m)); return true; } } return false; }
   /** These are likely soon. */
   hurry(l: readonly Movement[]): void { if (!this.busy) return; const next: number[] = []; for (const m of l) if (!this.has(m)) { const i = movements().findIndex((x) => x.id === m.id); if (i >= 0) next.push(i); } if (next.length) for (const w of this.workers) w.postMessage({ next } satisfies Hurry); }
   constructor(readonly a: Rig, readonly b: Rig) {

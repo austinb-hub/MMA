@@ -36,7 +36,7 @@ export class GrappleLayer {
   static active(s: MatchState): boolean { return s.grapple.pos !== Pos.None; }
 
   /** Without a worker: solve one unseen pose while nothing is happening, so the first takedown of the night does not cost a frame. */
-  prepare(): void { if (this.store.spareTrack()) return; const w = this.store.spare(); if (w) { this.pp.key('', w[0], w[1], w[2]); this.pp.late--; } }
+  prepare(): void { const w = this.store.spare(); if (w) { this.pp.key('', w[0], w[1], w[2]); this.pp.late--; } }
   private base(pos: Pos, top: number, side: number): PairKeyGoals | null { const p = POSES[pos]; return !p ? null : POSITIONS[pos].standing ? this.pp.key('', p, top, side === 1) : this.store.ready(rest(pos, top)!) ? this.mat.track(rest(pos, top)!, side).first : this.pp.key('', p, top, side === 1); }
 
   /** Returns false when there is no picture for this state (then the standing layer carries on). `standing(i)` fills fighter i's own goals as if free. */
