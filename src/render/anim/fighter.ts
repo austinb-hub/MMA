@@ -70,8 +70,14 @@ export class FighterAnim {
   /** The way from one thing to the next, joint by joint (muscle.ts). */ readonly muscles: Muscles; private readonly stood = [0, 0]; private readonly pinAt = v3(); private readonly pinQ = q4();
   flow(v: FView, dt: number): void {
     const S = this.solver, h = S.loose, a = v.s.action, hits = a.kind === ActionKind.Strike && a.startup > 0, lands = hits ? smooth(0.35, 0.95, v.t / a.startup) * (1 - smooth(2, 8, v.t - a.startup)) : 0, sd = STRIKES[a.strike], lead = v.s.stance === 0 ? 0 : 1, with_ = !hits ? -1 : sd.limb === Limb.LeadHand ? lead : sd.limb === Limb.RearHand ? 1 - lead : sd.limb === Limb.LeadLeg ? 2 + lead : 3 - lead;
-    for (let i = 0; i < 4; i++) { const leg = i - 2, stands = leg >= 0 && !this.grounded && S.plant[leg]; const down = stands && this.stood[leg] === 0, toe = leg >= 0 ? S.pose.P[S.rig.id[leg ? 'toeR' : 'toeL']] : null; if (leg >= 0) this.stood[leg] = stands ? Math.min(1, this.stood[leg] + 0.2) : 0; if (down) vcopy(BALL, toe!); const pin = stands && !down; if (pin) { const e = S.rig.leg[leg].end; vcopy(this.pinAt, S.pose.P[e]); qcopy(this.pinQ, S.pose.W[e]); } this.lands[i] = Math.max(h[i] || i === with_ ? lands : 0, this.landW > 0 && this.landArm === i ? this.landW : 0); if (leg >= 0) this.stands[leg] = stands; this.muscles.move(i, dt, h[i], Math.max(this.lands[i], stands && !down ? this.stood[leg] : 0)); if (pin) { S.kneeOf(this.axis, BALL, i); S.hang(leg, this.pinAt, this.pinQ, this.axis); } /* a foot that stands stands; only the knee over it is his own */ if (down) { const x = toe![0] - BALL[0], z = toe![2] - BALL[2]; if (Math.hypot(x, z) < 0.34) { this.feet.f[leg].x += x; this.feet.f[leg].z += z; this.seams[i].clear(); } } /* a foot stays where it has come down; the footwork goes on from there */ }
-    S.caps.update();
+    for (let i = 0; i < 4; i++) { const leg = i - 2, stands = leg >= 0 && !this.grounded && S.plant[leg]; const down = stands && this.stood[leg] === 0, toe = leg >= 0 ? S.pose.P[S.rig.id[leg ? 'toeR' : 'toeL']] : null; if (leg >= 0) { vcopy(this.free[leg], toe!); this.stood[leg] = stands ? Math.min(1, this.stood[leg] + 0.2) : 0; } if (down) vcopy(BALL, toe!); const pin = stands && !down; if (pin) { const e = S.rig.leg[leg].end; vcopy(this.pinAt, S.pose.P[e]); qcopy(this.pinQ, S.pose.W[e]); } this.lands[i] = Math.max(h[i] || i === with_ ? lands : 0, this.landW > 0 && this.landArm === i ? this.landW : 0); if (leg >= 0) this.stands[leg] = stands; this.muscles.move(i, dt, h[i], Math.max(this.lands[i], stands && !down ? this.stood[leg] : 0)); if (pin) { S.kneeOf(this.axis, BALL, i); S.hang(leg, this.pinAt, this.pinQ, this.axis); } /* a foot that stands stands; only the knee over it is his own */ if (down) { const x = toe![0] - BALL[0], z = toe![2] - BALL[2]; if (Math.hypot(x, z) < 0.34) { this.feet.f[leg].x += x; this.feet.f[leg].z += z; this.seams[i].clear(); } } /* a foot stays where it has come down; the footwork goes on from there */ }
+    for (let i = 0; i < 2; i++) vcopy(this.brought[i], S.pose.P[S.rig.id[i ? 'toeR' : 'toeL']]); S.caps.update();
+  }
+  /** Where the footwork has the balls of his feet, before muscles and the other man have had their say. */ private readonly free = [v3(), v3()]; /** and where muscles have brought them */ private readonly brought = [v3(), v3()];
+  /** A step is about to end and the foot is somewhere else: two men's legs are across each other, or it was knocked away faster than he can fetch it. It comes down where it is, and the next step sorts it out. True when that has happened to foot `i`. */
+  tangled(i: number): boolean {
+    const f = this.feet.f[i], S = this.solver, id = this.rig.id[i ? 'toeR' : 'toeL'], p = S.pose.P[id], q = this.free[i]; if (this.grounded || f.down || f.held || f.dur - f.t > 0.045 || Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.2 && p[1] - q[1] < 0.07 && dist(p, this.brought[i]) < 0.06) return false;
+    vcopy(BALL, p); BALL[1] -= this.rig.rest[this.rig.id.toeL * 3 + 1]; this.feet.drop(i, BALL, S.pose.W[this.rig.leg[i].end]); this.muscles.adopt(2 + i); return true;
   }
   /** For flesh.ts: feet that stand, limbs that are landing a blow. */ readonly stands = [false, false]; readonly lands = new Float64Array(4);
   /** What is drawn in the end is what everything later goes on from. */ drew(): void { this.soles(); this.human(); this.soles(); this.solver.caps.update(); this.last.copy(this.solver.pose); }
@@ -531,10 +537,17 @@ export class FighterAnim {
     this.lean(T, l.a + l.b + 0.07 * k, reach, 0.3, l.root);
     qcopy(this.guardQ, g.q[s]); const held = g.d[lo(s) + L_QW]; // every pass turns the fist from where the guard had it, not from where the last pass left it
     for (let it = 0; it < 6; it++) {
-      if (it) this.keepLegs(-1); S.trunk(g); if (it === 0) S.caps.update(); S.arm(g, s, undefined); qcopy(g.q[s], this.guardQ); g.d[lo(s) + L_QW] = held; this.fistTurn(sp, s, smooth(0.3, 0.95, u) * hold); S.arm(g, s, undefined); this.tip(A, sp, s); vsub(B, Q0, A); this.weaponError = len(B); if (this.weaponError < 0.003 || it === 5) break; vmad(g.pos[limb], g.pos[limb], B, w);
+      if (it) this.keepLegs(-1); S.trunk(g); if (it === 0) S.caps.update(); S.arm(g, s, undefined); qcopy(g.q[s], this.guardQ); g.d[lo(s) + L_QW] = held; this.fistTurn(sp, s, smooth(0.3, 0.95, u) * hold); S.arm(g, s, undefined); this.tip(A, sp, s); if (sp.spin) vcopy(Q1_, Q0); else this.beforeShoulder(Q1_, Q0, l.root); vsub(B, Q1_, A); this.weaponError = len(B); if (this.weaponError < 0.003 || it === 5) break; vmad(g.pos[limb], g.pos[limb], B, w);
       if (it > 0 && S.miss[limb] > 0.003 && u > 0.98 && stopped) { vcopy(C, B); const q = norm(C), mv = Math.min(0.06, q) * 0.6 * hold; g.pelvis[0] += C[0] * mv; g.pelvis[2] += C[2] * mv; } if (w < 0.999 && it > 0) break;
     }
     this.keepLegs(-1); S.trunk(g); this.homeHand(1 - s); S.limbs(g, opp); this.tip(A, sp, s); this.weaponError = dist(A, T);
+  }
+  /**
+   * A fist passes in front of its own shoulder, never through it. The hips drive in under a hand that has not left yet, and a road written down in the world
+   * then runs through the joint, where an arm has no direction and turns over. Whatever comes nearer than a folded arm slides past on the front, seen from the chest.
+   */
+  private beforeShoulder(o: Vec, at: Vec, root: number): void {
+    const P = this.solver.pose, W = P.W[this.rig.id.upper], m = this.rig.armLen * 0.5; vsub(o, at, P.P[root]); qrotInv(o, W, vcopy(D2, o)); const r2 = o[0] * o[0] + o[1] * o[1], r = Math.sqrt(r2), least = r < m ? Math.sqrt(m * m - r2) : m - r, k = 0.03, d = o[2] - least; o[2] = least + (d + Math.sqrt(d * d + 4 * k * k)) / 2; qrot(o, W, vcopy(D2, o)); vadd(o, o, P.P[root]);
   }
   /** Where the blow landed. */ private readonly struck = v3();
   private readonly sat = [v3(), v3()];
@@ -702,7 +715,7 @@ export class FighterAnim {
   private coverUp(s: number): void { const w = this.shock.cover[s]; if (w < 0.01) return; const g = this.g, sd = s ? -1 : 1, k = this.rig.k; vset(A, sd * 0.03 * k, -0.17 * k, 0.24 * k); qrot(A, g.chestQ, A); vadd(A, A, this.solver.pose.P[this.rig.arm[s].root]); vlerp(g.pos[s], g.pos[s], A, 0.7 * w); vset(B, sd * 0.12, -1, -0.12); qrot(B, g.chestQ, B); vlerp(g.pole[s], g.pole[s], B, 0.8 * w); norm(g.pole[s]); }
 }
 /** Where a conscious man stays until he gets up: on his back facing the other one, or curled round his liver. */ const restOf = (f: FallState): BodyPose => (f.region === Region.Body ? CURLED : DOWN);
-const H0_ = v3(), ZERO = v3(), kK = v3(), kF = v3(), kP = q4(), kC = q4();
+const H0_ = v3(), Q1_ = v3(), ZERO = v3(), kK = v3(), kF = v3(), kP = q4(), kC = q4();
 const STAND = [false, false], TRAIL = [false, false], BALL = v3(), ID = q4(), IDLE: Beat = { u: 0, past: -99, q: 0, S: 1, R: 1 };
 const FA = v3(), FB = v3(), L1 = v3(), L2 = v3(), L3 = v3(), D2 = v3(), F4 = v3(), A2 = v3(), HC = v3(), NB = v3(), QG = q4();
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));

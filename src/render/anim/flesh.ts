@@ -85,6 +85,7 @@ export class Flesh {
   private readonly l: Limb[][]; private readonly t: Trunk[]; private readonly near: Touch[] = [];
   constructor(private readonly S: readonly [BodySolver, BodySolver]) { this.l = S.map((x) => [0, 1, 2, 3].map((i) => new Limb(x, i))); this.t = S.map((x) => new Trunk(x)); }
   clear(): void { this.sides.clear(); for (const m of this.l) for (const x of m) x.clear(); for (const t of this.t) t.clear(); }
+  /** This limb is planned from where it has been pushed to: nothing is left to turn it by. */ let(man: number, limb: number): void { this.l[man][limb].clear(); }
   /** `stands[man][foot]`, `lands[man][limb]` 0..1: a blow is arriving with it. */
   part(stands: readonly (readonly boolean[])[], lands: readonly ArrayLike<number>[]): void {
     const L = this.l, T = this.t, N = this.near; this.now++; for (const s of this.S) s.caps.update();

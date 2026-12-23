@@ -48,6 +48,7 @@ export class Muscles {
   constructor(private readonly S: BodySolver) {}
   clear(): void { for (const t of this.t) t.clear(); }
   forget(limb: number): void { this.t[limb].clear(); }
+  /** It has been put somewhere else than muscles brought it, and goes on from there. */ adopt(limb: number): void { this.read(limb, this.t[limb].y); }
   /** After everything else has had its say. `sure`: 0..1, the limb has to be where it is wanted (a blow that is landing). `free`: it is striking. */
   move(limb: number, dt: number, free: boolean, sure: number): void {
     const t = this.t[limb], arm = limb < 2; this.read(limb, t.r); if (t.step(dt, MOST[arm ? 0 : 1], free ? FREE : 1, sure)) this.write(limb, t.r);
