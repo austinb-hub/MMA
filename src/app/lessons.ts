@@ -110,7 +110,7 @@ export function runLesson(host: PracticeHost, l: Lesson, flow: LessonFlow): Prom
       opponent: (s) => { const st = l.steps[at]; return over || hold > 0 || !st ? NEUTRAL_INPUT : (st.partner ?? still)(s); },
       afterTick: (s, e) => {
         s.clock = s.rules.roundTicks;
-        s.grapple.stall = s.grapple.clinchT = 0; // no referee hurries anyone in here
+        s.grapple.stall = s.grapple.clinchT = 0; s.fighters[0].taken = s.fighters[1].taken = 0; // no referee hurries or stops anyone in here
         if (over) return;
         const st = l.steps[at];
         if (hold > 0) { if (--hold === 0) { at++; memo = { n: 0, t: 0 }; note = ''; dirty = true; if (at >= l.steps.length) { over = true; flow.finished(); return; } build(); } return; }

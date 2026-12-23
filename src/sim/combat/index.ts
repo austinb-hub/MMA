@@ -6,7 +6,7 @@ import { ActionKind, MatchPhase, Mode, Phase, Spot } from '../../shared/ids';
 import { ROSTER } from '../../data/roster';
 import { clearAction, stepCondition } from './condition';
 import { effortOf, resolveContact, stepAction, stepHurt, stepInput } from './fight';
-import { separate, stepMovement, stepPosture } from './move';
+import { fenceGap, separate, stepMovement, stepPosture } from './move';
 
 export { FINISHERS, STRIKES, STANDING_STRIKES, isFinisher, isKick, isLegStrike } from './strikes';
 export { STRIKE_MAP, buttonsFor, mapStrike } from './strikemap';
@@ -30,10 +30,17 @@ export function createFighterState(def: number, corner: number): FighterState {
     cuts: zeros(), swelling: zeros(), bruises: zeros(),
     react: { t: 9999, dur: 0, region: 0, spot: 0, strike: 0, result: 0, mag: 0, dx: 0, dy: 0, dz: 1 },
     prevButtons: 0, buffer: 0, bufferT: 0, next: 0,
-    yawV: 0, guardWear: 0, guardCd: 0, guardOut: 0, offbeat: 0, evade: 0, repeatId: 0, repeatN: 0, repeatT: 0, repeatId2: 0, repeatN2: 0, stagger: 0, crumpleT: 0, crumple: 0, downT: 0, kx: 0, kz: 0,
+    yawV: 0, guardWear: 0, guardCd: 0, taken: 0, guardOut: 0, offbeat: 0, evade: 0, repeatId: 0, repeatN: 0, repeatT: 0, repeatId2: 0, repeatN2: 0, stagger: 0, crumpleT: 0, crumple: 0, downT: 0, kx: 0, kz: 0,
     fall: { n: 0, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, hx: 0, hy: 0, hz: 0, stance: 0, region: 0, mag: 0, dx: 0, dy: 0, dz: 0, out: 0, ox: 0, oz: 0, oyaw: 0, rx: 0, rz: 0, seed: 0 },
     stats: { thrown: 0, landed: 0, sigLanded: 0, headLanded: 0, bodyLanded: 0, legLanded: 0, damage: 0, knockdowns: 0, tdAttempts: 0, tdLanded: 0, subAttempts: 0, controlTicks: 0, aggression: 0 },
   };
+}
+
+const OFF: InputFrame = { b: 0, mx: -96, mz: 0 }, OFF_ROUND: InputFrame = { b: 0, mx: -40, mz: 110 };
+/** It has been stopped with both of them on their feet: the winner backs off, and there is room for the referee between them. */
+function afterwards(s: MatchState, i: number): InputFrame {
+  const a = s.fighters[i], b = s.fighters[1 - i]; if (s.phase !== MatchPhase.Stopped || s.winner !== i || s.phaseT < 14 || a.mode !== Mode.Standing || b.mode !== Mode.Standing) return NEUTRAL_INPUT;
+  const dx = b.x - a.x, dz = b.z - a.z; return dx * dx + dz * dz > 2.1 * 2.1 ? NEUTRAL_INPUT : fenceGap(a) < 0.7 ? OFF_ROUND : OFF;
 }
 
 /** One tick of the fight while the fighters are apart. Order: hurt, input, feet, posture, strikes, contact, breath. */
@@ -48,11 +55,11 @@ export function stepCombat(s: MatchState, inputs: readonly [InputFrame, InputFra
   const first = s.tick & 1;
   for (let k = 0; k < 2; k++) {
     const i = k ^ first, f = s.fighters[i]; if (f.mode === Mode.Walkout) continue;
-    const inp = live ? inputs[i] : NEUTRAL_INPUT;
+    const inp = live ? inputs[i] : afterwards(s, i);
     stepHurt(s, i, inp, emit);
     stepInput(s, i, inp, emit); if (s.grapple.pos !== 0) return;
   }
-  for (let i = 0; i < 2; i++) if (s.fighters[i].mode !== Mode.Walkout) { const inp = live ? inputs[i] : NEUTRAL_INPUT; stepMovement(s, i, inp); stepPosture(s, i, inp); }
+  for (let i = 0; i < 2; i++) if (s.fighters[i].mode !== Mode.Walkout) { const inp = live ? inputs[i] : afterwards(s, i); stepMovement(s, i, inp); stepPosture(s, i, inp); }
   if (s.fighters[0].mode !== Mode.Walkout && s.fighters[1].mode !== Mode.Walkout) separate(s, emit);
   for (let k = 0; k < 2; k++) { const i = k ^ first; if (s.fighters[i].mode !== Mode.Walkout) stepAction(s, i, emit); if (s.grapple.pos !== 0) return; }
   if (live) for (let k = 0; k < 2; k++) { resolveContact(s, k ^ first, emit); if (s.grapple.pos !== 0) return; }

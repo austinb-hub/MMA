@@ -96,6 +96,7 @@ export interface FighterState {
   yawV: number;        // turning speed, rad/s: lets the renderer step the feet through a pivot
   guardWear: number;   // 0..1 guard beaten open by recent blocked shots
   guardCd: number;     // ticks until another guard tap can parry or catch
+  taken: number;       // strikes landed on him since he last answered one, weighted: the referee counts along, and a man who is not defending himself does not see them coming
   guardOut: number;    // ticks his guard stays broken: beaten open, his arms do not come up; 0 = he can cover
   offbeat: number;     // ticks in which he cannot strike: what he pressed did not follow from what he had thrown
   evade: number;       // 0..1 head movement overuse: slower, shallower, readable

@@ -15,7 +15,7 @@ import { limbSide, strikePoint, vec3 } from './body';
 /** Every global dial in one place. tools/balance.ts sweeps these; nothing else writes them. */
 export const TUNE = {
   /** Head impact (after chin, trauma, fatigue) needed to buzz / rock / take the legs without dropping him / drop / switch off. */
-  buzz: 0.95, rock: 1.51, wobble: 1.93, drop: 2.56, ko: 3.12,
+  buzz: 0.95, rock: 1.51, wobble: 1.93, drop: 2.35, ko: 2.86,
   /** Seeded spread on head impact, +-. */
   noise: 0.13,
   /** What finding the button is worth. */
@@ -303,6 +303,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
   if (result !== HitResult.Parried && mag >= live) {
     r.t = 0; r.dur = Math.round(14 + 26 * mag); r.region = region; r.spot = spot; r.strike = strike; r.result = result; r.mag = mag; r.dx = dx; r.dy = dy; r.dz = dz;
   }
+  countUnanswered(s, victim, def, zone, result, mag);
   // He went down from this one, so it is this one that says which way and how hard. Written here because only now is it known.
   if (v.fall.n !== falls) { const f = v.fall; f.region = region; f.mag = mag; f.dx = dx; f.dy = dy; f.dz = dz; }
   emit({ type: 'contact', tick: s.tick, who: attacker, victim, strike, result, region, spot, power: result === HitResult.Blocked ? e * 0.7 : impact, x: pt.x, y: pt.y, z: pt.z, dx, dy, dz, cut });
@@ -320,12 +321,29 @@ function wearGuard(s: MatchState, who: number, absorbed: number, emit: Emit): vo
   emit({ type: 'guardBreak', tick: s.tick, who });
 }
 
+/**
+ * What a strike adds to `taken`, the count of unanswered strikes. Heads count in full, legs hardly; what the arms take counts a little, what comes through
+ * them half; on a man who is hurt or down every one counts more. match/index.ts takes away again, for whatever he does about it, and stops the fight.
+ */
+export const UNANSWERED = {
+  head: 1, body: 0.7, legs: 0.35, tap: 0.5, blocked: 0.2, through: 0.75, hurt: 1.5, down: 1.5, under: 1.1,
+  /** Made to miss, caught or checked: that is an answer. */ defended: 3,
+  /** What each one before it adds to a blow on the head of somebody who is doing nothing about them, and up to how many. */ open: 0.05, openMost: 7,
+};
+function countUnanswered(s: MatchState, who: number, def: StrikeDef, zone: number, result: number, mag: number): void {
+  const f = s.fighters[who], U = UNANSWERED;
+  if (result === HitResult.Parried || result === HitResult.Checked || result === HitResult.Caught || result === HitResult.Slipped) { f.taken = Math.max(0, f.taken - U.defended); return; }
+  if (result === HitResult.Miss) return;
+  const base = result === HitResult.Blocked ? U.blocked : (zone === Zone.Head ? U.head : zone === Zone.Body ? U.body : U.legs) * (def.damage < 0.3 ? U.tap : 1) * (0.8 + 0.3 * Math.min(1.5, mag)) * (f.guard !== Guard.None ? U.through : 1);
+  f.taken += base * (f.mode === Mode.KnockedDown ? U.down : f.body.stun > 0.5 ? U.hurt : onCanvas(s, who) ? U.under : 1);
+}
+
 function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDef, impact: number, unseen: boolean, flush: boolean, grappling: boolean, emit: Emit): StrikeOutcome {
   const v = s.fighters[victim], b = v.body, at = ROSTER[v.def].attr, wc = WEIGHT_CLASSES[s.weightClass];
   const conc = impact * Math.max(0.45, def.concussive) * (flush ? TUNE.flush : 1);
   const mass = wc.chin;
   const resist = (TUNE.chinBase + TUNE.chinSlope * at.chin) * mass;
-  const vuln = (1 + 1.15 * b.trauma) * (1 + 0.45 * b.stun) * (1 + TUNE.tiredChin * fatigueOf(v)) * (unseen ? 1.22 : 1) * (1 + 0.15 * (1 - v.balance));
+  const vuln = (1 + 1.15 * b.trauma) * (1 + 0.45 * b.stun) * (1 + TUNE.tiredChin * fatigueOf(v)) * (unseen ? 1.22 : 1) * (1 + 0.15 * (1 - v.balance)) * (1 + UNANSWERED.open * Math.min(UNANSWERED.openMost, v.taken));
   const x = (conc * vuln / resist) * randRange(s, 1 - TUNE.noise, 1 + TUNE.noise);
   b.koRisk = clamp01(x / TUNE.ko);
   b.head = clamp01(b.head + (impact * TUNE.head) / mass);

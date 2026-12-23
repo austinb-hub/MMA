@@ -83,7 +83,10 @@ export function stepReferee(s: MatchState): void {
   if (stopping) {
     // Straight to the man who needs saving, not to a good view of him.
     const v = s.winner >= 0 ? s.fighters[1 - s.winner] : s.rules.worry[0] >= s.rules.worry[1] ? a : b;
-    if (v.mode === Mode.Unconscious && v.fall.out && !s.grapple.pos) beside(s, v); else move(s, v.x, v.z, 4.6, 16, 0.62);
+    if (v.mode === Mode.Unconscious && v.fall.out && !s.grapple.pos) beside(s, v);
+    else if (v.mode === Mode.Standing && !s.grapple.pos && s.phase === MatchPhase.Stopped) { // between the two of them, as soon as there is room
+      const w = v === a ? b : a, l = Math.max(0.1, hypot2(w.x - v.x, w.z - v.z)); move(s, v.x + ((w.x - v.x) / l) * 0.88, v.z + ((w.z - v.z) / l) * 0.88, 3, 8, 0.62);
+    } else move(s, v.x, v.z, v.mode === Mode.Standing ? 3.2 : 4.6, v.mode === Mode.Standing ? 8 : 16, 0.62); // nobody throws himself between two men on their feet
     face(s, v.x, v.z, 0.35);
     return;
   }
