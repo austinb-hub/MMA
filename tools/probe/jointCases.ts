@@ -1,7 +1,7 @@
 /** Everything the bodies are ever asked to do, one tick at a time, for whoever wants to look at the drawn result: tools/probe/joints.ts and tests/unit/joints.test.ts. */
 import { createMatch, stepMatch } from '../../src/sim';
 import { createCpu } from '../../src/sim/ai';
-import { STANDING_STRIKES, STRIKES } from '../../src/sim/combat/strikes';
+import { FINISHERS, STANDING_STRIKES, STRIKES } from '../../src/sim/combat/strikes';
 import { STRIKE_MAP } from '../../src/sim/combat/strikemap';
 import { DECISION, INTRO } from '../../src/sim/match/timing';
 import { cloneState } from '../../src/shared/stateCodec';
@@ -14,6 +14,7 @@ import { RefAnim } from '../../src/render/anim/referee';
 import { Rig } from '../../src/render/body/rig';
 import { loadRaw, nodeClips, nodeRig } from '../../src/render/body/loadNode';
 import { Rig2, cases as grips } from '../grapple-audit';
+import { typist } from './typist';
 
 export type Kind = 'strikes' | 'defence' | 'reactions' | 'falls' | 'cpu' | 'holds' | 'moves' | 'entries' | 'subs' | 'blows' | 'stage' | 'referee';
 export const KINDS: Kind[] = ['strikes', 'defence', 'reactions', 'falls', 'cpu', 'holds', 'moves', 'entries', 'subs', 'blows', 'stage', 'referee'];
@@ -35,6 +36,7 @@ export function cases(kind: Kind, who: number[] = ROSTER.map((_, i) => i), /** a
       const e = STRIKE_MAP.find((x) => x.strike === id) ?? STRIKE_MAP.find((x) => x.close === id || x.far === id), d = STRIKES[id]; if (!e) continue; const dist = e.close === id ? 0.7 : e.far === id ? 1.5 : d.bestRange;
       add(`${StrikeId[id]} ${st ? 'southpaw' : 'orthodox'}${hit ? '' : ' at air'}`, F, (see) => { const s = fight(F, hit ? dist : dist + 0.9); s.fighters[0].stance = st; play(F, s, d.startup + d.active + d.recovery + 20, (t) => [t < 2 ? { b: e.button | e.mods, mx: 0, mz: 0 } : none, none], see); });
     }
+    if (kind === 'strikes') for (const id of FINISHERS) for (const at of few ? [0] : [0, 1]) for (const st of few ? [ROSTER[w].stance] : [0, 1]) add(`${StrikeId[id]} ${at} ${st ? 'southpaw' : 'orthodox'}`, F, (see) => { const s = fight(F, 1), type = typist(id, at), an = anim(F); s.fighters[0].stance = st; let since = -1; for (let t = -20; t < 420 && since < 80; t++) { const p = cloneState(s), i = t < 0 ? none : type(s); if (t >= 0 && i === null || since >= 0) since++; stepMatch(s, [i ?? none, none]); an.update(p, s, 1, 1 / 60); if (t >= 0) see({ an, s, what: 'combination' }); } });
     if (kind === 'defence') for (const [n, b, mx, mz] of [['stance', 0, 0, 0], ['high guard', Btn.Guard, 0, 0], ['low guard', Btn.Guard | Btn.Body, 0, 0], ['slip left', Btn.Head, 0, -127], ['slip right', Btn.Head, 0, 127], ['pull', Btn.Head, -127, 0], ['duck', Btn.Head, 127, 0], ['roll left', Btn.Head, 127, -127], ['roll right', Btn.Head, 127, 127], ['forward', 0, 127, 0], ['back', 0, -127, 0], ['left', 0, 0, -127], ['right', 0, 0, 127], ['dash in', Btn.Burst, 127, 0], ['dash out', Btn.Burst, -127, 0], ['dash left', Btn.Burst, 0, -127], ['dash right', Btn.Burst, 0, 127], ['switch', Btn.SwitchStance, 0, 0], ['shoot', Btn.Grapple | Btn.Body, 127, 0], ['tie up', Btn.Grapple, 127, 0], ['sprawl', Btn.Disengage, -127, 0]] as const) add(n, F, (see) => { const s = fight(F, 1.7); play(F, s, 90, (t) => [t > 60 ? none : { b: b & Btn.Burst || b & Btn.SwitchStance ? (t % 40 < 2 ? b : 0) : b, mx, mz }, none], see); });
     if (kind === 'defence') add('check and stumble', F, (see) => { const s = fight(F, 1.2), an = anim(F); for (let t = -20; t < 120; t++) { const p = cloneState(s), a = s.fighters[0].action; stepMatch(s, [none, none]); if (t === 0) Object.assign(a, { kind: ActionKind.CheckKick, t: 0, startup: 8, active: 14, recovery: 12, phase: 1 }); if (t === 60) Object.assign(a, { kind: ActionKind.Stumble, t: 0, startup: 0, active: 30, recovery: 10, phase: 2 }); an.update(p, s, 1, 1 / 60); if (t >= 0) see({ an, s, what: t < 60 ? 'check' : 'stumble' }); } });
     if (kind === 'reactions') for (const [n, region, spot, dir, mag, result] of BLOWS) for (const m of few ? [1.2] : [mag * 0.6, mag * 1.1, mag * 1.7]) add(`${n} ${m.toFixed(1)}`, F, (see) => { const s = fight(F, 1.4), an = anim(F); for (let t = -30; t < 50; t++) { const p = cloneState(s); stepMatch(s, [none, none]); if (t === 0 || t === 9 && m > 1) { const f = s.fighters[0], c = Math.cos(f.yaw), q = Math.sin(f.yaw), l = Math.hypot(...dir); Object.assign(f.react, { t: 0, dur: Math.round(14 + 26 * m), region, spot, mag: m, result, strike: 1, dx: (dir[0] * c + dir[2] * q) / l, dy: dir[1] / l, dz: (dir[2] * c - dir[0] * q) / l }); if (m > 1) { f.body.stun = 0.7; f.body.stunTicks = 60; } } an.update(p, s, 1, 1 / 60); if (t >= 0) see({ an, s, what: '' }); } });

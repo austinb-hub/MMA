@@ -14,7 +14,8 @@ import { tryEnterGrapple } from '../grapple';
 import type { GrappleEntry } from '../grapple';
 import { hipsTake } from '../grapple/sprawl';
 import { STRIKES, isKick, isLegStrike } from './strikes';
-import { NEW_ATTACK, OFFBEAT, addToSeq, alone, flowPoint, flows } from './chain';
+import { NEW_ATTACK, OFFBEAT, alone, flowPoint, flowsInto } from './chain';
+import { addToSeq } from './comboBook';
 import { STRIKE_BUTTONS, mapStrike } from './strikemap';
 import { Vol, buildVolumes, isDown, limbSide, rangeScale, strikePoint, sweep, sweepVolume, vec3, volRadius, weaponPath, weaponRadius } from './body';
 import { BURST_TICKS, FEINT_DIR, fenceGap, lockTick, pocket, wantsStanceChange } from './move';
@@ -127,9 +128,9 @@ export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emi
       if (a.kind === ActionKind.None) { f.bufferT = 0; begin(f, ActionKind.CheckKick, 4, 0, 22); spendStamina(s, who, 0.004); }
       return;
     }
-    const id = strikeFor(s, who, button, mods);
+    let id = strikeFor(s, who, button, mods);
     if (id === StrikeId.None) { f.bufferT = 0; return; }
-    const load = mods & Btn.Power && !POWER_IS_THE_TECHNIQUE.has(id) ? 1 : 0.5;
+    let load = mods & Btn.Power && !POWER_IS_THE_TECHNIQUE.has(id) ? 1 : 0.5;
     let ok = false, chained = false;
     if (a.kind === ActionKind.None) ok = f.offbeat === 0;
     else if (a.kind === ActionKind.Burst) ok = a.t >= 2 && f.offbeat === 0;
@@ -138,7 +139,8 @@ export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emi
     else if (a.kind === ActionKind.SwitchStance) ok = a.t >= a.startup + 3;
     else if (a.kind === ActionKind.Strike && a.phase === Phase.Recovery) {
       const p = STRIKES[a.strike], since = a.t - a.startup - a.active;
-      if (f.offbeat === 0 && flows(a.seq, id, load === 1, a.power === 1)) { ok = since >= a.recovery * flowPoint(p, STRIKES[id], a.resolved <= HitResult.Miss || a.resolved === HitResult.Slipped, a.combo); chained = ok; }
+      const gives = f.offbeat === 0 ? flowsInto(a.seq, id) : 0;
+      if (gives) { if (gives !== id) { id = gives; load = 0.5; } ok = since >= a.recovery * flowPoint(p, STRIKES[id], a.resolved <= HitResult.Miss || a.resolved === HitResult.Slipped, a.combo); chained = ok; }
       // Nothing that follows from what he has just thrown: the hands come home, he finds his feet, and only then does it start again.
       else if (f.offbeat === 0 && a.recovery - since > NEW_ATTACK && !alone(p) && !alone(STRIKES[id])) { f.offbeat = OFFBEAT; f.next = 0; }
     }

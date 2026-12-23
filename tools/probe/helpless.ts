@@ -1,18 +1,18 @@
 /**
  * Can anybody be held helpless? Every one, two and three blow loop thrown as fast as it goes at a man who only wants to get out of
  * there, in the open and against the fence, for ordinary men and for the most unequal pair the creator allows in one class.
- *   npx tsx tools/probe/helpless.ts [--seed 1] [--n 1500] [--top 12] [--breath]      --breath: the attacker never tires
+ *   npx tsx tools/probe/helpless.ts [--seed 1] [--n 1500] [--top 12] [--breath] [--book]     --book: the combinations of the combo book, over and over. --breath: the attacker never tires
  */
 import { ROSTER } from '../../src/data/roster';
 import { encodeCustom } from '../../src/shared/custom';
 import { StrikeId } from '../../src/shared/ids';
-import { STANDING_STRIKES } from '../../src/sim/combat';
+import { COMBO_BOOK, STANDING_STRIKES } from '../../src/sim/combat';
 import { runBundled } from '../../tests/bundled/run';
 import { giant, small } from './bodies';
 import type { HelplessJob, HelplessReport } from './helplessJob';
 const a = process.argv.slice(2), opt = (n: string, d: string): string => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1]; }, N = +opt('n', '1500'), top = +opt('top', '12'); let x = +opt('seed', '1') * 7919 + 13; const rnd = (): number => { x = (Math.imul(x, 48271) >>> 0) % 0x7fffffff; return x / 0x7fffffff; }, any = <T>(l: readonly T[]): T => l[Math.floor(rnd() * l.length)];
 const odd = [0, 1, 2, 3, 4].map((c) => [encodeCustom(giant(c)), encodeCustom(small(c))] as [string, string]), men: [number | string, number | string][] = [[0, 1], [4, 5], [4, 6], [2, 3], [9, 11], [12, 15], ...odd, ...odd.map(([p, q]) => [q, p] as [string, string])];
-const singles = STANDING_STRIKES.map((s) => [s as number]), jobs: HelplessJob[] = Array.from({ length: N }, (_, i) => ({ f: any(men), seed: i * 31 + 7, beats: i < singles.length * 8 ? singles[i % singles.length] : Array.from({ length: 2 + Math.floor(rnd() * 2) }, () => any(STANDING_STRIKES) as number), load: rnd() < 0.3, answer: Math.floor(rnd() * 5), fence: rnd() < 0.5, breath: a.includes('--breath') }));
+const singles = STANDING_STRIKES.map((s) => [s as number]), jobs: HelplessJob[] = Array.from({ length: N }, (_, i) => ({ f: any(men), seed: i * 31 + 7, beats: a.includes('--book') ? [...any(COMBO_BOOK).steps] : i < singles.length * 8 ? singles[i % singles.length] : Array.from({ length: 2 + Math.floor(rnd() * 2) }, () => any(STANDING_STRIKES) as number), load: rnd() < 0.3, answer: Math.floor(rnd() * 5), fence: rnd() < 0.5, breath: a.includes('--breath') }));
 const out = await runBundled<HelplessJob, HelplessReport>('tools/probe/helplessJob.ts', jobs), name = (q: number | string): string => (typeof q === 'number' ? ROSTER[q].last : odd.some((o) => o[0] === q) ? 'giant' : 'small');
 const say = (title: string, key: (r: HelplessReport) => number, unit: (r: HelplessReport) => string): void => { console.log(title); out.map((r, i) => [key(r), i] as const).sort((p, q) => q[0] - p[0]).slice(0, top).forEach(([, i]) => { const j = jobs[i]; console.log(`  ${unit(out[i]).padEnd(12)} ${j.beats.map((b) => StrikeId[b]).join(', ')}${j.load ? ' (loaded)' : ''}  ${name(j.f[0])} on ${name(j.f[1])}, ${['backs out', 'sideways', 'dashes', 'swings', 'runs'][j.answer]}${j.fence ? ', at the fence' : ''}`); }); };
 for (const [t, w] of [['who covers or gets out', [0, 1, 2]], ['who swings back or just runs', [3, 4]]] as const) { const l = out.filter((_, i) => (w as readonly number[]).includes(jobs[i].answer)), p = (k: (r: HelplessReport) => number, u: number): number => l.map(k).sort((g, h) => g - h)[Math.min(l.length - 1, Math.floor(l.length * u))]; console.log(`somebody ${t}: longest p90 ${p((r) => r.worst, 0.9)} p99 ${p((r) => r.worst, 0.99)} most ${p((r) => r.worst, 1)}, five seconds p90 ${p((r) => r.share, 0.9).toFixed(2)} p99 ${p((r) => r.share, 0.99).toFixed(2)} most ${p((r) => r.share, 1).toFixed(2)}, falls again within 2 s ${l.filter((r) => r.again < 120).length} of ${l.length}`); }

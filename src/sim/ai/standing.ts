@@ -8,7 +8,7 @@ import { CAGE_APOTHEM, secs } from '../../shared/constants';
 import { ROSTER } from '../../data/roster';
 import { limbSide, rangeScale } from '../combat/body';
 import { STRIKES, isLegStrike } from '../combat/strikes';
-import { alone, flows } from '../combat/chain';
+import { alone, flowsInto } from '../combat/chain';
 import { fatigueOf, legDamage } from '../combat/condition';
 import { effective } from '../match/judges';
 import { fenceDistance } from '../cage';
@@ -270,7 +270,7 @@ export class Standing {
     const ready = a.kind === ActionKind.None || (a.kind === ActionKind.Strike && a.phase === Phase.Recovery) || (a.kind === ActionKind.Burst && a.t > 13) || a.kind === ActionKind.Parry;
     if (!ready || this.sent) return out;
     // He knows what goes with what: anything else waits until his hands are home.
-    if (!isEntry(beat) && (me.offbeat > 0 || (a.kind === ActionKind.Strike && !alone(STRIKES[beat]) && !flows(a.seq, beat)))) return out;
+    if (!isEntry(beat) && (me.offbeat > 0 || (a.kind === ActionKind.Strike && !alone(STRIKES[beat]) && !flowsInto(a.seq, beat)))) return out;
     if (isEntry(beat)) {
       if ((me.prevButtons & (Btn.Grapple | Btn.Sub)) !== 0) return out;
       out.b = ENTRY_BITS[beat]; out.mx = beat === Entry.TieUp ? 0 : 100; this.plan.shift(); this.planAt = now; return out;

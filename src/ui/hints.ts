@@ -2,7 +2,7 @@
 import type { MatchState } from '../shared/state';
 import { Btn } from '../shared/input';
 import { ActionKind, Mode, Move } from '../shared/ids';
-import { STRIKES, flows, strikeFor } from '../sim/combat';
+import { STRIKES, buttonsFor, continuations, flowsInto, isFinisher, strikeFor } from '../sim/combat';
 import { shotComing } from '../sim/grapple';
 import type { InputManager } from '../input';
 import { actionForBit, codeLabel, type Action } from '../input';
@@ -27,7 +27,7 @@ export function comboKeys(input: InputManager, bits: number, mx = 0, mz = 0): st
 }
 export const keys = (labels: string[]): HTMLElement => h('span', { class: 'keys' }, labels.map((l, i) => [i > 0 && h('span', { class: 'plus' }, '+'), h('kbd', {}, l)]));
 
-export interface HintRow { label: string; bits: number; mx: number; mz: number; hold: boolean; chance: number; urgent: boolean; /** Cannot be done for a moment yet, or does not follow from what he has just thrown. */ later?: boolean; /** Flows out of the strike he is throwing. */ next?: boolean }
+export interface HintRow { label: string; bits: number; mx: number; mz: number; hold: boolean; chance: number; urgent: boolean; /** Cannot be done for a moment yet, or does not follow from what he has just thrown. */ later?: boolean; /** Flows out of the strike he is throwing. */ next?: boolean; /** The end of a combination that can be had no other way. */ special?: boolean }
 /** The few options worth showing right now. */
 export function hintRows(s: MatchState, me: number, moves: AvailableMove[]): HintRow[] {
   if (s.fighters[me].mode !== Mode.Grappling) return [];
@@ -53,7 +53,9 @@ export function standingRows(s: MatchState, me: number): HintRow[] {
   const row = (label: string, bits: number, x: Partial<HintRow> = {}): HintRow => ({ label, bits, mx: 0, mz: 0, hold: false, chance: -1, urgent: false, ...x });
   // In the middle of a strike the list says what makes a combination of it; behind a broken one nothing does for a moment.
   const busy = f.action.kind === ActionKind.Strike, out = f.offbeat > 0;
-  const hit = (button: number, mods = 0): HintRow => { const id = strikeFor(s, me, button, button | mods), next = busy && !out && flows(f.action.seq, id); return row(STRIKES[id].name, button | mods, { next, later: out || (busy && !next) }); };
+  const hit = (button: number, mods = 0): HintRow => { const id = strikeFor(s, me, button, button | mods), gives = busy && !out ? flowsInto(f.action.seq, id) : 0; return row(STRIKES[gives || id].name, button | mods, { next: gives > 0, special: isFinisher(gives), later: out || (busy && !gives) }); };
+  // What else goes on from here, the special endings first. They stand on top of the list, so that everything below stays where it was.
+  const more = (have: HintRow[]): HintRow[] => (busy && !out ? continuations(f.action.seq).map((c) => row(STRIKES[c.gives].name, buttonsFor(c.step), { next: true, special: isFinisher(c.gives) })).filter((r) => !have.some((q) => q.bits === r.bits)).sort((a, b) => Number(b.special) - Number(a.special)).slice(0, 4) : []);
   if (f.mode === Mode.KnockedDown) return f.downT > 0 || f.body.stun >= 0.62
     ? [row('Cover up', Btn.Guard, { hold: true, urgent: true }), hit(Btn.RearKick)] : [row('Get up', Btn.Disengage, { urgent: true }), row('Cover up', Btn.Guard, { hold: true }), hit(Btn.RearKick)];
   if (f.mode !== Mode.Standing) return [];
@@ -63,7 +65,8 @@ export function standingRows(s: MatchState, me: number): HintRow[] {
   const urgent: HintRow[] = [];
   if (o.action.kind === ActionKind.Shoot) urgent.push(row('Sprawl', Btn.Disengage, { urgent: true }));
   else if (f.body.stun > 0.45) urgent.push(row('Cover up', Btn.Guard, { hold: true, urgent: true }), row('Tie him up', Btn.Grapple, { urgent: true }));
-  return [...urgent, ...(d > FAR ? [near] : []), hit(Btn.LeadPunch), hit(Btn.RearPunch), hit(Btn.LeadPunch, Btn.Mod), hit(Btn.RearKick),
+  const base = [hit(Btn.LeadPunch), hit(Btn.RearPunch), hit(Btn.LeadPunch, Btn.Mod), hit(Btn.RearKick)];
+  return [...urgent, ...(d > FAR ? [near] : []), ...more(base), ...base,
     ...(urgent.length > 1 ? [] : [row('Guard', Btn.Guard, { hold: true })]), row('Double leg', Btn.Body | Btn.Grapple), ...(d < 1.12 && urgent.length < 2 ? [row('Tie him up', Btn.Grapple)] : [])];
 }
 

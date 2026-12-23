@@ -56,6 +56,8 @@ const lab = {
   },
   /** run(), with the camera cut as the app cuts it. */
   runCam(script: any[], local: 0 | 1 = 0): any { const c = cameraFor(s!); if (c !== camMode) mr!.setCamera(camMode = c); return lab.run(script, true, local); },
+  res(): string { const a = s!.fighters[0].action, f = s!.fighters; return [a.resolved, f[0].bufferT, f[0].offbeat, Math.hypot(f[1].x - f[0].x, f[1].z - f[0].z).toFixed(2)].join('/'); },
+  /** Ticks from the start of the first man's strike until it lands. */ startup(): number { return s!.fighters[0].action.startup; },
   edit(fn: string): void { new Function('s', fn)(s); }, camera(m: any): void { mr!.setCamera(m); }, settle(n: number): void { (mr as any).skipDraw = true; for (let i = 0; i < n; i++) mr!.frame({ prev: s!, curr: s!, alpha: 1 }, [], 1 / 30, 0); (mr as any).skipDraw = false; },
   /** One render frame of dt seconds without advancing the sim: replays and camera moves. */
   /** Another picture size, as when the resolution is lowered. */ size(a: number, b: number): void { mr!.resize(a, b, 1); },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMatch, stepMatch } from '../../src/sim';
 import { createCpu } from '../../src/sim/ai';
-import { STANDING_STRIKES, STRIKES } from '../../src/sim/combat/strikes';
+import { FINISHERS, STANDING_STRIKES, STRIKES } from '../../src/sim/combat/strikes';
 import { STRIKE_MAP } from '../../src/sim/combat/strikemap';
 import { cloneState } from '../../src/shared/stateCodec';
 import { ActionKind, Limb, Mode, Pos, StrikeId } from '../../src/shared/ids';
@@ -16,6 +16,7 @@ import { PairPlayer } from '../../src/render/anim/pair';
 import { len, qangle } from '../../src/render/core/q';
 import { nodeClips, nodeRig } from '../../src/render/body/loadNode';
 import { Meter } from '../../tools/assets/measure';
+import { typist } from '../../tools/probe/typist';
 
 const clips = nodeClips(), none: InputFrame = { b: 0, mx: 0, mz: 0 }, rigs = ROSTER.map((_, i) => nodeRig(i));
 function throwOne(who: number, id: StrikeId): { m: Meter; thrown: number } {
@@ -25,7 +26,22 @@ function throwOne(who: number, id: StrikeId): { m: Meter; thrown: number } {
   for (let t = -20; t < d.startup + d.active + d.recovery + 20; t++) { const p = cloneState(s); stepMatch(s, [t >= 0 && t < 2 ? { b: e.button | e.mods, mx: 0, mz: 0 } : none, none]); an.update(p, s, 1, 1 / 60); const a = s.fighters[0].action; if (t < 0) continue; if (a.kind === ActionKind.Strike && a.t === a.startup) { m.r.weapon = an.f[0].weaponError; thrown = a.strike; } m.tick(`t${t}`, 0, (d.limb >= Limb.LeadLeg ? 'shin' : 'farm') + (d.limb === Limb.LeadHand || d.limb === Limb.LeadLeg ? lead : rear)); }
   return { m, thrown };
 }
+/** The end of a combination: typed out in full, measured from the moment the special strike begins. */
+function endOne(who: number, id: StrikeId, at: number): { m: Meter; thrown: number } {
+  const d = STRIKES[id], foe = fightersIn(ROSTER[who].weightClass).find((x) => x !== who)!, s = createMatch({ seed: 5, weightClass: ROSTER[who].weightClass, fighters: [who, foe], rounds: 3, roundSeconds: 300 }), type = typist(id, at); s.fighters[0].z = -0.5; s.fighters[1].z = 0.5;
+  const an = new MatchAnim([rigs[who], rigs[foe]], [who, foe], clips), m = new Meter(an); let thrown = 0, since = -1;
+  const lead = s.fighters[0].stance === 0 ? 'L' : 'R', rear = lead === 'L' ? 'R' : 'L';
+  for (let t = -20; t < 400 && since < d.startup + d.active + d.recovery + 20; t++) { const p = cloneState(s), i = t < 0 ? none : type(s); stepMatch(s, [i ?? none, none]); an.update(p, s, 1, 1 / 60); const a = s.fighters[0].action; const limb = (d.limb >= Limb.LeadLeg ? 'shin' : 'farm') + (d.limb === Limb.LeadHand || d.limb === Limb.LeadLeg ? lead : rear);
+    if (a.strike === id && since < 0) { since = 0; thrown = id; } if (since < 2) { /* he is still being put in place for it */ if (since >= 0) since++; m.tick('', 0, limb); m.r.skateMax = m.r.floor = m.r.popTrunk = m.r.popArm = m.r.popLeg = 0; continue; } since++; if (a.strike === id && a.t === a.startup) m.r.weapon = an.f[0].weaponError; m.tick(`t${t}`, 0, limb); }
+  return { m, thrown };
+}
 describe('animation: strikes through stepMatch', () => {
+  for (const who of [0, 1, 3, 5, 7]) it(`${ROSTER[who].last}: every special ending arrives, in one piece`, () => {
+    for (const id of FINISHERS) for (const at of [0, 1]) {
+      const { m, thrown } = endOne(who, id, at), n = `${StrikeId[id]} ${at}`; expect(thrown, `${n} came`).toBe(id);
+      expect(m.r.weapon, `${n} weapon`).toBeLessThan(0.085); expect(m.r.skateMax, `${n} slide`).toBeLessThan(0.055) /* worst: 5 cm in one tick, Valadão turning over his foot in the side kick */; expect(m.r.floor, `${n} floor`).toBeLessThan(0.045); expect(m.r.popTrunk, `${n} trunk ${m.r.popWhere}`).toBeLessThan(34);
+    }
+  }, 60000);
   for (const who of [0, 1, 2, 3, 4, 5, 6, 7]) it(`${ROSTER[who].last}: weapon on target, feet planted, nothing underground`, () => {
     for (const id of STANDING_STRIKES) {
       if (!STRIKE_MAP.some((x) => x.strike === id || x.close === id || x.far === id)) continue; const { m, thrown } = throwOne(who, id), n = `${StrikeId[id]}${thrown && thrown !== id ? ` (threw ${StrikeId[thrown]})` : ''}`;

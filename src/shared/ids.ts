@@ -43,6 +43,9 @@ export enum StrikeId {
   GnpStraight, GnpHook, GnpHammerfist, GnpElbow, GnpBody, GnpKneeBody,
   // ground, from bottom
   GuardPunch, GuardElbow, Upkick,
+  // only at the end of a combination out of the book (sim/combat/comboBook.ts)
+  GazelleHook, BoloPunch, ShovelHook, FallingOverhand, RisingElbow, LeapingElbow,
+  QuestionMarkKick, SwitchKick, AxeKick, TornadoKick, SideKick, SwitchKnee,
   COUNT,
 }
 export enum Limb { LeadHand = 0, RearHand = 1, LeadLeg = 2, RearLeg = 3 }

@@ -45,14 +45,15 @@ const metHis = (e: SimEvent[], r: HitResult[]): boolean => e.some((x) => x.type 
 const moved = (e: SimEvent[], who: number, move?: Move): boolean => e.some((x) => x.type === 'grapple' && x.who === who && x.outcome === 'success' && (move === undefined || x.move === move));
 
 /** He pressed something that does not follow, and stands there for a moment without a punch. */
-const offRhythm = (s: MatchState): string => (s.fighters[0].offbeat > 0 ? 'That one did not follow, so it broke the combination. Change hands every time, and press each key once.' : '');
+const offRhythm = (s: MatchState): string => (s.fighters[0].offbeat > 0 ? 'That one does not belong to the combination, so it broke your rhythm. Wait for your hands to come back, then start again from the first key.' : '');
 export const LESSONS: readonly Lesson[] = [
   { id: 'striking', title: 'Hands and feet', about: 'Straight punches, hooks, kicks, and why distance decides which one you get.', fighters: [0, 1], steps: [
     { say: 'Walk him down. Moving toward him is always toward him, wherever he is.', keys: [[0, 1]], partner: still, scene: close(2.2), done: (s) => Math.hypot(s.fighters[0].x - s.fighters[1].x, s.fighters[0].z - s.fighters[1].z) < 1.35 },
     { say: 'Land three jabs. It is the fastest thing you have and it costs almost nothing.', keys: [[LP]], partner: still, done: (_s, e, m) => count(m, landed(e, S.Jab), 3) },
     { say: 'Jab, then cross. Press the second as the first lands and the hips carry it.', keys: [[LP], [RP]], partner: still, done: (s, e) => landed(e, S.Cross) && s.fighters[0].action.combo > 0 },
     { say: 'Now three in one go: jab, cross, lead hook. The other hand every time. While you throw, the list marks what flows next.', keys: [[LP], [RP], [M | LP]], partner: still, wrong: offRhythm, done: (s, e) => (landed(e, S.LeadHook) || landed(e, S.LeadElbow)) && s.fighters[0].action.combo > 1 },
-    { say: 'Finish with a leg: jab, cross, low kick. Kicks go behind punches. The same strike twice, or two wild hooks, and you lose your rhythm.', keys: [[LP], [RP], [RK]], partner: still, wrong: offRhythm, done: (s, e) => (landed(e, S.RearLowKick) || landed(e, S.CalfKick)) && s.fighters[0].action.combo > 1 },
+    { say: 'Finish with a leg: jab, cross, low kick. Only real combinations chain. Anything else costs you your rhythm. All of them are under Controls, Combos.', keys: [[LP], [RP], [RK]], partner: still, wrong: offRhythm, done: (s, e) => (landed(e, S.RearLowKick) || landed(e, S.CalfKick)) && s.fighters[0].action.combo > 1 },
+    { say: 'Some combinations end in something special. Jab, lead hook, and the third press comes round as a bolo punch.', keys: [[LP], [M | LP], [RP]], partner: still, wrong: offRhythm, done: (_s, e) => landed(e, S.BoloPunch) },
     { say: 'Bend the arm for a hook. Up close the same keys give you an elbow.', keys: [[M | LP]], partner: still, done: (_s, e) => landed(e, S.LeadHook) || landed(e, S.LeadElbow) },
     { say: 'Go to the body. It empties his lungs and takes his legs in the later rounds.', keys: [[B | RP]], partner: still, done: (_s, e, m) => count(m, e.some((x) => x.type === 'contact' && x.who === 0 && x.region === Region.Body), 2) },
     { say: 'Kick the leg. Two or three are nothing. Ten are a problem.', keys: [[RK]], partner: still, done: (_s, e, m) => count(m, landed(e, S.RearLowKick) || landed(e, S.CalfKick), 2) },

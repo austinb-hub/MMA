@@ -10,6 +10,7 @@ import { BREAK, DECISION, INTRO, READY_BUTTONS, introBeat, roundWork, totals } f
 import type { InputManager } from '../input';
 import type { HintLevel } from '../app/settings';
 import { h, live, styler, toggler } from './dom';
+import { STRIKES, isFinisher, nameOf } from '../sim/combat';
 import { comboKeys, hintRows, keyFor, keys, standingRows, type AvailableMove } from './hints';
 import { condition, conditionNote, type Condition, type Photograph } from './condition';
 import { cornerAdvice } from './advice';
@@ -91,7 +92,7 @@ export class Hud {
   private moment(s: MatchState, i: number): void {
     const f = s.fighters[i], says = this.say[i], a = f.action;
     if (f.mode === Mode.Standing && f.offbeat > 0) { says.text = 'Off rhythm'; says.t = 0.5; }
-    else if (a.kind === ActionKind.Strike && a.combo > 0 && f.mode === Mode.Standing) { says.text = `Combination of ${a.combo + 1}`; says.t = 0.7; }
+    else if (a.kind === ActionKind.Strike && a.combo > 0 && f.mode === Mode.Standing) { says.text = isFinisher(a.strike) ? `${STRIKES[a.strike].name}!` : nameOf(a.seq) || `Combination of ${a.combo + 1}`; says.t = isFinisher(a.strike) ? 1.4 : 0.7; }
   }
   private readonly timing = (events: SimEvent[]): void => { for (const e of events) if (e.type === 'sprawl' && e.who === this.me) { const says = this.say[e.who]; says.text = e.off === 0 ? 'Sprawl in time' : e.off < 0 ? 'Sprawl too early' : 'Sprawl too late'; says.t = 1.6; } };
 
@@ -116,10 +117,10 @@ export class Hud {
     const rows = held ? [] : standingRows(s, this.me), alarm = rows.some((r) => r.urgent || r.next);
     if ((this.hintWait -= dt) > 0 && alarm === this.alarm) return; this.hintWait = held ? 0.1 : 0.25; this.alarm = alarm;
     if (held) rows.push(...hintRows(s, this.me, this.o.moves(s, this.me)));
-    const dev = this.o.input.device, key = `${dev}|${held}|${rows.map((r) => `${r.label}${Math.round(r.chance * 5)}${r.urgent}${r.later}${r.next}`).join('|')}`;
+    const dev = this.o.input.device, key = `${dev}|${held}|${rows.map((r) => `${r.label}${Math.round(r.chance * 5)}${r.urgent}${r.later}${r.next}${r.special}`).join('|')}`;
     if (key === this.hintKey) return; this.hintKey = key;
     this.hintBox.classList.toggle('standing', !held);
-    this.hintBox.replaceChildren(...rows.map((r) => h('div', { class: `hint ${r.urgent ? 'urgent' : ''} ${r.later ? 'later' : ''} ${r.next ? 'next' : ''}` }, keys(comboKeys(this.o.input, r.bits, r.mx, r.mz)), h('span', {}, r.label, r.hold && h('small', {}, 'hold')),
+    this.hintBox.replaceChildren(...rows.map((r) => h('div', { class: `hint ${r.urgent ? 'urgent' : ''} ${r.later ? 'later' : ''} ${r.next ? 'next' : ''} ${r.special ? 'special' : ''}` }, keys(comboKeys(this.o.input, r.bits, r.mx, r.mz)), h('span', {}, r.label, r.hold && h('small', {}, 'hold')),
         r.chance >= 0 && h('span', { class: 'odds', role: 'img', 'aria-label': `${Math.round(r.chance * 100)} percent`, style: `--p:${Math.round(r.chance * 100)}%` }))));
   }
   private alarm = false;

@@ -24,6 +24,8 @@ export interface StrikeSpec {
   /** Shin / forearm direction when the tip is a knee or elbow: where the folded segment points (left-side values). */ fold?: [number, number, number];
   /** Round kicks: share of the leg's turn away from the filmed kick that the pelvis takes on itself (the chest follows with half of it), and how far the leg is rolled about its own length on top (radians, + kneecap turned over). */ tilt?: number; roll?: number;
   /** Follow-through past the target (m) on a miss. */ over?: number;
+  /** A hand that goes round once on its way, like winding up a rope: radius in metres. */ circle?: number;
+  /** Kicks that lie: until late the leg goes for something this much lower than where it lands (m); above 0 it goes over the top and comes down. */ feint?: number;
   /** Ignore the captured trunk (spins with the hands): the body turns as `spin` says and the arm starts folded at the chest. */ free?: boolean;
 }
 /** The moment in each capture at which the blow lands. Shadow boxers are filmed to full stretch, where a limb has already stopped; a blow lands before that, at speed. */
@@ -61,6 +63,19 @@ export const SPECS: Partial<Record<S, StrikeSpec>> = {
   [S.LeadKnee]: { clip: 'frontL', tip: 'knee', pel: [0.1, -0.2, 0], chest: [0, -0.1, 0], support: 0.4, fold: [0.05, -0.75, -0.65], armSwing: [0.26, -0.16, 0.00], over: 0.08 },
   [S.RearKnee]: { clip: 'frontR', tip: 'knee', pel: [0.15, -0.22, 0], chest: [0.05, -0.12, 0], support: 0.5, fold: [0.05, -0.75, -0.65], armSwing: [0.26, -0.28, -0.09], over: 0.1 },
   [S.FlyingKnee]: { clip: 'frontR', tip: 'knee', pel: [0.15, -0.12, 0], chest: [0.05, 0.06, 0], jump: 0.5, dip: 0.1, fold: [0.05, -0.8, -0.6], armSwing: [0.26, -0.24, 0.00], over: 0.1 },
+  // --- the ends of combinations
+  [S.GazelleHook]: { clip: 'leadHook', tip: 'fist', palm: 'in', pel: [-0.18, 0.06, 0], chest: [-0.34, 0.12, 0.08], jump: 0.11, load: 0.5, dip: 0.2, pole: [1, 0.05, -0.1], over: 0.3 },
+  [S.BoloPunch]: { clip: 'rearUpper', tip: 'fist', palm: 'up', pel: [-0.3, -0.04, 0], chest: [-0.24, -0.16, 0.08], rearHeel: 1, rearPivot: 0.85, load: 0.42, dip: 0.12, circle: 0.42, pole: [0.35, -1, -0.3], over: 0.22 },
+  [S.ShovelHook]: { clip: 'leadBody', tip: 'fist', palm: 'up', pel: [0, 0.04, -0.14], chest: [-0.05, 0.02, -0.4], leadHeel: 0.5, leadPivot: 0.6, load: 0.38, dip: 0.2, drop: 0.12, pole: [0.45, -1, -0.5], over: 0.16 },
+  [S.FallingOverhand]: { clip: 'overhand', tip: 'fist', palm: 'chop', pel: [0.12, 0.24, 0.08], chest: [0.2, 0.48, 0.4], jump: 0.15, load: 0.45, dip: 0.14, pole: [0.9, 0.5, -0.2], over: 0.3 },
+  [S.RisingElbow]: { clip: 'rearUpper', tip: 'elbow', pel: [-0.05, -0.08, 0], chest: [0.05, -0.22, 0.06], rearHeel: 1, rearPivot: 0.8, load: 0.32, dip: 0.16, fold: [-0.1, 0.12, -1], over: 0.24 },
+  [S.LeapingElbow]: { clip: 'leadHook', tip: 'elbow', pel: [-0.2, 0.16, 0], chest: [-0.4, 0.42, 0.1], jump: 0.15, load: 0.4, dip: 0.18, fold: [-0.62, 0.1, -0.74], over: 0.25 },
+  [S.QuestionMarkKick]: { clip: 'roundR', tip: 'shin', tilt: 0.5, feint: -0.85, pel: [0, -0.22, 0], chest: [0, -0.38, 0.12], support: 1.95, armSwing: [0.42, -0.44, -0.18], over: 0.4 },
+  [S.SwitchKick]: { clip: 'roundL', tip: 'shin', tilt: 0.42, pel: [0, -0.08, 0], chest: [0, -0.18, 0.08], jump: 0.13, dip: 0.12, support: 1.5, armSwing: [0.46, -0.46, -0.2], over: 0.35 },
+  [S.AxeKick]: { clip: 'frontL', tip: 'heel', feint: 0.95, pel: [0.1, -0.5, 0], chest: [0.05, -0.3, 0], support: 0.7, armSwing: [0.34, -0.3, -0.12], over: 0.3 },
+  [S.TornadoKick]: { clip: 'roundR', tip: 'shin', spin: -4.6, jump: 0.36, dip: 0.14, chest: [0, -0.2, 0.05], support: 0, armSwing: [0.42, -0.2, -0.12], over: 0.5 },
+  [S.SideKick]: { clip: 'sideR', tip: 'heel', pel: [0.35, -0.1, 0], chest: [0.3, -0.2, 0], load: 0.2, dip: 0.08, support: 1.7, armSwing: [0.24, -0.1, -0.04], over: 0.16 },
+  [S.SwitchKnee]: { clip: 'frontL', tip: 'knee', pel: [0.1, -0.14, 0], chest: [0, 0.04, 0], jump: 0.4, dip: 0.16, fold: [0.05, -0.8, -0.6], armSwing: [0.34, -0.24, 0], over: 0.1 },
 };
 /** Clinch and ground strikes ride on the pair pose, so they only need to know what lands and how the arm bends. */
 export const PAIR_SPECS: Partial<Record<S, StrikeSpec>> = {

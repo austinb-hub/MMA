@@ -8,13 +8,14 @@ import { clearAction, stepCondition } from './condition';
 import { effortOf, resolveContact, stepAction, stepHurt, stepInput } from './fight';
 import { separate, stepMovement, stepPosture } from './move';
 
-export { STRIKES, STANDING_STRIKES, isKick, isLegStrike } from './strikes';
-export { STRIKE_MAP, mapStrike } from './strikemap';
+export { FINISHERS, STRIKES, STANDING_STRIKES, isFinisher, isKick, isLegStrike } from './strikes';
+export { STRIKE_MAP, buttonsFor, mapStrike } from './strikemap';
 export { neutralHeadY, neutralHeadForward, rangeScale, strikePoint } from './body';
 export { StrikeOutcome, TUNE, applyStrike, clearAction, fatigueOf, knockDown, legDamage, legGone, mobility, recoverBetweenRounds, resolveStrikeTiming, spendStamina, stepCondition, vision } from './condition';
 export type { StrikeOpts, Timing } from './condition';
 export { strikeFor } from './fight';
-export { COMBO_MOST, flows, isCombination } from './chain';
+export { flowsInto } from './chain';
+export { COMBO_BOOK, continuations, isCombination, nameOf, type BookCombo } from './comboBook';
 export { FEINT_DIR, fenceGap } from './move';
 
 export function createFighterState(def: number, corner: number): FighterState {

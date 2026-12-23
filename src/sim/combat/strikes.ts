@@ -72,6 +72,19 @@ const ROWS: Row[] = [
   [S.GuardPunch, 'Punch from guard', RH, W.Fist, Z.Head,                 11, 3, 13, 3, 0.2, 0.45, 0.8, 0.22, 0.5, 0.25, 0.008, 0.1, 0.1, 0.1, 0.92, 0, 0.3, 0],
   [S.GuardElbow, 'Elbow from guard', RH, W.Elbow, Z.Head,                13, 3, 16, 4, 0.2, 0.35, 0.65, 0.45, 0.4, 0.95, 0.011, 0.15, 0.2, 0.05, 0.92, 0, 0.4, 0],
   [S.Upkick, 'Upkick', RL, W.Heel, Z.Head,                               14, 4, 20, 8, 0.5, 0.95, 1.3, 1, 1, 0.35, 0.02, 0.35, 0, 0.6, 0.85, 0, 0.3, 0],
+  // --- the ends of combinations. Nobody can throw them cold: they are what the strikes before them have wound up. See comboBook.ts.
+  [S.GazelleHook, 'Gazelle hook', LH, W.Fist, Z.Head,                    18, 3, 24, 16, 0.5, 0.9, 1.2, 1.5, 0.95, 0.35, 0.024, 0.6, 0.36, 0.1, 0.92, 0.5, 1.2, 0.2, 'air'],
+  [S.BoloPunch, 'Bolo punch', RH, W.Fist, Z.Head,                        20, 3, 23, 14, 0.4, 0.84, 1.1, 1.5, 0.98, 0.2, 0.024, 0.55, 0.1, 0.5, 0.9, 0.16, 1.1, 0.5],
+  [S.ShovelHook, 'Shovel hook', LH, W.Fist, Z.Body,                      16, 3, 21, 11, 0.38, 0.76, 1.02, 1.4, 0, 0, 0.021, 0.45, 0.2, 0.3, 0.63, 0.14, 1, -0.2],
+  [S.FallingOverhand, 'Falling overhand', RH, W.Fist, Z.Head,            19, 3, 28, 18, 0.55, 1, 1.28, 1.6, 0.95, 0.45, 0.028, 0.72, 0.2, -0.38, 0.95, 0.42, 1.3, 0.95, 'air'],
+  [S.RisingElbow, 'Rising elbow', RH, W.Elbow, Z.Head,                   15, 3, 22, 11, 0.32, 0.68, 0.94, 1.5, 0.9, 0.9, 0.022, 0.48, 0.04, 0.5, 0.9, 0.2, 0.9, 0.5],
+  [S.LeapingElbow, 'Leaping elbow', LH, W.Elbow, Z.Head,                 20, 3, 28, 18, 0.4, 0.86, 1.12, 1.7, 0.85, 1, 0.03, 0.7, 0.24, -0.24, 0.94, 0.45, 1, 0.5, 'air'],
+  [S.QuestionMarkKick, 'Question mark kick', RL, W.Shin, Z.Head,         27, 4, 33, 24, 0.75, 1.14, 1.38, 1.65, 1, 0.45, 0.036, 0.78, 0.5, 0.25, 0.92, 0.18, 1.8, 0.6],
+  [S.SwitchKick, 'Switch kick', LL, W.Shin, Z.Body,                      19, 4, 26, 15, 0.7, 1.18, 1.46, 1.65, 0, 0, 0.026, 0.55, 0.46, 0.15, 0.62, 0.16, 1.5, -0.7],
+  [S.AxeKick, 'Axe kick', LL, W.Heel, Z.Head,                            25, 4, 30, 20, 0.7, 1.06, 1.3, 1.6, 0.95, 0.6, 0.034, 0.72, 0.06, -0.4, 0.95, 0.16, 0.4, -0.5],
+  [S.TornadoKick, 'Tornado kick', RL, W.Shin, Z.Head,                    29, 5, 38, 28, 0.8, 1.18, 1.44, 2, 1, 0.5, 0.044, 0.88, 0.5, 0.2, 0.92, 0.35, 5.6, 0.2, 'spin'],
+  [S.SideKick, 'Side kick', RL, W.Heel, Z.Body,                          20, 4, 28, 18, 0.8, 1.3, 1.58, 1.5, 0, 0, 0.028, 0.6, 0, 0.12, 0.62, 0.3, 1.6, 0.2],
+  [S.SwitchKnee, 'Flying switch knee', LL, W.Knee, Z.Head,               22, 5, 32, 22, 0.42, 0.88, 1.16, 1.75, 1, 0.6, 0.042, 0.82, 0, 0.5, 0.92, 0.8, 0.8, -0.3, 'air'],
 ];
 
 const none: StrikeDef = {
@@ -91,5 +104,8 @@ export const STRIKES: readonly StrikeDef[] = table;
 export const STANDING_STRIKES: readonly S[] = ROWS.map((r) => r[0]).filter((id) => id >= S.Jab && id <= S.FlyingKnee);
 export const isLegStrike = (d: StrikeDef): boolean => d.limb >= LL;
 export const isKick = (d: StrikeDef): boolean => d.limb >= LL && d.weapon !== W.Knee;
+/** Strikes that only a combination ends in. */
+export const FINISHERS: readonly S[] = ROWS.map((r) => r[0]).filter((id) => id > S.Upkick);
+export const isFinisher = (id: number): boolean => id > S.Upkick;
 export const isGroundStrike = (id: number): boolean => id >= S.GnpStraight && id <= S.Upkick;
 export const isClinchStrike = (id: number): boolean => id >= S.ClinchKneeBody && id <= S.ClinchFootStomp;

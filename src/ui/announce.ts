@@ -16,6 +16,8 @@ const BLOW: Partial<Record<S, string>> = {
   [S.ClinchKneeBody]: 'a knee to the body', [S.ClinchKneeHead]: 'a knee in the clinch', [S.ClinchKneeThigh]: 'knees to the leg', [S.ClinchElbow]: 'an elbow in the clinch', [S.ClinchHook]: 'a hook in the clinch', [S.ClinchUppercut]: 'an uppercut in the clinch', [S.ClinchFootStomp]: 'foot stomps',
   [S.GnpStraight]: 'punches on the ground', [S.GnpHook]: 'punches on the ground', [S.GnpHammerfist]: 'hammerfists', [S.GnpElbow]: 'elbows on the ground', [S.GnpBody]: 'body punches on the ground', [S.GnpKneeBody]: 'knees on the ground',
   [S.GuardPunch]: 'punches from the guard', [S.GuardElbow]: 'elbows from the guard', [S.Upkick]: 'an upkick',
+  [S.GazelleHook]: 'a leaping L hook', [S.BoloPunch]: 'a bolo punch', [S.ShovelHook]: 'a shovel hook to the liver', [S.FallingOverhand]: 'a falling overhand', [S.RisingElbow]: 'a rising elbow', [S.LeapingElbow]: 'a leaping elbow',
+  [S.QuestionMarkKick]: 'a question mark kick', [S.SwitchKick]: 'a switch kick to the body', [S.AxeKick]: 'an axe kick', [S.TornadoKick]: 'a tornado kick', [S.SideKick]: 'a side kick', [S.SwitchKnee]: 'a flying switch knee',
 };
 export function blowName(strike: number, stance: number): string {
   const right = stance === Stance.Orthodox;
