@@ -90,7 +90,7 @@ export class MatchAnim {
       for (let n = 0; n < 8; n++) for (const q of body) { if (!q) continue; const ex = q.b[0] - q.a[0], ez = q.b[2] - q.a[2], l = ex * ex + ez * ez, u = l > 1e-8 ? Math.max(0, Math.min(1, ((x - q.a[0]) * ex + (z - q.a[2]) * ez) / l)) : 0, dx = x - q.a[0] - ex * u, dz = z - q.a[2] - ez * u, d = Math.hypot(dx, dz) || 1e-3, r = q.r + 0.31 * this.f[i].rig.k; if (d < r) { x += (dx / d) * (r - d) * 0.7; z += (dz / d) * (r - d) * 0.7; } }
       tx = x - v.x; tz = z - v.z; const m = by.shoulders; this.face2[i] = Math.atan2((m.a[0] + m.b[0]) / 2 - x, (m.a[2] + m.b[2]) / 2 - z);
     }
-    const ex = tx - a[0], ez = tz - a[2], e = Math.hypot(ex, ez), step = Math.min(e, 1.6 * dt, e * 9 * dt + 0.0005); if (e > 1e-6) { a[0] += (ex / e) * step; a[2] += (ez / e) * step; } if (!this.started) a[0] = a[2] = 0; this.besides(i);
+    if (f.action.kind === ActionKind.Strike && STRIKES[f.action.strike].limb >= Limb.LeadLeg && f.action.t > 2) { tx = a[0]; tz = a[2]; } /* on one leg nobody walks round anybody */ const ex = tx - a[0], ez = tz - a[2], e = Math.hypot(ex, ez), step = Math.min(e, 1.6 * dt, e * 9 * dt + 0.0005); if (e > 1e-6) { a[0] += (ex / e) * step; a[2] += (ez / e) * step; } if (!this.started) a[0] = a[2] = 0; this.besides(i);
   }
   /**
    * Both men as bodies. Everything above says what each wants to do; here his weight has its say, the blow that has just landed goes
