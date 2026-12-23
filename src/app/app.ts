@@ -469,7 +469,7 @@ export class App {
     void this.connect(s, (l) => l.join(code, this.settings.name || 'Red corner'), () => this.openRoom(code));
   }
   /** The room is gone. Says why, with a way back in. */
-  private outside(text: string, code: string): void { this.closeRoom(); const s = waitScreen('', '', () => this.title()); this.show(s); s.error(text, code ? () => this.openRoom(code) : undefined, () => this.enterCode()); }
+  private outside(text: string, code: string): void { this.closeRoom(); const s = waitScreen('', '', () => this.title()); this.show(s); s.error(text, () => (code ? this.openRoom(code) : this.friend()), () => this.enterCode(), code ? undefined : 'Open a new room'); }
   /** Times in a row that this page was newer than the one it wanted to join. */
   private knocks = 0;
   private async connect(s: WaitScreen, how: (l: LobbyClient) => Promise<LobbyView>, retry: () => void): Promise<void> {

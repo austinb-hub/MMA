@@ -179,7 +179,8 @@ export class Hud {
     const st = this.session.status;
     if (!st.online) return;
     const bad = st.opponent !== 'ok' || st.self !== 'ok' || st.lossPct > 5 || st.rttMs > 180;
-    this.netText(st.self === 'reconnecting' ? 'Reconnecting' : `${Math.round(st.rttMs / 10) * 10} ms${st.lossPct >= 2 ? `, ${Math.round(st.lossPct)}% lost` : ''}${bad && st.opponent === 'unstable' ? ', opponent unstable' : ''}`);
+    // How fast the line is says nothing while nobody is at the other end of it, or before it has been measured.
+    this.netText(st.self === 'reconnecting' ? 'Reconnecting' : st.opponent === 'gone' || st.rttMs <= 0 ? '' : `${Math.round(st.rttMs / 10) * 10} ms${st.lossPct >= 2 ? `, ${Math.round(st.lossPct)}% lost` : ''}${bad && st.opponent === 'unstable' ? ', opponent unstable' : ''}`);
     this.net.classList.toggle('bad', bad);
     const n = Math.ceil(st.graceSeconds), c = Math.ceil(st.countdownSeconds ?? 0);
     const text = st.self === 'reconnecting' ? ['Your connection dropped', 'Trying to get back in. The fight is paused.'] : st.opponent === 'gone' ? ['Your opponent lost connection', `The fight is paused. They have ${n} seconds to come back, or you win.`]
