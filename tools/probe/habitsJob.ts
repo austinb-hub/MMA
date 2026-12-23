@@ -15,7 +15,7 @@ const WAY: Record<number, Way> = { [HitResult.Miss]: Way.Short, [HitResult.Clean
 export function run(j: HabitJob): HabitReport {
   if (DRILLS[j.habit]) return drill(j);
   const w = j.seed & 1, F: [number, number] = w ? [j.cpu, j.me] : [j.me, j.cpu], s = createMatch({ seed: j.seed, weightClass: ROSTER[j.me].weightClass, fighters: F, rounds: j.rounds, roundSeconds: j.secs });
-  const h = HABITS[j.habit], man = person(h, HANDS[j.hand], j.seed * 7 + 1), cpu = createCpu((1 - w) as 0 | 1, j.level as Level, j.seed * 5 + 2), me = s.fighters[w], him = s.fighters[1 - w], is = h.is ?? (() => true);
+  const h = HABITS[j.habit], man = person(h, HANDS[j.hand], j.seed * 7 + 1), cpu = createCpu((1 - w) as 0 | 1, j.level as Level, j.seed * 5 + 2), me = s.fighters[w], him = s.fighters[1 - w], is = (b: number): boolean => b < 31 + 1 && (h.is?.(b) ?? true);
   const tries: Try[] = [], given: number[] = [], taken: number[] = []; let open: Try | null = null, until = 0, dg = 0, dt = 0, tick = 0, lastT = -1, kind = 0, shot = 0, tds = 0, watch: Try | null = null;
   while (s.phase !== MatchPhase.Over && s.phase !== MatchPhase.Decision && s.phase !== MatchPhase.Stopped) {
     const m = Math.floor(tick / 3600), i = [w ? cpu.think(s) : man(s, 0), w ? man(s, 1) : cpu.think(s)] as const;

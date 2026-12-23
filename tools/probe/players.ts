@@ -11,11 +11,12 @@ import { ROSTER } from '../../src/data/roster';
 import { ENTRY_BITS, Entry, isEntry, pressFor, type Beat } from '../../src/sim/ai/combos';
 
 export type Player = (s: MatchState, me: number) => InputFrame;
-export interface Hand { delay: number; rest: readonly [number, number]; err: number; cover: number; /** covers up after his own attack */ home: number; /** breath he wants before starting one */ breath: number }
+export interface Hand { delay: number; rest: readonly [number, number]; err: number; cover: number; /** covers up after his own attack */ home: number; /** breath he wants before starting one */ breath: number; /** answers each strike with the right thing instead of just covering, and steps out after his own */ school?: boolean }
 export const HANDS: Record<string, Hand> = {
   slow: { delay: 24, rest: [55, 170], err: 0.16, cover: 0.15, home: 0.15, breath: 0.25 },
   quick: { delay: 18, rest: [20, 85], err: 0.09, cover: 0.45, home: 0.5, breath: 0.4 },
   good: { delay: 14, rest: [15, 65], err: 0.045, cover: 0.75, home: 0.9, breath: 0.55 },
+  expert: { delay: 13, rest: [25, 90], err: 0.03, cover: 0.85, home: 1, breath: 0.6, school: true },
 };
 type R = () => number;
 const rng = (seed: number): R => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -52,7 +53,7 @@ export const LEFT_ALONE = { b: 0, mx: 0, mz: 0 } as const;
 
 export function person(h: Habit, hand: Hand, seed: number): Player {
   const r = rng(seed), past: { kind: number; strike: number; t: number; phase: number; mode: number }[] = [], c = (v: number): number => Math.max(-127, Math.min(127, Math.round(v)));
-  let plan: Beat[] = [], since = 0, rest = 60, want = 1.75, side = 0, feet = 0, cover = 0, noise = 0, tap = 0, was = 0, answered = -1;
+  let plan: Beat[] = [], since = 0, rest = 60, want = 1.75, side = 0, feet = 0, cover = 0, lift = 0, down = 0, noise = 0, tap = 0, /** ticks a press can still turn into a strike */ out4 = 0, was = 0, answered = -1;
   return (s, me) => {
     const f = s.fighters[me], o = s.fighters[1 - me], a = f.action, d = Math.hypot(o.x - f.x, o.z - f.z), def = ROSTER[f.def], out: InputFrame = { b: 0, mx: 0, mz: 0 };
     past.push({ kind: o.action.kind, strike: o.action.strike, t: o.action.t, phase: o.action.phase, mode: o.mode }); if (past.length > 40) past.shift();
@@ -62,26 +63,26 @@ export function person(h: Habit, hand: Hand, seed: number): Player {
     if (f.mode !== Mode.Standing) return out;
     if (o.mode === Mode.KnockedDown) return { b: d < 1 && s.tick % 9 === 0 ? Btn.RearPunch : 0, mx: d > 0.7 ? 127 : 0, mz: 0 };
     if (o.mode === Mode.GettingUp) { rest = 20; return { b: 0, mx: d < 1.2 ? -80 : 0, mz: 0 }; }
-    if (--feet <= 0) { feet = 30 + r() * 70; want = (h.walk ? 1.0 : 1.55) + r() * (h.walk ? 0.25 : 0.4); side = h.circle ?? (r() < 0.4 ? 0 : r() < 0.5 ? 1 : -1); noise = (r() * 2 - 1) * hand.err; }
+    if (--feet <= 0) { feet = 30 + r() * 70; want = (h.walk ? 1.0 : hand.school ? 1.8 : 1.55) + r() * (h.walk ? 0.25 : 0.4); side = h.circle ?? (r() < 0.4 ? 0 : r() < 0.5 ? 1 : -1); noise = (r() * 2 - 1) * hand.err; }
     // --- covers when he has seen it coming, as often as he does
-    if (seen.kind === ActionKind.Strike && seen.phase === Phase.Startup && d < 1.8 && answered !== s.tick - seen.t) { if (Math.abs(answered - (s.tick - seen.t)) > 3 && r() < hand.cover) cover = 26; answered = s.tick - seen.t; }
-    if (cover > 0) cover--;
+    if (seen.kind === ActionKind.Strike && seen.phase === Phase.Startup && d < 1.8 && answered !== s.tick - seen.t) { if (Math.abs(answered - (s.tick - seen.t)) > 3 && r() < hand.cover) { cover = 26; const z = STRIKES[seen.strike].zone; down = hand.school && z === 1 ? 1 : 0; if (hand.school && z === 2) { cover = 0; lift = Math.max(1, o.action.startup - seen.t - hand.delay - 12); } } answered = s.tick - seen.t; }
+    if (cover > 0) cover--; if (lift > 0 && --lift === 0 && a.kind === ActionKind.None) return { b: Btn.Guard | Btn.LeadKick, mx: 0, mz: 0 };
     if (!plan.length && --rest <= 0 && f.stamina > Math.min(hand.breath, f.staminaMax * 0.8)) { plan = h.next(r, s).slice(); since = 0; }
-    const guard = h.shell && !plan.length ? Btn.Guard : cover > 0 && !(a.kind === ActionKind.Strike && a.phase !== Phase.Recovery) ? Btn.Guard : 0;
+    const guard = h.shell && !plan.length ? Btn.Guard : cover > 0 && !(a.kind === ActionKind.Strike && a.phase !== Phase.Recovery) ? Btn.Guard | (down ? Btn.Body : 0) : hand.school && !plan.length && d < 1.6 ? Btn.Guard : 0;
     if (plan.length) {
       const b = plan[0], leg = !isEntry(b) && isLegStrike(STRIKES[b]), k = isEntry(b) ? 1 : rangeScale(def, leg), sc = d / k, q = isEntry(b) ? 1.4 : STRIKES[b].bestRange + STRIKES[b].step * 0.6 + noise;
       if (++since > 150) { plan = []; rest = 20; return out; }
       // A press took: it is out there, on to the next one.
-      if (a.kind === ActionKind.Strike && a.t <= 1 && was !== a.t && !isEntry(b) && tap > 0) { was = a.t; plan.shift(); tap = 0; since = 0; if (!plan.length) { rest = hand.rest[0] + r() * (hand.rest[1] - hand.rest[0]); if (r() < hand.home) cover = 55; } return out; }
+      if (a.kind === ActionKind.Strike && a.t <= 1 && was !== a.t && !isEntry(b) && out4 > 0) { was = a.t; plan.shift(); tap = 0; out4 = 0; since = 0; if (!plan.length) { rest = hand.rest[0] + r() * (hand.rest[1] - hand.rest[0]); if (r() < hand.home) cover = 55; } return out; }
       was = a.kind === ActionKind.Strike ? a.t : 99;
       const min = isEntry(b) ? 0 : STRIKES[b].minRange;
       out.mx = c((sc - q) * 700 + (h.walk ? 80 : 0)); if (sc > q + 0.09) { out.b = guard && sc > q + 0.3 ? guard : 0; out.mz = c(side * 35); return out; }
       if (sc < min * 0.9) { out.mx = -110; }
-      if (tap > 0) { tap--; return out; }
+      if (out4 > 0) out4--; if (tap > 0) { tap--; return out; }
       if (a.kind === ActionKind.None || a.phase === Phase.Recovery || a.kind === ActionKind.Burst) {
         if (isEntry(b)) { out.b = ENTRY_BITS[b]; out.mx = 100; plan.shift(); rest = hand.rest[0] + r() * (hand.rest[1] - hand.rest[0]) + 30; return out; }
         const bits = pressFor(b, sc, false); if (!bits) { out.mx = sc > q ? 110 : -110; return out; }
-        out.b = bits; tap = 5; return out;
+        out.b = bits; tap = 5; out4 = 16; return out;
       }
       return out;
     }

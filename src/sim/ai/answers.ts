@@ -17,6 +17,8 @@ export interface Reaction {
   kind: Kind; known: number;
   /** Begun before there was anything to see. */
   guess: boolean;
+  /** A parry or a catch: worth something only if the hands were not up already. */
+  tap: boolean;
 }
 interface Option { b: number; mx: number; mz: number; /** ticks before contact */ lead: number; /** and after */ hold: number; w: number; /** makes him pay */ sharp: boolean }
 const G = Btn.Guard, B = Btn.Body, H = Btn.Head, X = Btn.Burst;
@@ -27,10 +29,10 @@ const G = Btn.Guard, B = Btn.Body, H = Btn.Head, X = Btn.Burst;
  */
 export function answer(kind: Kind, f: FighterDef, now: number, lands: number, known: number, nerve: number, room: number, side: number, dice: Dice): Reaction | null {
   const a = f.attr, left = lands - now, head = a.headMovement * 0.01, block = a.blocking * 0.01, feet = a.footwork * 0.01, list: Option[] = [];
-  const put = (b: number, mx: number, mz: number, lead: number, hold: number, w: number, sharp = false): void => { if (left >= lead - 3 && w > 0) list.push({ b, mx, mz, lead, hold, w, sharp }); };
+  const put = (b: number, mx: number, mz: number, lead: number, hold: number, w: number, sharp = false, least = lead - 3): void => { if (left >= least && w > 0) list.push({ b, mx, mz, lead, hold, w, sharp }); };
   // Slips and parries belong to people who know what is coming; everyone else covers.
   const sharp = (0.35 + 0.9 * known) * (0.4 + 0.8 * nerve), z = dice.chance(0.5) ? 127 : -127;
-  const cover = (low = false): void => put(low ? G | B : G, 0, 0, Math.min(left, 14), 7, 1.1 * block), parry = (): void => put(G, 0, 0, 3, 2, 1.1 * sharp * block, true), caught = (): void => put(G | B, 0, 0, 5, 3, 1.3 * sharp * block, true);
+  const cover = (low = false): void => put(low ? G | B : G, 0, 0, Math.min(left, 14), Math.round(7 - 5 * known), 1.1 * block), parry = (): void => put(G, 0, 0, 3, 2, 1.1 * sharp * block, true), caught = (): void => put(G | B, 0, 0, 5, 3, 1.3 * sharp * block, true);
   const slip = (w: number, r = z): void => put(H, 0, r, 7, 5, w * sharp * head, true), duck = (w: number): void => put(H, 127, 0, 10, 5, w * sharp * head, true), pull = (w: number): void => put(H, -127, 0, 13, 4, w * sharp * head * (room > 0.5 ? 1 : 0.2), true);
   const back = (w: number): void => put(0, -127, side * 40, Math.max(12, Math.min(left, 24)), 3, w * feet * (room > 0.9 ? 1 : 0.1)), dash = (w: number, mx: number, mz: number): void => put(X, mx, mz, Math.min(left, 17), 0, w * feet * (0.3 + 0.7 * known) * (room > 0.9 || mx === 0 ? 1 : 0));
   switch (kind) {
@@ -39,20 +41,20 @@ export function answer(kind: Kind, f: FighterDef, now: number, lands: number, kn
     case Kind.Hook: duck(1.1); pull(0.8); cover(); break;
     case Kind.Upper: pull(1.3); slip(0.5, 127); back(0.9); break;
     case Kind.Over: pull(1); duck(0.9); cover(); back(0.6); break;
-    case Kind.BodyPunch: cover(true); back(0.35); break;
-    case Kind.Low: put(G | Btn.LeadKick, 0, 0, 14, -12, 1.2 + 1.4 * known, true); back(0.75 * (1 - 0.6 * known)); break;
+    case Kind.BodyPunch: cover(true); back(0.5 + 0.5 * known); dash(0.5 * known, -127, side * 70); break;
+    case Kind.Low: put(G | Btn.LeadKick, 0, 0, 14, -12, 1.2 + 1.4 * known, true, 4); back(0.75 * (1 - 0.6 * known)); break;
     case Kind.BodyKick: caught(); cover(true); back(0.5); break;
     case Kind.HeadKick: cover(); pull(0.8); duck(0.6); back(0.5); break;
-    case Kind.Teep: caught(); put(G | Btn.LeadKick, 0, 0, 14, -12, 0.35); dash(0.5, 0, side * 127); break;
+    case Kind.Teep: caught(); put(G | Btn.LeadKick, 0, 0, 14, -12, 0.35, false, 4); dash(0.5, 0, side * 127); break;
     case Kind.Elbow: duck(1); pull(0.8); cover(); break;
     case Kind.Knee: cover(true); dash(0.7, -127, side * 60); break;
     case Kind.Shot: put(Btn.Disengage, 0, 0, 9, -7, 1.4, true); put(G | B, -90, 0, 14, 4, 0.5); break;
     default: put(0, -127, side * 90, 12, 4, 1); put(X, -90, side * 127, 9, -7, 0.5 * feet);
   }
-  if (!list.length) { if (kind === Kind.Jab || kind === Kind.Straight || kind === Kind.Hook || kind === Kind.Over || kind === Kind.HeadKick || kind === Kind.Elbow) return { at: now, until: lands + 6, b: G, mx: 0, mz: 0, counter: false, kind, known, guess: false }; return null; }
+  if (!list.length) { if (kind === Kind.Jab || kind === Kind.Straight || kind === Kind.Hook || kind === Kind.Over || kind === Kind.HeadKick || kind === Kind.Elbow) return { at: now, until: lands + 6, b: G, mx: 0, mz: 0, counter: false, kind, known, guess: false, tap: false }; return null; }
   const o = list[dice.pick(list.map((q) => q.w))], err = (1 - nerve) * (1 - 0.6 * known) * 4;
   const at = Math.max(now, Math.round(lands - o.lead + dice.range(-err, err)));
-  return { at, until: Math.max(at + 2, lands + o.hold), b: o.b, mx: o.mx, mz: o.mz, counter: o.sharp || dice.chance(0.5), kind, known, guess: false };
+  return { at, until: Math.max(at + 2, lands + o.hold), b: o.b, mx: o.mx, mz: o.mz, counter: o.sharp || dice.chance(0.5), kind, known, guess: false, tap: o.sharp && (o.b & G) !== 0 && (o.b & Btn.LeadKick) === 0 };
 }
 
 /** What goes back, by what was just made to fail. */

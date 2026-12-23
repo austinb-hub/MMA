@@ -124,6 +124,8 @@ export class Opponent {
   private note(kind: Kind, start: number, lands: number, v: Sight, me: FighterState): void {
     const tied = this.last >= 0 && start - this.lands < CHAIN && start > this.began, d = hypot2(v.x - me.x, v.z - me.z);
     this.startup[kind] += (lands - start - this.startup[kind]) * 0.3;
+    // What he would have said a moment ago, had he been asked what comes after the last one.
+    if (tied) { const w = this.trust(this.last); let b = 0; for (let c = 1; c < K; c++) if (this.share(this.last, c) > this.share(this.last, b)) b = c; this.wasTop = b; this.wasP = w * this.share(this.last, b); }
     if (tied) { this.add(this.last, kind); const l = this.last * K + kind, g = start - this.began; this.lag[l] = this.lag[l] ? this.lag[l] + (g - this.lag[l]) * 0.35 : g; }
     else {
       this.add(OPEN, kind);
