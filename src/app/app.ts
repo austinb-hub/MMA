@@ -386,8 +386,8 @@ export class App {
       const inner = (title: string, kids: HTMLElement[]): void => { box.replaceChildren(h('h1', {}, title), h('div', { class: 'stack' }, kids)); box.querySelector<HTMLElement>('button')?.focus(); };
       const box = h('div', { class: 'box' }), online = session.status.online;
       const sub = (make: (back: () => void) => Screen): void => {
-        const s = make(() => { s.dispose?.(); s.el.remove(); this.pauseEl = over; menu(); });
-        el.append(s.el); this.pauseEl = s.el; focusFirst(s.el);
+        const s = make(() => { s.dispose?.(); s.el.remove(); over.inert = false; this.pauseEl = over; menu(); });
+        over.inert = true; el.append(s.el); this.pauseEl = s.el; focusFirst(s.el);
       };
       const menu = (): void => inner(online ? 'The fight is still on' : 'Paused', [
         button(online ? 'Back to the fight' : 'Resume', resume, { class: 'main', data: { back: 1 } }),
