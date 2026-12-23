@@ -19,7 +19,7 @@ const wins = (r: HabitReport[]): number => r.reduce((x, q) => x + q.won, 0) / r.
 /** Feeds a model the strikes of a man who throws `list` over and over from where he stands. */
 function shown(o: Opponent, s: MatchState, list: StrikeId[]): void {
   const f = s.fighters[1];
-  for (const id of list) { for (let t = 1; t < 90; t++) { s.tick++; const on = t < 50; o.observe(s, { tick: s.tick - 14, x: f.x, z: f.z, vx: 0, vz: 0, yaw: f.yaw, stance: 0, mode: 0, modeT: 0, kind: on ? ActionKind.Strike : 0, strike: on ? id : 0, phase: !on ? 0 : t < 24 ? Phase.Startup : t < 27 ? Phase.Active : Phase.Recovery, t: on ? t : 0, startup: 24, resolved: t < 27 ? -1 : HitResult.Clean, dir: 0, guard: 0, headMove: 0, hy: 0, hurt: 0, tired: 0, legs: 0, body: 0, pos: 0, move: 0, mover: 0, mt: 0, mdur: 0, sub: 0, subStage: 0, ax: 0, ay: 0, dx: 0, dy: 0 }); } }
+  for (const id of list) { for (let t = 1; t < 90; t++) { s.tick++; const on = t < 50; o.observe(s, { tick: s.tick - 14, x: f.x, z: f.z, vx: 0, vz: 0, yaw: f.yaw, stance: 0, mode: 0, modeT: 0, kind: on ? ActionKind.Strike : 0, strike: on ? id : 0, phase: !on ? 0 : t < 24 ? Phase.Startup : t < 27 ? Phase.Active : Phase.Recovery, t: on ? t : 0, startup: 24, resolved: t < 27 ? -1 : HitResult.Clean, dir: 0, guard: 0, headMove: 0, hy: 0, hurt: 0, tired: 0, open: 0, worn: 0, legs: 0, body: 0, pos: 0, move: 0, mover: 0, mt: 0, mdur: 0, sub: 0, subStage: 0, ax: 0, ay: 0, dx: 0, dy: 0 }); } }
 }
 
 describe('CPU learns the person in front of it', () => {

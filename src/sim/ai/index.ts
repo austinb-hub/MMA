@@ -5,10 +5,10 @@
 import type { InputFrame } from '../../shared/input';
 import { Btn } from '../../shared/input';
 import type { MatchState } from '../../shared/state';
-import { MatchPhase, Mode, Region } from '../../shared/ids';
+import { ActionKind, MatchPhase, Mode, Region } from '../../shared/ids';
 import { hypot2 } from '../../shared/math';
 import { ROSTER } from '../../data/roster';
-import { Dice, Senses } from './senses';
+import { Dice, Senses, type Sight } from './senses';
 import { Standing } from './standing';
 import { Ground } from './ground';
 import { Opponent, insights, type Insight, type Learned } from './model';
@@ -70,7 +70,7 @@ function tonight(k: Skill, dice: Dice): Skill {
 
 export function createCpu(who: 0 | 1, level: Level, seed: number, learned?: Learned | null): Cpu {
   const dice = new Dice(seed ^ Math.imul(who + 1, 0x9e3779b1)), k = tonight(SKILLS[level], dice), senses = new Senses(who, k.delay), opp = new Opponent(who, k.learn, learned);
-  let standing: Standing | null = null, ground: Ground | null = null, mode = -1, phase = -1;
+  let leaving = 0, exit = 1; let standing: Standing | null = null, ground: Ground | null = null, mode = -1, phase = -1;
   const out = (b: number, mx = 0, mz = 0): InputFrame => ({ b, mx, mz });
   return {
     remember: () => opp.remember(), insight: () => insights(opp),
@@ -90,9 +90,17 @@ export function createCpu(who: 0 | 1, level: Level, seed: number, learned?: Lear
       if (me.mode === Mode.Grappling) return ground.step(s, seen);
       if (me.mode === Mode.KnockedDown) return down(s);
       if (me.mode !== Mode.Standing) return out(0);
-      return standing.think(s, seen, news);
+      return spare(s, seen, standing.think(s, seen, news));
     },
   };
+  /** Arms that have taken too much are no place to hide: whoever knows it leaves before they come down, or while they are down. */
+  function spare(s: MatchState, seen: Sight, f: InputFrame): InputFrame {
+    const me = s.fighters[who], near = hypot2(seen.x - me.x, seen.z - me.z) < 1.7, limit = 0.95 - 0.27 * k.reads;
+    if (k.reads > 0 && leaving === 0 && near && (me.guardOut > 0 || (f.b & Btn.Guard) !== 0 && me.guardWear > limit)) { leaving = 40; exit = dice.chance(0.5) ? 1 : -1; }
+    if (leaving === 0) return f; leaving--;
+    if (!near || me.action.kind !== ActionKind.None || (f.b & ~(Btn.Guard | Btn.Body)) !== 0) return f;
+    return out(leaving === 38 && me.stamina > 0.25 ? Btn.Burst : 0, -127, exit * 80);
+  }
   /** On the canvas with him still standing: cover, kick him off, get up when the legs come back. */
   function down(s: MatchState): InputFrame {
     const me = s.fighters[who], o = senses.ago(k.delay), st = ROSTER[me.def].style, dist = hypot2(o.x - me.x, o.z - me.z);

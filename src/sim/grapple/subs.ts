@@ -38,7 +38,7 @@ export function subAdvantage(s: MatchState, who: number, sub: number, ease: numb
   // skill opens the door; past a point more of it cannot make a man who answers correctly tap, nor a clumsy one hopeless
   const gap = (atk - def) / ST.attrSpan; let v = SUB_DEFS[sub].ease + ease + gap / (1 + ST.attrBend * Math.abs(gap));
   v += (g.control - 0.5) * 0.45 * (top ? 1 : -1);
-  v += (fatigueOf(op) - fatigueOf(me)) * 0.4;
+  v += (fatigueOf(op) - fatigueOf(me)) * 0.4 + clamp((me.stamina - op.stamina) * 0.3, -0.2, 0.2);
   v += op.body.stun * 0.5 - me.body.stun * 0.3;
   // striking, posting or passing leaves an arm or the neck behind
   if (op.action.kind !== 0 && op.action.strike !== 0) v += 0.28;
@@ -52,7 +52,7 @@ export function startSub(s: MatchState, who: number, e: SubEntry, bonus: number,
   u.ax = 0; u.ay = 0; u.dx = 0; u.dy = 0; u.danger = 0; u.still = 0; u.cdA = 20; u.cdD = 0;
   s.grapple.edge = subAdvantage(s, who, e.sub, e.ease) + bonus + (rand(s) - 0.5) * 2 * ST.roll;
   s.fighters[who].stats.subAttempts++;
-  tire(s, who, 0.016);
+  tire(s, who, 0.04);
   emit({ type: 'sub', tick: s.tick, who, sub: e.sub, stage: SubStage.Setup, outcome: 'attempt' });
 }
 export function lockSub(s: MatchState, tightness: number, emit: Emit): void {
@@ -72,7 +72,7 @@ export function stepSub(s: MatchState, inputs: readonly [InputFrame, InputFrame]
   const g = s.grapple, u = g.sub, A = u.attacker, D = 1 - A, a = s.fighters[A], d = s.fighters[D], ia = inputs[A], id = inputs[D], def = SUB_DEFS[u.id];
   const aa = attrOf(s, A), ad = attrOf(s, D);
   const fresh = id.b & ~d.prevButtons, commit = (fresh & (Btn.Sub | Btn.Burst)) !== 0 && u.cdD === 0;
-  const guard = held(id, Btn.Guard);
+  const guard = held(id, Btn.Guard) && d.guardOut === 0;
   u.t++; if (u.cdA > 0) u.cdA--; if (u.cdD > 0) u.cdD--;
   const cmd = g.cmd[A];
   if (cmd !== 0 && cmdFam(cmd) === Fam.D) { g.cmd[A] = 0; return SubResult.LetGo; }
@@ -110,10 +110,10 @@ export function stepSub(s: MatchState, inputs: readonly [InputFrame, InputFrame]
   const squeeze = held(ia, Btn.Sub), set = u.still >= ST.set, spent = a.stamina < 0.06;
   if (squeeze && set && !covered) {
     u.tightness += ST.tighten * qa * clamp01((gap - ST.cover) / 0.6 + 0.25) * clamp(0.85 + g.edge * 0.35, 0.45, 1.25) * (spent ? 0.45 : 1);
-    tire(s, A, def.burn);
+    tire(s, A, def.burn * 1.6);
   } else if (squeeze) { // straining against a defended grip: this is how arms blow up
     u.tightness -= set ? ST.strain : ST.loosen * 0.5;
-    tire(s, A, def.burn * (set ? 2.2 : 1.2));
+    tire(s, A, def.burn * (set ? 3 : 1.8));
   } else u.tightness -= u.still > 110 ? ST.loosen * 5 : ST.loosen; // resting on it is letting it go
   if (covered) {
     u.defense += ST.escape * def.slip * qd * (guard ? 1.3 : 1) * clamp(1 - g.edge * 0.4, 0.5, 1.5);

@@ -186,7 +186,7 @@ const handsHome = (f: FighterState): boolean => { const a = f.action; return a.p
 function stepGuard(s: MatchState, who: number, inp: InputFrame): void {
   const f = s.fighters[who], a = f.action.kind;
   const can = f.mode === Mode.KnockedDown || (f.mode === Mode.Standing && (a === ActionKind.None || a === ActionKind.HitReact || a === ActionKind.Stunned || a === ActionKind.Burst || a === ActionKind.CheckKick || a === ActionKind.Parry || (a === ActionKind.Stumble && f.action.t > 12) || (a === ActionKind.Strike && handsHome(f))));
-  if (!(inp.b & Btn.Guard) || !can) { f.guard = Guard.None; f.guardT = 0; return; }
+  if (!(inp.b & Btn.Guard) || !can || f.guardOut > 0) { f.guard = Guard.None; f.guardT = 0; return; }
   const kind = inp.b & Btn.Body ? Guard.Low : Guard.High;
   if (f.guard === Guard.None) {
     const fresh = (f.prevButtons & Btn.Guard) === 0 && f.guardCd === 0;
@@ -290,7 +290,7 @@ function coverage(s: MatchState, victim: number, d: StrikeDef, zone: number, sid
     // Hands that are home still get in the way a little; hands that are punching do not.
     // One hand is out, the other should be on the chin; the one that is out comes back during the recovery.
     const busy = a.kind === ActionKind.Stunned || a.kind === ActionKind.Stumble || a.kind === ActionKind.Shoot || a.kind === ActionKind.SwitchStance;
-    c = busy ? 0.03 : zone === Zone.Head ? 0.08 + 0.2 * dv.style.handHeight : 0.12;
+    c = busy || v.guardOut > 0 ? 0.03 : zone === Zone.Head ? 0.08 + 0.2 * dv.style.handHeight : 0.12;
     if (a.kind === ActionKind.Strike) c *= a.phase === Phase.Recovery ? 0.45 + 0.55 * clamp01((a.t - a.startup - a.active) / Math.max(1, a.recovery)) : 0.45;
   }
   if (v.guard !== Guard.None) {

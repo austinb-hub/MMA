@@ -18,7 +18,7 @@ import { fenceDistance } from '../cage';
 import type { Edge } from './graph';
 import { Dir, Fam, MOVE_DEFS, POSITIONS, activeEdge, autoEdge, edgesFrom, findEdge, isGuard } from './graph';
 import { cmdAlt, cmdBurst, cmdDir, cmdFam, cmdRight, readCommand, stickDir } from './scheme';
-import { GT, advantage, attrOf, exposed, roleOf, tire } from './contest';
+import { GT, advantage, attrOf, exposed, labour, roleOf, tire } from './contest';
 import { BROKEN, advanceFrame, cageFrame, driveFrame, moveRoots, rootTarget } from './bodies';
 import { ready, stepStrikes } from './strikes';
 import { SubResult, clearSub, lockSub, startSub, stepSub } from './subs';
@@ -105,6 +105,8 @@ export function tryEnterGrapple(s: MatchState, who: number, entry: GrappleEntry,
   if (entry === 'tieUp') g.edge = Math.max(g.edge, 0.15);
   return true;
 }
+/** Guard, and arms that still do as they are told. */
+const covers = (s: MatchState, i: number, inp: InputFrame): boolean => held(inp, Btn.Guard) && s.fighters[i].guardOut === 0;
 function resetPair(g: GrappleState): void {
   g.move = 0; g.mover = 0; g.to = 0; g.toTop = 0; g.toSide = 0; g.mt = 0; g.mdur = 0; g.contest = 0; g.success = -1;
   g.control = 0; g.posture = 0; g.pressure = 0; g.fence = 0; g.stall = 0; g.clinchT = 0; g.edge = 0; g.burst = 0; g.entry = 0; g.driveV = 0; g.hold = 0;
@@ -121,7 +123,7 @@ export function stepGrapple(s: MatchState, inputs: readonly [InputFrame, InputFr
     const f = s.fighters[i], inp = inputs[i], c = readCommand(inp, f.prevButtons);
     if (g.cd[i] > 0) g.cd[i]--;
     if (c !== 0) { g.cmd[i] = c; g.cmdT[i] = BUFFER_TICKS; } else if (g.cmdT[i] > 0 && --g.cmdT[i] === 0) g.cmd[i] = 0;
-    const gd = held(inp, Btn.Guard) ? (held(inp, Btn.Body) ? Guard.Low : Guard.High) : Guard.None;
+    const gd = covers(s, i, inp) ? (held(inp, Btn.Body) ? Guard.Low : Guard.High) : Guard.None;
     f.guardT = gd === f.guard ? f.guardT + 1 : 0; f.guard = gd;
     if (gd !== Guard.None && f.guardT > 18) g.unanswered[i] = 0;
     f.balance = Math.min(1, f.balance + 0.004);
@@ -147,8 +149,9 @@ export function stepGrapple(s: MatchState, inputs: readonly [InputFrame, InputFr
   for (let i = 0; i < 2; i++) {
     const top = g.top === i, moving = g.move !== M.None || g.sub.id !== Sub.None || s.fighters[i].action.kind !== 0;
     // Being underneath is tiring, and heavier people are heavier.
-    const under = !top && !p.standing && !p.neutral ? 0.25 + 0.3 * g.pressure * WEIGHT_CLASSES[s.weightClass].weight * p.dominance : 0.2;
-    stepCondition(s, i, moving ? 0.6 : held(inputs[i], Btn.Guard) ? under + 0.06 : under);
+    // On the canvas nobody rests: carrying a man, or being a man who has to hold one down, eats most of what the lungs bring in.
+    const under = p.standing ? 0.2 : top || p.neutral ? 0.35 : 0.42 + 0.28 * g.pressure * WEIGHT_CLASSES[s.weightClass].weight * p.dominance;
+    stepCondition(s, i, moving ? (p.standing ? 0.6 : 0.82) : held(inputs[i], Btn.Guard) ? under + 0.06 : under);
   }
 }
 /** The fight is over or someone is out: hold the picture, let the bodies finish arriving. */
@@ -171,7 +174,7 @@ function mayStrike(s: MatchState, i: number): boolean {
 // ================================================================================================ settled
 function settled(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit: Emit): void {
   const g = s.grapple, p = POSITIONS[g.pos], T = g.top, B = 1 - T, it = inputs[T], ib = inputs[B], at = attrOf(s, T), ab = attrOf(s, B);
-  const tGuard = held(it, Btn.Guard) ? 1 : 0, bGuard = held(ib, Btn.Guard) ? 1 : 0;
+  const tGuard = covers(s, T, it) ? 1 : 0, bGuard = covers(s, B, ib) ? 1 : 0;
   const tx = it.mx / 127, bx = ib.mx / 127;
   const ft = fatigueOf(s.fighters[T]), fb = fatigueOf(s.fighters[B]);
   if (p.standing) {
@@ -280,7 +283,7 @@ function beginMove(s: MatchState, e: Edge, who: number, burst: boolean, side: nu
   g.mdur = Math.max(8, Math.round(d.dur * wc.grappleTime * (1 + 0.3 * fatigueOf(f)) * (burst ? GT.burstTime : 1)));
   g.contest = clamp(0.12 + edge * 0.35, -0.2, 0.6);
   g.driveV = 0; g.unanswered[who] = 0; { const a = f.action; if (e.to !== P.None && POSITIONS[g.pos].standing && !POSITIONS[e.to].standing && a.kind === ActionKind.Strike && STRIKES[a.strike].limb >= Limb.LeadLeg) smother(s, who); } // nobody knees a man while he throws his own legs back or goes down with him
-  tire(s, who, d.cost * (burst ? GT.burstCost : 1));
+  tire(s, who, labour(e) * (burst ? GT.burstCost : 1));
   emit({ type: 'grapple', tick: s.tick, who, move: e.move, from: g.pos, to: e.to, outcome: 'start' });
 }
 /**
@@ -296,7 +299,7 @@ function contest(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
   const free = e.move === M.LetUp;
   if (stickDir(inputs[who]) === e.dir) target += GT.effort;
   if (!free) {
-    const guard = held(inputs[op], Btn.Guard), sd = stickDir(inputs[op]);
+    const guard = covers(s, op, inputs[op]), sd = stickDir(inputs[op]);
     const skill = 0.8 + 0.4 * clamp01((attrOf(s, op)[POSITIONS[g.pos].standing ? 'takedownDefense' : g.top === op ? 'topControl' : 'guardWork'] - 40) / 60);
     const shape = (1 - 0.45 * fatigueOf(s.fighters[op])) * (s.fighters[op].body.stunTicks > 0 ? 0.5 : 1) * skill;
     if (guard) {
@@ -361,7 +364,7 @@ function commit(s: MatchState, e: Edge, emit: Emit): void {
     return;
   }
   const same = e.to === from, now = POSITIONS[e.to];
-  g.pos = e.to; g.top = g.toTop; g.side = g.toSide; g.t = 0; g.move = M.None; g.success = -1; g.entry = 0; g.mt = 0; g.burst = 0;
+  g.pos = e.to; g.top = g.toTop; g.side = g.toSide; if (!same || now.limit > 0) g.t = 0; g.move = M.None; g.success = -1; g.entry = 0; g.mt = 0; g.burst = 0;
   if (same) {
     const top = g.top === who;
     if (e.move === M.PostureUp) { g.pressure = 0.05; g.posture = clamp(g.posture - 0.15, -1, 1); }
@@ -407,7 +410,9 @@ function fail(s: MatchState, e: Edge, emit: Emit): void {
   const g = s.grapple, who = g.mover, op = 1 - who, entry = g.entry === 1, burst = g.burst === 1;
   emit({ type: 'grapple', tick: s.tick, who, move: e.move, from: g.pos, to: e.to, outcome: 'fail' });
   g.move = M.None; g.mt = 0; g.success = -1; g.entry = 0; g.burst = 0;
-  g.cd[who] = burst ? 46 : 28; g.cd[op] = 0;
+  tire(s, who, labour(e) * GT.failed);
+  // On the canvas a man on top who tried and failed is out of position for as long as it takes to settle again.
+  g.cd[who] = !POSITIONS[g.pos].standing && g.top === who ? (burst ? 72 : 54) : burst ? 46 : 28; g.cd[op] = 0;
   g.triedN[who] = g.tried[who] === e.move ? Math.min(4, g.triedN[who] + 1) : 1; g.tried[who] = e.move;
   if (entry) {
     if (e.move === M.ShootDouble || (e.move === M.ShootSingle && g.pos === P.SingleLegShot)) {
@@ -455,7 +460,8 @@ function subTick(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
   if (r === SubResult.Going || r === SubResult.Finished) return;
   const row = subEntry(g.pos, role, id);
   clearSub(s);
-  g.cd[A] = r === SubResult.LetGo ? 12 : 48; g.cd[D] = 4;
+  g.cd[A] = r === SubResult.LetGo ? 24 : 72; g.cd[D] = 4;
+  if (r === SubResult.Escaped) tire(s, A, 0.03);
   if (r === SubResult.Escaped) {
     emit({ type: 'sub', tick: s.tick, who: A, sub: id, stage: setup ? SubStage.Setup : SubStage.Locked, outcome: 'escaped' });
     g.control = clamp01(g.control + (g.top === A ? -0.16 : 0.1));

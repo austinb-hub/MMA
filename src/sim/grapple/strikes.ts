@@ -117,7 +117,7 @@ function land(s: MatchState, who: number, emit: Emit): StrikeOutcome {
     if (g.pos === P.BodyLock && !top) boost *= 0.75;
   } else if (top) {
     boost = LEVERAGE[g.pos] * lerp(1.22, 0.62, g.pressure) * (0.62 + at.gnp * 0.0055);
-    def += Math.max(0, g.posture) * 0.12;
+    if (v.guardOut === 0) def += Math.max(0, g.posture) * 0.12;
   } else boost = 0.75 + at.guardWork * 0.003 + (0.5 - g.pressure) * 0.3;
   // forearms across the hips smother a knee as well as a guard does, and a man standing tall is hard to reach with one
   if (a.strike === S.ClinchKneeHead) def = clamp01(def + 0.18 + 0.3 * Math.max(0, g.posture + 0.6));
