@@ -78,7 +78,7 @@ export const LESSONS: readonly Lesson[] = [
     { say: 'From the clinch, trip him. Up or down picks the side.', keys: [[GR, 0, 1]], partner: still, scene: (s) => putInPosition(s, Pos.BodyLock, 0), done: (s) => s.grapple.pos !== 0 && !POSITIONS[s.grapple.pos].standing && s.grapple.top === 0 },
     { say: 'Your turn to defend. When he shoots, throw your hips back.', keys: [[D], [GR, -1]], partner: (s) => { const d = Math.hypot(s.fighters[0].x - s.fighters[1].x, s.fighters[0].z - s.fighters[1].z); return { b: s.phaseT % 150 === 60 && d < 1.7 ? B | GR : 0, mx: d > 1.35 ? 80 : 0, mz: 0 }; }, scene: close(0.72), done: (s) => s.grapple.pos === Pos.SprawlPos },
   ] },
-  { id: 'ground', title: 'On the floor', about: 'Passing, punching, making space and getting back up.', fighters: [6, 7], steps: [
+  { id: 'ground', title: 'On the floor', about: 'Passing, punching, making space and getting back up.', fighters: [6, 4], steps: [
     { say: 'You are in his guard. Work a knee through to half guard.', keys: [[GR, 1]], partner: still, scene: (s) => putInPosition(s, Pos.FullGuard, 0), done: (s) => s.grapple.pos === Pos.HalfGuard && s.grapple.move === 0 },
     { say: 'Keep passing until you have side control or mount.', keys: [[GR, 1], [GR, 0, 1]], partner: still, scene: (s) => putInPosition(s, Pos.HalfGuard, 0), done: (s) => s.grapple.top === 0 && s.grapple.move === 0 && [Pos.SideControl, Pos.Mount, Pos.KneeOnBelly].includes(s.grapple.pos) },
     { say: 'Posture up by leaning back, then punch. Room makes it hurt, and gives him room to move.', keys: [[0, -1], [RP]], partner: still, scene: (s) => putInPosition(s, Pos.Mount, 0), done: (_s, e, m) => count(m, e.some((x) => x.type === 'contact' && x.who === 0), 4) },

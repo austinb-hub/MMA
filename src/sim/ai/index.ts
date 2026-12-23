@@ -26,8 +26,12 @@ export interface Skill {
   /** Longest combination. */
   combo: number;
   pace: number;
+  /** Strikes a minute he means to throw in a two-minute round, whatever the other man does. Longer rounds are paced. */
+  busy: number;
   /** Error when judging distance, metres. */
   range: number;
+  /** 0..1 how readily he puts everything into one, starting or answering, and how hard he goes after a hurt man. */
+  heavy: number;
   feint: number; punish: number;
   /** 0..1 quality of grappling decisions. */
   grapple: number;
@@ -41,10 +45,10 @@ export interface Skill {
   best: number;
 }
 export const SKILLS: readonly Skill[] = [
-  { delay: 24, defend: 0.08, timing: 0, combo: 2, pace: 0.27, range: 0.16, feint: 0, punish: 0.08, grapple: 0.08, reads: 0, learn: 0.12, fooled: 0.5, best: 0.4 },
-  { delay: 20, defend: 0.32, timing: 0.2, combo: 2, pace: 0.63, range: 0.09, feint: 0.03, punish: 0.42, grapple: 0.35, reads: 0.3, learn: 0.8, fooled: 0.8, best: 0.8 },
-  { delay: 14, defend: 0.75, timing: 0.5, combo: 3, pace: 0.9, range: 0.05, feint: 0.06, punish: 0.68, grapple: 0.7, reads: 0.65, learn: 0.8, fooled: 0.9, best: 0.84 },
-  { delay: 12, defend: 0.84, timing: 0.8, combo: 4, pace: 0.93, range: 0.02, feint: 0.1, punish: 0.8, grapple: 0.95, reads: 1, learn: 1, fooled: 0.85, best: 0.92 },
+  { delay: 24, defend: 0.08, timing: 0, combo: 2, pace: 0.27, busy: 37, heavy: 0, range: 0.16, feint: 0, punish: 0.08, grapple: 0.08, reads: 0, learn: 0.12, fooled: 0.5, best: 0.4 },
+  { delay: 20, defend: 0.26, timing: 0.2, combo: 2, pace: 0.63, busy: 35, heavy: 0.15, range: 0.09, feint: 0.03, punish: 0.22, grapple: 0.35, reads: 0.3, learn: 0.8, fooled: 0.8, best: 0.77 },
+  { delay: 14, defend: 0.44, timing: 0.5, combo: 3, pace: 0.77, busy: 33, heavy: 0.35, range: 0.05, feint: 0.06, punish: 0.45, grapple: 0.7, reads: 0.65, learn: 0.85, fooled: 0.9, best: 0.87 },
+  { delay: 12, defend: 0.6, timing: 0.8, combo: 4, pace: 0.86, busy: 33, heavy: 0.7, range: 0.02, feint: 0.1, punish: 0.57, grapple: 0.95, reads: 1, learn: 1, fooled: 0.85, best: 0.92 },
 ];
 export interface Cpu {
   think(s: MatchState): InputFrame;
