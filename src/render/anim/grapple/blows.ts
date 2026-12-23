@@ -81,6 +81,7 @@ const stepped = (opp: BodySolver, v: FView, across: (c: WorldCapsule) => number)
 interface Trail { /** how the trunk is turned for the socket of this limb, rotation vector in the world, and how it should be */ give: Vec; want: Vec; w: number; p: Vec; from: Vec; strike: number; t: number; /** how far his trunk has gone along with it, metres */ lean: number; /** and how far the other man's body lets it */ room: number; at: Spot; /** the solver's memory of it at the end of last frame */ mem: { at: Vec; palm: Quat; known: boolean } }
 const trail = (): Trail => ({ give: v3(), want: v3(), w: 0, p: v3(), from: v3(), strike: 0, t: 0, lean: 0, room: 9, at: PLACES[Zone.Head][0], mem: { at: v3(), palm: q4(), known: false } });
 /** Fastest the trunk turns for that, radians a tick, and leans, metres a tick. */ const TWIST = 0.06, LEAN = 0.028;
+/** Height of hips from which a knee comes forward, metres. */ const KNEEL = 0.46;
 const SD = v3(), SF = v3(), SG = v3(), SW = v3(), KN = v3(), KX = v3(), QS: Quat = q4();
 /**
  * What the socket of the hitting limb cannot do, the trunk does: how far the limb would have to be brought back (joints.ts would do that at the end, and take the
@@ -113,6 +114,9 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
     if (elbow) return around(T, opp, tr.at, root, RADIUS[b.tip], l.a, ahead0, thick, side); skinAt(T, opp, tr.at, root, RADIUS[b.tip], side); if (leg || tr.at.cap !== 'head') return T;
     const far = len(vsub(C, T, root)), least = L * 0.58, r = far - least, arm = least + (r + Math.sqrt(r * r + 0.0036)) / 2; return r > 0.12 ? T : around(T, opp, tr.at, root, RADIUS[b.tip], arm, ahead0, 0, side); // a head at his own shoulder is hit round the side: a fist cannot be thrown at what is nearer than a bent arm
   }; spot(); vsub(D, T, root); norm(D);
+  if (leg && floor && b.fold && cock > 0) { // flat on his belly no knee comes forward: his hips go up behind him first, his chest stays where it leans
+    vset(A, 0, 1, 0); qrot(A, g.pelvisQ, A); vset(C, 0, 0, 1); qrot(C, g.pelvisQ, C); const rise = Math.max(0, KNEEL * R.k - g.pelvis[1]) * smooth(0.2, 0.7, dot(D, A)) * smooth(0, -0.4, C[1]) * smooth(0, 0.8, cock);
+    if (rise > 0.004) { g.pelvis[1] += rise; vset(C, 0, 1, 0); cross(C, C, A); if (norm(C) > 0.2) { qaxis(Q, C[0], C[1], C[2], Math.atan2(rise, 0.5 * R.k)); qmul(g.chestQ, Q, g.chestQ); qaxis(Q, C[0], C[1], C[2], 0.6 * Math.atan2(rise, 0.5 * R.k)); qmul(g.pelvisQ, Q, g.pelvisQ); } S0.trunk(g); spot(); vsub(D, T, root); norm(D); } }
   vset(A, 0, 1, 0); qrot(A, up, A); qaxis(Q, A[0], A[1], A[2], -e * (b.turn * c - 0.22 * Math.sign(b.turn || 1) * cock * (1 - c))); qmul(g.chestQ, Q, g.chestQ);
   cross(A, vset(C, 0, 1, 0), D); if (!floor || Math.abs(D[1]) > 0.97) { vset(A, 1, 0, 0); qrot(A, g.chestQ, A); } if (norm(A) > 0.1) { qaxis(Q, A[0], A[1], A[2], b.drop * c - 0.1 * cock * (1 - c) * (b.drop > 0 ? 1 : 0)); qmul(g.chestQ, Q, g.chestQ); }
   S0.trunk(g); clear(); this.home(f, dt, limb); const local = (o: Vec, p: Vec): void => { vsub(o, p, root); qrotInv(o, base, vcopy(X, o)); };
