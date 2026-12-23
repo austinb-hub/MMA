@@ -5,7 +5,7 @@
  */
 import { ActionKind, Limb, StrikeId as S, Zone } from '../../../shared/ids';
 import { STRIKES } from '../../../sim/combat/strikes';
-import { type Quat, type Vec, cross, dot, len, mix, norm, perp, q4, qarc, qaxis, qmul, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../../core/q';
+import { type Quat, type Vec, cross, dot, len, mix, norm, perp, q4, qarc, qaxis, qexp, qlog, qmul, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../../core/q';
 import type { FView, FighterAnim } from '../fighter';
 import { CURL, FL, L_QW, THUMB, lo } from '../goals';
 import { R2D, socket } from '../anatomy';
@@ -76,25 +76,26 @@ const FEET: Spot[] = ['footL', 'footR'].map((cap) => ({ cap, u: 0.55 }));
 /** Whichever foot is under the point the simulation aims at. */
 const stepped = (opp: BodySolver, v: FView): Spot => { const far = (q: Spot): number => { const c = opp.caps.by[q.cap]; return Math.hypot((c.a[0] + c.b[0]) / 2 - v.tx, (c.a[2] + c.b[2]) / 2 - v.tz); }; return far(FEET[0]) <= far(FEET[1]) ? FEET[0] : FEET[1]; };
 /** Where a limb that has been hitting is on its way back from, in his chest or hip frame. */
-interface Trail { w: number; p: Vec; from: Vec; strike: number; t: number; at: Spot; /** the solver's memory of it at the end of last frame */ mem: { at: Vec; palm: Quat; known: boolean } }
-const trail = (): Trail => ({ w: 0, p: v3(), from: v3(), strike: 0, t: 0, at: PLACES[Zone.Head][0], mem: { at: v3(), palm: q4(), known: false } });
-const ID: Quat = q4(), SD = v3(), SF = v3(), SG = v3(), SW = v3(), KN = v3(), KX = v3(), QS: Quat = q4();
+interface Trail { /** how the trunk is turned for the socket of this limb, rotation vector in the world, and how it should be */ give: Vec; want: Vec; w: number; p: Vec; from: Vec; strike: number; t: number; at: Spot; /** the solver's memory of it at the end of last frame */ mem: { at: Vec; palm: Quat; known: boolean } }
+const trail = (): Trail => ({ give: v3(), want: v3(), w: 0, p: v3(), from: v3(), strike: 0, t: 0, at: PLACES[Zone.Head][0], mem: { at: v3(), palm: q4(), known: false } });
+/** Fastest the trunk turns for that, radians a tick. */ const TWIST = 0.06;
+const SD = v3(), SF = v3(), SG = v3(), SW = v3(), KN = v3(), KX = v3(), QS: Quat = q4();
 /**
- * What the socket of the hitting limb cannot do, the trunk does: how far the limb as it has just been solved would have to be brought back
- * (joints.ts would do that at the end, and take the blow off its target), as a turn of the trunk in the world. False when it is fine as it is.
+ * What the socket of the hitting limb cannot do, the trunk does: how far the limb would have to be brought back (joints.ts would do that at the end, and take the
+ * blow off its target), as a turn of the trunk in the world. `up`: where an elbow or a knee is going to point; else the limb as it has just been solved.
  */
-function carry(o: Quat, S0: BodySolver, limb: number, base: Quat): boolean {
-  const s = limb & 1, arm = limb < FL, l = arm ? S0.rig.arm[s] : S0.rig.leg[s], P = S0.pose; vsub(SD, P.P[l.mid], P.P[l.root]); norm(SD); vsub(SG, P.P[l.end], P.P[l.mid]); norm(SG); const bend = Math.acos(Math.max(-1, Math.min(1, dot(SD, SG)))) * R2D; vcopy(SF, SG); if (perp(SF, SD) < 0.02) return false;
+function carry(o: Quat, S0: BodySolver, limb: number, base: Quat, up?: Vec): boolean {
+  const s = limb & 1, arm = limb < FL, l = arm ? S0.rig.arm[s] : S0.rig.leg[s], P = S0.pose; vsub(SD, P.P[l.mid], P.P[l.root]); norm(SD); vsub(SG, P.P[l.end], P.P[l.mid]); norm(SG); const bend = Math.acos(Math.max(-1, Math.min(1, dot(SD, SG)))) * R2D; if (up) vcopy(SD, up); vcopy(SF, SG); if (perp(SF, SD) < 0.02) return false;
   qrotInv(SG, base, SD); qrotInv(SF, base, SF); vcopy(SW, SG); if (!socket(arm, SG, SF, s ? -1 : 1, bend, 1)) return false; if (dot(SG, SW) > 0.99999) return false; qrot(SG, base, SG); qarc(QS, SG, SD); o.set(QS); return true;
 }
 /** One man's blows. Remembers only where each limb really is, so that a combination starts from there and not from the grip. */
 export class Blows {
   private readonly tr = [trail(), trail(), trail(), trail()];
-  forget(): void { for (const t of this.tr) { t.w = 0; t.strike = 0; t.mem.known = false; } }
+  forget(): void { for (const t of this.tr) { t.w = 0; t.strike = 0; t.give.fill(0); t.mem.known = false; } }
   private keep(f: FighterAnim): void { for (let l = 0; l < 4; l++) if (this.tr[l].w > 0) f.solver.remember(l, this.tr[l].mem); }
   /** Limbs that are not (or no longer) hitting go home by the same road, over a fifth of a second. Before the pair is solved. */
   private home(f: FighterAnim, dt: number, except: number): boolean {
-    let any = false; const P = f.solver.pose, R = f.rig; for (let l = 0; l < 4; l++) { const t = this.tr[l]; if (l === except || t.w <= 0) continue; t.strike = 0; t.w = Math.max(0, t.w - dt * 5); if (t.w <= 0) { t.mem.known = false; continue; } any = true; f.solver.recall(l, t.mem); const root = P.P[l < 2 ? R.arm[l].root : R.leg[l - 2].root], g = f.g; vadd(X, qrot(X, l < 2 ? g.chestQ : g.pelvisQ, t.p), root); vcopy(C, X); swing(g.pos[l], vcopy(H, g.pos[l]), C, root, smooth(0, 1, t.w), ahead(VIA, l, l < 2 ? g.chestQ : g.pelvisQ)); if (l > 1 && g.pos[l][1] < 0.07) g.pos[l][1] = 0.07; }
+    let any = false; const P = f.solver.pose, R = f.rig; for (let l = 0; l < 4; l++) { const t = this.tr[l]; if (l === except || t.w <= 0) continue; t.strike = 0; t.w = Math.max(0, t.w - dt * 5); if (t.w <= 0) { t.mem.known = false; t.give.fill(0); t.want.fill(0); continue; } any = true; f.solver.recall(l, t.mem); const root = P.P[l < 2 ? R.arm[l].root : R.leg[l - 2].root], g = f.g; vadd(X, qrot(X, l < 2 ? g.chestQ : g.pelvisQ, t.p), root); vcopy(C, X); swing(g.pos[l], vcopy(H, g.pos[l]), C, root, smooth(0, 1, t.w), ahead(VIA, l, l < 2 ? g.chestQ : g.pelvisQ)); if (l > 1 && g.pos[l][1] < 0.07) g.pos[l][1] = 0.07; }
     return any;
   }
 /** Puts the blow on top of the pair pose that is already in f.g and on f.solver. Returns false when nothing is being thrown. */
@@ -113,7 +114,8 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
   if (fresh) { if (tr.w > 0) vcopy(tr.from, tr.p); else local(tr.from, g.pos[limb]); } tr.strike = a.strike; tr.t = v.t;
   if (tau < 0) { qrot(H, base, tr.from); vadd(H, H, root); } else vcopy(H, g.pos[limb]); vcopy(K, g.pole[limb]); const keep = 1 - cock;
   g.d[lo(limb) + L_QW] *= keep; if (!leg) { g.d[CURL + s] = mix(g.d[CURL + s], 1, cock); g.d[THUMB + s] = mix(g.d[THUMB + s], 1, cock); }
-  if (!fresh || tr.w > 0) S0.recall(limb, tr.mem); let lean = 0, tilt = 0; const end = P.P[l.end], hand = v3(), eased = v3(); let ease = false, given = 0;
+  if (!fresh || tr.w > 0) S0.recall(limb, tr.mem); let lean = 0, tilt = 0; const end = P.P[l.end], hand = v3(), eased = v3(); let ease = false; { // the trunk is heavy: it goes round behind the blow by a few degrees a tick
+    const m = tr.give, w = tr.want; if (fresh) w.fill(0); let l = 0; for (let i = 0; i < 3; i++) { X[i] = w[i] - m[i]; l += X[i] * X[i]; } l = Math.sqrt(l); const k = l > TWIST ? TWIST / l : 1; for (let i = 0; i < 3; i++) m[i] += X[i] * k; if (len(m) > 1e-3) { qexp(Q, m); if (leg) qmul(g.pelvisQ, Q, g.pelvisQ); qmul(g.chestQ, Q, g.chestQ); S0.trunk(g); clear(); } }
   for (let it = 0, last = c > 0.02 ? 5 : 1; it <= last; it++) {
     spot(); vsub(D, T, root); const far = norm(D);
     // what cannot be reached with the limb is reached with the body
@@ -131,11 +133,11 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
     S0.loose[limb] = true; S0.through = tau < 0.35 && cock > 0.25 ? limb : -1; if (leg) S0.plant[s] = false; S0.limbs(g, opp.caps); let bent = false;
     if (c > 0.02) { // a socket that has run out: first the elbow or knee swings round the line to the target, then the trunk turns with the limb
       vcopy(KX, end); if (!b.fold && S0.relieve(l, limb, KX, leg ? 0.36 : 0.3)) { S0.kneeOf(KN, KX, limb); vcopy(eased, KN); ease = bent = true; }
-      if (given < 0.6 && carry(Q, S0, limb, P.W[leg ? R.id.hips : R.id.upper])) { const w = 2 * Math.acos(Math.min(1, Math.abs(Q[3]))), k = Math.min(1, (0.6 - given) / Math.max(1e-4, w)) * c; if (w > 0.004) { given += w * k; qslerp(Q, ID, Q, k); if (leg) qmul(g.pelvisQ, Q, g.pelvisQ); qmul(g.chestQ, Q, g.chestQ); S0.trunk(g); clear(); bent = true; } }
       if (bent && it === last) S0.limbs(g, opp.caps);
     }
     tipOf(A, b, S0, s); vsub(C, T, A); f.weaponError = len(C); if (it && !bent && f.weaponError < 0.004) break;
   }
+  { const w = tr.want; vcopy(X, tr.give); w.fill(0); vsub(D, T, root); norm(D); if (c > 0.02 && carry(Q, S0, limb, P.W[leg ? R.id.hips : R.id.upper], b.fold ? D : undefined)) { qlog(w, Q); vadd(w, w, X); const l = len(w), most = 0.6; if (l > most) vmul(w, w, most / l); } else vcopy(w, X); vmul(w, w, smooth(0, 0.6, c)); } // for the next tick: what is still missing on top of what he has turned already
   tr.w = cock > 0.02 || tau < 0 ? 1 : 0; local(tr.p, g.pos[limb]); this.keep(f); return true;
 }
 }
