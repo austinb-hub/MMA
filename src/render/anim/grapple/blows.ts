@@ -26,7 +26,7 @@ interface Blow {
 const B: Partial<Record<S, Blow>> = {
   [S.ClinchHook]: { tip: 'fist', on: [1.2, 0, -0.2], pole: [1, -0.1, -0.1], chamber: [0.42, -0.2, 0.3], palm: 'in', turn: 0.34, drop: 0 },
   [S.ClinchUppercut]: { tip: 'fist', on: [0.1, -1.6, -0.3], pole: [0.5, -0.9, -0.2], chamber: [0.18, -0.5, 0.22], palm: 'up', turn: 0.28, drop: -0.05 },
-  [S.ClinchElbow]: { tip: 'elbow', on: [1, 0.2, -0.2], pole: [1, 0.1, 0.2], chamber: [0.1, 0.02, 0.42], fold: [-0.9, 0.05, 0.25], palm: 'down', turn: 0.4, drop: 0.04 },
+  [S.ClinchElbow]: { tip: 'elbow', on: [1, 0.2, -0.2], pole: [1, 0.12, -0.5], chamber: [0.34, 0.02, 0.32], fold: [-0.9, 0.05, 0.25], palm: 'down', turn: 0.4, drop: 0.04 },
   [S.ClinchKneeBody]: { tip: 'knee', pole: [0.15, 0.2, 1], chamber: [0.12, -0.78, -0.42], fold: [0.05, -0.75, -0.65], turn: -0.12, drop: -0.14 },
   [S.ClinchKneeHead]: { tip: 'knee', on: [0, -1, 0], pole: [0.1, 0.3, 1], chamber: [0.12, -0.78, -0.45], fold: [0.02, -0.85, -0.5], turn: -0.12, drop: -0.18 },
   [S.ClinchKneeThigh]: { tip: 'knee', pole: [0.3, 0, 1], chamber: [0.16, -0.84, -0.3], fold: [0.12, -0.85, -0.5], turn: -0.08, drop: 0 },
@@ -63,6 +63,10 @@ const PLACES: Record<number, Spot[]> = { [Zone.Head]: [{ cap: 'head', u: 0.5 }],
 /** Skin at a place, on the side that faces the striker (and `side`, if the technique comes from one). */
 function skinAt(o: Vec, opp: BodySolver, at: Spot, from: Vec, r: number, side?: Vec): Vec {
   const pick = opp.caps.by[at.cap]; vlerp(o, pick.a, pick.b, at.u); vsub(N, from, o); norm(N); if (side) vadd(N, N, side); vsub(C, pick.b, pick.a); if (at.cap !== 'head') { norm(C); perp(N, C); } norm(N); return vmad(o, o, N, pick.r + r - 0.01);
+}
+/** An elbow is one upper arm away from its shoulder, no more and no less: of all the places on a head it lands on the one that is that far, on the side it comes from. Only a head that has none has to be leaned to, or away from. */
+function around(o: Vec, opp: BodySolver, at: Spot, from: Vec, r: number, arm: number, /** the way he faces */ fore: Vec, side?: Vec): Vec {
+  const c = opp.caps.by[at.cap], R = c.r + r - 0.01; vlerp(o, c.a, c.b, at.u); vsub(C, o, from); const h = norm(C); vmul(N, C, -0.3); if (side) vadd(N, N, side); vadd(N, N, fore); if (perp(N, C) < 0.05) return skinAt(o, opp, at, from, r, side); const k = Math.max(-1, Math.min(1, (h * h + arm * arm - R * R) / (2 * Math.max(0.05, h) * arm))), q = h > arm + R ? 1 : h < arm - R ? Math.min(0.9, h / arm) : k, n = Math.sqrt(1 - q * q), far = Math.max(h - R, Math.min(arm, h + R)); for (let i = 0; i < 3; i++) o[i] = from[i] + (C[i] * q + N[i] * n) * far; return o;
 }
 /** Fists go for the ribs or the near thigh. An elbow or a knee lands exactly one upper arm or thigh from its joint, so it goes for the place that is that far away. */
 function choose(opp: BodySolver, zone: number, from: Vec, r: number, joint: number, side?: Vec): Spot {
@@ -102,21 +106,21 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
   // trunk: wound the other way first, then turned and dropped onto the blow
   const root = P.P[l.root], from = v3(), place = (o: Vec, q: readonly number[]): Vec => { vset(o, e * q[0], q[1], q[2]); return qrot(o, base, o); }; if (b.on) place(from, b.on); const side = b.on ? from : undefined, tr = this.tr[limb], fresh = tr.strike !== a.strike || v.t < tr.t - 0.5;
   if (fresh) tr.at = b.foot ? stepped(opp, v) : choose(opp, d.zone, root, RADIUS[b.tip], b.fold ? l.a : 0, side); // picked as it starts and kept, or the blow would wander over him
-  const spot = (): Vec => skinAt(T, opp, tr.at, root, RADIUS[b.tip], side); spot(); vsub(D, T, root); norm(D);
+  const ahead0 = v3(); place(ahead0, [0, 0.1, 0.8]); const elbow = b.tip === 'elbow' && tr.at.cap === 'head', spot = (): Vec => (elbow ? around(T, opp, tr.at, root, RADIUS[b.tip], l.a, ahead0, side) : skinAt(T, opp, tr.at, root, RADIUS[b.tip], side)); spot(); vsub(D, T, root); norm(D);
   vset(A, 0, 1, 0); qrot(A, up, A); qaxis(Q, A[0], A[1], A[2], -e * (b.turn * c - 0.22 * Math.sign(b.turn || 1) * cock * (1 - c))); qmul(g.chestQ, Q, g.chestQ);
   cross(A, vset(C, 0, 1, 0), D); if (!floor || Math.abs(D[1]) > 0.97) { vset(A, 1, 0, 0); qrot(A, g.chestQ, A); } if (norm(A) > 0.1) { qaxis(Q, A[0], A[1], A[2], b.drop * c - 0.1 * cock * (1 - c) * (b.drop > 0 ? 1 : 0)); qmul(g.chestQ, Q, g.chestQ); }
   S0.trunk(g); clear(); this.home(f, dt, limb); const local = (o: Vec, p: Vec): void => { vsub(o, p, root); qrotInv(o, base, vcopy(X, o)); };
   if (fresh) { if (tr.w > 0) vcopy(tr.from, tr.p); else local(tr.from, g.pos[limb]); } tr.strike = a.strike; tr.t = v.t;
   if (tau < 0) { qrot(H, base, tr.from); vadd(H, H, root); } else vcopy(H, g.pos[limb]); vcopy(K, g.pole[limb]); const keep = 1 - cock;
   g.d[lo(limb) + L_QW] *= keep; if (!leg) { g.d[CURL + s] = mix(g.d[CURL + s], 1, cock); g.d[THUMB + s] = mix(g.d[THUMB + s], 1, cock); }
-  if (!fresh || tr.w > 0) S0.recall(limb, tr.mem); let lean = 0; const end = P.P[l.end], hand = v3(), eased = v3(); let ease = false, given = 0;
-  for (let it = 0, last = c > 0.6 ? 5 : 2; it <= last; it++) {
+  if (!fresh || tr.w > 0) S0.recall(limb, tr.mem); let lean = 0, tilt = 0; const end = P.P[l.end], hand = v3(), eased = v3(); let ease = false, given = 0;
+  for (let it = 0, last = c > 0.02 ? 5 : 1; it <= last; it++) {
     spot(); vsub(D, T, root); const far = norm(D);
     // what cannot be reached with the limb is reached with the body
     const span = b.tip === 'elbow' || b.tip === 'knee' ? l.a : L * 0.97 + (leg ? 0 : 0.08 * R.k), least = b.fold ? span : L * 0.52, near = Math.max(-0.24 - lean, Math.min((b.fold ? (leg && floor ? 0.62 : 0.4) : 0.28) - lean, far > span ? far - span : far < least ? far - least : 0)); // too close to hit is made room for
-    if (Math.abs(near) > 0.004) { const m = near * c * 0.8; lean += m; vmad(g.pelvis, g.pelvis, D, m * (leg ? 1 : 0.5)); if (floor && g.pelvis[1] < 0.12) g.pelvis[1] = 0.12; if (!leg) { vset(A, 0, 1, 0); qrot(A, g.chestQ, A); cross(C, A, D); if (norm(C) > 0.2) { qaxis(Q, C[0], C[1], C[2], Math.max(-0.12, Math.min(0.22, m * 1.6))); qmul(g.chestQ, Q, g.chestQ); } } S0.trunk(g); clear(); vsub(D, T, root); norm(D); }
+    if (Math.abs(near) > 0.004) { const m = near * c * 0.8; lean += m; vmad(g.pelvis, g.pelvis, D, m * (leg ? 1 : 0.5)); if (floor && g.pelvis[1] < 0.12) g.pelvis[1] = 0.12; if (!leg) { vset(A, 0, 1, 0); qrot(A, g.chestQ, A); cross(C, A, D); if (norm(C) > 0.2) { const w = Math.max(-0.12 - tilt, Math.min(0.42 - tilt, m * 1.6)); tilt += w; qaxis(Q, C[0], C[1], C[2], w); qmul(g.chestQ, Q, g.chestQ); } } S0.trunk(g); clear(); vsub(D, T, root); norm(D); }
     // where hand or foot must be so that the striking surface is there
-    if (b.fold) { place(F, b.fold); if (leg && floor) { const high = smooth(0.2, 0.42, root[1]); place(F, [1 - 0.75 * high, 0, 0]); F[1] = -high; } /* on the canvas the shin hangs to the mat from high hips and lies out flat from low ones */ norm(F); perp(F, D); norm(F); vmad(A, root, D, l.a); const bend = b.bend ?? 0.3; vmad(A, A, D, -l.b * bend); vmad(A, A, F, l.b * Math.sqrt(1 - bend * bend)); vcopy(U, D); if (leg) vset(hand, 0, 0, 0); else { P.point(hand, l.end, R.palmPoint[s]); vsub(hand, hand, end); } vadd(A, A, hand); }
+    if (b.fold) { place(F, b.fold); if (!leg) { qrotInv(Y, base, D); vset(X, -e * Y[2], b.fold[1] * 0.4, e * Y[0]); qrot(F, base, X); } /* a forearm folds in front of him: across his chest when the elbow points ahead, ahead when it points out to the side */ if (leg && floor) { const high = smooth(0.2, 0.42, root[1]); place(F, [1 - 0.75 * high, 0, 0]); F[1] = -high; } /* on the canvas the shin hangs to the mat from high hips and lies out flat from low ones */ norm(F); perp(F, D); norm(F); vmad(A, root, D, l.a); const bend = b.bend ?? 0.3; vmad(A, A, D, -l.b * bend); vmad(A, A, F, l.b * Math.sqrt(1 - bend * bend)); vcopy(U, D); if (leg) vset(hand, 0, 0, 0); else { P.point(hand, l.end, R.palmPoint[s]); vsub(hand, hand, end); } vadd(A, A, hand); }
     else { tipOf(C, b, S0, s); if (leg) vsub(hand, end, C); else { P.point(hand, l.end, R.palmPoint[s]); vsub(hand, hand, C); } vcopy(A, T); vadd(A, A, hand); place(U, b.pole); norm(U); }
     if (leg && b.fold && A[1] < 0.07) A[1] = 0.07;
     place(C, b.chamber); vmul(C, C, L); vadd(C, C, root); if (leg && C[1] < 0.08) C[1] = 0.08;
