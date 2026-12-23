@@ -33,6 +33,8 @@ export function hintRows(s: MatchState, me: number, moves: AvailableMove[]): Hin
   // The submission display says what to do about the grip, so the list only adds what it does not.
   if (s.grapple.sub.id !== 0) moves = moves.filter((m) => m.kind === 'sub' && m.id !== s.grapple.sub.id);
   const rows = moves.filter((m) => m.kind !== 'strike').map((m) => ({ label: m.label, bits: m.b, mx: m.mx, mz: m.mz, hold: m.hold, chance: m.chance, later: (m.wait ?? 0) > 6, urgent: m.kind === 'defend' || (m.kind === 'escape' && s.grapple.sub.id !== 0) }));
+  // Two ways to the same thing are one option: the likelier stays.
+  for (let i = rows.length - 1; i >= 0; i--) if (rows.some((r, k) => k !== i && r.label === rows[i].label && (r.chance > rows[i].chance || (r.chance === rows[i].chance && k < i)))) rows.splice(i, 1);
   // The list arrives best first. Keep the best few, then show them in a fixed order, so a hint stays where it was
   // while its odds change.
   const place = (r: HintRow): number => (r.urgent ? 0 : 1000) + (r.bits & Btn.Disengage ? 400 : r.bits & Btn.Sub ? 300 : r.bits & Btn.Mod ? 200 : 100) + (r.mx > 0 ? 0 : r.mz !== 0 ? 1 : 2) * 10;

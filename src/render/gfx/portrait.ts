@@ -54,7 +54,7 @@ export class Photographer {
   }
   /** One picture a frame at most. Call before the frame's own poses are set: this leaves the man in the wrong one. */
   take(meshes: readonly FighterMesh[], fighters: readonly FighterState[], look: THREE.Camera, key: THREE.SpotLight): void {
-    const job = this.queue.shift(); if (!job) return; const m = meshes[job.who], W = job.into.width, H = job.into.height, cv = this.gl.domElement, ctx = job.into.getContext('2d', { willReadFrequently: job.kind === 'body' }); if (!m || !ctx) return;
+    let job = this.queue.shift(); while (job && !job.into.isConnected) job = this.queue.shift(); /* its screen has gone */ if (!job) return; const m = meshes[job.who], W = job.into.width, H = job.into.height, cv = this.gl.domElement, ctx = job.into.getContext('2d', { willReadFrequently: job.kind === 'body' }); if (!m || !ctx) return;
     const across = job.kind === 'body' ? 2 : 1, w = Math.min(cv.width, W * across), h = Math.min(cv.height, H); if (W < 2 || H < 2) return;
     // The lamps in front of him follow the broadcast camera, so he faces it, wherever it is.
     this.v.set(0, 0, 1).applyQuaternion(look.quaternion); const toward = Math.atan2(this.v.x, this.v.z), f = fighters[job.who], C = this.calm, side = job.who ? -1 : 1; C.lidL = 0.95 * f.swelling[Spot.LeftEye]; C.lidR = 0.95 * f.swelling[Spot.RightEye]; C.brow = 0.12; C.lips = C.pain = C.raise = C.blow = C.jaw = 0;

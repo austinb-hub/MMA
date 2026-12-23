@@ -415,7 +415,7 @@ export class App {
   /** The record of one of his own. A fight that was called off counts for nobody. */
   private fought(i: number, final: MatchState, me: 0 | 1): void { const own = this.stable?.byCode(ROSTER[i]?.code) ?? this.stable?.at(i); if (own && (final.winner >= 0 || final.finish === Finish.Draw)) this.stable!.fought(own, final.winner < 0 ? 0 : final.winner === me ? 1 : -1); }
   /** Pictures of both men after the fight. Nothing draws the cage behind the results, so each is taken with a frame of its own. */
-  private stills(final: MatchState, me: 0 | 1): Photograph { return (...a) => { const r = this.stage?.renderer; r?.portrait?.(...a); r?.frame({ prev: final, curr: final, alpha: 1 }, [], 1 / 600, me); }; }
+  private stills(final: MatchState, me: 0 | 1): Photograph { return (who, kind, into, done) => { const r = this.stage?.renderer; let there = false; r?.portrait?.(who, kind, into, (j) => { there = true; done?.(j); }); /* a picture that was asked for before this one comes first */ for (let k = 0; r && k < 6 && !there; k++) r.frame({ prev: final, curr: final, alpha: 1 }, [], 1 / 600, me); }; }
   private async cpuFight(f: [number, number], seed: number, o: { auto?: boolean; intro?: boolean; speed?: number; /** False: a stranger, so that a fight can be repeated exactly. */ known?: boolean } = {}): Promise<void> {
     const known = !o.auto && o.known !== false; let other: Cpu | null = null, since = this.forgets;
     const config: MatchConfig = { seed, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: this.cpu.rounds, roundSeconds: this.cpu.roundSeconds, intro: o.intro ?? true };

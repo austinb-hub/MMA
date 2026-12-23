@@ -100,9 +100,10 @@ div + div > .fit { margin-left: auto; }
 /* The men stand in the light at full height; the panels and the tiles lie over the edges of the picture. */
 .select .stage { position: absolute; inset: 3.4rem 0 8.6rem; background: radial-gradient(ellipse 24rem 1.5rem at 50% calc(100% - 1.7rem), rgb(24 35 52 / 0.34), transparent 70%), radial-gradient(ellipse 30rem 26rem at 50% 46%, rgb(255 255 255 / 0.62), transparent 72%); }
 .preview { position: absolute; inset: 0; width: 100%; height: 100%; }
+.late0::before, .late1::after { content: 'Getting ready'; position: absolute; top: 46%; transform: translateX(-50%); font-weight: 620; color: var(--ink-soft); animation: pulse 1.1s ease-in-out infinite alternate; } .late0::before { left: 36%; } .late1::after { left: 64%; } .calm .late0::before, .calm .late1::after { animation: none; }
 .corner { position: absolute; top: 5.9rem; bottom: 11.2rem; width: 21rem; z-index: 2; display: flex; flex-direction: column; gap: 0.75rem; }
 .corner.blue { left: var(--pad); } .corner.red { right: var(--pad); }
-.corner .flag { width: 5.5rem; height: 0.55rem; background: var(--blue); } .corner.red .flag { background: var(--red); }
+.corner { overflow: hidden; } .corner h2.long { font-size: 1.75rem; } .corner .flag { flex: none; width: 5.5rem; height: 0.55rem; background: var(--blue); } .corner.red .flag { background: var(--red); }
 .corner h2 { font-size: 2.35rem; overflow-wrap: anywhere; }
 .corner h2 small { display: block; font-size: 1.05rem; font-weight: 560; font-stretch: 100%; letter-spacing: 0; line-height: 1.3; margin-bottom: 0.1rem; }
 .corner p { font-size: 0.95rem; }
@@ -125,7 +126,7 @@ div + div > .fit { margin-left: auto; }
 .tile { appearance: none; border: 0; text-align: left; background: var(--chalk); padding: 0; cursor: pointer; display: grid; grid-template-columns: 1.1rem 1fr; min-height: 4.3rem; position: relative; }
 .tile .trunks { background: linear-gradient(var(--main) 0 74%, var(--trim) 74%); }
 .tile .body { padding: 0.65rem 0.85rem 0.7rem; }
-.tile strong { display: block; font-size: 1.22rem; font-weight: 800; font-stretch: 112%; letter-spacing: -0.01em; line-height: 1.1; }
+.tile strong, .tile .body > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tile .body { min-width: 0; } .tile strong { display: block; font-size: 1.22rem; font-weight: 800; font-stretch: 112%; letter-spacing: -0.01em; line-height: 1.1; }
 .tile .body > span { font-size: 0.86rem; display: block; color: var(--ink-soft); }
 .tile:hover { background: #fff; }
 .tile .marks { position: absolute; right: 0; top: 0; display: flex; }
