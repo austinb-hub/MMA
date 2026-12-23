@@ -100,6 +100,7 @@ export interface FighterState {
   crumpleT: number;    // ticks until a liver/solar shot folds them (0 = none pending)
   crumple: number;     // how bad that will be
   downT: number;       // ticks they must stay down before they can stand
+  kx: number; kz: number; // m/s: the part of vx, vz that a blow gave him. He walks it off, he cannot switch it off
   fall: FallState;
   // --- stats for the results screen and judges ---
   stats: FighterStats;

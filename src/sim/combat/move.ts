@@ -13,6 +13,7 @@ import { CAGE_NORMALS_X, CAGE_NORMALS_Z, constrainToCage } from '../cage';
 import { STRIKES, isLegStrike } from './strikes';
 import { isDown, limbSide, rangeScale } from './body';
 import { fatigueOf, legDamage, mobility, skill, spendStamina } from './condition';
+import { stepPush, stopPush } from './weight';
 
 export const BURST_TICKS = 19, BURST_DRIVE = 10;
 /** action.dir of a Burst with no direction: a hard feint on the spot. */
@@ -102,10 +103,13 @@ export function stepMovement(s: MatchState, who: number, inp: InputFrame): void 
   vf *= planted; vr *= planted;
   const fx = dsin(f.yaw), fz = dcos(f.yaw);
   const tx = fx * vf - fz * vr, tz = fz * vf + fx * vr;
-  const ex = tx - f.vx, ez = tz - f.vz, el = Math.sqrt(ex * ex + ez * ez);
+  // His own legs, and on top of them what the last blow is still doing with him.
+  let ox = f.vx - f.kx, oz = f.vz - f.kz; stepPush(f, f.mode === Mode.Standing);
+  const ex = tx - ox, ez = tz - oz, el = Math.sqrt(ex * ex + ez * ez);
   // Stopping is easier than starting: the brakes are just a stiff leg.
-  const step = acc * (tx * tx + tz * tz < f.vx * f.vx + f.vz * f.vz ? 1.25 : 1) * DT;
-  if (el <= step) { f.vx = tx; f.vz = tz; } else { f.vx += (ex / el) * step; f.vz += (ez / el) * step; }
+  const step = acc * (tx * tx + tz * tz < ox * ox + oz * oz ? 1.25 : 1) * DT;
+  if (el <= step) { ox = tx; oz = tz; } else { ox += (ex / el) * step; oz += (ez / el) * step; }
+  f.vx = ox + f.kx; f.vz = oz + f.kz;
   f.x += f.vx * DT; f.z += f.vz * DT;
   if (vf > 0.2 && f.mode === Mode.Standing) f.stats.aggression += vf * DT * 0.35;
 
@@ -129,10 +133,12 @@ export function separate(s: MatchState, emit: Emit): void {
     const nx = d > 1e-6 ? dx / d : dsin(p.yaw), nz = d > 1e-6 ? dz / d : dcos(p.yaw);
     p.x -= nx * over * sp; p.z -= nz * over * sp; q.x += nx * over * (1 - sp); q.z += nz * over * (1 - sp);
     const rel = (q.vx - p.vx) * nx + (q.vz - p.vz) * nz;
+    stopPush(p, nx, nz); stopPush(q, -nx, -nz);
     if (rel < 0) { p.vx += nx * rel * sp; p.vz += nz * rel * sp; q.vx -= nx * rel * (1 - sp); q.vz -= nz * rel * (1 - sp); }
   }
   for (let i = 0; i < 2; i++) {
-    const hit = constrainToCage(s.fighters[i]);
+    const f = s.fighters[i], hit = constrainToCage(f);
+    if (hit > 0) for (let k = 0; k < CAGE_SIDES; k++) if (f.x * CAGE_NORMALS_X[k] + f.z * CAGE_NORMALS_Z[k] > CAGE_APOTHEM - FENCE_BODY_MARGIN - 1e-4) stopPush(f, CAGE_NORMALS_X[k], CAGE_NORMALS_Z[k]);
     if (hit > 0.9) emit({ type: 'fence', tick: s.tick, who: i, power: clamp01((hit - 0.6) / 3) });
   }
   // The fence does not give: whatever it handed back to the man against it, the other one has to make room for.

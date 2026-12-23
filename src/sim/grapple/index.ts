@@ -93,7 +93,7 @@ export function tryEnterGrapple(s: MatchState, who: number, entry: GrappleEntry,
   const r = POSITIONS[pos].bottom, bx = g.side === 1 ? -r.x : r.x, sn = dsin(g.yaw), cs = dcos(g.yaw);
   g.x = b.x - (bx * cs + r.z * sn); g.z = b.z - (-bx * sn + r.z * cs);
   g.control = 0.5; g.pressure = 0.5;
-  for (const f of s.fighters) { clearAction(f); f.mode = Mode.Grappling; f.modeT = 0; f.headMove = 0; f.headT = 0; f.hx = 0; f.hy = 0; f.hz = 0; }
+  for (const f of s.fighters) { clearAction(f); f.mode = Mode.Grappling; f.modeT = 0; f.kx = 0; f.kz = 0; f.headMove = 0; f.headT = 0; f.hx = 0; f.hy = 0; f.hz = 0; }
   if (entry === 'shootDouble' || entry === 'shootSingle') a.stats.tdAttempts++;
   beginMove(s, e, who, false, g.side, advantage(s, who, e) + setup + (rand(s) - 0.5) * 2 * GT.roll, emit);
   g.entry = 1;
@@ -520,7 +520,7 @@ export function placeInPosition(s: MatchState, pos: P, top: number, o: { side?: 
   g.pos = pos; g.top = top; g.t = 0; g.side = o.side ?? 0;
   g.x = (t.x + b.x) / 2; g.z = (t.z + b.z) / 2; g.yaw = t.x === b.x && t.z === b.z ? t.yaw : yawTo(t.x, t.z, b.x, b.z);
   g.control = o.control ?? 0.5 + p.dominance * 0.1; g.pressure = 0.5;
-  for (const f of s.fighters) { clearAction(f); f.mode = Mode.Grappling; f.modeT = 0; f.guard = 0; f.guardT = 0; f.headMove = 0; f.hx = 0; f.hy = 0; f.hz = 0; f.vx = 0; f.vz = 0; }
+  for (const f of s.fighters) { clearAction(f); f.mode = Mode.Grappling; f.modeT = 0; f.kx = 0; f.kz = 0; f.guard = 0; f.guardT = 0; f.headMove = 0; f.hx = 0; f.hy = 0; f.hz = 0; f.vx = 0; f.vz = 0; }
   for (let i = 0; i < 2; i++) { const r = rootTarget(g, i, null), f = s.fighters[i]; f.x = r.x; f.z = r.z; f.yaw = r.yaw; }
 }
 /** Same uses: put a submission on, already locked. False if that fighter cannot do it from this position. */

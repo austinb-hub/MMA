@@ -12,6 +12,7 @@ import { type Quat, type Vec, cross, len, norm, perp, q4, qarc, qbasis, qconj, q
 import type { Rig } from '../body/rig';
 import { HitResult, Region, Spot } from '../../shared/ids';
 import type { BodySolver, CapsuleSet, Pose } from './solver';
+import { Ground, newPush } from './ground';
 
 const enum M { HL, HR, SP, UP, HD, SL, SR, EL, ER, WL, WR, N }
 /** Kilograms, of a man of 77. The hips carry the legs' share as well. */
@@ -21,6 +22,7 @@ const PULL = [5.6, 5.6, 6, 6.2, 8, 6.6, 6.6, 9, 9, 9.5, 9.5], DAMP = [0.9, 0.9, 
 /** How much of every change of speed a part misses at first: heavy things on the end of soft ones. */
 const LAG = [0, 0, 0.1, 0.14, 0.2, 0.14, 0.14, 0.24, 0.24, 0.26, 0.26];
 const LINKS: [M, M, number][] = [[M.HL, M.HR, 1], [M.HL, M.SP, 1], [M.HR, M.SP, 1], [M.SP, M.UP, 1], [M.UP, M.SL, 1], [M.UP, M.SR, 1], [M.SL, M.SR, 1], [M.SP, M.SL, 0.9], [M.SP, M.SR, 0.9], [M.UP, M.HD, 1], [M.SL, M.EL, 1], [M.SR, M.ER, 1], [M.EL, M.WL, 1], [M.ER, M.WR, 1]];
+/** A blow moves a part at once and the man brings it back in his own time: that difference is most of what looks heavy. */ const QUICK = 1.4, SLOW = 0.8;
 const RAD = [0.12, 0.12, 0.125, 0.09, 0.095, 0.07, 0.07, 0.048, 0.048, 0.055, 0.055];
 /** Bones and the share of the chest's turn (rest: the hips') each of them takes. */
 const SPINE: [string, number][] = [['spine1', 0.3], ['spine2', 0.55], ['spine3', 0.8], ['chest', 1], ['upper', 1]];
@@ -32,10 +34,11 @@ export interface Blow { m: number; region: number; spot: number; result: number;
 
 export class Live {
   private readonly d = Array.from({ length: M.N }, () => v3()); private readonly v = Array.from({ length: M.N }, () => v3());
+  /** What his legs can do about where he is wanted, and by how much he is late or past it (ground.ts). */ readonly ground = new Ground(); readonly push = newPush();
   private readonly T = Array.from({ length: M.N }, () => v3()); private readonly was = Array.from({ length: M.N }, () => v3()); private readonly wv = Array.from({ length: M.N }, () => v3()); readonly x = Array.from({ length: M.N }, () => v3());
   private readonly rest = new Float64Array(LINKS.length); private readonly bone: number[]; private readonly part: Float64Array; private seen = 0;
   /** 0..1: how much of his strength a blow has just knocked out of him. */ slack = 0; /** he is hurt: everything is softer */ limp = 0;
-  /** An arm that is landing a blow: its hand goes where the blow goes (0..1 per side). */ readonly busy = [0, 0];
+  /** An arm that is landing a blow: its hand goes where the blow goes (0..1 per side). */ readonly busy = [0, 0]; /** 0..1 how far that hand already belongs to its target rather than to the body behind it */ reach = 1;
   /** Where his weight is going relative to his feet, metres: beyond a hand's breadth he has to step. */ readonly lean = v3();
   /** Hardest push from the other body this tick, m/s. */ bumped = 0;
   constructor(private readonly rig: Rig) {
@@ -43,12 +46,12 @@ export class Live {
     // 0..1 hips to chest, 2 neck and head, 3 legs, 4 arms and collarbones
     const up = new Set(['neck', 'head', 'jaw', 'eyeL', 'eyeR']), sp = new Map(SPINE); this.part = Float64Array.from(rig.names, (n, i) => { if (up.has(n)) return 2; const q = sp.get(n); if (q !== undefined) return q; for (let p = i; p > 0; p = rig.parent[p]) { if (rig.names[p] === 'upper' || rig.names[p] === 'chest') return 4; if (/^(thigh|glute)/.test(rig.names[p])) return 3; } return 0; });
   }
-  clear(): void { for (let i = 0; i < M.N; i++) { this.d[i].fill(0); this.v[i].fill(0); } this.seen = 0; this.slack = 0; this.lean.fill(0); this.busy[0] = this.busy[1] = 0; }
+  clear(): void { for (let i = 0; i < M.N; i++) { this.d[i].fill(0); this.v[i].fill(0); } this.ground.clear(); this.push.hit.fill(0); this.seen = 0; this.slack = 0; this.lean.fill(0); this.busy[0] = this.busy[1] = 0; }
   private read(p: Pose, o: Vec[]): void { for (let i = 0; i < M.N; i++) vcopy(o[i], p.P[this.bone[i]]); vset(A, 0, 0.09 * this.rig.k, 0.03 * this.rig.k); p.point(o[M.HD], this.bone[M.HD], A); }
 
   /** Momentum at the place it landed. `n`: the way the blow was going. Speeds are what that part of him gains in the first instant. */
   strike(b: Blow, yaw: number): void {
-    const m = b.m, V = this.v, n = b.n, push = (i: M, s: number): void => { vmad(V[i], V[i], n, s * m); }; vset(A, n[0], 0, n[2]); const flat = len(A);
+    const m = b.m * 1.35, V = this.v, n = b.n, push = (i: M, s: number): void => { vmad(V[i], V[i], n, s * m); }; vset(A, n[0], 0, n[2]); const flat = len(A);
     // which way round it turns him: a hook to his left side turns him to his right
     const left = [Math.cos(yaw), -Math.sin(yaw)], fwd = [Math.sin(yaw), Math.cos(yaw)], side = n[0] * left[0] + n[2] * left[1], on = n[0] * fwd[0] + n[2] * fwd[1];
     const spin = (w: number): void => { for (const [i, e] of [[M.SL, 1], [M.SR, -1]] as const) { V[i][0] += fwd[0] * w * e * m; V[i][2] += fwd[1] * w * e * m; } };
@@ -68,7 +71,7 @@ export class Live {
 
   /** Take in the pose the muscles want this tick, and give the masses what they miss of its changes of speed. */
   begin(p: Pose): void {
-    const dt = 2 * H; for (let i = 0; i < M.N; i++) vcopy(this.was[i], this.T[i]); this.read(p, this.T); this.bumped = 0; this.slack *= Math.exp(-dt * 3.4);
+    const dt = 2 * H; for (let i = 0; i < M.N; i++) vcopy(this.was[i], this.T[i]); this.read(p, this.T); vset(C, 0, 0, 0); let sum = 0; for (let i = 0; i < M.N; i++) { vmad(C, C, this.T[i], MASS[i]); sum += MASS[i]; } vmul(C, C, 1 / sum); this.ground.step(C, dt, this.push); this.push.hit.fill(0); const G = this.ground.off; for (let i = 0; i < M.N; i++) vadd(this.T[i], this.T[i], G); this.bumped = 0; this.slack *= Math.exp(-dt * 3.4);
     for (let i = 0; i < M.N; i++) { vsub(A, this.T[i], this.was[i]); vmul(A, A, 1 / dt); if (this.seen > 1) { vsub(B, A, this.wv[i]); const l = len(B), arm = i >= M.EL ? 1 - this.busy[(i - M.EL) & 1] : 1; if (l > 0.9) vmul(B, B, 0.9 / l); /* more than that is not a movement but a cut */ vmad(this.v[i], this.v[i], B, -LAG[i] * arm); } vcopy(this.wv[i], A); }
     if (this.seen < 3) this.seen++; for (let l = 0; l < LINKS.length; l++) { vsub(A, this.T[LINKS[l][0]], this.T[LINKS[l][1]]); this.rest[l] = len(A); }
   }
@@ -76,7 +79,7 @@ export class Live {
   half(foe: Live | null, caps: CapsuleSet | null): void {
     const soft = 1 - 0.5 * this.slack - 0.28 * this.limp, arms = 1 - 0.72 * this.slack - 0.3 * this.limp;
     for (let i = 0; i < M.N; i++) {
-      const d = this.d[i], v = this.v[i], tone = Math.max(0.2, i >= M.EL ? arms : i >= M.SP ? soft : 0.5 + 0.5 * soft), w = PULL[i] * tone, c = 2 * DAMP[i] * w; for (let k = 0; k < 3; k++) v[k] += (-w * w * d[k] - c * v[k]) * H;
+      const d = this.d[i], v = this.v[i], tone = Math.max(0.2, i >= M.EL ? arms : i >= M.SP ? soft : 0.5 + 0.5 * soft), w = PULL[i] * tone * (d[0] * v[0] + d[1] * v[1] + d[2] * v[2] < 0 ? SLOW : QUICK), c = 2 * DAMP[i] * w; for (let k = 0; k < 3; k++) v[k] += (-w * w * d[k] - c * v[k]) * H;
       if (i >= M.EL) v[1] -= 9.81 * (1 - tone) * 0.8 * H; // tired or stunned arms are held up by less
       vmad(d, d, v, H); vcopy(this.was[i], d); vadd(this.x[i], this.T[i], d);
     }
@@ -105,18 +108,18 @@ export class Live {
   private frame(o: Quat, a: Vec, b: Vec, lo: Vec, hi: Vec): Quat { vsub(X, a, b); norm(X); vsub(Y, hi, lo); perp(Y, X); cross(Z, X, Y); return qbasis(o, X, Y, Z); }
   /** Puts the masses' way of standing on the solved body. Feet stay where the footwork has them, a landing fist where the blow has it. */
   dress(S: BodySolver, planted: readonly boolean[]): void {
-    const P = S.pose, T = this.T, x = this.x, R = this.rig, W = P.W, id = R.id, hips = P.P[0]; vmad(this.lean, vlerp(A, this.d[M.HL], this.d[M.HR], 0.5), vlerp(B, this.v[M.HL], this.v[M.HR], 0.5), 0.12); if (!this.stirred) return;
-    for (let i = 0; i < M.N; i++) vadd(x[i], T[i], this.d[i]);
+    const P = S.pose, T = this.T, x = this.x, R = this.rig, W = P.W, id = R.id, hips = P.P[0], G = this.ground.off; vmad(this.lean, vlerp(A, this.d[M.HL], this.d[M.HR], 0.5), vlerp(B, this.v[M.HL], this.v[M.HR], 0.5), 0.12); vadd(this.lean, this.lean, G); if (!this.stirred && len(G) < 4e-4) return;
+    for (let i = 0; i < M.N; i++) { vadd(x[i], T[i], this.d[i]); vsub(T[i], T[i], G); } // from here on: where he was wanted, and where he is
     // limbs as they were wanted, before the trunk under them moves
     for (let i = 0; i < 4; i++) { const l = i < 2 ? R.arm[i] : R.leg[i - 2]; vcopy(this.end[i], P.P[l.end]); S.kneeOf(this.mid[i], A, i); if (i < 2) qrel(this.turn[i], S.fore[i], W[l.end]); else qcopy(this.turn[i], W[l.end]); }
     vlerp(A, T[M.HL], T[M.HR], 0.5); vlerp(B, x[M.HL], x[M.HR], 0.5); this.delta(QP, this.frame(QA, T[M.HL], T[M.HR], A, T[M.SP]), this.frame(QB, x[M.HL], x[M.HR], B, x[M.SP])); this.delta(QC, this.frame(QA, T[M.SL], T[M.SR], T[M.SP], T[M.UP]), this.frame(QB, x[M.SL], x[M.SR], x[M.SP], x[M.UP]));
     vsub(A, T[M.HD], T[M.UP]); norm(A); vsub(B, x[M.HD], x[M.UP]); norm(B); qarc(QH, A, B); // the head keeps looking where it looked as well as it can
-    vlerp(A, this.d[M.HL], this.d[M.HR], 0.5); vadd(hips, hips, A); this.hold(P, planted);
+    vlerp(A, this.d[M.HL], this.d[M.HR], 0.5); vadd(hips, hips, A); vadd(hips, hips, G); this.hold(P, planted);
     qcopy(this.head0, W[id.head]);
     for (let i = 0; i < R.n; i++) { const q = this.part[i]; if (q === 3) qcopy(QA, QP); else if (q === 4) qcopy(QA, QC); else if (q === 2) { qslerp(QA, QC, QH, i === id.neck ? 1 : 0.62); } else qslerp(QA, QP, QC, q); qcopy(QI, W[i]); qmul(W[i], QA, QI); if (i === id.neck || i === id.head) this.neck(W[i], W[id.upper], i === id.neck ? 0.6 : 1); else if (q === 2) { qrel(QB, this.head0, QI); qmul(W[i], W[id.head], QB); } if (i) P.fk(i); }
-    for (let i = 0; i < 2; i++) { const b = this.busy[i]; vmad(this.end[i], this.end[i], this.d[M.WL + i], 1 - b); this.bend(i, T[M.SL + i], T[M.EL + i], T[M.WL + i], x[M.SL + i], x[M.EL + i], x[M.WL + i]); S.hangArm(i, this.end[i], this.turn[i], this.mid[i]); }
+    for (let i = 0; i < 2; i++) { const b = this.busy[i]; vmad(this.end[i], this.end[i], this.d[M.WL + i], 1 - b); vmad(this.end[i], this.end[i], G, 1 - b * this.reach); this.bend(i, T[M.SL + i], T[M.EL + i], T[M.WL + i], x[M.SL + i], x[M.EL + i], x[M.WL + i]); S.hangArm(i, this.end[i], this.turn[i], this.mid[i]); }
     for (let i = 0; i < 2; i++) S.hang(i, this.end[2 + i], this.turn[2 + i], this.mid[2 + i]);
-    S.caps.update();
+    for (let i = 0; i < M.N; i++) vadd(T[i], T[i], G); S.caps.update();
   }
   private readonly head0 = q4();
   /** Necks have an end to their travel, and come up against it softly. */

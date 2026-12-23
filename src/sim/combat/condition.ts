@@ -363,7 +363,7 @@ export function knockDown(s: MatchState, attacker: number, victim: number, minTi
   const v = s.fighters[victim];
   recordFall(s, attacker, victim, 0);
   clearAction(v); v.mode = Mode.KnockedDown; v.modeT = 0; v.downT = minTicks; v.guard = 0; v.guardT = 0; v.headMove = 0; v.headT = 0; v.hx = 0; v.hy = 0; v.hz = 0;
-  v.crumpleT = 0; v.vx *= 0.4; v.vz *= 0.4; v.balance = 0.4; v.buffer = 0; v.bufferT = 0;
+  v.crumpleT = 0; v.vx *= 0.4; v.vz *= 0.4; v.kx *= 0.4; v.kz *= 0.4; v.balance = 0.4; v.buffer = 0; v.bufferT = 0;
   v.body.knockdowns++; s.fighters[attacker].stats.knockdowns++;
   emit({ type: 'knockdown', tick: s.tick, who: victim });
 }

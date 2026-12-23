@@ -27,7 +27,7 @@ export interface StrikeSpec {
   /** Ignore the captured trunk (spins with the hands): the body turns as `spin` says and the arm starts folded at the chest. */ free?: boolean;
 }
 /** The moment in each capture at which the blow lands. Shadow boxers are filmed to full stretch, where a limb has already stopped; a blow lands before that, at speed. */
-export const CONTACT: Record<string, number> = { jab: -0.15, cross: -0.14, leadHook: -0.04, rearHook: 0, overhand: 0, leadUpper: -0.06, rearUpper: 0.04, leadBody: 0.06, roundR: -0.14, roundL: -0.14, frontR: -0.12, frontL: -0.12 };
+export const CONTACT: Record<string, number> = { jab: -0.15, cross: -0.14, leadHook: -0.04, rearHook: 0, overhand: 0, leadUpper: -0.06, rearUpper: 0.04, leadBody: 0.06, roundR: -0.2, roundL: -0.2, frontR: -0.22, frontL: -0.22 };
 const straight = { palm: 'down' as const };
 export const SPECS: Partial<Record<S, StrikeSpec>> = {
   [S.Jab]: { clip: 'jab', tip: 'fist', ...straight, pel: [-0.1, 0, 0], chest: [-0.16, 0.03, 0], leadHeel: 0, rearHeel: 0.35, load: 0.12, pole: [0.12, -1, 0], over: 0.05 },

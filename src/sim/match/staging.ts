@@ -19,10 +19,10 @@ export function settle(f: FighterState, mode: Mode): void {
   a.resolved = -1;
   f.guard = f.guardT = f.headMove = f.headT = f.hx = f.hy = f.hz = f.weight = 0;
   f.buffer = f.bufferT = 0;
-  f.balance = 1;
+  f.balance = 1; f.kx = f.kz = 0;
 }
 export function placeAt(f: FighterState, i: number, z: number): void {
-  f.x = 0; f.z = sideOf(i) * z; f.vx = f.vz = 0; f.yaw = i === 0 ? 0 : PI;
+  f.x = 0; f.z = sideOf(i) * z; f.vx = f.vz = f.kx = f.kz = 0; f.yaw = i === 0 ? 0 : PI;
 }
 const WALK = 1.25, WALK_ACCEL = 3.2, TURN = 4.5;
 
@@ -31,7 +31,7 @@ export function walkTo(f: FighterState, x: number, z: number, faceZ: number): bo
   const dx = x - f.x, dz = z - f.z, d = Math.sqrt(dx * dx + dz * dz), there = d < 0.05;
   // Ease off over the last stride so nobody stops dead.
   const sp = there ? 0 : clamp(d * 2.2, 0.18, WALK);
-  f.vx = approach(f.vx, there ? 0 : (dx / d) * sp, WALK_ACCEL * DT);
+  f.kx = f.kz = 0; f.vx = approach(f.vx, there ? 0 : (dx / d) * sp, WALK_ACCEL * DT);
   f.vz = approach(f.vz, there ? 0 : (dz / d) * sp, WALK_ACCEL * DT);
   f.x += f.vx * DT; f.z += f.vz * DT;
   const want = d > 0.45 ? yawTo(f.x, f.z, x, z) : yawTo(f.x, f.z, 0, faceZ);

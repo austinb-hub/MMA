@@ -96,7 +96,7 @@ export class MatchAnim {
    */
   private weigh(c: MatchState, held: boolean, cut: readonly boolean[]): void {
     const F = this.f, up = [0, 1].map((i) => !held && !cut[i] && this.started && !F[i].grounded && c.fighters[i].mode === Mode.Standing);
-    for (let i = 0; i < 2; i++) { const f = F[i]; if (!up[i]) { f.live.clear(); continue; } f.ready(); f.live.begin(f.solver.pose); }
+    for (let i = 0; i < 2; i++) { const f = F[i]; if (!up[i]) { f.live.clear(); continue; } f.ready(this.v[i]); f.live.begin(f.solver.pose); }
     for (let i = 0; i < 2; i++) { const b = up[i] ? F[i].shock.fresh : null; if (!b) continue; F[i].shock.fresh = null; F[i].live.strike(b, this.v[i].yaw); const a = c.fighters[1 - i].action, d = a.kind === ActionKind.Strike ? STRIKES[a.strike] : null; if (d && up[1 - i] && d.limb <= Limb.RearHand) { const lead = c.fighters[1 - i].stance === 0 ? 0 : 1; F[1 - i].live.recoil(d.limb === Limb.LeadHand ? lead : 1 - lead, b.n, b.m); } }
     for (let n = 0; n < 2; n++) for (let i = 0; i < 2; i++) if (up[i]) F[i].live.half(up[1 - i] ? F[1 - i].live : null, up[1 - i] ? F[1 - i].solver.caps : null);
     for (let i = 0; i < 2; i++) if (up[i]) { F[i].live.dress(F[i].solver, F[i].solver.plant); F[i].human(); F[i].flow(this.v[i], DT); F[i].settle(DT); } else { F[i].human(); F[i].flow(this.v[i], DT); }

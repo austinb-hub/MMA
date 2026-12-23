@@ -18,6 +18,7 @@ import { Vol, buildVolumes, isDown, limbSide, rangeScale, strikePoint, sweep, sw
 import { BURST_TICKS, FEINT_DIR, fenceGap, lockTick, pocket, wantsStanceChange } from './move';
 import { StrikeOutcome, applyStrike, armDamage, clearAction, fatigueOf, knockDown, legDamage, resolveStrikeTiming, setHitAction, spendStamina, staleness, stumble, vision, lastHit, REPEAT_MEMORY } from './condition';
 import type { StrikeOpts } from './condition';
+import { givesWay, massOf, momentumOf, push } from './weight';
 
 const MODS = Btn.Body | Btn.Mod | Btn.Power | Btn.Burst;
 const COMMANDS = STRIKE_BUTTONS | Btn.Grapple | Btn.Sub | Btn.Burst | Btn.SwitchStance;
@@ -267,7 +268,8 @@ function whiff(s: MatchState, who: number, emit: Emit): void {
   // The price of missing is the price of what was thrown.
   a.recovery += Math.round(d.whiff * WEIGHT_CLASSES[s.weightClass].strikeTime * (1 + 0.4 * Math.max(0, a.power - 0.5) * 2) * (1.2 - 0.3 * ROSTER[f.def].attr.balance * 0.01));
   f.balance = Math.max(0, f.balance - d.commit * 0.55);
-  // Nothing stopped the rotation, so it carries him round.
+  // Nothing stopped the rotation, so it carries him round, and nothing stopped him, so it carries him on.
+  push(f, dsin(f.yaw), dcos(f.yaw), momentumOf(f, d, a.power) * d.commit * (isLegStrike(d) ? 0.7 : 1.3));
   if (d.commit > 0.3) f.yawV += limbSide(f, d.limb) * d.commit * (isLegStrike(d) ? 5.2 : 3.4);
   spendStamina(s, who, d.stamina * 0.35);
   // A swing at a man in range that found nothing is something everybody in the building sees. Shadow boxing is not.
@@ -365,19 +367,21 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
   if (res === HitResult.Parried) {
     a.recovery += Math.round(7 + d.commit * 22); f.balance = Math.max(0, f.balance - 0.12 - d.commit * 0.2);
     begin(v, ActionKind.Parry, 0, 0, 13); v.guard = Guard.High; v.guardT = STALE; spendStamina(s, victim, 0.002);
-    f.yawV += wside * 1.6;
+    f.yawV += wside * 1.6; push(f, nx, nz, momentumOf(f, d, a.power) * 0.5); // turned aside, he falls in after it
     return;
   }
-  if (res === HitResult.Checked) { a.recovery += 9; return; }
+  if (res === HitResult.Checked) { a.recovery += 9; const ns = momentumOf(f, d, a.power) * h.q; push(v, nx, nz, ns * 0.45); push(f, -nx, -nz, ns * 0.55); return; }
   if (res === HitResult.Caught) { if (tryEnterGrapple(s, victim, 'caughtKick', emit)) return; a.recovery += 8; f.balance = Math.max(0, f.balance - 0.3); return; }
 
-  // --- bodies move when they are hit
-  const heavy = WEIGHT_CLASSES[s.weightClass].shove, teep = d.weapon === Weapon.Foot && d.zone === Zone.Body;
-  const shove = (teep ? (0.9 + d.damage * 1.1) * (1 - 0.25 * Math.min(2, f.repeatN)) * (res === HitResult.Blocked ? 0.5 : 1) : 0.52 * impact + 0.18 * d.damage) * h.q * heavy * (v.balance < 0.5 ? 1.3 : 1);
-  if (v.mode === Mode.Standing && zone !== Zone.Legs) { v.vx += nx * shove; v.vz += nz * shove; if (teep) v.balance = Math.max(0, v.balance - 0.22); }
+  // --- bodies move when they are hit. Arms spread a blow, they do not make it go away: a man who blocks is moved as well.
+  const teep = d.weapon === Weapon.Foot && d.zone === Zone.Body, across = d.arcSide > 0.15 ? -wside * (isLegStrike(d) ? 0.75 : 0.5) : 0, ux = nx - nz * across, uz = nz + nx * across, load = a.power;
+  const ns = momentumOf(f, d, load) * h.q * (0.75 + 0.25 * quality) * (teep ? (1 - 0.25 * Math.min(2, f.repeatN)) * (res === HitResult.Blocked ? 0.6 : 1) : res === HitResult.Blocked ? 0.85 : 1);
+  // A kicked leg is swept away and takes part of the blow with it.
+  if (v.mode === Mode.Standing) { push(v, ux, uz, ns * (zone === Zone.Legs ? 0.5 : 1)); if (teep) v.balance = Math.max(0, v.balance - 0.22); else if (zone !== Zone.Legs) v.balance = Math.max(0, v.balance - ns / massOf(v) * 0.18); }
+  if (!downed) push(f, -ux, -uz, ns * (isLegStrike(d) ? 0.4 : 0.25));
   if (res === HitResult.Blocked) { a.recovery += Math.round(2 * d.commit * 4); return; }
   if (v.mode !== Mode.Standing || out >= StrikeOutcome.Rocked) return;
-  reactToHit(s, victim, d, impact * heavy, wasStriking, zone);
+  reactToHit(s, victim, d, impact * givesWay(v), wasStriking, zone);
 }
 /** Lesser reactions: timing broken, a strike spoiled. Shrinks with `stagger` so there is always a way out. */
 function reactToHit(s: MatchState, victim: number, d: StrikeDef, h: number, wasStriking: boolean, zone: number): void {

@@ -8,14 +8,14 @@ def captured(c):
     n, P, _ = bvh.load(c); ix = {k: i for i, k in enumerate(n)}; from scipy.signal import medfilt
     b, a = butter(2, 14 / 30); d = {k: filtfilt(b, a, medfilt(P[:, ix[v]], (5, 1)), axis=0) for k, v in CAP.items()}
     m = np.array([np.linalg.norm(d['handR'] - d['farmR'], axis=1).mean() + np.linalg.norm(d['farmR'] - d['uarmR'], axis=1).mean()]); return [d]
-def ours(f):
+def ours(f, least=150):
     D = json.load(open(f)); J = D['J']; O = D['out']; res = []
     for i in (0, 1):
         run = []; 
         for t in O + [[0]]:
             if t[0]: run.append(t[1 + i]['p'])
             else:
-                if len(run) > 150: a = np.array(run).reshape(len(run), len(J), 3); res.append({k: a[:, q] for q, k in enumerate(J)})
+                if len(run) > least: a = np.array(run).reshape(len(run), len(J), 3); res.append({k: a[:, q] for q, k in enumerate(J)})
                 run = []
     return res
 def pct(x, *q): return ' '.join(f'{v:7.2f}' for v in np.percentile(x, q)) if len(x) else '   none'
