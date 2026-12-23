@@ -60,7 +60,8 @@ describe('picture and simulation agree', () => {
 
 describe('whole fights', () => {
   it('CPU fights across the roster use the whole game, always end, and are stopped by the referee as well as by knockout', async () => {
-    const jobs: FightJob[] = []; for (let w = 0; w < 2; w++) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (i !== j) jobs.push({ fighters: [w * 4 + i, w * 4 + j], seed: 700 + w * 100 + i * 10 + j });
+    // Every pairing of every class. The rarest ending, a submission, comes in 8 to 16 fights of 100 and a referee's stoppage in about 15: 24 fights were few enough to miss one of them now and then, 60 are not.
+    const jobs: FightJob[] = []; for (let w = 0; w < 5; w++) { const ids = fightersIn(w); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (i !== j) jobs.push({ fighters: [ids[i], ids[j]], seed: 700 + w * 100 + i * 10 + j }); }
     const all = await runBundled<FightJob, FightReport>('tests/bundled/fight.ts', jobs), fights = all.length, set = (k: 'strikes' | 'positions' | 'subs' | 'results'): Set<number> => new Set(all.flatMap((r) => r[k]));
     const strikes = set('strikes'), pos = set('positions'), subs = set('subs'), results = set('results'), fin = new Map<number, number>(), longestClinch = Math.max(...all.map((r) => r.longestClinch));
     all.forEach((r, i) => { expect(r.phase, `${jobs[i].fighters}`).toBe(MatchPhase.Over); expect(r.finite, `${jobs[i].fighters}`).toBe(true); fin.set(r.finish, (fin.get(r.finish) ?? 0) + 1); });

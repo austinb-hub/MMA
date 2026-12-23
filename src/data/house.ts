@@ -10,6 +10,18 @@ import type { FighterDef } from '../shared/fighter';
 export interface HouseMan { id: string; record: string; bio: string; spec: CustomSpec }
 /** Measured corrections: his style spends the points, then a little is moved so that nobody in a class of four runs away with it. */
 const MOVED: Record<string, Partial<CustomSpec>> = {
+  szalai: { chin: 76, takedownDefense: 81, cardio: 68, kickPower: 76 },
+  okonjo: { handPower: 86, submissionDefense: 78, takedownDefense: 85, getUps: 77, chin: 90 },
+  lindqvist: { getUps: 71, gnp: 92, accuracy: 70, kickSpeed: 55, kickPower: 54, guardWork: 41, handPower: 81, submissionDefense: 86, footwork: 76, cardio: 92, chin: 90 },
+  yamagata: { legToughness: 51, explosiveness: 54, headMovement: 58, kickPower: 72, gnp: 52, handPower: 72, takedownDefense: 82, chin: 90, cardio: 93, footwork: 75 },
+  ferreira: { chin: 73, takedownDefense: 89, guardWork: 48, submissions: 44 },
+  mwangi: { takedowns: 45, getUps: 78, gnp: 72, handPower: 91, bodyToughness: 87, cardio: 78, blocking: 78, takedownDefense: 82, clinch: 68, submissions: 42, guardWork: 46, topControl: 51, kickPower: 57 },
+  petkov: { guardWork: 52, submissions: 51, handPower: 77, footwork: 71, cardio: 80, clinch: 95, kickPower: 53, kickSpeed: 54 },
+  callaghan: { handPower: 75, cardio: 88, headMovement: 80, takedownDefense: 84 },
+  tupuola: { takedownb: 40, accuracy: 84, kickSpeed: 54, takedowns: 74, legToughness: 60, balance: 79, recovery: 58, submissionDefense: 70, clinch: 90, strength: 88, handPower: 85, takedownDefense: 89, chin: 88, cardio: 90, topControl: 84, kickPower: 70, gnp: 70, guardWork: 38, submissions: 35, explosiveness: 60 },
+  reinholt: { chin: 82, accuracy: 85, cardio: 83, handSpeed: 84, takedownDefense: 73, kickPower: 84, submissions: 47, guardWork: 52 },
+  dautov: { strength: 92, topControl: 92, takedowns: 95, handPower: 73, clinch: 84, cardio: 86, gnp: 82, footwork: 80 },
+  beaumont: { clinch: 91, takedownDefense: 84, getUps: 77, handPower: 77, submissions: 44 },
 };
 /** `arch` first: the way he fights sets how he stands and moves, the rest is his own. */
 const man = (id: string, record: string, bio: string, arch: number, o: Partial<CustomSpec>): HouseMan => { const like = STYLES[arch].like, s: CustomSpec = { ...freshSpec(), arch, moves: like, manner: like, stage: like, ...STYLES[arch].s, ...o }; return { id, record, bio, spec: { ...s, ...spendFor(s), ...MOVED[id] } }; };
