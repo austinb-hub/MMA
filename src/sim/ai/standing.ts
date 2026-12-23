@@ -90,7 +90,7 @@ export class Standing {
     }
     // A sparring partner covers up when he is hit and does not pour it on when you are.
     if (this.easy && (me.react.t < 40 || seen.hurt)) this.nextAttack = Math.max(this.nextAttack, seen.hurt ? 90 : 25);
-    if (seen.hurt && !this.easy && !this.plan.length && dist < 2.4) { this.nextAttack = Math.min(this.nextAttack, dice.range(4, 16)); }
+    if (seen.hurt && !this.easy && !this.plan.length && dist < 2.4) { this.nextAttack = Math.min(this.nextAttack, dice.range(4, 16) + 70 * (1 - this.k.heavy)); }
 
     this.feet(s, seen, o, dist, tired, out);
     if (this.plan.length) return this.press(s, seen, dist, out);
@@ -136,7 +136,7 @@ export class Standing {
     if (--this.nextAttack <= 0) {
       // Swinging into the middle of his combination is how you get knocked out. Let it pass, then go.
       if (seen.kind === ActionKind.Strike && seen.phase !== Phase.Recovery && dist < 1.6 && dice.chance(this.k.reads)) { this.nextAttack = dice.range(8, 20); return out; }
-      const swarm = seen.hurt === 1 && !this.easy;
+      const swarm = seen.hurt === 1 && !this.easy && dice.chance(this.k.heavy);
       this.begin(swarm ? this.choose(s, SWARM, dist) : smothered && dice.chance(0.3 + this.k.punish) ? this.choose(s, INSIDE, dist) : this.pickCombo(s, seen, dist, tired), now);
       this.nextAttack = this.interval(s, tired, swarm) * waiting;
       // Show him something first.
