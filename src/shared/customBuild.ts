@@ -21,7 +21,7 @@ export const costOf = (k: Skill, v: number): number => Math.round((LADDER[Math.m
 const UP: Record<WeightClass, number> = { [WeightClass.Lightweight]: 0, [WeightClass.Welterweight]: 0.16, [WeightClass.Middleweight]: 0.33, [WeightClass.LightHeavyweight]: 0.54, [WeightClass.Heavyweight]: 1 };
 const along = (c: WeightClass, light: number, heavy: number): number => light + (heavy - light) * UP[c];
 /** Points to spend, before the body is paid for. Set by class so that a man who spreads them evenly is about as good as the four the game comes with. */
-const BUDGET: Record<WeightClass, number> = { [WeightClass.Lightweight]: 1140, [WeightClass.Welterweight]: 1170, [WeightClass.Middleweight]: 1186, [WeightClass.LightHeavyweight]: 1206, [WeightClass.Heavyweight]: 1190 };
+const BUDGET: Record<WeightClass, number> = { [WeightClass.Lightweight]: 1120, [WeightClass.Welterweight]: 1170, [WeightClass.Middleweight]: 1186, [WeightClass.LightHeavyweight]: 1206, [WeightClass.Heavyweight]: 1190 };
 export const budgetIn = (c: WeightClass): number => BUDGET[c];
 /** The height a class is measured from, cm. */
 export const usual = (c: WeightClass): number => Math.round(along(c, 178, 190));
