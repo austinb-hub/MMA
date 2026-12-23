@@ -36,7 +36,7 @@ export class GrappleLayer {
   static active(s: MatchState): boolean { return s.grapple.pos !== Pos.None; }
 
   /** Without a worker: solve one unseen pose while nothing is happening, so the first takedown of the night does not cost a frame. */
-  prepare(): void { if (this.store.spareTrack()) return; const w = this.store.spare(); if (w) { this.pp.key('', w[0], w[1], w[2]); this.pp.late--; } }
+  prepare(): void { const w = this.store.spare(); if (w) { this.pp.key('', w[0], w[1], w[2]); this.pp.late--; } }
   private base(pos: Pos, top: number, side: number): PairKeyGoals | null { const p = POSES[pos]; return !p ? null : POSITIONS[pos].standing ? this.pp.key('', p, top, side === 1) : this.store.ready(rest(pos, top)!) ? this.mat.track(rest(pos, top)!, side).first : this.pp.key('', p, top, side === 1); }
 
   /** Returns false when there is no picture for this state (then the standing layer carries on). `standing(i)` fills fighter i's own goals as if free. */
@@ -51,7 +51,7 @@ export class GrappleLayer {
     const low = !entry && !(moving && POSITIONS[g.pos].standing) ? !POSITIONS[g.pos].standing : false, way = moving ? going(g) : null, laid = way && this.store.ready(way) ? this.mat.track(way, g.side) : null, onMat = laid ? p <= laid.until : low && !moving && this.store.ready(rest(g.pos as Pos, g.top)!);
     for (const f of this.f) f.laid = onMat;
     if (onMat) {
-      for (const f of this.f) f.lying = false; if (way && laid) { this.hold = null; this.up = 0; this.mat.lay(`${way.id}${g.side}`, laid, p, this.fs, dt); } else this.lie(curr, dt);
+      for (const f of this.f) f.lying = false; if (way && laid) { this.hold = null; this.up = g.move === Move.PostureUp && POSES_UP[g.pos as Pos] ? p : 0; this.mat.lay(`${way.id}${g.side}`, laid, p, this.fs, dt); } else this.lie(curr, dt);
       this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); this.mat.place(this.effort.nudge); this.pp.adopt();
       for (let i = 0; i < 2; i++) this.blows[i].play(this.f[i], v[i], this.f[1 - i].solver, true, dt, () => { /* flesh.ts parts them, a little every tick */ }, POSITIONS[g.pos].standing ? 1 - smooth(0.08, 0.3, p) : 1); this.was = true; return true;
     } this.mat.off();

@@ -15,10 +15,10 @@ const HERE: Frame = { x: 0, z: 0, yaw: 0 };
 export type Going = Pick<GrappleState, 'pos' | 'move' | 'to' | 'top' | 'toTop' | 'side' | 'toSide' | 'mover' | 'entry'>;
 /** Standing men walk; the footwork has them. Everything else is a movement: on the canvas, down to it, and up from it as far as the last key. */
 export const onMat = (g: Going): boolean => g.move !== Move.None && g.entry !== 1 && !(POSITIONS[g.pos].standing && (g.to === Pos.None || POSITIONS[g.to].standing));
-/** The change of position that is under way. */
+/** The change of position that is under way. Sitting up to hit ends sat up: `rest` goes on from there. */
 export function going(g: Going): Movement | null {
-  if (!onMat(g)) return null; const toSide = g.side ^ g.toSide, role = g.mover === g.top ? 0 : 1, e = activeEdge(g.pos, g.move, g.to, role), from = POSES[g.pos as Pos], to = g.to === Pos.None ? null : POSES[g.to as Pos] ?? null, mid = clipFor(g.pos as Pos, g.move as Move, role)?.keys ?? []; if (!e || !from || !to && !mid.length) return null;
-  const way = `m${g.pos}:${g.move}:${g.to}:${role}:${g.top === g.toTop ? 0 : 1}${toSide}`, id = `${way}/${g.top}`, keys: MoveKey[] = [{ t: 0, pose: from, top: g.top, flip: false, f: HERE }]; for (const k of mid) keys.push({ t: k.t, pose: k.pose, top: g.top, flip: toSide === 1, f: HERE }); if (to) keys.push({ t: 1, pose: to, top: g.toTop, flip: toSide === 1, f: frameDelta(e, role, 0, toSide) }); return { id, way, top: g.top, keys, moments: MOMENTS };
+  if (!onMat(g)) return null; const toSide = g.side ^ g.toSide, role = g.mover === g.top ? 0 : 1, e = activeEdge(g.pos, g.move, g.to, role), from = POSES[g.pos as Pos], to = g.to === Pos.None ? null : POSES[g.to as Pos] ?? null, up = g.move === Move.PostureUp && g.to === g.pos ? POSES_UP[g.pos as Pos] : undefined, mid = up ? [{ t: 1, pose: up }] : clipFor(g.pos as Pos, g.move as Move, role)?.keys ?? []; if (!e || !from || !to && !mid.length) return null;
+  const way = `m${g.pos}:${g.move}:${g.to}:${role}:${g.top === g.toTop ? 0 : 1}${toSide}`, id = `${way}/${g.top}`, keys: MoveKey[] = [{ t: 0, pose: from, top: g.top, flip: false, f: HERE }]; for (const k of mid) keys.push({ t: k.t, pose: k.pose, top: g.top, flip: toSide === 1, f: HERE }); if (to && !up) keys.push({ t: 1, pose: to, top: g.toTop, flip: toSide === 1, f: frameDelta(e, role, 0, toSide) }); return { id, way, top: g.top, keys, moments: MOMENTS };
 }
 /** Moments a change of position is laid out in, and one from down to up. */ export const MOMENTS = 27, SMALL = 15;
 const poses = (way: string, top: number, p: readonly PairPose[], moments: number): Movement => ({ id: `${way}/${top}`, way, top, moments, keys: p.map((pose, i) => ({ t: i / (p.length - 1), pose, top, flip: false, f: HERE })) });
