@@ -34,6 +34,7 @@ const D = v3(), F = v3(), U = v3(), V = v3(), Q = q4(), QB = q4(), R = q4(), UP 
 class Track {
   readonly r = new Float64Array(N); readonly y = new Float64Array(N); private readonly was = new Float64Array(N); private readonly v = new Float64Array(N); /** how fast the wanted limb moves, as far as that can be believed */ private readonly up = new Float64Array(N); private readonly odd = new Uint8Array(N); private known = 0; private sure = 0; late = 0;
   clear(): void { this.known = 0; this.sure = 0; this.v.fill(0); this.up.fill(0); }
+  /** Somebody else has put it there, and has taken its speed. */ put(read: (o: Float64Array) => void): void { read(this.y); this.v.fill(0); }
   step(dt: number, most: readonly number[], k: number, sure: number): boolean {
     const { r, y, was, v, up, odd } = this; this.late = 0; if (this.known === 0) { y.set(r); was.set(r); this.known = 1; return false; } const keep = sure > this.sure ? (1 - sure) / Math.max(1e-6, 1 - this.sure) : 1; this.sure = sure;
     for (let i = 0; i < N; i++) {
@@ -48,7 +49,7 @@ export class Muscles {
   constructor(private readonly S: BodySolver) {}
   clear(): void { for (const t of this.t) t.clear(); }
   forget(limb: number): void { this.t[limb].clear(); }
-  /** It has been put somewhere else than muscles brought it, and goes on from there. */ adopt(limb: number): void { this.read(limb, this.t[limb].y); }
+  /** It has been put somewhere else than muscles brought it, and goes on from there. */ adopt(limb: number): void { this.t[limb].put((o) => this.read(limb, o)); }
   /** After everything else has had its say. `sure`: 0..1, the limb has to be where it is wanted (a blow that is landing). `free`: it is striking. */
   move(limb: number, dt: number, free: boolean, sure: number): void {
     const t = this.t[limb], arm = limb < 2; this.read(limb, t.r); if (t.step(dt, MOST[arm ? 0 : 1], free ? FREE : 1, sure)) this.write(limb, t.r);

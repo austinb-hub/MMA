@@ -63,7 +63,7 @@ export class Inertia {
     }
     const h = this.hip; if (old) {
       vsub(V, hips, this.hipWant); const fresh = h.wait > 0; if (fresh) { vmad(h.v, h.v, V, -h.wait / dt); h.wait = 0; } h.step(w, dt);
-      if (len(V) > 1.2) h.clear(); else if (!fresh || cue) { vmul(U, h.u, dt); vsub(J, U, V); const j = len(J), most = trust ? 9 : Math.max(0.006, hipSlack * 0.35), part = cue ? 1 : j <= most ? 0 : 1 - most / j; if (part > 0) { if (!cue && j * part > 0.03) this.why = 'hips'; vmad(h.x, h.x, J, part); vmad(h.v, h.v, h.u, part); h.wait = part; } } vmul(h.u, V, 1 / dt);
+      if (len(V) > 1.2) h.clear(); else if (!fresh || cue) { vmul(U, h.u, dt); vsub(J, U, V); const j = len(J), most = trust ? 9 : Math.max(0.006, hipSlack * 0.35), part = cue ? 1 : j <= most ? 0 : 1 - most / j; if (part > 0) { if (!cue && j * part > 0.03) this.why = 'hips'; vmad(h.x, h.x, J, part); vmad(h.v, h.v, h.u, part); h.wait = part; } } vmul(h.u, V, 1 / dt); limit(h.u, 4); /* a wish that has jumped for one tick is not a man under way */
       for (let k = 0; k < 3; k++) h.v[k] = clampN(h.v[k], -4, 4);
     } else h.clear();
     vcopy(this.hipWant, hips); if (len(h.x) > 2e-4) busy = true;

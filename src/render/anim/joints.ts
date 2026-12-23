@@ -20,12 +20,16 @@ export class Joints {
   constructor(private readonly S: BodySolver) {}
   /** Joints before canvas: what is still out of range when the canvas has had its say is put right whatever it touches. */ private dry = false;
   private tight(from: number, n: number): boolean { for (let c = from; c < from + n; c++) if (this.v[c] > this.hi[c] - NEAR || this.v[c] < this.lo[c] + NEAR) return true; return false; }
+  /** By how much each leg has the pelvis tipped after it: back, out, degrees. */ private readonly tipped = [[0, 0], [0, 0]]; forget(): void { for (const t of this.tipped) t[0] = t[1] = 0; }
   /** `stands`: feet whose ball is on the canvas and stays there. `trails`: feet the footwork has, standing or stepping: the hips go after them. */
-  limit(stands: readonly boolean[], trails: readonly boolean[], forced: number): void {
-    const S = this.S, P = S.pose, W = P.W, R = S.rig, id = R.id, v = this.v; read(S, S.an, v); bounds(v, forced, this.lo, this.hi); if (!this.tight(0, CHANNELS)) return;
+  limit(stands: readonly boolean[], trails: readonly boolean[], forced: number, /** not the first time in this tick */ again = false): void {
+    const S = this.S, P = S.pose, W = P.W, R = S.rig, id = R.id, v = this.v; read(S, S.an, v); bounds(v, forced, this.lo, this.hi); const T0 = this.tipped[0], T1 = this.tipped[1]; if (!this.tight(0, CHANNELS) && T0[0] + T1[0] + Math.abs(T0[1]) + Math.abs(T1[1]) < 0.05) return;
     let trunk = this.tight(J.BackFlex, 3); qcopy(DH, ID); qcopy(DU, ID);
     // the pelvis goes after a standing leg that has run out of hip
-    for (let s = 0; s < 2; s++) { if (!trails[s] || forced) continue; const b = at(0, s), e = s ? -1 : 1, back = Math.max(0, v[b + A.HipBack] - stop(v[b + A.HipBack], -999, this.hi[b + A.HipBack])), out = v[b + A.HipOut] - stop(v[b + A.HipOut], this.lo[b + A.HipOut], this.hi[b + A.HipOut]); if (back + Math.abs(out) < 0.05) continue; trunk = true; qaxis(QA, 1, 0, 0, Math.min(30, back) / R2D); qaxis(QB, 0, 0, 1, (clampN(out, -30, 30) / R2D) * e); qmul(QA, QA, QB); qmul(QA, W[id.hips], QA); W[id.hips].forEach((x, i) => { Q[i] = i < 3 ? -x : x; }); qmul(QB, QA, Q); qmul(DH, QB, DH); qcopy(HIPS, QA); qcopy(W[id.hips], HIPS); }
+    for (let s = 0; s < 2; s++) {
+      const b = at(0, s), e = s ? -1 : 1, on = trails[s] && !forced, w = this.tipped[s], back = on ? Math.min(30, Math.max(0, v[b + A.HipBack] - stop(v[b + A.HipBack], -999, this.hi[b + A.HipBack]))) : 0, out = on ? clampN(v[b + A.HipOut] - stop(v[b + A.HipOut], this.lo[b + A.HipOut], this.hi[b + A.HipOut]), -30, 30) : 0;
+      // a pelvis is heavy: it comes and goes by a few degrees a tick, and what it has not done yet the leg gives up
+      const b1 = again ? Math.min(TIP, back) : (w[0] = clampN(back, w[0] - TIP, w[0] + TIP + 0.4 * Math.max(0, back - w[0]))), o1 = again ? clampN(out, -TIP, TIP) : (w[1] = clampN(out, w[1] - TIP - 0.4 * Math.max(0, Math.min(0, w[1]) - out), w[1] + TIP + 0.4 * Math.max(0, out - Math.max(0, w[1])))); if (!on || b1 + Math.abs(o1) < 0.05) continue; trunk = true; qaxis(QA, 1, 0, 0, b1 / R2D); qaxis(QB, 0, 0, 1, (o1 / R2D) * e); qmul(QA, QA, QB); qmul(QA, W[id.hips], QA); W[id.hips].forEach((x, i) => { Q[i] = i < 3 ? -x : x; }); qmul(QB, QA, Q); qmul(DH, QB, DH); qcopy(HIPS, QA); qcopy(W[id.hips], HIPS); }
     if (trunk || this.tight(J.NeckFlex, 3)) this.trunk(forced, trunk);
     for (let s = 0; s < 2; s++) if (this.tight(at(A.Blade, s), 2)) this.girdle(s, forced);
     for (let limb = 0; limb < 4; limb++) if (trunk || this.tight(at(0, limb & 1) + (limb < 2 ? 0 : A.HipUp), limb < 2 ? A.HipUp : A.N - A.HipUp)) this.limb(limb, limb > 1 && stands[limb & 1], forced);
@@ -84,4 +88,5 @@ export class Joints {
     const x = V[0] * R2D, z = -e * V[2] * R2D, z1 = stop(z, -R.ev - m, R.inv + m), x1 = stop(x, -(R.up + (R.upBent - R.up) * soft + m), R.down + m - 0.25 * Math.abs(z1)) /* a sole that is turned in points less far */, y1 = stop(yaw, -t, t); vset(V, x1 / R2D, 0, (-e * z1) / R2D); qexp(QA, V); qaxis(QB, 0, 1, 0, y1 / R2D); qmul(QA, QB, QA); qmul(QB, P.W[l.mid], QA); S.setFoot(s, QB); return Math.abs(x - x1) + Math.abs(z - z1) + Math.abs(yaw - y1) > 0.02;
   }
 }
+/** Fastest it does that, degrees a tick. */ const TIP = 2.5;
 const HIPS = q4(), BALL = v3();

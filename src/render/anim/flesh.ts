@@ -50,7 +50,7 @@ class Limb {
   finish(): void {
     ease(this.w, this.was, this.v, RATE); this.vb += (clampN(this.bend - this.wasBend, -RATE, RATE) - this.vb) * SOFT; this.bend = this.wasBend + this.vb; this.lay(); if (len(this.w) + Math.abs(this.bend) + len(this.v) < 1e-3) { this.clear(); return; }
     const S = this.S, P = S.pose, W = P.W, s = this.i & 1, arm = this.i < 2, l = arm ? S.rig.arm[s] : S.rig.leg[s]; this.bend = clampN(this.bend, -this.bend0, this.room);
-    qrot(W3, this.base, this.w); if (this.stands) { const t = dot(W3, this.line); for (let k = 0; k < 3; k++) W3[k] = this.line[k] * t; qexp(Q, W3); vsub(A, this.mid, this.root); qrot(A, Q, A); perp(A, this.line); qcopy(HELD, W[l.end]); vcopy(B, this.end); S.hang(s, B, HELD, A); return; }
+    qrot(W3, this.base, this.w); if (this.stands) { const t = dot(W3, this.line); for (let k = 0; k < 3; k++) W3[k] = this.line[k] * t; qexp(Q, W3); for (let k = 0; k < 3; k++) A[k] = -this.fold0[k]; qrot(A, Q, A); perp(A, this.line); /* a knee points the other way than it folds, and that a straight leg knows too */ qcopy(HELD, W[l.end]); vcopy(B, this.end); S.hang(s, B, HELD, A); return; }
     qexp(Q, W3); qrot(D, Q, this.up0); qrot(F, Q, this.fold0); const bend = this.bend0 + this.bend; if (arm) qrel(REL, S.fore[s], W[l.end]); else qrel(REL, W[l.mid], W[l.end]); S.place(this.i, D, F, bend, W[l.end]); if (arm) S.setHand(s, REL); else { qmul(HELD, W[l.mid], REL); S.setFoot(s, HELD); }
   }
 }
