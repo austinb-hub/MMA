@@ -94,7 +94,7 @@ export class Opponent {
   /** Once a tick. Returns the strike just noticed, or 0. */
   observe(s: MatchState, v: Sight): number {
     const me = s.fighters[this.who], now = s.tick; let news = 0;
-    if (s.round !== this.round) { this.round = s.round; this.rang = now; this.firstOfRound = true; this.last = -1; this.pending = false; }
+    if (s.round !== this.round) { this.round = s.round; this.rang = now; this.firstOfRound = true; this.last = -1; this.pending = false; this.chain = false; }
     this.roundT = now - this.rang;
     this.floor(s, v);
     if (v.tick < this.rang) return 0;
