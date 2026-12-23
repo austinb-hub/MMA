@@ -34,7 +34,7 @@ export class Ragdoll {
   }
   /** tone 0..1 pulls every mass toward the target pose; hips get their own, so he lands where the sim says he is. */
   step(aim: Vec[], tone: number, hipTone: number, others: readonly Solid[], hold = 0, slide = false, tip: Vec | null = null): void {
-    for (let i = 0; i < P.N; i++) vcopy(this.aim[i], aim[i]); this.thud = 0; this.slack = slide && hold <= 0; const h = STEP; { let sx = 0, sz = 0; if (slide) { const g = 150 * hipTone * h * h; sx = ((this.aim[P.HL][0] + this.aim[P.HR][0] - this.x[P.HL][0] - this.x[P.HR][0]) / 2) * g; sz = ((this.aim[P.HL][2] + this.aim[P.HR][2] - this.x[P.HL][2] - this.x[P.HR][2]) / 2) * g; } // drawn along the canvas in one piece, never turned over
+    for (let i = 0; i < P.N; i++) vcopy(this.aim[i], aim[i]); this.thud = 0; this.slack = slide && hold <= 0 && Math.max(this.x[P.UP][1], this.x[P.SP][1]) < 0.55 * this.rig.k; const h = STEP; { let sx = 0, sz = 0; if (slide) { const g = 150 * hipTone * h * h; sx = ((this.aim[P.HL][0] + this.aim[P.HR][0] - this.x[P.HL][0] - this.x[P.HR][0]) / 2) * g; sz = ((this.aim[P.HL][2] + this.aim[P.HR][2] - this.x[P.HL][2] - this.x[P.HR][2]) / 2) * g; } // drawn along the canvas in one piece, never turned over
       for (let i = 0; i < P.N; i++) {
         const x = this.x[i], o = this.o[i], t = slide ? 0 : i <= P.HR ? hipTone : i === P.SP || i === P.UP ? Math.max(tone, hipTone * 0.5) : tone; vsub(A, x, o); vmul(A, A, 0.994); A[1] -= 9.81 * h * h; vsub(B, this.aim[i], x); const pull = 150 * t * h * h; vmad(A, A, B, pull); if (t > 0) vmul(A, A, 1 - 0.05 * t); if (slide) { A[0] += sx; A[2] += sz; if (x[1] < 0.3) vmul(A, A, 0.95); } // on the canvas a slack body soaks up its own bounce
         if (tip && (i <= P.HD || i === P.SL || i === P.SR)) vmad(A, A, tip, h * h * Math.min(1, x[1] / 0.45)); vcopy(o, x); vadd(x, x, A);
@@ -51,7 +51,7 @@ export class Ragdoll {
       }
       // Held at one end and drawn along at the other a stiff body would vault. Hips, back and chest of a slack man only ever sink, whatever his limbs do.
       if (slide) for (let i = 0; i <= P.UP; i++) { const x = this.x[i], top = this.was[i] + 0.4 * h; if (x[1] > top) { x[1] = top; this.o[i][1] = top; } }
-      for (let l = 0; l < 4; l++) { for (let i = 0; i < 4; i++) { if (l > 1 || i < 1) this.joint(l, 0, l < 2 ? TURN / 2 : TURN * 2.4); if (l > 1) { this.ankle(l - 2, 0.02); this.above(l); } } this.bend(l, 0.11); }
+      for (let l = 0; l < 4; l++) { for (let i = 0; i < 4; i++) { this.joint(l, 0, l < 2 ? TURN : TURN * 4); if (l > 1) { this.ankle(l - 2, 0.02); this.above(l); } } this.bend(l, 0.11); }
     }
   }
   /** The hinge of each elbow and knee (arms, then legs), across the limb. A bent limb shows it; a straight one keeps what it had. Moved on once a step, so that it too is the same on every screen. */ readonly pole = [v3(), v3(), v3(), v3()];
@@ -97,9 +97,9 @@ export class Ragdoll {
   private slack = false;
   private frame(arm: boolean): boolean { const x = this.x; if (arm) { vsub(X, x[P.SL], x[P.SR]); vsub(Y, x[P.UP], x[P.SP]); } else { vsub(X, x[P.HL], x[P.HR]); vlerp(Y, x[P.HL], x[P.HR], 0.5); vsub(Y, x[P.SP], Y); } if (norm(X) < 1e-6 || perp(Y, X) < 1e-4) return false; cross(Z, X, Y); return true; }
   /** Where the toes point from the ankle, as far as the ankle lets them. */
-  private toes(o: Vec, x: readonly Vec[], pole: readonly Vec[], s: number): boolean {
+  private toes(o: Vec, x: readonly Vec[], pole: readonly Vec[], s: number, lift = 0.3): boolean {
     const k = x[P.KL + s], a = x[P.AL + s]; vsub(Y, k, a); vsub(B, x[P.TL + s], a); if (norm(Y) < 1e-5 || norm(B) < 1e-5) return false; vcopy(X, pole[2 + s]); if (perp(X, Y) < 1e-3) return false; cross(Z, X, Y);
-    let sx = B[0] * X[0] + B[1] * X[1] + B[2] * X[2], sy = B[0] * Y[0] + B[1] * Y[1] + B[2] * Y[2], sz = B[0] * Z[0] + B[1] * Z[1] + B[2] * Z[2]; vsub(D, x[P.HL + s], k); norm(D); const bent = Math.min(1, Math.max(0, 1 - (D[0] * Y[0] + D[1] * Y[1] + D[2] * Y[2])) / 0.36), up = 0.3 + 0.2 * bent, dn = -0.82, wide = 0.12 + 0.2 * bent;
+    let sx = B[0] * X[0] + B[1] * X[1] + B[2] * X[2], sy = B[0] * Y[0] + B[1] * Y[1] + B[2] * Y[2], sz = B[0] * Z[0] + B[1] * Z[1] + B[2] * Z[2]; vsub(D, x[P.HL + s], k); norm(D); const bent = Math.min(1, Math.max(0, 1 - (D[0] * Y[0] + D[1] * Y[1] + D[2] * Y[2])) / 0.36), up = lift + 0.2 * bent, dn = -0.82, wide = 0.12 + 0.2 * bent;
     sx = Math.max(-wide, Math.min(wide, sx)); if (sz < 0) sy = sy > 0 ? up : dn; sy = Math.max(dn, Math.min(up, sy)); sz = Math.sqrt(Math.max(0, 1 - sx * sx - sy * sy)); for (let i = 0; i < 3; i++) o[i] = X[i] * sx + Y[i] * sy + Z[i] * sz; return true;
   }
   /** The foot on its shin: toes up and down as far as an ankle goes, hardly at all sideways. The shin gives way to a foot that is flat on the canvas. */
@@ -125,7 +125,7 @@ export class Ragdoll {
     vsub(Y, x[P.HD], x[P.UP]); norm(Y); vcopy(A, Z); vmad(A, A, X, 0.45 * limp); perp(A, Y); qlook(g.headQ, A, Y);
     for (let s = 0; s < 2; s++) {
       const el = x[P.EL + s], w = x[P.WL + s], kn = x[P.KL + s], an = x[P.AL + s], to = x[P.TL + s]; vcopy(g.pos[s], w); vsub(A, w, x[P.SL + s]); norm(A); cross(g.pole[s], A, pole[s]); norm(g.pole[s]); g.d[lo(s) + L_QW] = 0;
-      vsub(A, w, el); norm(A); vmad(g.pos[s], g.pos[s], A, 0.07 * r.k); vcopy(g.pos[2 + s], an); vsub(A, an, x[P.HL + s]); norm(A); cross(g.pole[2 + s], A, pole[2 + s]); norm(g.pole[2 + s]); if (!this.toes(A, x, pole, s)) { vsub(A, to, an); norm(A); } vsub(B, kn, an); norm(B); qlook(TQ, A, B); g.q[2 + s].set(TQ); g.d[lo(2 + s) + L_QW] = 0.8; g.d[CURL + s] = 0.38; g.d[THUMB + s] = 0.25;
+      vsub(A, w, el); norm(A); vmad(g.pos[s], g.pos[s], A, 0.07 * r.k); vcopy(g.pos[2 + s], an); vsub(A, an, x[P.HL + s]); norm(A); cross(g.pole[2 + s], A, pole[2 + s]); norm(g.pole[2 + s]); if (!this.toes(A, x, pole, s, 0)) { vsub(A, to, an); norm(A); } vsub(B, kn, an); norm(B); qlook(TQ, A, B); g.q[2 + s].set(TQ); g.d[lo(2 + s) + L_QW] = 0.8; g.d[CURL + s] = 0.38; g.d[THUMB + s] = 0.25;
     }
     g.d[HUNCH] = 0.05; g.d[JAW] = 0.35 * limp; g.d[LID] = limp;
   }
