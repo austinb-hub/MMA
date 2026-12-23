@@ -187,6 +187,7 @@ export class Standing {
     return base;
   }
   private pickCombo(s: MatchState, seen: Sight, dist: number, tired: number): readonly Beat[] {
+    const light = seen.hurt ? 0 : 0.85 * this.idle * (1.15 - 0.45 * this.k.reads); // the better he is, the more of it he means
     const w = this.combos.map((c) => {
       let v = c.weight; const first = c.beats[0], last = c.beats[c.beats.length - 1];
       const leg = !isEntry(first) && isLegStrike(STRIKES[first]), sc = dist / (leg ? this.legS : this.armS);
@@ -206,6 +207,8 @@ export class Standing {
         // A submission artist has no business trading: the worse the exchange suits him, the more he wants out of it.
         v *= 1 + 7 * Math.max(0, this.def.style.subBias - 0.5) * this.k.reads;
       }
+      // Nothing has opened up, he is only going because it is time: then it is hands and feet that keep a man busy, not the ones that end fights.
+      if (light > 0) for (const b of c.beats) if (!isEntry(b)) { const q = STRIKES[b]; v *= 1 - light * clamp01(q.commit * 1.5 - 0.12); }
       return v * this.opening(c.beats, s);
     });
     return this.combos[this.dice.pick(w)].beats;
