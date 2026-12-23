@@ -20,7 +20,7 @@ export const TUNE = {
   noise: 0.13,
   /** What finding the button is worth. */
   flush: 1.6,
-  trauma: 0.017, head: 0.018, body: 0.034, leg: 0.06, arm: 0.022,
+  trauma: 0.017, head: 0.018, body: 0.034, leg: 0.06, arm: 0.014,
   /** Chin: resistance = chinBase + attr * chinSlope. */
   chinBase: 0.46, chinSlope: 0.0075,
   /** A liver or solar shot this hard folds a man after a beat. */
