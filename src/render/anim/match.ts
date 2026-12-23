@@ -62,7 +62,7 @@ export class MatchAnim {
    */
   update(p: MatchState, c: MatchState, alpha: number, dt: number): void {
     const frozen = p === c, gap = c.tick - this.tick; let n = 0;
-    if (frozen) { this.owed += dt; while (this.owed >= DT - 1e-6 && n++ < 4) { this.owed -= DT; this.step(p, c, 1); } if (!this.started) this.step(p, c, 1); this.owed = Math.min(this.owed, DT); }
+    if (frozen) { this.owed += dt; while (this.owed >= DT - 1e-6 && n++ < 4) { this.owed -= DT; this.step(p, c, 1); } if (!this.started) this.step(p, c, 1); this.owed = Math.min(this.owed, DT); if (this.tick < 0) { this.tick = c.tick; this.past = cloneState(c); } /* the first picture counts as well: a slow screen would lose a tick here that a quick one draws */ }
     else if (gap !== 0 || !this.started) {
       // pictures that were never drawn: their ticks happened all the same, and the state before this one says where to
       if (this.started && gap > 1 && gap <= 40 && this.past) for (let k = 1; k < gap; k++) { const u = k / (gap - 1); this.step(this.past, p, u); }

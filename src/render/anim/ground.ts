@@ -17,7 +17,7 @@ export interface Push {
 export const newPush = (): Push => ({ most: 8, going: false, left: 0, far: 0, way: v3(), top: 2.6, hit: v3() });
 /** How eagerly he closes a distance when he only brings himself back, and behind a blow, 1/s; and what he brakes with then, m/s2. */ const BACK = 5.5, IN = 16, SOFT = 3.6;
 /** Up and down: he is let down no faster than he falls. */ const UP = 16, DOWN = 12;
-/** Further from where he is wanted than this he never is, m: legs would not reach. */ const FAR = 0.2, FAR_Y = 0.07;
+/** Further from where he is wanted than this he never is, m: legs would not reach. */ const FAR = 0.28, FAR_Y = 0.07;
 
 export class Ground {
   /** Where he is, seen from where he is wanted. */ readonly off = v3(); /** how he moves */ readonly v = v3(); private readonly was = v3(); private seen = 0;
