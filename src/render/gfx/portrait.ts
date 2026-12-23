@@ -55,10 +55,11 @@ export class Photographer {
   private readonly filled = new WeakSet<HTMLCanvasElement>();
   /**
    * One picture a frame, except for places that have shown nothing yet: those are all filled at once, or on a slow computer the last of the four stays empty for the first ten seconds.
-   * Call before the frame's own poses are set: this leaves the man in the wrong one.
+   * Call before the frame's own poses are set: this leaves the man in the wrong one. `well` is asked after each one: a driver that
+   * stops at the copy has to be caught there, or the next man's body gets the blame.
    */
-  take(meshes: readonly FighterMesh[], fighters: readonly FighterState[], look: THREE.Camera, key: THREE.SpotLight): void {
-    for (let n = 0; n < 4; n++) { let job = this.queue.shift(); while (job && job.into.isConnected === false) job = this.queue.shift(); /* its screen has gone */ if (!job) return; this.shoot(job, meshes, fighters, look, key); this.filled.add(job.into); const next = this.queue[0]; if (!next || this.filled.has(next.into)) return; }
+  take(meshes: readonly FighterMesh[], fighters: readonly FighterState[], look: THREE.Camera, key: THREE.SpotLight, well: () => boolean = () => true): void {
+    for (let n = 0; n < 4; n++) { let job = this.queue.shift(); while (job && job.into.isConnected === false) job = this.queue.shift(); /* its screen has gone */ if (!job) return; this.shoot(job, meshes, fighters, look, key); this.filled.add(job.into); if (!well()) return; const next = this.queue[0]; if (!next || this.filled.has(next.into)) return; }
   }
   private shoot(job: Photographer['queue'][number], meshes: readonly FighterMesh[], fighters: readonly FighterState[], look: THREE.Camera, key: THREE.SpotLight): void {
     const m = meshes[job.who], W = job.into.width, H = job.into.height, cv = this.gl.domElement, ctx = job.into.getContext('2d', { willReadFrequently: job.kind === 'body' }); if (!m || !ctx) return;
