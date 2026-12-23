@@ -196,8 +196,14 @@ export class FighterAnim {
       }
     }
     else { this.pose1(FLAT, v, this.aimPose); this.g.copy(this.gA.g); this.g.d[LID] = 1; this.g.d[JAW] = 0.35; } // he was on the canvas already: it goes out of him where he lies
-    this.solver.trunk(this.g); this.physics = !!bare; if (bare) { bare.limbs(this.solver, this.g, out ? 0 : v.x - bare.f.x, out ? 0 : v.z - bare.f.z, !out); if (!out) for (let i = 0; i < 2; i++) this.solver.arm(this.g, i, opp); } else this.solver.limbs(this.g, opp); this.feet.snap(v.x, v.z, v.yaw, this.spot); this.lying = true; this.lieG.copy(this.g);
+    this.solver.trunk(this.g); if (out) this.layHead(); this.physics = !!bare; if (bare) { bare.limbs(this.solver, this.g, out ? 0 : v.x - bare.f.x, out ? 0 : v.z - bare.f.z, !out); if (!out) for (let i = 0; i < 2; i++) this.solver.arm(this.g, i, opp); } else this.solver.limbs(this.g, opp); this.feet.snap(v.x, v.z, v.yaw, this.spot); this.lying = true; this.lieG.copy(this.g);
   }
+  /** The neck of a man who is out holds nothing up: his head goes back, or to the side, until it lies on the canvas. */
+  private layHead(): void {
+    const S = this.solver, c = S.caps.by.head, g = this.g; S.caps.update();
+    for (let i = 0; i < 2; i++) { const gap = Math.min(c.a[1], c.b[1]) - c.r - 0.004, w = 1 - smooth(0.16, 0.34, gap); if (gap <= 0 || w <= 0) return; vset(HU, 0, 1, 0); qrot(HU, g.headQ, HU); vset(A2, 0, -1, 0); cross(HX, HU, A2); const n = norm(HX); if (n < 0.05) return; qaxis(this.tilt, HX[0], HX[1], HX[2], Math.min(0.75, gap / 0.17) * w); qmul(g.headQ, this.tilt, g.headQ); S.trunk(g); S.caps.update(); }
+  }
+  private readonly tilt = q4();
   /** He was already off his feet when the lights went out. */ private grounded0 = false; /** what is drawn comes straight from the falling masses */ private physics = false;
   /** On his knees with no air: the back heaves, the head hangs. */
   private suffer(v: FView): void { const g = this.gA.g, b = Math.sin(v.breath * 6.283), n = Math.sin(v.tick * 0.031 + this.seed); g.d[HUNCH] += 0.1 * b; g.pelvis[1] += 0.012 * b; for (let i = 0; i < 2; i++) g.pos[i][1] += 0.008 * n; }
@@ -770,3 +776,4 @@ const STAND = [false, false], TRAIL = [false, false], BALL = v3(), ID = q4(), ID
 const FA = v3(), FB = v3(), L1 = v3(), L2 = v3(), L3 = v3(), D2 = v3(), F4 = v3(), A2 = v3(), HC = v3(), NB = v3(), QG = q4();
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const qrotY = (o: Vec, a: Vec, y: number): Vec => { const c = Math.cos(y), s = Math.sin(y); return vset(o, a[0] * c + a[2] * s, a[1], -a[0] * s + a[2] * c); };
+const HU = v3(), HX = v3();

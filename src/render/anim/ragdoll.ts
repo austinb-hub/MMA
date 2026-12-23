@@ -66,7 +66,7 @@ export class Ragdoll {
   }
   /** What his own strength does to each mass, m/s2, into `aim`. Whatever pulls one way pushes the rest of him the other. */
   private muscles(aim: readonly Vec[], w: Will): void {
-    const x = this.x, o = this.o, f = this.aim; vlerp(SP1, x[P.HL], x[P.HR], 0.5); if (w.limp) { const u = vset(f[0], w.home * (w.to[0] - SP1[0]), 0, w.home * (w.to[2] - SP1[2])); for (let i = 1; i < P.N; i++) vcopy(f[i], u); return; } vlerp(SA1, aim[P.HL], aim[P.HR], 0.5); vlerp(D, o[P.HL], o[P.HR], 0.5); vsub(D, SP1, D); let sum = 0; C.fill(0);
+    const x = this.x, o = this.o, f = this.aim; vlerp(SP1, x[P.HL], x[P.HR], 0.5); if (w.limp) { vlerp(D, o[P.HL], o[P.HR], 0.5); vsub(D, SP1, D); const q = Math.sqrt(w.home) / STEP, u = vset(f[0], w.home * (w.to[0] - SP1[0]) - q * D[0], 0, w.home * (w.to[2] - SP1[2]) - q * D[2]); for (let i = 1; i < P.N; i++) vcopy(f[i], u); return; } vlerp(SA1, aim[P.HL], aim[P.HR], 0.5); vlerp(D, o[P.HL], o[P.HR], 0.5); vsub(D, SP1, D); let sum = 0; C.fill(0);
     for (let i = 0; i < P.N; i++) { const t = i <= P.SR ? w.trunk : i <= P.WR ? w.arms : w.legs, u = f[i]; for (let k = 0; k < 3; k++) u[k] = t * (150 * (aim[i][k] - SA1[k] - x[i][k] + SP1[k]) - (6 / STEP) * (x[i][k] - o[i][k] - D[k])); vmad(C, C, u, MASS[i]); sum += MASS[i]; }
     vmul(C, C, 1 / sum); C[0] -= w.home * (w.to[0] - SP1[0]); C[2] -= w.home * (w.to[2] - SP1[2]); for (let i = 0; i < P.N; i++) vsub(f[i], f[i], C);
   }
