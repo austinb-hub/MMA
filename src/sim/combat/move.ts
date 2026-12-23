@@ -5,7 +5,7 @@
 import type { InputFrame } from '../../shared/input';
 import { Btn } from '../../shared/input';
 import type { Emit, FighterState, MatchState } from '../../shared/state';
-import { ActionKind, Guard, HeadMove, Mode, Phase, Zone } from '../../shared/ids';
+import { ActionKind, Guard, HeadMove, HitResult, Mode, Phase, Zone } from '../../shared/ids';
 import { CAGE_APOTHEM, CAGE_SIDES, DT, FENCE_BODY_MARGIN } from '../../shared/constants';
 import { angleDelta, approach, clamp, clamp01, dcos, dsin, wrapAngle, yawTo } from '../../shared/math';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
@@ -192,6 +192,9 @@ export function stepPosture(s: MatchState, who: number, inp: InputFrame): void {
       if (isDown(s.fighters[1 - who])) { ty = -0.7; tz = 0.25; speed = 0.05; }
       else if (isLegStrike(d)) { tz = d.zone === Zone.Head ? -0.17 : -0.07; ty = d.zone === Zone.Head ? -0.05 : 0; }
       else { tx = -side * 0.13 * d.commit; tz = 0.05; ty = d.zone === Zone.Body ? -0.24 : -0.05 * d.commit; speed = 0.03; }
+    } else if (a.kind === ActionKind.Strike && (a.resolved === HitResult.Miss || a.resolved === HitResult.Slipped) && !isLegStrike(STRIKES[a.strike]) && STRIKES[a.strike].commit > 0.3) {
+      // He put himself behind a hand that nothing stopped: head and shoulders go on over his front knee, and have to be fetched back.
+      const c = clamp01((STRIKES[a.strike].commit - 0.2) / 0.35), u = (a.t - a.startup - a.active) / Math.max(1, a.recovery), w = c * clamp01((0.75 - u) / 0.4); tz = 0.27 * w; ty = -0.17 * w; speed = u < 0.3 ? 0.03 : 0.014;
     } else if (a.kind === ActionKind.Sprawl) { if (a.t < a.startup + a.active) { ty = -0.42; tz = 0.1; } speed = 0.055; }
     else if (a.kind === ActionKind.Shoot) { ty = -0.5; tz = 0.2; speed = 0.07; }
     else if (a.kind === ActionKind.Stunned && a.dir < 0) { ty = -0.3; tz = 0.14; speed = 0.03; } // folded over a body shot

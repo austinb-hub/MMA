@@ -24,15 +24,15 @@ const p06 = (x: number): number => { const r = Math.sqrt(x); return r * (0.84 + 
 /** Newton seconds a clean one carries. `load` 0.5 plain .. 1 with everything behind it. */
 export function momentumOf(f: FighterState, d: StrikeDef, load: number): number {
   const at = ROSTER[f.def].attr, w = d.weapon, leg = w === Weapon.Shin || w === Weapon.Foot || w === Weapon.Heel || w === Weapon.Knee;
-  const base = w === Weapon.Fist ? 10 + 17 * d.damage : w === Weapon.Elbow ? 8 + 13 * d.damage : w === Weapon.Knee ? 18 + 24 * d.damage : w === Weapon.Shin ? 16 + 30 * d.damage : w === Weapon.Foot ? (d.zone === Zone.Body ? 58 + 40 * d.damage : 28 + 20 * d.damage) : d.zone === Zone.Body ? 38 + 32 * d.damage : 25 + 20 * d.damage;
+  const base = w === Weapon.Fist ? 10 + 17 * d.damage : w === Weapon.Elbow ? 8 + 13 * d.damage : w === Weapon.Knee ? 18 + 24 * d.damage : w === Weapon.Shin ? 20 + 36 * d.damage : w === Weapon.Foot ? (d.zone === Zone.Body ? 58 + 40 * d.damage : 28 + 20 * d.damage) : d.zone === Zone.Body ? 38 + 32 * d.damage : 25 + 20 * d.damage;
   return base * p06(massOf(f) / REF_MASS) * (0.8 + 0.4 * (leg ? at.kickPower : at.handPower) * 0.01) * (0.86 + 0.28 * load);
 }
-/** A man who is hit also gives ground by himself: he ends up further back than a sack of his weight would. */ const GIVES = 1.35;
+/** A man who is hit also gives ground by himself: he ends up further back than a sack of his weight would. */ const GIVES = 1.6;
 /** Sends him off along (dx, dz) with `ns` Newton seconds. */
 export function push(f: FighterState, dx: number, dz: number, ns: number): void {
   const l = Math.sqrt(dx * dx + dz * dz); if (l < 1e-6) return;
   // Two blows add up, but nobody is shot across the cage.
-  const v = (ns * GIVES) / massOf(f) / l, x = f.kx + dx * v, z = f.kz + dz * v, n = Math.sqrt(x * x + z * z), k = n > 2 ? 2 / n : 1;
+  const v = ((ns * GIVES) / massOf(f) / l) * (1 + 0.25 * clamp01((0.6 - f.stamina) / 0.6) + 0.3 * (1 - f.balance)), x = f.kx + dx * v, z = f.kz + dz * v, n = Math.sqrt(x * x + z * z), k = n > 2 ? 2 / n : 1;
   f.vx += x * k - f.kx; f.vz += z * k - f.kz; f.kx = x * k; f.kz = z * k;
 }
 /** One tick of catching himself: the harder he was sent off the harder he works, and with nothing under him it takes longer. */

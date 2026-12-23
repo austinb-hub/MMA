@@ -269,7 +269,7 @@ function whiff(s: MatchState, who: number, emit: Emit): void {
   a.recovery += Math.round(d.whiff * WEIGHT_CLASSES[s.weightClass].strikeTime * (1 + 0.4 * Math.max(0, a.power - 0.5) * 2) * (1.2 - 0.3 * ROSTER[f.def].attr.balance * 0.01));
   f.balance = Math.max(0, f.balance - d.commit * 0.55);
   // Nothing stopped the rotation, so it carries him round, and nothing stopped him, so it carries him on.
-  push(f, dsin(f.yaw), dcos(f.yaw), momentumOf(f, d, a.power) * d.commit * (isLegStrike(d) ? 0.7 : 1.3));
+  push(f, dsin(f.yaw), dcos(f.yaw), momentumOf(f, d, a.power) * d.commit * (isLegStrike(d) ? 1.1 : 2.3));
   if (d.commit > 0.3) f.yawV += limbSide(f, d.limb) * d.commit * (isLegStrike(d) ? 5.2 : 3.4);
   spendStamina(s, who, d.stamina * 0.35);
   // A swing at a man in range that found nothing is something everybody in the building sees. Shadow boxing is not.

@@ -7,6 +7,7 @@ import type { InputFrame } from '../../shared/input';
 import { Btn, held } from '../../shared/input';
 import type { Emit, GrappleState, MatchState } from '../../shared/state';
 import { ActionKind, Guard, MatchPhase, Mode, Move as M, Pos as P, Sub, SubStage } from '../../shared/ids';
+import { DT } from '../../shared/constants';
 import { PI, approach, clamp, clamp01, dcos, dsin, wrapAngle, yawTo } from '../../shared/math';
 import { rand } from '../../shared/rng';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
@@ -189,7 +190,7 @@ function settled(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
     driveFrame(s, g.pos === P.FenceClinch ? 0 : held1 ? Math.max(push, 0) * 0.7 : push, g.pos === P.FenceClinch ? 0 : -turn);
     if (Math.abs(tx) > 0.4) tire(s, T, 0.00022); if (Math.abs(bx) > 0.4) tire(s, B, 0.00022);
   } else {
-    g.driveV = 0;
+    slide(g);
     const guardPos = isGuard(g.pos);
     // Top: toward = weight down, away = posture up. Bottom: Guard = frames, away = hips out, toward = hug them close.
     const press = (tx > 0.35 ? 1 : tx < -0.35 ? 0.05 : 0.55) - 0.12 * bGuard + (guardPos && bx > 0.35 ? 0.3 : 0) - (bx < -0.35 ? 0.12 : 0);
@@ -313,10 +314,13 @@ function contest(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
   g.mt = clamp(g.mt + v, 0, g.mdur);
   const p1 = clamp01(g.mt / g.mdur);
   if (e.to !== P.None) advanceFrame(g, e, p0, p1);
+  if (e.takedown && p0 >= LANDING) slide(g);
   if (e.takedown && p0 < LANDING && p1 >= LANDING) slam(s, e, emit);
   if (g.mt >= g.mdur) { commit(s, e, emit); return; }
   if (g.mt <= 0 && g.hold > 6) fail(s, e, emit);
 }
+/** Bodies that have come down with speed go on over the canvas for a hand or two. */
+function slide(g: GrappleState): void { if (g.driveV === 0) return; g.x += dsin(g.yaw) * g.driveV * DT; g.z += dcos(g.yaw) * g.driveV * DT; g.driveV = approach(g.driveV, 0, 3.2 * DT); }
 /** The defender has pressed something mid-move. Only real counters are accepted; timing decides most of it. */
 function counter(s: MatchState, who: number, against: Edge, emit: Emit): boolean {
   const g = s.grapple, c = g.cmd[who], p = g.mt / g.mdur, fam = cmdFam(c), role = roleOf(s, who);
@@ -392,6 +396,7 @@ function slam(s: MatchState, e: Edge, emit: Emit): void {
   if (mover.stats.tdAttempts < mover.stats.tdLanded) mover.stats.tdAttempts = mover.stats.tdLanded;
   const heavy = e.move === M.SuplexThrow ? 1 : e.move === M.HipThrow || e.move === M.LateralDrop ? 0.8 : e.move === M.FinishDouble || e.move === M.BodyLockTakedown || e.move === M.MatReturn ? 0.6 : 0.4;
   const power = clamp01(heavy * (0.7 + ROSTER[mover.def].attr.strength * 0.004) + (burst ? 0.15 : 0));
+  g.driveV = clamp((0.45 + 0.6 * power) * (massOf(mover) / massOf(s.fighters[v])), 0.3, 1.2) * (g.top === who || g.toTop === who ? 1 : -1);
   tire(s, v, 0.035 * power);
   s.fighters[v].body.body = clamp01(s.fighters[v].body.body + 0.012 * power);
   if (power > 0.75) s.fighters[v].body.stun = clamp01(s.fighters[v].body.stun + 0.12 * power);

@@ -5,7 +5,7 @@
  * what the man does about it himself, a moment later: he folds over a body shot and covers the place, he takes his weight off a kicked leg.
  */
 import type { Blow } from './live';
-import { type Vec, cross, len, smooth, v3, vmad, vmul, vset } from '../core/q';
+import { type Vec, cross, len, sat, smooth, v3, vmad, vmul, vset } from '../core/q';
 import type { FighterState } from '../../shared/state';
 import { ActionKind, HitResult, Limb, Region, Spot } from '../../shared/ids';
 import { STRIKES } from '../../sim/combat/strikes';
@@ -59,14 +59,14 @@ export class Shock {
       const K = 0.075; for (let i = 0; i < 3; i++) { const w = 9.5 * slack, pull = w * w * this.neck.x[i] + 1.2 * w * this.neck.v[i]; this.trunk.v[i] += K * pull * h; }
       A[0] = this.trunk.v[0]; A[1] = this.trunk.v[1]; A[2] = this.trunk.v[2]; this.trunk.step(h, slack); for (let i = 0; i < 3; i++) this.neck.v[i] -= 0.45 * (this.trunk.v[i] - A[i]); this.neck.step(h, slack); this.hips.step(h, slack); for (let i = 0; i < 2; i++) { this.arm[i].step(h); this.knee[i].step(h, slack); }
       const l = len(this.neck.x); if (l > 0.75) { const m = (0.75 + 0.35 * Math.tanh((l - 0.75) / 0.35)) / l; vmul(this.neck.x, this.neck.x, m); } // the end of a neck's range comes softly
-      const t = this.since, aim = Math.max(this.want * smooth(0.02, 0.09, t) * (1 - smooth(this.keep, this.keep + 0.5, t)), 0.75 * this.late); this.foldV += (150 * (aim - this.fold) - 23 * this.foldV) * h; this.fold += this.foldV * h; this.since += h;
+      const t = this.since, aim = Math.max(this.want * smooth(-0.02, 0.05, t) * (1 - smooth(this.keep, this.keep + 0.5, t)), 0.75 * this.late); this.foldV += ((aim > this.fold ? 420 : 110) * (aim - this.fold) - (aim > this.fold ? 35 : 20) * this.foldV) * h; /* the body closes by itself when it is hit; opening again is work */ this.fold += this.foldV * h; this.since += h;
       this.giveV += (-70 * this.give - 11.5 * this.giveV) * h; this.give += this.giveV * h;
     }
     for (let i = 0; i < 2; i++) { const mine = this.side === 0 ? 0.55 : (this.side > 0) === (i === 0) ? 1 : 0.15; this.cover[i] += (Math.min(1, this.fold * 1.7) * mine - this.cover[i]) * (1 - Math.exp(-dt * 16)); this.rest[i] += dt; this.spare[i] += (this.sore[i] * smooth(0.05, 0.16, this.rest[i]) * (1 - smooth(0.35 + 0.35 * this.sore[i], 0.8 + 0.7 * this.sore[i], this.rest[i])) - this.spare[i]) * (1 - Math.exp(-dt * 14)); }
   }
 
   private hit(f: FighterState, m: number, yaw: number): void {
-    this.jolt = 1; const r = f.react, part = r.result === HitResult.Partial ? 0.8 : 1; vset(N, r.dx, r.dy, r.dz); const l = len(N); if (l < 1e-4) return; vmul(N, N, 1 / l); m *= part * this.gives; const w = this.blow; w.m = m; w.region = r.region; w.spot = r.spot; w.result = r.result; vset(w.n, N[0], N[1], N[2]); this.fresh = w;
+    this.jolt = 1; const r = f.react, part = r.result === HitResult.Partial ? 0.8 : 1; vset(N, r.dx, r.dy, r.dz); const l = len(N); if (l < 1e-4) return; vmul(N, N, 1 / l); m *= part * this.gives * (1 + 0.35 * f.body.stun + 0.35 * sat((0.6 - f.stamina) / 0.6) + 0.35 * (1 - f.balance)); /* a tired man, a hurt man and one who is caught off balance have less to hold it with */ const w = this.blow; w.m = m; w.region = r.region; w.spot = r.spot; w.result = r.result; vset(w.n, N[0], N[1], N[2]); this.fresh = w;
     if (r.region === Region.Head) this.head(r.spot, m, yaw);
     else if (r.region === Region.Body) {
       // the belly goes with the blow, chest and head stay behind: he closes over it, to the side it came from
@@ -84,7 +84,7 @@ export class Shock {
   }
   private head(spot: number, m: number, yaw: number): void {
     const s = HEAD_SPOTS[spot] ?? HEAD_SPOTS[Spot.Nose]; vset(R, s[0], s[1] + 0.03, s[2]); const c = Math.cos(yaw), q = Math.sin(yaw), x = R[0]; R[0] = x * c + R[2] * q; R[2] = R[2] * c - x * q; cross(T, R, N); // torque about the top of the neck
-    T[1] *= 1.7; /* a head turns easier than it tips */ vmad(this.neck.v, this.neck.v, T, 235 * m);
-    vset(A, N[0], 0, N[2]); vmad(this.hips.v, this.hips.v, A, 0.1 * m); cross(C, UP, A); vmad(this.trunk.v, this.trunk.v, C, 0.35 * m); if (m > 0.55) this.giveV += 0.9 * (m - 0.55);
+    T[1] *= 1.7; /* a head turns easier than it tips */ vmad(this.neck.v, this.neck.v, T, 290 * m);
+    vset(A, N[0], 0, N[2]); vmad(this.hips.v, this.hips.v, A, 0.1 * m); cross(C, UP, A); vmad(this.trunk.v, this.trunk.v, C, 2.6 * m * Math.min(1, m / 0.5)); if (m > 0.4) this.giveV += 0.9 * (m - 0.4); // shoulders go after the head, and a hard one gets as far as the knees
   }
 }
