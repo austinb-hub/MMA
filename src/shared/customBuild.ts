@@ -15,17 +15,17 @@ export type Skill = (typeof SKILLS)[number];
 const STEP = (v: number): number => (v < 45 ? 4 : v < 60 ? 8 : v < 75 ? 10 : v < 85 ? 12 : v < 90 ? 15 : 24);
 const LADDER: readonly number[] = ((): number[] => { const o: number[] = []; let c = 0; for (let v = 0; v <= 100; v++) { o.push(c); if (v >= RANGE.handSpeed[0]) c += STEP(v); } return o; })();
 /** How much a skill decides, per cent of the usual price. Measured with tools/probe/custom.ts, see docs/FIGHTERS.md. */
-export const WORTH: Record<Skill, number> = { handSpeed: 145, handPower: 150, accuracy: 140, kickSpeed: 115, kickPower: 145, headMovement: 95, blocking: 75, footwork: 110, chin: 115, bodyToughness: 125, legToughness: 80, cardio: 500, recovery: 80, strength: 125, explosiveness: 80, balance: 90, clinch: 125, takedowns: 85, takedownDefense: 95, topControl: 145, gnp: 70, guardWork: 70, getUps: 95, submissions: 80, submissionDefense: 70 };
+export const WORTH: Record<Skill, number> = { handSpeed: 205, handPower: 250, accuracy: 180, kickSpeed: 90, kickPower: 155, headMovement: 75, blocking: 75, footwork: 110, chin: 125, bodyToughness: 125, legToughness: 65, cardio: 245, recovery: 65, strength: 95, explosiveness: 65, balance: 65, clinch: 245, takedowns: 75, takedownDefense: 95, topControl: 145, gnp: 65, guardWork: 65, getUps: 65, submissions: 70, submissionDefense: 65 };
 export const costOf = (k: Skill, v: number): number => Math.round((LADDER[Math.max(0, Math.min(100, v))] * WORTH[k]) / 1000);
 /** How far a class is from lightweight (0) to heavyweight (1). */
 const UP: Record<WeightClass, number> = { [WeightClass.Lightweight]: 0, [WeightClass.Welterweight]: 0.16, [WeightClass.Middleweight]: 0.33, [WeightClass.LightHeavyweight]: 0.54, [WeightClass.Heavyweight]: 1 };
 const along = (c: WeightClass, light: number, heavy: number): number => light + (heavy - light) * UP[c];
 /** Points to spend, before the body is paid for. */
-export const budgetIn = (c: WeightClass): number => Math.round(along(c, 1262, 1262));
+export const budgetIn = (c: WeightClass): number => Math.round(along(c, 1155, 1250));
 /** The height a class is measured from, cm. */
 export const usual = (c: WeightClass): number => Math.round(along(c, 178, 190));
 /** Points that a longer reach and a longer body take away, or a shorter one gives back. */
-export function bodyPrice(s: CustomSpec): number { const r = s.height + s.ape - usual(classOf(s)) - 4; return Math.round(r * (r > 0 ? 6 : 2)); }
+export function bodyPrice(s: CustomSpec): number { const r = s.height + s.ape - usual(classOf(s)) - 4; return Math.round(r * (r > 0 ? 4.5 : 2)); }
 export const budgetOf = (s: CustomSpec): number => budgetIn(classOf(s)) - bodyPrice(s);
 export const spentOf = (s: CustomSpec): number => { let c = 0; for (const k of SKILLS) c += costOf(k, s[k]); return c; };
 
