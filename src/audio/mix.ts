@@ -6,6 +6,8 @@
 import { ActionKind, HitResult, MatchPhase, Mode, Pos, RefSignal, Region, StrikeId, Weapon, WeightClass } from '../shared/ids';
 import type { MatchState, SimEvent } from '../shared/state';
 import { STRIKES } from '../sim/combat';
+import { ROSTER } from '../data/roster';
+import { FALL_TIME } from '../sim/combat/weight';
 import { INTRO } from '../sim/match/timing';
 import { Cheer, Night } from '../sim/night';
 import { type Sound, TAKES } from './bank';
@@ -16,6 +18,7 @@ import type { Made } from './soundWorker';
 
 export type Bus = 'master' | 'crowd' | 'effects' | 'ui';
 interface Shot { at: number; gain: number; pan?: number; /** Playback speed: pitch and length together. */ rate?: number; /** Share sent into the hall. */ wet?: number; /** Muffles it. */ dark?: number; bus?: 'effects' | 'ui' | 'crowd' }
+/** How much of a man comes down, 1 for 70 kg. */ const weightOf = (def: number): number => clamp(ROSTER[def].physique.massKg / 70, 0.7, 1.7);
 const clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? b : x);
 
 export class Mix {
@@ -53,19 +56,21 @@ export class Mix {
   /** The crowd steps back for something that matters. */
   private dip(at: number, to: number, hold: number): void { if (at < this.ducked) return; this.ducked = at + hold; const g = this.duck.gain; g.setTargetAtTime(to, at, 0.015); g.setTargetAtTime(1, at + hold, 0.22); }
 
-  private blow(e: Extract<SimEvent, { type: 'contact' }>, at: number, pan: number, heavy: boolean): void {
-    const w = STRIKES[e.strike].weapon, leg = w === Weapon.Shin || w === Weapon.Foot || w === Weapon.Heel, hard = w === Weapon.Elbow, knee = w === Weapon.Knee, p = Math.min(2, Math.max(0.05, e.power)), g = (0.08 + 0.62 * p) * (heavy ? 1.08 : 1), low = heavy ? 0.9 : 1, wet = 0.16 + 0.12 * Math.min(1.4, p), P = (n: Sound, gain: number, o: Partial<Shot> = {}): void => { if (e.late && n === 'thud') return; /* the touch that was told first has given one already */ this.play(n, { at, gain: gain * g, pan, wet, ...o }); };
+  private blow(e: Extract<SimEvent, { type: 'contact' }>, at: number, pan: number, /** how much of a man takes it, 1 for 70 kg */ big: number): void {
+    const w = STRIKES[e.strike].weapon, leg = w === Weapon.Shin || w === Weapon.Foot || w === Weapon.Heel, hard = w === Weapon.Elbow, knee = w === Weapon.Knee, p = Math.min(2, Math.max(0.05, e.power)), g = (0.08 + 0.62 * p) * (0.88 + 0.12 * big), low = 1 / Math.sqrt(Math.sqrt(big)), wet = 0.16 + 0.12 * Math.min(1.4, p), P = (n: Sound, gain: number, o: Partial<Shot> = {}): void => { if (e.late && n === 'thud') return; /* the touch that was told first has given one already */ this.play(n, { at, gain: gain * g, pan, wet, ...o }); };
     switch (e.result) {
       case HitResult.Miss: case HitResult.Slipped: return;
       case HitResult.Parried: case HitResult.Caught: this.play('tap', { at, gain: 0.22, pan, wet: 0.15 }); return;
       case HitResult.Checked: P('bone', 1.25, { rate: low }); P('thud', 0.35); return;
-      case HitResult.Blocked: P('pad', leg ? 0.9 : 0.75, { rate: leg ? 0.85 * low : low }); if (leg) { P('shin', 0.36, { dark: 2600 }); P('thud', 0.45); } return;
+      case HitResult.Blocked: P('pad', leg ? 0.9 : 0.75, { rate: leg ? 0.85 * low : low }); if (!leg) P('thud', 0.32 * Math.min(1.2, p), { rate: 1.05 * low }); if (leg) { P('shin', 0.36, { dark: 2600 }); P('thud', 0.45); } return;
       default: break;
     }
     const soft = e.result === HitResult.Partial ? 0.7 : 1;
     if (e.region === Region.Head) { P(leg ? 'shin' : hard || knee ? 'elbow' : 'glove', soft * (leg ? 1.05 : 1), { rate: (leg ? 1.12 : 1) * low }); P('thud', soft * 0.55 * Math.min(1.3, p), { rate: 1.15 * low }); if (p > 0.7) this.play('splash', { at: at + 0.012, gain: 0.05 + 0.05 * p, pan }); }
-    else if (e.region === Region.Body) { P('body', soft * 1.05, { rate: low }); if (leg) P('shin', soft * 0.8, { rate: 0.94 * low, dark: 3600 }); else if (!knee) P('glove', soft * 0.38, { dark: 2200 }); P('thud', soft * 0.5 * p); if (p > 0.55) this.play('grunt', { at: at + 0.05, gain: 0.05 + 0.09 * Math.min(1.5, p), pan, rate: heavy ? 0.88 : 1, wet: 0.12 }); }
+    else if (e.region === Region.Body) { P('body', soft * 1.05, { rate: low }); if (leg) P('shin', soft * 0.8, { rate: 0.94 * low, dark: 3600 }); else if (!knee) P('glove', soft * 0.38, { dark: 2200 }); P('thud', soft * 0.5 * p); if (p > 0.55) this.play('grunt', { at: at + 0.05, gain: 0.05 + 0.09 * Math.min(1.5, p), pan, rate: low, wet: 0.12 }); }
     else { P('shin', soft * 1.15, { rate: (e.strike === StrikeId.CalfKick ? 1.12 : 1) * low }); P('thud', soft * 0.42 * p); }
+    // the more of a man there is behind a blow the lower it is heard, and the low part comes a moment after the crack
+    if (p > 0.75) this.play('thud', { at: at + 0.009, gain: 0.5 * Math.min(1.1, p - 0.55) * soft, pan, wet: 0.2, rate: 0.74 * low });
     if (g > 0.5) this.dip(at, 0.62, 0.12);
   }
 
@@ -76,9 +81,10 @@ export class Mix {
     for (const e of events) {
       if (voices > 14) break; // a correction can deliver a pile at once; nobody needs to hear all of it
       switch (e.type) {
-        case 'contact': this.blow(e, at, side(e.victim), heavy); voices++; break;
-        case 'knockdown': this.play('slam', { at: at + 0.28, gain: heavy ? 0.85 : 0.7, pan: side(e.who), wet: 0.4, rate: heavy ? 0.9 : 1.04 }); this.play('rustle', { at: at + 0.3, gain: 0.2, pan: side(e.who) }); this.dip(at + 0.26, 0.6, 0.2); voices++; break;
-        case 'slam': this.play('slam', { at, gain: 0.35 + 0.5 * Math.min(1.3, e.power), pan: side(e.who), wet: 0.42, rate: heavy ? 0.9 : 1.02 }); this.play('rustle', { at: at + 0.03, gain: 0.25 }); this.play('grunt', { at: at + 0.04, gain: 0.10, pan: side(e.who) }); this.dip(at, 0.55, 0.2); voices++; break;
+        case 'contact': this.blow(e, at, side(e.victim), weightOf(curr.fighters[e.victim].def)); voices++; break;
+        case 'knockdown': { // his weight is on the canvas well after the blow, and not all of it at once: a knee or the seat, then the back, then an arm that follows
+          const f = curr.fighters[e.who], big = weightOf(f.def), T = at + FALL_TIME; this.play('thud', { at: T - 0.1, gain: 0.3 * big, pan: side(e.who), rate: 0.9 / Math.sqrt(big) }); this.play('slam', { at: T, gain: 0.72 * Math.sqrt(big), pan: side(e.who), wet: 0.4, rate: 1.04 / Math.sqrt(big) ** 0.6 }); this.play('thud', { at: T + 0.004, gain: 0.55 * big, pan: side(e.who), wet: 0.3, rate: 0.72 }); this.play('tap', { at: T + 0.16, gain: 0.12, pan: side(e.who) }); this.play('rustle', { at: T + 0.02, gain: 0.2, pan: side(e.who) }); this.dip(T - 0.02, 0.6, 0.2); voices++; break; }
+        case 'slam': { const big = (weightOf(a.def) + weightOf(b.def)) / 2; this.play('slam', { at, gain: 0.35 + 0.5 * Math.min(1.3, e.power), pan: side(e.who), wet: 0.42, rate: 1.03 / Math.sqrt(big) ** 0.6 }); this.play('thud', { at: at + 0.004, gain: (0.35 + 0.4 * e.power) * big, pan: side(e.who), wet: 0.3, rate: 0.72 }); } this.play('rustle', { at: at + 0.03, gain: 0.25 }); this.play('grunt', { at: at + 0.04, gain: 0.10, pan: side(e.who) }); this.dip(at, 0.55, 0.2); voices++; break;
         case 'fence': this.play('fence', { at, gain: 0.22 + 0.4 * Math.min(1.2, e.power), pan: side(e.who) * 1.3, wet: 0.28, rate: heavy ? 0.93 : 1 }); this.play('thud', { at, gain: 0.12 + 0.2 * e.power, pan: side(e.who) }); voices++; break;
         case 'grapple': if (e.outcome !== 'fail') this.play('rustle', { at, gain: e.outcome === 'start' ? 0.13 : 0.2, pan: side(e.who) * 0.5, wet: 0.12 }); break;
         case 'bell': if (e.kind === 'tenSeconds') this.play('clack', { at, gain: 0.5, pan: 0.35, wet: 0.5 }); else { this.play('horn', { at, gain: 0.34, pan: 0.2, wet: 0.6, rate: 1 }); this.dip(at, 0.6, 1.1); } break;

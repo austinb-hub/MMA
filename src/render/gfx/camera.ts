@@ -48,6 +48,9 @@ export class Operator {
   /** Which showing of the finish is on, -1 for none. */ take = -1; private shotId = '';
   set(mode: CameraMode): void { if (mode === this.mode) return; this.mode = mode; this.modeT = 0; this.first = true; }
   shake(p: number): void { this.kick = Math.min(1, this.kick + p); }
+  /** Something heavy has happened over there: the operator goes with it a little, the way it went, and settles. Metres a second in the cage. A jolt has a direction; only trembling has none, and trembling looks cheap. */
+  bump(x: number, y: number, z: number): void { const g = this.give; g.x += x; g.y += y; g.z += z; if (g.lengthSq() > 1) g.normalize(); }
+  private readonly give = new THREE.Vector3(); private readonly gone = new THREE.Vector3();
   cut(): void { this.first = true; }
 
   private basis(yaw: number, pitch: number): void { const s = Math.sin(yaw), c = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch); this.F.set(s * cp, -sp, c * cp); this.R.set(-c, 0, s); this.U.set(s * sp, cp, c * sp); }
@@ -155,10 +158,11 @@ export class Operator {
       this.fit(S, true, soft, cam.fov, 0, 0, { at: this.at, d: this.d }); this.at.lerp(this.fitAt, e(8)); // recentre only: zooming out for every kick would leave the picture wide for good
       this.fit(S, true, hard, cam.fov, 0, 0, { at: this.at, d: this.d }); this.at.copy(this.fitAt); this.d = this.fitD;
     }
+    { const W = 12, q = Math.max(1, Math.ceil(dt * 120)), e2 = dt / q; for (let i = 0; i < q; i++) for (const k of ['x', 'y', 'z'] as const) { this.give[k] += (-W * W * this.gone[k] - 0.9 * W * this.give[k]) * e2; this.gone[k] += this.give[k] * e2; } if (this.first || this.reduced) { this.give.set(0, 0, 0); this.gone.set(0, 0, 0); } }
     // hands on the camera: slow drift, a nudge on a big shot
     this.kick *= Math.exp(-dt * 7); const j = this.reduced ? 0 : 1, nz = (f: number, p: number): number => Math.sin(this.t * f + p) * 0.6 + Math.sin(this.t * f * 2.17 + p * 1.7) * 0.4, far = 1 / Math.max(3, this.d);
     this.basis(this.shot + (0.011 * nz(0.7, 3) + this.kick * 0.03 * Math.sin(this.t * 71)) * far * j, this.pitch + (0.01 * nz(1.1, 5) + this.kick * 0.026 * Math.sin(this.t * 83 + 1)) * far * j);
-    cam.position.copy(this.at).addScaledVector(this.F, -this.d); this.M.makeBasis(this.R, this.U, this.want.copy(this.F).negate()); cam.quaternion.setFromRotationMatrix(this.M);
+    cam.position.copy(this.at).add(this.gone).addScaledVector(this.F, -this.d); this.M.makeBasis(this.R, this.U, this.want.copy(this.F).negate()); cam.quaternion.setFromRotationMatrix(this.M);
     cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.cutNow = this.first; this.first = false;
   }
 }

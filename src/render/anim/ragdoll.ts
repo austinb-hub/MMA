@@ -29,7 +29,7 @@ export class Ragdoll {
   read(p: Pose, out: Vec[]): void { this.bones().forEach((n, i) => vcopy(out[i], p.P[p.rig.id[n]])); vset(A, 0, 0.09 * this.rig.k, 0.05 * this.rig.k); p.point(out[P.HD], p.rig.id.head, A); }
   /** Start from a pose at rest; push = the blow, m/s at the head. */
   start(p: readonly Vec[], push: Vec, atHead: number): void {
-    const h = STEP; for (let i = 0; i < P.N; i++) { vcopy(this.x[i], p[i]); vcopy(this.o[i], p[i]); const w = i === P.HD ? 1.9 : i === P.UP || i === P.SL || i === P.SR ? 0.8 : i === P.SP ? 0.5 : i <= P.HR ? 0.36 : i === P.KL || i === P.KR ? 0.12 : i >= P.AL ? 0 : 0.5; vmad(this.o[i], this.o[i], push, -h * (atHead ? w : i <= P.UP ? 0.7 : 0.4)); }
+    const h = STEP; for (let i = 0; i < P.N; i++) { vcopy(this.x[i], p[i]); vcopy(this.o[i], p[i]); const w = i === P.HD ? 1.6 : i === P.UP || i === P.SL || i === P.SR ? 0.8 : i === P.SP ? 0.5 : i <= P.HR ? 0.36 : i === P.KL || i === P.KR ? 0.12 : i >= P.AL ? 0 : 0.5; vmad(this.o[i], this.o[i], push, -h * (atHead ? w : i <= P.UP ? 0.7 : 0.4)); }
     this.rest.length = 0; for (const [a, b] of LINKS) { vsub(A, this.x[a], this.x[b]); this.rest.push(len(A)); } this.held.length = 0; for (const [a, b] of HOLD) { vsub(A, this.x[a], this.x[b]); this.held.push(len(A)); } for (let i = 0; i < 4; i++) { this.pole[i].fill(0); this.roll[i] = 0; this.bend(i, 9); }
   }
   /** tone 0..1 pulls every mass toward the target pose; hips get their own, so he lands where the sim says he is. */

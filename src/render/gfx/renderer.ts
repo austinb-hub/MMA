@@ -14,6 +14,7 @@ import { grade } from './grade';
 import { loadPeople } from './people';
 import { REFEREE, loadFighter, loadShared, rosterId } from './assets';
 import { RefAnim } from '../anim/referee';
+import { FALL_TIME } from '../../sim/combat/weight';
 import { Operator, type Subject, outline, subject } from './camera';
 import { type Joints, Photographer } from './portrait';
 import { type Showing, TAKES, Tape } from './tape';
@@ -141,14 +142,15 @@ class Renderer implements MatchRenderer {
     const v = this.op.mode === 'replay' && this.pair ? this.tape.view(view.curr, view.alpha, view.reel) : null; if (!v) { if (this.again) this.op.cut(); this.again = null; this.take = -1; return null; }
     if (v.take !== this.take) { this.take = v.take; const L = this.anim!; this.again = new MatchAnim([L.f[0].rig, L.f[1].rig], this.pair!, this.clips!); this.again.others = [this.ref!.solver.caps]; /* the same run-up on every screen, so both men are in the same stride when the picture cuts to them */ const c = view.curr, reel = view.reel; if (reel) for (let t = c.tick - c.phaseT + TAKES[v.take].from - 20; t <= v.prev.tick; t++) { const p = reel.at(t - 1), q = reel.at(t); if (p && q) this.again.update(p, q, 1, 1 / 60); } this.op.cut(); } return v;
   }
+  /** Tick at which a man who has just been knocked down meets the canvas. */ private lands = 0;
   private onEvents(ev: SimEvent[], s: MatchState): void {
-    const A = this.arena!;
+    const A = this.arena!; if (this.lands && s.tick >= this.lands) { if (s.tick < this.lands + 6) { this.op.bump(0, -0.75, 0); this.op.shake(0.12); } this.lands = 0; }
     for (const e of ev) {
       if (e.type === 'contact') {
-        if (e.result !== HitResult.Clean && e.result !== HitResult.Partial) continue; if (e.result === HitResult.Clean) this.op.shake(0.16 * e.power); const v = s.fighters[e.victim];
+        if (e.result !== HitResult.Clean && e.result !== HitResult.Partial) continue; { const p = Math.min(1.6, e.power) * (e.result === HitResult.Clean ? 1 : 0.6), k = 0.05 + 0.24 * p * p; this.op.bump(e.dx * k, e.dy * k * 0.5, e.dz * k); if (p > 1) this.op.shake(0.12 * (p - 0.8)); } const v = s.fighters[e.victim];
         if (e.region === Region.Head) A.drops.burst(e.x, e.y, e.z, e.dx, e.dy, e.dz, e.power, Math.min(1, (flow(v) * 1.1 + (e.cut ? 0.4 : 0)) * (0.3 + 0.7 * Math.min(1, e.power))), e.power > 0.55 ? this.sweat[e.victim] : 0, e.tick * 2 + e.victim);
       } else if (e.type === 'fence') { const f = s.fighters[e.who]; A.cage.hit(f.x, 1.05, f.z, e.power); }
-      else if (e.type === 'slam') this.op.shake(0.5 * e.power); else if (e.type === 'knockdown' || e.type === 'finish') this.op.shake(0.3);
+      else if (e.type === 'slam') { this.op.bump(0, -0.35 - 0.55 * e.power, 0); this.op.shake(0.22 * e.power); } else if (e.type === 'knockdown') this.lands = s.tick + Math.round(FALL_TIME * 60);
     }
   }
   private readonly pace: Governor;
