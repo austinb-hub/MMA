@@ -56,7 +56,7 @@ export const LESSONS: readonly Lesson[] = [
     { say: 'Now commit. Holding power up high throws a head kick. Miss it and you will feel it.', keys: [[P | RK]], wrong: (_s, e) => (threw(e, S.RearLowKick, S.CalfKick) ? 'That one went low. Hold the first key before you kick, and keep it down.' : ''), partner: still, scene: close(0.7), done: (_s, e) => landed(e, S.RearHeadKick) },
   ] },
   { id: 'defence', title: 'Not getting hit', about: 'Guard, parries, slips and checks. Everything here is about when.', fighters: [0, 1], steps: [
-    { say: 'Hold your guard up and let three punches hit your arms.', keys: [[G]], partner: thrower(RP, 90), scene: close(0.8), done: (_s, e, m) => count(m, metHis(e, [HitResult.Blocked, HitResult.Parried]), 3) },
+    { say: 'Hold your guard up and let three punches hit your arms. The thin bar by your name is your guard: at zero it breaks, and it fills again when you let go.', keys: [[G]], partner: thrower(RP, 90), scene: close(0.8), done: (_s, e, m) => count(m, metHis(e, [HitResult.Blocked, HitResult.Parried]), 3) },
     { say: 'Do not hold it this time. Tap guard just as the jab arrives and you knock it aside.', keys: [[G]], partner: thrower(LP, 100), scene: close(0.8), done: (_s, e) => metHis(e, [HitResult.Parried]) },
     { say: 'Slip to the side. Your head moves off the line and he hits nothing.', keys: [[H, 0, -1]], partner: thrower(RP, 100), scene: close(0.8), done: (_s, e, m) => count(m, metHis(e, [HitResult.Slipped]), 2) },
     { say: 'He is kicking your lead leg. Lift the shin into it.', keys: [[G | LK]], partner: thrower(RK, 120), scene: close(0.85), done: (_s, e) => metHis(e, [HitResult.Checked]) },
