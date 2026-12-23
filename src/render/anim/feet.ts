@@ -37,7 +37,7 @@ export const stepBeat = (c: Cadence, tick: number): number => {
  * Every step is as long as the way his body makes in one stride, and it lands as far in front of its place in the stance as it will be behind it when it
  * leaves again: that is what keeps a man over his feet. A foot that waits until the body has gone and then runs after it can never do that.
  */
-const STRIDE = { base: 0.17, per: 0.235, most: 0.62, strollBase: 0.55, strollPer: 0.65, strollMost: 1.5 };
+const STRIDE = { base: 0.17, per: 0.235, most: 0.62, strollBase: 0.46, strollPer: 0.4, strollMost: 1.15 };
 /** Above this speed (m/s) he walks; below, he shifts a foot now and then. */ const WALKS = 0.22;
 /** Share of a stride with both feet down, slow and fast. */ const BOTH = 0.3, BOTH_FAST = 0.1;
 export class Feet {
@@ -72,7 +72,7 @@ export class Feet {
     if (walks) {
       const slow = 1 / (1 + 0.25 * heavy); len = Math.min((STRIDE.base + STRIDE.per * sp) * slow + ((STRIDE.strollBase + STRIDE.strollPer * sp) - (STRIDE.base + STRIDE.per * sp)) * stroll, STRIDE.most + (STRIDE.strollMost - STRIDE.most) * stroll) * k;
       // feet one behind the other may come close but not pass each other
-      this.home(0, 0, 0, yaw, s, OFF); const ax = OFF[0], az = OFF[2]; this.home(1, 0, 0, yaw, s, OFF); const bx = ax - OFF[0], bz = az - OFF[2], along = Math.abs(bx * vx + bz * vz) / sp, across = Math.abs(bx * vz - bz * vx) / sp; if (across < 0.2 * k) len = Math.min(len, Math.max(0.16 * k, 2 * (along - 0.07 * k)));
+      this.home(0, 0, 0, yaw, s, OFF); const ax = OFF[0], az = OFF[2]; this.home(1, 0, 0, yaw, s, OFF); const bx = ax - OFF[0], bz = az - OFF[2], along = Math.abs(bx * vx + bz * vz) / sp, across = Math.abs(bx * vz - bz * vx) / sp; if (across < 0.2 * k * (1 - 0.8 * stroll)) len = Math.min(len, Math.max(0.16 * k, 2 * (along - 0.07 * k)));
       per = len / sp; this.reach = len; const both = mix(BOTH + (BOTH_FAST - BOTH) * sat(sp / 1.4), 0.22, stroll); air = (per / 2) * (1 - both);
       if (this.next < 0 || this.way[0] * vx + this.way[1] * vz < 0.5 * sp) { // sets off, or turns about: the foot on the side he goes to
         const lead = (bx * vx + bz * vz) / sp; this.first = Math.abs(lead) < 0.04 * k ? s.lead : lead > 0 ? 0 : 1; const fa = this.f[this.first], fb = this.f[1 - this.first]; this.next = ((fa.x - fb.x) * vx + (fa.z - fb.z) * vz) / sp > along + 0.3 * len ? 1 - this.first /* his legs are apart already: the other one comes up first */ : this.first; this.wait = 9; this.way[0] = vx / sp; this.way[1] = vz / sp; }
