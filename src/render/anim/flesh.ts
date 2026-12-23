@@ -7,7 +7,7 @@
  * nothing is looked for afresh, so nothing jumps from one way round to another. A blow that is landing has the right of way: arms it meets
  * are pushed aside, the skin it lands on gives a little.
  */
-import { type Quat, type Vec, clampN, cross, dot, len, norm, perp, q4, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qrotInv, smooth, v3, vadd, vcopy, vlerp, vmad, vset, vsub } from '../core/q';
+import { type Quat, type Vec, clampN, cross, dist, dot, len, norm, perp, q4, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qrotInv, smooth, v3, vadd, vcopy, vlerp, vmad, vset, vsub } from '../core/q';
 import { RANGE, R2D, legCost, socket } from './anatomy';
 import { closest, segSeg } from './collide';
 import type { BodySolver, WorldCapsule } from './solver';
@@ -20,11 +20,12 @@ function ease(o: Vec, was: Vec, v: Vec, most: number): void { vsub(X, o, was); c
 class Part { readonly a = v3(); readonly b = v3(); readonly a0 = v3(); readonly b0 = v3(); constructor(readonly cap: WorldCapsule, /** 0 upper bone, 1 beyond the hinge */ readonly low: number, readonly r = cap.r) {} }
 class Limb {
   readonly parts: Part[]; /** turn at the root in the frame of the trunk, and at the hinge */ readonly w = v3(); bend = 0; readonly root = v3(); readonly mid = v3(); readonly end = v3(); readonly hinge = v3(); readonly line = v3(); stands = false; lands = 0; readonly was = v3(); wasBend = 0; bend0 = 0; /** how fast it is being turned, per tick */ readonly v = v3(); vb = 0; readonly base = q4(); room = 0; private readonly up0 = v3(); private readonly fold0 = v3(); private strain = 0;
+  /** a blow lands with 0 the hand or foot, 1 the elbow or knee, 2 anywhere along the shin */ corner = 0
   constructor(readonly S: BodySolver, readonly i: number) { const n = i & 1 ? 'R' : 'L', c = S.caps.by; this.parts = (i < 2 ? ['uarm', 'farm', 'hand'] : ['thigh', 'shin', 'foot']).map((p, k) => new Part(c[p + n], k ? 1 : 0)); }
   clear(): void { this.w.fill(0); this.v.fill(0); this.vb = 0; this.bend = 0; }
   /** Where the limb is before anything is turned. */
-  begin(stands: boolean, lands: number): void {
-    const S = this.S, P = S.pose, id = S.rig.id, l = this.i < 2 ? S.rig.arm[this.i] : S.rig.leg[this.i - 2]; qcopy(this.base, P.W[this.i < 2 ? id.upper : id.hips]); vcopy(this.root, P.P[l.root]); vcopy(this.mid, P.P[l.mid]); vcopy(this.end, P.P[l.end]); this.stands = stands; this.lands = lands;
+  begin(stands: boolean, lands: number, corner: number): void {
+    const S = this.S, P = S.pose, id = S.rig.id, l = this.i < 2 ? S.rig.arm[this.i] : S.rig.leg[this.i - 2]; qcopy(this.base, P.W[this.i < 2 ? id.upper : id.hips]); vcopy(this.root, P.P[l.root]); vcopy(this.mid, P.P[l.mid]); vcopy(this.end, P.P[l.end]); this.stands = stands; this.lands = lands; this.corner = corner; 
     vsub(this.line, this.end, this.root); norm(this.line); vsub(A, this.mid, this.root); norm(A); vsub(B, this.end, this.mid); norm(B); this.bend0 = Math.acos(clampN(dot(A, B), -1, 1));
     // where it folds to: a bent limb shows it, a straight one takes it from its bones
     vcopy(this.up0, A); qrot(F, P.W[this.i < 2 ? id[this.i ? 'uarmTR' : 'uarmTL'] : l.root], (this.i < 2 ? S.an.fold : S.an.hipFold)[this.i & 1]); perp(F, A); vcopy(C, B); const bent = smooth(0.12, 0.35, perp(C, A) < 1e-4 ? 0 : Math.sin(this.bend0)); vlerp(this.fold0, F, C, bent); if (perp(this.fold0, A) < 1e-3) vcopy(this.fold0, F); cross(this.hinge, A, this.fold0); norm(this.hinge);
@@ -42,7 +43,11 @@ class Limb {
   /** What a push of one metre along n at the point `at` does for each of its turns: three at the root in the frame of the trunk, one at the hinge. */
   reach(part: Part, at: Vec, n: Vec, o: Float64Array): void {
     vsub(A, at, this.root); cross(J, A, n); if (this.stands) { const t = dot(J, this.line); qrotInv(X, this.base, this.line); for (let k = 0; k < 3; k++) o[k] = X[k] * t; o[3] = 0; return; }
-    qrotInv(X, this.base, J); vcopy(o, X); o[3] = 0; if (!part.low) return; qrot(W3, this.base, this.w); qexp(Q, W3); qrot(C, Q, this.hinge); vsub(B, this.mid, this.root); qrot(B, Q, B); vadd(B, B, this.root); vsub(B, at, B); cross(X, C, B); o[3] = dot(X, n);
+    qrotInv(X, this.base, J); vcopy(o, X); o[3] = 0; if (!part.low) { this.keep(at, o); return; } qrot(W3, this.base, this.w); qexp(Q, W3); qrot(C, Q, this.hinge); vsub(B, this.mid, this.root); qrot(B, Q, B); vadd(B, B, this.root); vsub(B, at, B); cross(X, C, B); o[3] = dot(X, n); this.keep(at, o);
+  }
+  /** A blow that is landing lands: what is pushed at behind it swings round the line to where it hits, and only what is pushed there itself takes it away. */
+  private keep(at: Vec, o: Float64Array): void {
+    if (this.lands < 0.02 || this.corner > 1) return; const near = this.corner === 1 ? this.mid : this.end; qrot(W3, this.base, this.w); qexp(Q, W3); vsub(A, near, this.root); qrot(A, Q, A); vsub(B, at, this.root); const k = this.lands * smooth(0.1, 0.18, dist(A, B)); if (k <= 0) return; norm(A); qrotInv(A, this.base, A); const t = o[0] * A[0] + o[1] * A[1] + o[2] * A[2]; for (let i = 0; i < 3; i++) o[i] += (A[i] * t - o[i]) * k; if (!this.corner) o[3] *= 1 - k;
   }
   /** Out along n by up to `d` metres. */
   push(part: Part, at: Vec, n: Vec, d: number): void { const o = ROW; this.reach(part, at, n, o); if (o[3] > 0 && this.bend >= this.room || o[3] < 0 && this.bend <= -this.bend0 + 0.03) o[3] = 0; const g = Math.min(d, 0.06) / (o[0] * o[0] + o[1] * o[1] + o[2] * o[2] + o[3] * o[3] + 0.006); for (let k = 0; k < 3; k++) this.w[k] += o[k] * g; const m = len(this.w); if (m > MOST) for (let k = 0; k < 3; k++) this.w[k] *= MOST / m; this.bend = clampN(this.bend + o[3] * g, -this.bend0, this.room); }
@@ -87,14 +92,14 @@ export class Flesh {
   clear(): void { this.sides.clear(); for (const m of this.l) for (const x of m) x.clear(); for (const t of this.t) t.clear(); }
   /** This limb is planned from where it has been pushed to: nothing is left to turn it by. */ let(man: number, limb: number): void { this.l[man][limb].clear(); }
   /** `stands[man][foot]`, `lands[man][limb]` 0..1: a blow is arriving with it. */
-  part(stands: readonly (readonly boolean[])[], lands: readonly ArrayLike<number>[]): void {
+  part(stands: readonly (readonly boolean[])[], lands: readonly ArrayLike<number>[], /** with what: see Limb.corner */ corner: readonly number[]): void {
     const L = this.l, T = this.t, N = this.near; this.now++; for (const s of this.S) s.caps.update();
     // trunks and heads first, for the limbs hang on them
     N.length = 0; for (const t of T) t.begin(); const P0 = this.S[0].pose.P[0], P1 = this.S[1].pose.P[0], meet = Math.hypot(P0[0] - P1[0], P0[2] - P1[2]) < 2.4; if (meet) for (const c of T[0].caps) for (const e of T[1].caps) if (c.name !== 'neck' && e.name !== 'neck') N.push({ a: null, p: null, b: null, q: null, c, e, ta: 0, tb: 1, m: c.r + e.r - GIVE * 1.5, wa: 0.5, wb: 0.5, side: this.sideOf(c, e) });
     for (let it = 0; it < 4; it++) for (const n of N) { const d = this.depth(n); if (d <= 0) continue; T[0].push(n.c === T[0].head, AT, NN, d, 0.5); T[0].lay(); for (let k = 0; k < 3; k++) NN[k] *= -1; T[1].push(n.e === T[1].head, BT, NN, d, 0.5); T[1].lay(); }
     // a head also turns away from an arm that is in it
     if (meet) for (let m = 0; m < 2; m++) for (let i = 0; i < 2; i++) for (const c of [this.S[1 - m].caps.by[i ? 'uarmR' : 'uarmL'], this.S[1 - m].caps.by[i ? 'farmR' : 'farmL']]) { const h = T[m].head; segSeg(HIT, h.a, h.b, c.a, c.b); const d = h.r + c.r - GIVE - HIT.d; if (d <= 0 || lands[1 - m][i] > 0.3) continue; for (let k = 0; k < 3; k++) AT[k] = h.a[k] + (h.b[k] - h.a[k]) * HIT.s; T[m].push(true, AT, HIT.n, d * 0.45, 0); T[m].lay(); }
-    for (let m = 0; m < 2; m++) { T[m].finish(stands[m]); this.S[m].caps.update(); for (let i = 0; i < 4; i++) L[m][i].begin(i > 1 && stands[m][i - 2], lands[m][i]); }
+    for (let m = 0; m < 2; m++) { T[m].finish(stands[m]); this.S[m].caps.update(); for (let i = 0; i < 4; i++) L[m][i].begin(i > 1 && stands[m][i - 2], lands[m][i], corner[m]); }
     N.length = 0; const add = (a: Limb, p: Part, b: Limb | null, q: Part | null, e: WorldCapsule | null, slack: number): void => {
       const o = q ?? e!; if (apart(p.a, p.b, o.a, o.b, p.r + o.r + NEAR)) return; segSeg(HIT, p.a, p.b, o.a, o.b); if (HIT.d > p.r + o.r + NEAR) return; const la = a.lands, lb = b ? b.lands : 0; if (la + lb > 0.3 && b && a.S !== b.S && p.cap.name.startsWith('foot') && q!.cap.name.startsWith('foot')) return; /* a foot that comes down on a foot does not push it aside */ let wa = b ? 1 - la * (b.stands ? 0.4 : 1) : 1, wb = b ? 1 - lb * (a.stands ? 0.4 : 1) : 0; /* a leg he stands on does not get out of the way: the kick stops on it */ if (a.stands) wa *= 0.5; if (b?.stands) wb *= 0.5; if (wa + wb < 0.02) wa = wb = 1; const t = wa + wb;
       N.push({ a, p, b, q, c: null, e, ta: -1, tb: -1, m: p.r + o.r - slack - Math.max(la, lb) * (LANDS - GIVE), wa: wa / t, wb: wb / t, side: (segSeg(HIT, p.a0, p.b0, q ? q.a0 : e!.a, q ? q.b0 : e!.b), this.side(p.cap, q ? q.cap : e!, p.r + o.r - slack)) });

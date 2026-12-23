@@ -10,7 +10,7 @@ import type { FView, FighterAnim } from '../fighter';
 import { CURL, FL, L_QW, THUMB, lo } from '../goals';
 import { R2D, socket } from '../anatomy';
 import { ahead, between, handFromPalm } from '../pair';
-import type { BodySolver } from '../solver';
+import type { BodySolver, WorldCapsule } from '../solver';
 
 type Tip = 'fist' | 'hammer' | 'elbow' | 'knee' | 'heel';
 interface Blow {
@@ -65,16 +65,18 @@ function skinAt(o: Vec, opp: BodySolver, at: Spot, from: Vec, r: number, side?: 
   const pick = opp.caps.by[at.cap]; vlerp(o, pick.a, pick.b, at.u); vsub(N, from, o); norm(N); if (side) vadd(N, N, side); vsub(C, pick.b, pick.a); if (at.cap !== 'head') { norm(C); perp(N, C); } norm(N); return vmad(o, o, N, pick.r + r - 0.01);
 }
 /** An elbow is one upper arm away from its shoulder, no more and no less: of all the places on a head it lands on the one that is that far, on the side it comes from. Only a head that has none has to be leaned to, or away from. */
-function around(o: Vec, opp: BodySolver, at: Spot, from: Vec, r: number, arm: number, /** the way he faces */ fore: Vec, side?: Vec): Vec {
-  const c = opp.caps.by[at.cap], R = c.r + r - 0.01; vlerp(o, c.a, c.b, at.u); vsub(C, o, from); const h = norm(C); vmul(N, C, -0.3); if (side) vadd(N, N, side); vadd(N, N, fore); if (perp(N, C) < 0.05) return skinAt(o, opp, at, from, r, side); const k = Math.max(-1, Math.min(1, (h * h + arm * arm - R * R) / (2 * Math.max(0.05, h) * arm))), q = h > arm + R ? 1 : h < arm - R ? Math.min(0.9, h / arm) : k, n = Math.sqrt(1 - q * q), far = Math.max(h - R, Math.min(arm, h + R)); for (let i = 0; i < 3; i++) o[i] = from[i] + (C[i] * q + N[i] * n) * far; return o;
+function around(o: Vec, opp: BodySolver, at: Spot, from: Vec, r: number, arm: number, /** the way he faces */ fore: Vec, /** of the limb that goes there */ thick: number, side?: Vec): Vec {
+  const c = opp.caps.by[at.cap], R = c.r + r - 0.01; vlerp(o, c.a, c.b, at.u); vsub(C, o, from); const h = norm(C); vmul(N, C, -0.3); if (side) vadd(N, N, side); vadd(N, N, fore); if (perp(N, C) < 0.05) return skinAt(o, opp, at, from, r, side);
+  // no further than where it touches him in passing: beyond that the arm itself would be in him, and he makes room for it instead
+  const grown = c.r + thick, pass = Math.sqrt(Math.max(0.01, h * h - grown * grown)), a = Math.min(arm, pass), k = Math.max(-1, Math.min(1, (h * h + a * a - R * R) / (2 * Math.max(0.05, h) * a))), q = h > a + R ? 1 : h < a - R ? Math.min(0.9, h / a) : k, n = Math.sqrt(1 - q * q), far = Math.max(h - R, Math.min(a, h + R)); for (let i = 0; i < 3; i++) o[i] = from[i] + (C[i] * q + N[i] * n) * far; return o;
 }
 /** Fists go for the ribs or the near thigh. An elbow or a knee lands exactly one upper arm or thigh from its joint, so it goes for the place that is that far away. */
 function choose(opp: BodySolver, zone: number, from: Vec, r: number, joint: number, /** nearer than this no fist can be thrown */ near: number, side?: Vec): Spot {
   let best = PLACES[zone][0], low = 9; for (const q of PLACES[zone]) { const d = len(vsub(A, skinAt(A, opp, q, from, r, side), from)), k = (joint ? Math.abs(d - joint) : d < near ? 2 * near - d : d) + (q.cap === 'pelvis' ? 0.05 : q.cap === 'shoulders' ? 0.12 : 0); if (k < low) { low = k; best = q; } } return best;
 }
 const FEET: Spot[] = ['footL', 'footR'].map((cap) => ({ cap, u: 0.55 }));
-/** Whichever foot is under the point the simulation aims at. */
-const stepped = (opp: BodySolver, v: FView): Spot => { const far = (q: Spot): number => { const c = opp.caps.by[q.cap]; return Math.hypot((c.a[0] + c.b[0]) / 2 - v.tx, (c.a[2] + c.b[2]) / 2 - v.tz); }; return far(FEET[0]) <= far(FEET[1]) ? FEET[0] : FEET[1]; };
+/** Whichever foot is under the point the simulation aims at, if he does not have to step across himself for it. */
+const stepped = (opp: BodySolver, v: FView, across: (c: WorldCapsule) => number): Spot => { const far = (q: Spot): number => { const c = opp.caps.by[q.cap]; return Math.hypot((c.a[0] + c.b[0]) / 2 - v.tx, (c.a[2] + c.b[2]) / 2 - v.tz) + 1.5 * across(c); }; return far(FEET[0]) <= far(FEET[1]) ? FEET[0] : FEET[1]; };
 /** Where a limb that has been hitting is on its way back from, in his chest or hip frame. */
 interface Trail { /** how the trunk is turned for the socket of this limb, rotation vector in the world, and how it should be */ give: Vec; want: Vec; w: number; p: Vec; from: Vec; strike: number; t: number; at: Spot; /** the solver's memory of it at the end of last frame */ mem: { at: Vec; palm: Quat; known: boolean } }
 const trail = (): Trail => ({ give: v3(), want: v3(), w: 0, p: v3(), from: v3(), strike: 0, t: 0, at: PLACES[Zone.Head][0], mem: { at: v3(), palm: q4(), known: false } });
@@ -106,10 +108,10 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
   const able = leg ? legs : 1, cock = able * smooth(-1, -0.42, tau) * (1 - smooth(0.3, 1, tau)), c = able * smooth(-0.56, -0.02, tau) * (1 - smooth(0.04, 0.62, tau)), up = g.chestQ, base = leg ? g.pelvisQ : g.chestQ;
   // trunk: wound the other way first, then turned and dropped onto the blow
   const root = P.P[l.root], from = v3(), place = (o: Vec, q: readonly number[]): Vec => { vset(o, e * q[0], q[1], q[2]); return qrot(o, base, o); }; if (b.on) place(from, b.on); const side = b.on ? from : undefined, tr = this.tr[limb], fresh = tr.strike !== a.strike || v.t < tr.t - 0.5;
-  if (fresh) tr.at = b.foot ? stepped(opp, v) : choose(opp, d.zone, root, RADIUS[b.tip], b.fold ? l.a : 0, leg ? 0 : L * 0.6, side); // picked as it starts and kept, or the blow would wander over him
-  const ahead0 = v3(); place(ahead0, [0, 0.1, 0.8]); const elbow = b.tip === 'elbow' && tr.at.cap === 'head', spot = (): Vec => {
-    if (elbow) return around(T, opp, tr.at, root, RADIUS[b.tip], l.a, ahead0, side); skinAt(T, opp, tr.at, root, RADIUS[b.tip], side); if (leg || tr.at.cap !== 'head') return T;
-    const far = len(vsub(C, T, root)), least = L * 0.58, r = far - least, arm = least + (r + Math.sqrt(r * r + 0.0036)) / 2; return r > 0.12 ? T : around(T, opp, tr.at, root, RADIUS[b.tip], arm, ahead0, side); // a head at his own shoulder is hit round the side: a fist cannot be thrown at what is nearer than a bent arm
+  if (fresh) tr.at = b.foot ? stepped(opp, v, (c) => { for (let i = 0; i < 3; i++) X[i] = (c.a[i] + c.b[i]) / 2 - P.P[0][i]; qrotInv(X, g.pelvisQ, X); return Math.max(0, 0.02 - e * X[0]); }) : choose(opp, d.zone, root, RADIUS[b.tip], b.fold ? l.a : 0, leg ? 0 : L * 0.6, side); // picked as it starts and kept, or the blow would wander over him
+  const thick = S0.caps.by[`${leg ? 'thigh' : 'uarm'}${s ? 'R' : 'L'}`].r; const ahead0 = v3(); place(ahead0, [0, 0.1, 0.8]); const elbow = b.tip === 'elbow' && tr.at.cap === 'head', spot = (): Vec => {
+    if (elbow) return around(T, opp, tr.at, root, RADIUS[b.tip], l.a, ahead0, thick, side); skinAt(T, opp, tr.at, root, RADIUS[b.tip], side); if (leg || tr.at.cap !== 'head') return T;
+    const far = len(vsub(C, T, root)), least = L * 0.58, r = far - least, arm = least + (r + Math.sqrt(r * r + 0.0036)) / 2; return r > 0.12 ? T : around(T, opp, tr.at, root, RADIUS[b.tip], arm, ahead0, 0, side); // a head at his own shoulder is hit round the side: a fist cannot be thrown at what is nearer than a bent arm
   }; spot(); vsub(D, T, root); norm(D);
   vset(A, 0, 1, 0); qrot(A, up, A); qaxis(Q, A[0], A[1], A[2], -e * (b.turn * c - 0.22 * Math.sign(b.turn || 1) * cock * (1 - c))); qmul(g.chestQ, Q, g.chestQ);
   cross(A, vset(C, 0, 1, 0), D); if (!floor || Math.abs(D[1]) > 0.97) { vset(A, 1, 0, 0); qrot(A, g.chestQ, A); } if (norm(A) > 0.1) { qaxis(Q, A[0], A[1], A[2], b.drop * c - 0.1 * cock * (1 - c) * (b.drop > 0 ? 1 : 0)); qmul(g.chestQ, Q, g.chestQ); }
@@ -125,7 +127,7 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
     const span = b.tip === 'elbow' || b.tip === 'knee' ? l.a : L * 0.97 + (leg ? 0 : 0.08 * R.k), least = b.fold ? span : L * 0.52, near = Math.max(-0.24 - lean, Math.min((b.fold ? (leg && floor ? 0.62 : 0.4) : 0.28) - lean, far > span ? far - span : far < least ? far - least : 0)); // too close to hit is made room for
     if (Math.abs(near) > 0.004) { const m = near * c * 0.8; lean += m; vmad(g.pelvis, g.pelvis, D, m * (leg ? 1 : 0.5)); if (floor && g.pelvis[1] < 0.12) g.pelvis[1] = 0.12; if (!leg) { vset(A, 0, 1, 0); qrot(A, g.chestQ, A); cross(C, A, D); if (norm(C) > 0.2) { const w = Math.max(-0.12 - tilt, Math.min(0.42 - tilt, m * 1.6)); tilt += w; qaxis(Q, C[0], C[1], C[2], w); qmul(g.chestQ, Q, g.chestQ); } } S0.trunk(g); clear(); vsub(D, T, root); norm(D); }
     // where hand or foot must be so that the striking surface is there
-    if (b.fold) { place(F, b.fold); if (!leg) { qrotInv(Y, base, D); vset(X, -e * Y[2], b.fold[1] * 0.4, e * Y[0]); qrot(F, base, X); } /* a forearm folds in front of him: across his chest when the elbow points ahead, ahead when it points out to the side */ if (leg && floor) { const high = smooth(0.2, 0.42, root[1]); place(F, [1 - 0.75 * high, 0, 0]); F[1] = -high; } /* on the canvas the shin hangs to the mat from high hips and lies out flat from low ones */ norm(F); perp(F, D); norm(F); vmad(A, root, D, l.a); const bend = b.bend ?? 0.3; vmad(A, A, D, -l.b * bend); vmad(A, A, F, l.b * Math.sqrt(1 - bend * bend)); vcopy(U, D); if (leg) vset(hand, 0, 0, 0); else { P.point(hand, l.end, R.palmPoint[s]); vsub(hand, hand, end); } vadd(A, A, hand); }
+    if (b.fold) { place(F, b.fold); if (!leg) { qrotInv(Y, base, D); vset(X, -e * Y[2], b.fold[1] * 0.4, e * Y[0]); qrot(F, base, X); if (elbow) { const h = opp.caps.by.head; for (let i = 0; i < 3; i++) N[i] = T[i] - h.a[i] + (h.a[i] - h.b[i]) * 0.5; norm(N); const w = smooth(0.25, 0.7, -dot(N, D)); norm(F); vset(X, 0, 0.8, 0); qrot(X, base, X); for (let i = 0; i < 3; i++) F[i] = F[i] * w + (X[i] + 0.6 * N[i]) * (1 - w); } } /* a forearm folds in front of him: across his chest when the elbow points ahead, ahead when it points out to the side; past a head that it hits from the side it stands up, or it would lie in it */ if (leg && floor) { const high = smooth(0.2, 0.42, root[1]); place(F, [1 - 0.75 * high, 0, 0]); F[1] = -high; } /* on the canvas the shin hangs to the mat from high hips and lies out flat from low ones */ norm(F); perp(F, D); norm(F); vmad(A, root, D, l.a); const bend = b.bend ?? (leg ? 0.3 : 0.55); vmad(A, A, D, -l.b * bend); vmad(A, A, F, l.b * Math.sqrt(1 - bend * bend)); vcopy(U, D); if (leg) vset(hand, 0, 0, 0); else { P.point(hand, l.end, R.palmPoint[s]); vsub(hand, hand, end); } vadd(A, A, hand); }
     else { tipOf(C, b, S0, s); if (leg) vsub(hand, end, C); else { P.point(hand, l.end, R.palmPoint[s]); vsub(hand, hand, C); } vcopy(A, T); vadd(A, A, hand); place(U, b.pole); norm(U); }
     if (leg && b.fold && A[1] < 0.07) A[1] = 0.07;
     place(C, b.chamber); vmul(C, C, L); vadd(C, C, root); if (leg && C[1] < 0.08) C[1] = 0.08;
