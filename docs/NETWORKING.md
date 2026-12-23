@@ -23,7 +23,7 @@ Input delay is 1 tick below about 50 ms RTT, 2 up to about 115 ms, 3 above. It c
 - First write wins: an input cannot be revised after it was sent. Inputs more than 48 ticks ahead are ignored.
 
 ### Self-repair
-The server sends a hash of its state every 6 ticks. A client whose `conf` disagrees asks for a snapshot over the reliable channel and continues from it. This is a safety net: no unforced divergence occurred in any test below. The handshake also compares `simFingerprint()`, the hash of a short scripted fight, so an outdated cached client, or a browser engine that computes differently, is refused with `version-mismatch` and not left to desync.
+The server sends a hash of its state every 6 ticks. A client whose `conf` disagrees asks for a snapshot over the reliable channel and continues from it. This is a safety net: no unforced divergence occurred in any test below. The handshake also compares `simFingerprint()`, the hash of a short scripted fight, together with the creator's price list, so an outdated cached client, or a browser engine that computes differently, is refused with `version-mismatch` and not left to desync.
 
 ### Secret dice
 The random state is part of `MatchState`, so a modified client could foresee every knockout roll. Every 15 ticks the server mixes a secret random number ("salt") into it, announced 32 ticks ahead: later than a cheat could use it to plan the fight, earlier than any honest client needs it. Foresight is limited to about 0.8 s and honest clients never roll back because of it.
