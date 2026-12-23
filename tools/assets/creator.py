@@ -22,6 +22,7 @@ BODY = {
  'shoulders': mix(two('measure/measure-shoulder-dist', k=.75), two('torso/torso-vshape', k=.8), lr('armslegs', 'upperarm-shoulder-muscle', k=.7)),
  'chest': mix(two('torso/torso-muscle-pectoral'), two('torso/torso-scale-depth', k=.35), two('measure/measure-bust-circ', k=.35)),
  'back': mix(two('torso/torso-muscle-dorsi', k=1.1)), 'waist': mix(two('measure/measure-waist-circ', k=.8), two('stomach/stomach-tone', ('incr', 'decr'), .6)),
+ 'belly': one(('stomach/stomach-pregnant-incr', .45), ('stomach/stomach-tone-decr', .5)),  # not a control: it comes with body fat
  'hips': mix(two('hip/hip-scale-horiz', k=.6), two('buttocks/buttocks-volume', k=.7)),
  'neck': mix(two('neck/neck-scale-horiz', k=1.4), two('neck/neck-scale-depth', k=1.), ([('neck/neck-back-scale-depth-incr', .7)], [])), 'necklen': two('neck/neck-scale-vert', k=1.),
  'arms': mix(lr('armslegs', 'upperarm-muscle', k=1.2), lr('armslegs', 'upperarm-shoulder-muscle', k=.45), lr('armslegs', 'upperarm-scale-horiz', k=.15)), 'forearms': mix(lr('armslegs', 'lowerarm-muscle', k=1.1), lr('armslegs', 'lowerarm-scale-horiz', k=.35)),
@@ -139,7 +140,12 @@ def styles():
     K.LENGTH['afro'] = lambda b, n, hi, ln, d, sc, az, el, head: ln * np.interp(el, [-.6, -.1, .5], [.45, .85, 1])
     K.GROW.update(shaved=(0, 1, 0, 0, .1), fade=(2600, 1.6, .6, .12, .20), receding=(1700, 1.6, .6, .1, .19), horseshoe=(1500, 1.2, .5, .1, .17), undercut=(2400, 1.9, .66, .10, .20), afro=(3000, 1.45, .25, 1.1, .20), tied=K.GROW['long-tied'], widehawk=(3000, 1.9, .40, .12, .22), flattop=(2800, 1.12, .12, .05, .20))
     line = lambda P, A, jawl: sm(.021, .012, np.abs(P[:, 1] - jawl - .004))  # along the edge of the jaw
-    S.SHAVES.update(long=lambda P, A, f, m, g, j, mw: np.maximum(f, m), boxed=lambda P, A, f, m, g, j, mw: np.maximum(f * sm(A['mouth'][1] + .012, A['mouth'][1] - .010, P[:, 1] - .30 * np.abs(P[:, 0])), m), chin=lambda P, A, f, m, g, j, mw: f * sm(mw * 1.05, mw * .55, np.abs(P[:, 0])) * sm(A['mouth'][1] - .006, A['mouth'][1] - .016, P[:, 1]), sideburns=lambda P, A, f, m, g, j, mw: f * sm(mw * 1.5, mw * 2.0, np.abs(P[:, 0])) * sm(A['jawY'] + .004, A['jawY'] + .022, P[:, 1]), strap=lambda P, A, f, m, g, j, mw: f * line(P, A, j))
+    def tache(P, A, m, mw):
+        # fullest under the nose, thinner towards the corners of the mouth and a little way past and down beside them
+        x = np.abs(P[:, 0]) / mw; y = P[:, 1] - A['mouth'][1]; up = .0225 - .012 * np.clip(x - .4, 0, 1.3); lip = np.hypot(P[:, 0] / (mw * .98), y / .0095)
+        return sm(1.05, 1.3, lip) * sm(1.62, 1.38, x) * sm(-.014, -.004, y) * sm(up + .0055, up, y) * sm(A['chin'][2] - .042, A['chin'][2] - .026, P[:, 2]) * (sm(.0, .004, np.abs(P[:, 0])) * .5 + .5)
+    S.SHAVES.update(moustache=lambda P, A, f, m, g, j, mw: tache(P, A, m, mw), full=lambda P, A, f, m, g, j, mw: np.maximum(f, tache(P, A, m, mw)), goatee=lambda P, A, f, m, g, j, mw: np.maximum(g * sm(A['mouth'][1] + .002, A['mouth'][1] - .004, P[:, 1]), tache(P, A, m, mw)))
+    S.SHAVES.update(long=lambda P, A, f, m, g, j, mw: np.maximum(f, tache(P, A, m, mw)), boxed=lambda P, A, f, m, g, j, mw: np.maximum(f * sm(A['mouth'][1] + .012, A['mouth'][1] - .010, P[:, 1] - .30 * np.abs(P[:, 0])), tache(P, A, m, mw)), chin=lambda P, A, f, m, g, j, mw: f * sm(mw * 1.05, mw * .55, np.abs(P[:, 0])) * sm(A['mouth'][1] - .006, A['mouth'][1] - .016, P[:, 1]), sideburns=lambda P, A, f, m, g, j, mw: f * sm(mw * 1.5, mw * 2.0, np.abs(P[:, 0])) * sm(A['jawY'] + .004, A['jawY'] + .022, P[:, 1]), strap=lambda P, A, f, m, g, j, mw: f * line(P, A, j))
     K.BEARD.update(long=.016, boxed=.0045, chin=.0075, sideburns=.0058, strap=.0042); K.WHISKERS.update(long=(3400, .030), boxed=(2600, .0080), chin=(900, .014), sideburns=(900, .0095), strap=(1000, .0075))
     S.BROWS.update(natural=(.002, .0042), thin=(.0028, .0031), thick=(.0004, .0060), arched=(.0050, .0043), straight=(-.0012, .0046))
     return K, S

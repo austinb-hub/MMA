@@ -8,7 +8,8 @@ import { ROSTER } from '../../../src/data/roster';
 import { presetOf } from '../../../src/data/presets';
 import { putFighter } from '../../../src/data/registry';
 import { freshSpec } from '../../../src/shared/custom';
-import { buildDef } from '../../../src/shared/customBuild';
+import { buildDef, readCustom } from '../../../src/shared/customBuild';
+import type { FighterDef } from '../../../src/shared/fighter';
 import { cloneState } from '../../../src/shared/stateCodec';
 import { Btn, type InputFrame } from '../../../src/shared/input';
 import { Night } from '../../../src/sim/night';
@@ -23,6 +24,7 @@ let pv: any = null, mr: (MatchRenderer & { debug: any; auto: boolean }) | null =
 const lab = {
   /** Puts a creator definition where the pictures can find him: `of` a fighter of the game to start from, or -1, and what to change. Returns his number. */
   own(slot: number, of: number, o: any = {}): number { const s = { ...(of < 0 ? freshSpec() : presetOf(of)), ...o }; putFighter(32 + slot, buildDef(s)); return 32 + slot; },
+  /** The same from a code. */ code(slot: number, c: string): number { putFighter(32 + slot, readCustom(c) as FighterDef); return 32 + slot; },
   /** cam: [eye xyz, target xyz, fov] */
   async preview(a: number | null, b: number | null, quality: Quality, cam: number[] | null, t: number, edit?: any): Promise<any> {
     pv ??= createPreview(fresh(), { quality }); pv.resize(w, h, 1); await pv.show(0, a); await pv.show(1, b); for (const sl of pv.debug.slots) if (sl && edit) Object.assign(sl.state, edit.state ?? {}, {}), edit.spots && Object.assign(sl.state.cuts, edit.spots.cuts ?? {}), edit.spots && Object.assign(sl.state.swelling, edit.spots.swelling ?? {}), edit.spots && Object.assign(sl.state.bruises, edit.spots.bruises ?? {});

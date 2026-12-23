@@ -120,6 +120,7 @@ div + div > .fit { margin-left: auto; }
 .ruler b { position: absolute; bottom: 0; width: 0.5rem; height: 0.95rem; background: var(--tape); border: 0.09rem solid var(--ink); border-bottom: 0; transform: translateX(-50%); }
 
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; z-index: 2; }
+.tiles.many { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(15.5rem, 1fr); overflow-x: auto; padding: 0.35rem; margin: -0.35rem; scrollbar-width: thin; scrollbar-color: var(--ink-soft) transparent; } .tile.out { opacity: 0.62; cursor: not-allowed; } .tile.out .trunks { filter: grayscale(0.8); } .select .top .pick .btn { padding-inline: 0.75rem; } .select > div { min-width: 0; }
 .tile { appearance: none; border: 0; text-align: left; background: var(--chalk); padding: 0; cursor: pointer; display: grid; grid-template-columns: 1.1rem 1fr; min-height: 4.3rem; position: relative; }
 .tile .trunks { background: linear-gradient(var(--main) 0 74%, var(--trim) 74%); }
 .tile .body { padding: 0.65rem 0.85rem 0.7rem; }

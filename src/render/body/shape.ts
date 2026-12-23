@@ -94,7 +94,7 @@ export class ShapeKit {
 
   build(s: CustomSpec): Shaped {
     const P = this.head.points * 3, pos = new Float32Array(this.np * 3), pts = new Float32Array(P), h = this.hidden(s), H = s.height / 100; this.weigh(s, h, pos, pts); this.macro(h, pos, pts);
-    for (const f of PLAIN) this.slide(pos, pts, f, s[f] / 100); this.slide(pos, pts, 'cut', h.cut); this.slide(pos, pts, `form${s.form}`, s.formk / 100); this.slide(pos, pts, `lop${s.lop}`, s.uneven / 100);
+    for (const f of PLAIN) this.slide(pos, pts, f, s[f] / 100); this.slide(pos, pts, 'cut', h.cut); this.slide(pos, pts, 'belly', clamp((s.fat - 20) / 14, 0, 1)); this.slide(pos, pts, `form${s.form}`, s.formk / 100); this.slide(pos, pts, `lop${s.lop}`, s.uneven / 100);
     this.limbs(s, h, pos, pts);
     // to size, feet on the floor
     const [lo, hi] = this.tall(pos), k = H / (hi - lo); for (let i = 0; i < pos.length; i++) pos[i] = (pos[i] - (i % 3 === 1 ? lo : 0)) * k; for (let i = 0; i < P - 3; i++) pts[i] = (pts[i] - (i % 3 === 1 ? lo : 0)) * k; pts[P - 3] *= k; pts[P - 2] *= k;

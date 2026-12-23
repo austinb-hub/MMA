@@ -20,6 +20,7 @@ export class PreviewHost {
   private cutouts: { box: HTMLElement; c: HTMLCanvasElement }[] = [];
   private zoom = 1;
   private shown: (number | null)[] = [null, null];
+  /** Who that was. A number that belongs to somebody of one's own can stand for another man after a visit to the workshop. */ private readonly names: (string | null)[] = [null, null];
   private gen = 0;
   private owed = 0; private drawn = -1e9;
   constructor(private readonly quality: () => Quality, private readonly dpr: () => number, private readonly fail: (e: unknown) => void, private readonly drawGap: () => number = () => 0,
@@ -54,7 +55,7 @@ export class PreviewHost {
     const box = this.box; this.gen++; this.view?.dispose(); this.canvas?.remove(); this.view = null; this.canvas = null; this.open(); if (box) box.append(this.canvas!);
   }
   show(slot: 0 | 1, index: number | null): void {
-    if (this.shown[slot] === index) return;
+    const name = index === null ? null : ROSTER[index]?.id ?? null; if (this.shown[slot] === index && this.names[slot] === name) return; this.names[slot] = name;
     this.shown[slot] = index;
     void this.view?.show(slot, index).catch(this.fail);
   }

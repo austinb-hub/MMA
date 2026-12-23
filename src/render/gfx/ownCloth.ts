@@ -5,10 +5,8 @@
  */
 import type { CustomSpec } from '../../shared/custom';
 import { CUTS, hex } from '../../shared/customBuild';
+import { GUARDS } from '../../shared/customLooks';
 
-export const PATTERNS = ['Plain', 'Side panel', 'Twin stripes', 'Hem band', 'Two halves', 'Sash', 'Arrowheads', 'Splinter'] as const;
-export const PRINTS = ['Nothing', 'HEADKICKED', 'Last name', 'Nickname'] as const;
-export const GUARDS: readonly (readonly [string, string])[] = [['White', '#e4e0d6'], ['Black', '#1e1f23'], ['Red', '#96242a'], ['Blue', '#24489a'], ['Gold', '#b98a24'], ['Green', '#1f6b3c'], ['Orange', '#c4561a'], ['Pink', '#c0607c']];
 const BAND = { muayThai: 35.5, board: 26, vale: 19.5 }, TOP = 30, W = 1024, H = 512;
 type P2 = readonly (readonly [number, number])[];
 const scale = (c: string, k: number): string => `#${[1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(c.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0')).join('')}`;
@@ -41,7 +39,7 @@ export function drawCloth(s: CustomSpec, hem: number, size: number): { colour: H
   if (word) { text(word, 160, TOP + bh / 2 + 0.5, { muayThai: 21, board: 17, vale: 13 }[cut], apart ? main : '#e1e1dc', 150); if (s.print > 1) text(word, 480, TOP + bh / 2 + 0.5, { muayThai: 21, board: 17, vale: 13 }[cut], apart ? main : '#e1e1dc', 150); }
   // on the outside of the thigh the cloth lies flat; across the seat only a name is worth the creases
   const marks = s.print === 1 ? 'HK' : s.print ? `${[...s.first][0] ?? ''}${[...s.last][0] ?? ''}`.toUpperCase() : ''; if (s.print > 1) text(word, 480, TOP + bh + (seam - TOP - bh) * 0.4, 30, ink, 170);
-  if (cut === 'board') { if (word) { text(word, 258, 290, 30, ink, 190, -Math.PI / 2); text(marks, 66, 330, 34, ink, 60); } for (const x of [108, 212]) line(g, [[x, TOP + bh], [x - (x - 160) * 0.1, TOP + bh + 16]], grey(108), 2); for (const e of [-1, 1]) { const p: P2 = [[160 + e * 3, TOP + bh * 0.8], [160 + e * 7, TOP + bh + 30]]; line(d, p, '#e1ded4', 2.4); line(g, p, grey(225), 2.6); } } else if (word) for (const x of cut === 'vale' ? [250] : [244, 76]) text(marks, x, TOP + bh + (seam - TOP - bh) * 0.5, cut === 'vale' ? 26 : 34, ink, 60);
+  if (cut === 'board') { if (word) { const mid = (TOP + bh + seam) / 2; text(word, 258, mid, 28, ink, (seam - TOP - bh) * 0.72, -Math.PI / 2); text(marks, 66, mid + 30, 34, ink, 60); } for (const x of [108, 212]) line(g, [[x, TOP + bh], [x - (x - 160) * 0.1, TOP + bh + 16]], grey(108), 2); for (const e of [-1, 1]) { const p: P2 = [[160 + e * 3, TOP + bh * 0.8], [160 + e * 7, TOP + bh + 30]]; line(d, p, '#e1ded4', 2.4); line(g, p, grey(225), 2.6); } } else if (word) for (const x of cut === 'vale' ? [250] : [244, 76]) text(marks, x, TOP + bh + (seam - TOP - bh) * 0.5, cut === 'vale' ? 26 : 34, ink, 60);
   if (cut === 'muayThai' && s.pattern !== 3) rect(d, 0, seam - 18, 640, seam - 13, trim);
   // what hangs over the right edge is the same cloth again
   d.drawImage(colour, 0, 0, 32 * size, H * size, 640, 0, 32, H); g.drawImage(height, 0, 0, 32, H, 640, 0, 32, H);

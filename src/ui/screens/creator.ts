@@ -1,0 +1,73 @@
+/** Making a fighter: him in the middle of the room, the controls beside him, and at the bottom what he weighs and whether he is allowed. */
+import '../creator/creator.css';
+import type { Screen } from '../../app/screen';
+import { WEIGHT_CLASSES } from '../../data/roster';
+import { DRAFT, putFighter } from '../../data/registry';
+import { CLASS_ORDER, CUSTOM_TEXT, LIMIT, LONGEST, RANGE, TEXTS, classOf, cleanText, encodeCustom, type CustomSpec, type Text } from '../../shared/custom';
+import { buildDef, checkCustom, spendFor, spentOf, budgetOf } from '../../shared/customBuild';
+import type { StudioFocus, StudioMove, StudioView } from '../../shared/renderer';
+import { button, h } from '../dom';
+import { mat, rulers } from '../parts';
+import type { Bench, Control } from '../creator/controls';
+import { PAGES, randomSpec, settle, shuffle } from '../creator/random';
+import { SECTIONS, cmText, inchText, kgText } from '../creator/sections';
+
+export interface CreatorActions { /** Opens the picture on this canvas. */ studio(canvas: HTMLCanvasElement, fail: (e: unknown) => void): Promise<StudioView>; dpr(): number; /** Least time between two pictures, ms: tests run without a graphics card. */ gap: number; save(s: CustomSpec): void; back(): void }
+const FOCI: readonly (readonly [StudioFocus, string])[] = [['body', 'All of him'], ['face', 'Face'], ['profile', 'Profile'], ['torso', 'Chest'], ['back', 'Back'], ['legs', 'Legs']], MOVES: readonly (readonly [StudioMove, string])[] = [['combo', 'Combination'], ['uppercut', 'Uppercut'], ['lowkick', 'Low kick'], ['headkick', 'Head kick'], ['knee', 'Knee'], ['teep', 'Teep'], ['guard', 'Cover up'], ['move', 'Circle'], ['intro', 'Entrance'], ['win', 'Victory']];
+const FIELD_NAME: Record<Text, string> = { first: 'First name', last: 'Last name', nick: 'Nickname', from: 'From' };
+/** Where the pointer of the class ruler stands: every class gets the same width, or lightweight to middleweight would be a hand's breadth. */
+function onRuler(w: number): number { let from = RANGE.weight[0]; for (let i = 0; i < CLASS_ORDER.length; i++) { const to = LIMIT[CLASS_ORDER[i]]; if (w <= to) return ((i + (w - from) / (to - from)) / CLASS_ORDER.length) * 100; from = to; } return 100; }
+
+const PAGE_FIELDS = PAGES as unknown as Record<string, readonly string[]>;
+
+export function creatorScreen(first: CustomSpec, isNew: boolean, act: CreatorActions): Screen {
+  let s: CustomSpec = { ...first }, saved = encodeCustom(first), at = 0, lastKey = '', lastAt = 0, view: StudioView | null = null, over = false, page = 0; const past: CustomSpec[] = [], ahead: CustomSpec[] = [];
+  const canvas = h('canvas', { class: 'studio', tabindex: -1, 'aria-label': 'Your fighter. Drag to turn him, scroll to come closer.' }), stage = h('div', { class: 'studio' }, canvas), wait = h('p', { class: 'wait', role: 'status' }, 'Getting the workshop ready'), panel = h('div', { class: 'panel', role: 'tabpanel' }), title = h('h1', {}), verdict = h('p', { class: 'verdictline', role: 'status' });
+  let controls: Control[] = [], owed = 0, lastDraw = -1e9;
+  const set = (p: Partial<CustomSpec>, key: string): void => {
+    const n = { ...s, ...p }; if ((Object.keys(p) as (keyof CustomSpec)[]).every((k) => n[k] === s[k])) return; const now = performance.now(); if (key !== lastKey || now - lastAt > 900) { past.push(s); if (past.length > 200) past.shift(); } lastKey = key; lastAt = now; ahead.length = 0; s = n; changed();
+  };
+  const bench: Bench = { get: () => s, set };
+  const jump = (to: CustomSpec): void => { past.push(s); ahead.length = 0; lastKey = ''; s = { ...to }; changed(); };
+  // ---- the tape: what he is on the scales, always in sight
+  const pointer = h('b', {}), ruler = h('div', { class: 'classes', 'aria-hidden': 'true' }, CLASS_ORDER.map((c) => h('span', {}, WEIGHT_CLASSES[c].name)), pointer), numbers = h('p', { class: 'num weigh' }), undo = button('Undo', () => { const p = past.pop(); if (!p) return; ahead.push(s); s = p; lastKey = ''; changed(); }, { class: 'plain' }), redo = button('Redo', () => { const p = ahead.pop(); if (!p) return; past.push(s); s = p; lastKey = ''; changed(); }, { class: 'plain' }), save = button('Save', () => { act.save(s); saved = encodeCustom(s); isNew = false; }, { class: 'main' }), card = h('div', { class: 'sheetcard' });
+  let drawn = 0;
+  const changed = (): void => {
+    for (const c of controls) c.sync(); if (!drawn) drawn = requestAnimationFrame(() => { drawn = 0; view?.show(s); });
+    const c = classOf(s), wc = WEIGHT_CLASSES[c], wrong = checkCustom(s); title.textContent = `${s.first} ${s.last}`.trim() || 'No name yet'; numbers.textContent = `${cmText(s.height)}   reach ${inchText(s.height + s.ape)}   ${kgText(s.weight)}`; pointer.style.left = `${onRuler(s.weight).toFixed(1)}%`; [...ruler.children].forEach((e, i) => e.classList.toggle('on', CLASS_ORDER[i] === c));
+    undo.disabled = !past.length; redo.disabled = !ahead.length; save.disabled = wrong !== null; verdict.classList.toggle('bad', wrong !== null); const extra = wrong === 'over-budget' ? button('Even it out', () => set(spendFor(s) as Partial<CustomSpec>, 'even'), { class: 'plain' }) : null; verdict.replaceChildren(wrong ? CUSTOM_TEXT[wrong] : `${wc.name}, up to ${wc.limit}. ${budgetOf(s) - spentOf(s) > 8 ? `${budgetOf(s) - spentOf(s)} skill points are not spent yet.` : 'Ready to fight.'}`, ...(extra ? [' ', extra] : []));
+    putFighter(DRAFT, buildDef(s)); if (page === SECTIONS.length) card.replaceChildren(rulers(DRAFT));
+  };
+  // ---- pages
+  const tabs = [h('button', { type: 'button', role: 'tab', class: 'tab', on: { click: () => open(-1) } }, 'Name'), ...SECTIONS.map((x, i) => h('button', { type: 'button', role: 'tab', class: 'tab', data: i ? {} : { first: 1 }, on: { click: () => open(i) } }, x.name))], more = h('div', { class: 'row pagefoot' });
+  const nameCard = (): HTMLElement[] => {
+    const fields = TEXTS.map((k) => { const i = h('input', { class: 'input', id: `n-${k}`, maxlength: LONGEST[k], autocomplete: 'off', spellcheck: 'false', value: s[k] }); i.addEventListener('input', () => { const t = cleanText(i.value, k); if (t !== i.value) { const c = i.selectionStart ?? t.length; i.value = t; i.setSelectionRange(c - 1, c - 1); } set({ [k]: t.trim() } as Partial<CustomSpec>, k); }); controls.push({ el: i, sync: () => { if (document.activeElement !== i && i.value !== s[k]) i.value = s[k]; } }); return h('div', { class: 'field' }, h('label', { for: `n-${k}` }, FIELD_NAME[k]), i); });
+    return [...fields, h('p', { class: 'soft' }, 'Letters only. The other player reads this, so keep it decent.'), card];
+  };
+  const look = (f: StudioFocus): void => { view?.focus(f); mark(f); };
+  const open = (i: number): void => {
+    at = i; page = i < 0 ? SECTIONS.length : i; tabs.forEach((t, k) => { t.setAttribute('aria-selected', String(k === i + 1)); t.classList.toggle('on', k === i + 1); }); controls = []; panel.scrollTop = 0;
+    if (i < 0) { panel.replaceChildren(...nameCard()); more.replaceChildren(); view?.relax(true); look('body'); } else { const x = SECTIONS[i], p = x.build(bench, look, (m) => view?.play(m)); controls = p.controls; panel.replaceChildren(...p.el); more.replaceChildren(...(x.page ? [button(`Shuffle ${x.name.toLowerCase()}`, () => jump(shuffle(s, x.page!)), { class: 'plain' }), button('Back to how it was', () => { const o = { ...s }, was = first as unknown as Record<string, number>; for (const k of Object.keys(RANGE)) if (pageHas(x.id, k)) (o as unknown as Record<string, number>)[k] = was[k]; jump(settle(o)); }, { class: 'plain' })] : [])); view?.relax(x.relax); look(x.focus); }
+    changed();
+  };
+  const pageHas = (id: string, k: string): boolean => (PAGE_FIELDS[id] ?? []).includes(k);
+  // ---- views and moves under his feet
+  const eyes = FOCI.map(([f, n]) => button(n, () => look(f), { data: { f } })), mark = (f: StudioFocus): void => eyes.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === f))), moves = MOVES.map(([m, n]) => button(n, () => { if (m !== 'intro' && m !== 'win') look('body'); view?.play(m); }));
+  // ---- leaving with something unsaved
+  const ask = h('div', { class: 'overlay', role: 'dialog', 'aria-label': 'Leave', hidden: true }); const leave = (): void => { if (encodeCustom(s) === saved && !(isNew && past.length)) { act.back(); return; } const stay = button('Go on working', () => { ask.hidden = true; }, { class: 'main', data: { back: 1 } }); ask.replaceChildren(h('div', { class: 'box' }, h('h1', {}, 'He is not saved'), h('div', { class: 'stack' }, stay, ...(checkCustom(s) ? [] : [button('Save him and leave', () => { act.save(s); act.back(); })]), button('Throw the changes away', act.back)))); ask.hidden = false; stay.focus(); };
+  const el = h('main', { class: 'screen creator' }, mat(), stage, wait, h('header', { class: 'ctop' }, button('My fighters', leave, { class: 'plain', data: { back: 1 } }), title, h('div', { class: 'row' }, undo, redo, button('Surprise me', () => { const n = randomSpec(Math.random, classOf(s)); jump({ ...n, first: s.first === 'New' ? n.first : s.first, last: s.last === 'Fighter' ? n.last : s.last, nick: s.nick || n.nick, from: s.from || n.from }); }, { class: 'plain' }), save)),
+    h('nav', { class: 'tabs', role: 'tablist', 'aria-label': 'What to change' }, tabs), h('section', { class: 'bench' }, panel, more), h('div', { class: 'under3d' }, h('div', { class: 'pick', role: 'group', 'aria-label': 'Look at' }, eyes), h('div', { class: 'moves', role: 'group', 'aria-label': 'Show me' }, moves)), h('footer', { class: 'scales' }, h('div', {}, numbers, verdict), ruler), ask);
+  // ---- turning and coming closer
+  let held: number | null = null, hx = 0, hy = 0; canvas.addEventListener('pointerdown', (e) => { held = e.pointerId; hx = e.clientX; hy = e.clientY; canvas.setPointerCapture(e.pointerId); }); canvas.addEventListener('pointermove', (e) => { if (held !== e.pointerId) return; view?.turn((e.clientX - hx) * 0.0085, (e.clientY - hy) * 0.005); hx = e.clientX; hy = e.clientY; }); const drop = (): void => { held = null; }; canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop);
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); const r = canvas.getBoundingClientRect(), f = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0035); view?.zoom(f, f < 1 ? 0.9 * (0.5 - (e.clientY - r.top) / r.height) : 0); }, { passive: false }); canvas.addEventListener('dblclick', () => look('body'));
+  const fail = (e: unknown): void => { if (over) return; console.warn('creator picture', e); wait.hidden = false; wait.textContent = 'The picture of your fighter could not be shown. Everything else works, and he can still be saved.'; };
+  const fit = (): void => { const r = stage.getBoundingClientRect(); if (view && r.width > 0) view.resize(r.width, r.height, act.dpr()); };
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('context lost'); });
+  return {
+    el,
+    enter() { open(0); act.studio(canvas, fail).then((v) => { if (over) { v.dispose(); return; } view = v; fit(); v.relax(SECTIONS[Math.max(0, at)].relax); v.show(s); }, fail); },
+    frame: (n, dt) => { if (!view) return; owed += dt; if (n - lastDraw < act.gap) return; lastDraw = n; view.frame(owed); owed = 0; stage.classList.toggle('working', view.working); if (view.ready && !wait.hidden && wait.textContent!.startsWith('Getting')) { wait.hidden = true; stage.classList.add('there'); } },
+    nav(n) { if (n !== 'tabPrev' && n !== 'tabNext') return false; const k = (at + 1 + (n === 'tabNext' ? 1 : -1) + tabs.length) % tabs.length; open(k - 1); tabs[k].focus(); return true; },
+    resize: fit, dispose() { over = true; cancelAnimationFrame(drawn); view?.dispose(); view = null; },
+  };
+}

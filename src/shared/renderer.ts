@@ -1,3 +1,4 @@
+import type { CustomSpec } from './custom';
 import type { MatchState, SimEvent } from './state';
 import type { Night } from '../sim/night';
 /** Implemented by src/render (Agent 3). Consumed by src/app and src/ui (Agent 5). Nothing else in render is public. */
@@ -60,6 +61,19 @@ export interface FighterPreview {
   frame(dtSeconds: number): void;
   resize(w: number, h: number, dpr: number): void;
   dispose(): void;
+}
+export type StudioFocus = 'body' | 'face' | 'profile' | 'torso' | 'back' | 'arms' | 'shorts' | 'legs' | 'hands';
+export type StudioMove = 'combo' | 'uppercut' | 'lowkick' | 'headkick' | 'knee' | 'teep' | 'guard' | 'move' | 'intro' | 'win';
+/** The creator's picture of the man being made (src/render/gfx/studio.ts). */
+export interface StudioView {
+  /** Changes him into this. May be called as often as a slider moves; only the newest counts. */
+  show(s: CustomSpec): void;
+  focus(f: StudioFocus): void;
+  /** Radians. */ turn(dx: number, dy: number): void;
+  /** `y`: where the pointer is, metres above (+) or below the middle of the picture. */ zoom(factor: number, y?: number): void;
+  /** Arms down, or ready to fight. */ relax(on: boolean): void;
+  play(m: StudioMove): void; readonly playing: boolean; /** He is there. */ readonly ready: boolean; /** What was asked for last is not in the picture yet. */ readonly working: boolean;
+  frame(dtSeconds: number): void; resize(w: number, h: number, dpr: number): void; dispose(): void;
 }
 /**
  * How the preview stages its fighters, in metres: each stands `stand` either side of the middle, and the picture is

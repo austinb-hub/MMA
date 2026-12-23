@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { CustomSpec } from '../../shared/custom';
 import { rgbOf, skinOf } from '../../shared/customBuild';
+import { ROUND } from '../../shared/customLooks';
 import type { Grown, Kitbag } from './own';
 import { drawCloth } from './ownCloth';
 
@@ -16,21 +17,17 @@ export interface Paint { albedo: THREE.Texture; masks: THREE.Texture; relief: TH
 /** Share of full cover the shade under each haircut gives, in the order of HAIRS; the same for beards. */
 const SCALP = [0.2, 0.62, 0.86, 0.9, 0.9, 0.82, 0.84, 0.86, 0.95, 0.95, 0.66, 0.93, 0.93, 0.76, 0.76, 0.92], CHIN = [0.14, 0.55, 0.82, 0.86, 0.84, 0.88, 0.8, 0.82, 0.86, 0.8];
 /** Where ink can go. `on`: chest and back, left arm, right arm, legs. Flat sites are seen from `n`; round ones go about a bone from `a` to `b`, `mid` of the way down, radius `R`. `half`: half a drawing at 100 per cent, metres. */
-export interface Site { name: string; half: number; on: readonly [number, number, number, number]; side?: 1 | -1; at?: readonly [string, number, number, number]; n?: readonly [number, number, number]; bone?: readonly [string, string, number]; R?: number; out?: number }
-export const SITES: readonly Site[] = [
-  { name: 'Left upper arm', half: 0.095, on: [0.35, 1, 0, 0], bone: ['uarmL', 'farmL', 0.36], R: 0.058, out: 1 }, { name: 'Right upper arm', half: 0.095, on: [0.35, 0, 1, 0], bone: ['uarmR', 'farmR', 0.36], R: 0.058, out: -1 },
-  { name: 'Left forearm', half: 0.085, on: [0, 1, 0, 0], bone: ['farmL', 'handL', 0.45], R: 0.042, out: 1 }, { name: 'Right forearm', half: 0.085, on: [0, 0, 1, 0], bone: ['farmR', 'handR', 0.45], R: 0.042, out: -1 },
-  { name: 'Middle of the chest', half: 0.13, on: [1, 0, 0, 0], at: ['chest', 0, 0.115, 0], n: [0, 0, 1] }, { name: 'Left chest', half: 0.075, on: [1, 0.3, 0, 0], at: ['chest', 0.088, 0.115, 0], n: [0.25, 0, 1] }, { name: 'Right chest', half: 0.075, on: [1, 0, 0.3, 0], at: ['chest', -0.088, 0.115, 0], n: [-0.25, 0, 1] },
-  { name: 'Upper back', half: 0.15, on: [1, 0.2, 0.2, 0], at: ['upper', 0, 0.02, 0], n: [0, 0, -1] }, { name: 'Whole back', half: 0.25, on: [1, 0.2, 0.2, 0], at: ['spine3', 0, 0.1, 0], n: [0, 0, -1] }, { name: 'Belly', half: 0.12, on: [1, 0, 0, 0], at: ['spine2', 0, 0.03, 0], n: [0, 0, 1] },
-  { name: 'Left ribs', half: 0.12, on: [1, 0, 0, 0], side: 1, at: ['spine3', 0.1, 0.05, 0], n: [1, 0, 0.35] }, { name: 'Right ribs', half: 0.12, on: [1, 0, 0, 0], side: -1, at: ['spine3', -0.1, 0.05, 0], n: [-1, 0, 0.35] },
-  { name: 'Left thigh', half: 0.12, on: [0, 0, 0, 1], side: 1, bone: ['thighL', 'shinL', 0.68], R: 0.078, out: 1 }, { name: 'Right thigh', half: 0.12, on: [0, 0, 0, 1], side: -1, bone: ['thighR', 'shinR', 0.68], R: 0.078, out: -1 },
-  { name: 'Left calf', half: 0.095, on: [0, 0, 0, 1], side: 1, bone: ['shinL', 'footL', 0.32], R: 0.056, out: 1 }, { name: 'Right calf', half: 0.095, on: [0, 0, 0, 1], side: -1, bone: ['shinR', 'footR', 0.32], R: 0.056, out: -1 },
+interface Site { half: number; on: readonly [number, number, number, number]; side?: 1 | -1; at?: readonly [string, number, number, number]; n?: readonly [number, number, number]; bone?: readonly [string, string, number]; R?: number; out?: number }
+/** In the order of SITES in shared/customLooks.ts. */
+const PLACES: readonly Site[] = [
+  { half: 0.095, on: [0.35, 1, 0, 0], bone: ['uarmL', 'farmL', 0.36], R: 0.058, out: 1 }, { half: 0.095, on: [0.35, 0, 1, 0], bone: ['uarmR', 'farmR', 0.36], R: 0.058, out: -1 },
+  { half: 0.085, on: [0, 1, 0, 0], bone: ['farmL', 'handL', 0.45], R: 0.042, out: 1 }, { half: 0.085, on: [0, 0, 1, 0], bone: ['farmR', 'handR', 0.45], R: 0.042, out: -1 },
+  { half: 0.13, on: [1, 0, 0, 0], at: ['chest', 0, 0.115, 0], n: [0, 0, 1] }, { half: 0.075, on: [1, 0.3, 0, 0], at: ['chest', 0.088, 0.115, 0], n: [0.25, 0, 1] }, { half: 0.075, on: [1, 0, 0.3, 0], at: ['chest', -0.088, 0.115, 0], n: [-0.25, 0, 1] },
+  { half: 0.15, on: [1, 0.2, 0.2, 0], at: ['upper', 0, 0.02, 0], n: [0, 0, -1] }, { half: 0.25, on: [1, 0.2, 0.2, 0], at: ['spine3', 0, 0.1, 0], n: [0, 0, -1] }, { half: 0.12, on: [1, 0, 0, 0], at: ['spine2', 0, 0.03, 0], n: [0, 0, 1] },
+  { half: 0.12, on: [1, 0, 0, 0], side: 1, at: ['spine3', 0.1, 0.05, 0], n: [1, 0, 0.35] }, { half: 0.12, on: [1, 0, 0, 0], side: -1, at: ['spine3', -0.1, 0.05, 0], n: [-1, 0, 0.35] },
+  { half: 0.12, on: [0, 0, 0, 1], side: 1, bone: ['thighL', 'shinL', 0.68], R: 0.078, out: 1 }, { half: 0.12, on: [0, 0, 0, 1], side: -1, bone: ['thighR', 'shinR', 0.68], R: 0.078, out: -1 },
+  { half: 0.095, on: [0, 0, 0, 1], side: 1, bone: ['shinL', 'footL', 0.32], R: 0.056, out: 1 }, { half: 0.095, on: [0, 0, 0, 1], side: -1, bone: ['shinR', 'footR', 0.32], R: 0.056, out: -1 },
 ];
-export const MOTIFS = ['None', 'Lattice', 'Bands', 'Teeth', 'Swell', 'Vine', 'Ripples', 'Sun', 'North star', 'Ridge line', 'Wings', 'Knot', 'Feather', 'Round of dots', 'Scales', 'Bramble'] as const;
-/** These join up left and right and go all the way round a limb. */
-export const ROUND = new Set([1, 2, 3, 4, 14, 15]);
-export const INKS = ['Black', 'Green black', 'Brown', 'Red'] as const;
-export const SCARS = ['Left eyebrow', 'Right eyebrow', 'Left cheek', 'Right cheek', 'Bridge of the nose', 'Lip', 'Chin', 'Forehead'] as const;
 
 const VERT = /* glsl */`in vec3 aAt; in vec3 aN; in vec4 aOn; in vec4 aHead; out vec2 vUv; out vec3 P, N; out vec4 on, hd; void main(){ vUv = position.xy * .5 + .5; P = aAt; N = aN; on = aOn; hd = aHead; gl_Position = vec4(position.xy, 0., 1.); }`;
 const PARS = /* glsl */`precision highp float; precision highp int; in vec2 vUv; in vec3 P, N; in vec4 on, hd; out vec4 outC;
@@ -105,7 +102,7 @@ export function paintMan(gl: THREE.WebGLRenderer, b: Kitbag, first: CustomSpec, 
   S8.forEach(([a, c, w], i) => { const A = onto(a), C = onto(c); shared.scarA.value[i].set(A.x, A.y, A.z, w); shared.scarB.value[i].set(C.x, C.y, C.z, 0); });
 
   const place = (s: CustomSpec): void => { for (let i = 0; i < 5; i++) {
-    const k = (['t1', 't2', 't3', 't4', 't5'] as const)[i], kind = s[k], site = SITES[s[`${k}at`]], how = shared.tHow.value[i]; how.x = kind; if (!kind) continue; const half = (site.half * s[`${k}size`]) / 100, turn = (s[`${k}turn`] * 5 * Math.PI) / 180, V = (a: readonly number[]): THREE.Vector3 => new THREE.Vector3(a[0], a[1], a[2]); let o: THREE.Vector3, d: THREE.Vector3, r: THREE.Vector3, f: THREE.Vector3, R = 0, times = 1;
+    const k = (['t1', 't2', 't3', 't4', 't5'] as const)[i], kind = s[k], site = PLACES[s[`${k}at`]], how = shared.tHow.value[i]; how.x = kind; if (!kind) continue; const half = (site.half * s[`${k}size`]) / 100, turn = (s[`${k}turn`] * 5 * Math.PI) / 180, V = (a: readonly number[]): THREE.Vector3 => new THREE.Vector3(a[0], a[1], a[2]); let o: THREE.Vector3, d: THREE.Vector3, r: THREE.Vector3, f: THREE.Vector3, R = 0, times = 1;
     if (site.bone) { const a = V(J(site.bone[0])), c = V(J(site.bone[1])); d = c.clone().sub(a).normalize(); o = a.lerp(c, site.bone[2]); f = V([site.out!, 0, 0.75]); f.addScaledVector(d, -f.dot(d)).normalize(); r = f.clone().cross(d).normalize(); R = site.R!; times = Math.max(1, Math.round((Math.PI * R) / half)); } else { o = V(J(site.at![0])).add(V(site.at!.slice(1) as number[])); f = V(site.n!).normalize(); d = V([0, -1, 0]); r = f.clone().cross(d).normalize(); }
     shared.tO.value[i].set(o.x, o.y, o.z, half); shared.tR.value[i].set(r.x, r.y, r.z, R); shared.tD.value[i].set(d.x, d.y, d.z, site.side ?? 0); shared.tF.value[i].set(f.x, f.y, f.z, 0); shared.tOn.value[i].set(...site.on); how.set(kind, turn, R ? times : site.half / half, ROUND.has(kind) ? 1 : 0);
   } };
