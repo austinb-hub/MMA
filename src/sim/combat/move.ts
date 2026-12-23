@@ -74,7 +74,7 @@ export function stepMovement(s: MatchState, who: number, inp: InputFrame): void 
           // The step goes in only as far as it is useful, and leaning back on the stick shortens it.
           const want = d.bestRange * 0.97 * rangeScale(def, isLegStrike(d));
           if (a.t < a.startup && dist > want && !isDown(o)) { vf = vf * planted + (d.step * (1 + 0.45 * Math.max(0, mx)) * (1 + 0.7 * Math.min(0, mx))) / (a.startup * DT); vr *= planted; planted = 1; acc *= 2.4; }
-          else if (a.t < a.startup && isDown(o) && dist > 0.2) { vf = 1.1; vr = 0; planted = 1; acc *= 2; }
+          else if (a.t < a.startup && isDown(o) && dist > (isLegStrike(d) ? 0.75 : 0.2)) { vf = 1.1; vr = 0; planted = 1; acc *= 2; }
         }
         break;
       }
@@ -189,7 +189,7 @@ export function stepPosture(s: MatchState, who: number, inp: InputFrame): void {
     if (a.kind === ActionKind.Strike && a.phase !== Phase.Recovery) {
       // Good technique takes the head somewhere: off the line on power punches, down with body shots, away on kicks.
       const d = STRIKES[a.strike], side = limbSide(f, d.limb);
-      if (isDown(s.fighters[1 - who])) { ty = -0.7; tz = 0.25; speed = 0.05; }
+      if (isDown(s.fighters[1 - who]) && !isLegStrike(d)) { ty = -0.7; tz = 0.25; speed = 0.05; } // hands go down to a man on the canvas; who kicks him stays up
       else if (isLegStrike(d)) { tz = d.zone === Zone.Head ? -0.17 : -0.07; ty = d.zone === Zone.Head ? -0.05 : 0; }
       else { tx = -side * 0.13 * d.commit; tz = 0.05; ty = d.zone === Zone.Body ? -0.24 : -0.05 * d.commit; speed = 0.03; }
     } else if (a.kind === ActionKind.Strike && (a.resolved === HitResult.Miss || a.resolved === HitResult.Slipped) && !isLegStrike(STRIKES[a.strike]) && STRIKES[a.strike].commit > 0.3) {
