@@ -103,13 +103,12 @@ export interface WeightClassDef {
   getUp: number;          // multiplier on getting up from bottom
   /** How much more it takes to hurt them: head (rock, drop, out), body, legs. Bigger people hit harder AND absorb more; the two do not cancel. */
   chin: number; trunk: number; legs: number;
-  shove: number;          // how far a blow moves them
   turn: number;           // multiplier on turning speed
   weight: number;         // multiplier on what lying under them costs, and on how settled a top position gets
 }
 export const WEIGHT_CLASSES: readonly WeightClassDef[] = [
-  { id: WeightClass.Lightweight, name: 'Lightweight', limit: '155 lb', moveSpeed: 1.6, accel: 7, strikeTime: 1.28, power: 1.04, staminaCost: 1, grappleTime: 1, scramble: 1, getUp: 1, chin: 1.03, trunk: 1, legs: 1, shove: 1, turn: 1, weight: 1 },
-  { id: WeightClass.Heavyweight, name: 'Heavyweight', limit: '265 lb', moveSpeed: 1.28, accel: 5.4, strikeTime: 1.44, power: 1.47, staminaCost: 1.35, grappleTime: 1.22, scramble: 0.6, getUp: 0.75, chin: 1.25, trunk: 1.38, legs: 1.42, shove: 0.62, turn: 0.8, weight: 1.25 },
+  { id: WeightClass.Lightweight, name: 'Lightweight', limit: '155 lb', moveSpeed: 1.6, accel: 7, strikeTime: 1.28, power: 1.04, staminaCost: 1, grappleTime: 1, scramble: 1, getUp: 1, chin: 1.03, trunk: 1, legs: 1, turn: 1, weight: 1 },
+  { id: WeightClass.Heavyweight, name: 'Heavyweight', limit: '265 lb', moveSpeed: 1.28, accel: 5.4, strikeTime: 1.44, power: 1.47, staminaCost: 1.35, grappleTime: 1.22, scramble: 0.6, getUp: 0.75, chin: 1.25, trunk: 1.38, legs: 1.42, turn: 0.8, weight: 1.25 },
 ];
 /**
  * The classes between them: everything that makes a heavyweight different comes in with the kilos, so each number lies as far

@@ -20,7 +20,7 @@ export const TUNE = {
   noise: 0.13,
   /** What finding the button is worth. */
   flush: 1.6,
-  trauma: 0.017, head: 0.018, body: 0.034, leg: 0.06, arm: 0.022,
+  trauma: 0.017, head: 0.018, body: 0.034, leg: 0.06, arm: 0.014,
   /** Chin: resistance = chinBase + attr * chinSlope. */
   chinBase: 0.46, chinSlope: 0.0075,
   /** A liver or solar shot this hard folds a man after a beat. */
@@ -33,8 +33,27 @@ export const TUNE = {
 export const skill = (v: number): number => (v - 50) / 50;
 /** Ticks for an opponent to forget one repetition of a favourite. */
 export const REPEAT_MEMORY = 540;
+/** How many times too often he has thrown this one. */
+export const repeats = (f: FighterState, id: number): number => (f.repeatId === id ? f.repeatN : f.repeatId2 === id ? f.repeatN2 : 0);
+/**
+ * He is known by the two things he throws most: their counts rise with each one, and anything that is neither wears both down. So a
+ * one-two over and over is read like a low kick over and over, and somebody with three things in turn is not read at all.
+ */
+export function remember(f: FighterState, id: number): void {
+  f.repeatT = REPEAT_MEMORY;
+  if (f.repeatId === id) f.repeatN = Math.max(f.repeatN, Math.min(f.repeatN2 > 1 ? PAIR_MOST : 8, f.repeatN + 1));
+  else if (f.repeatId2 === id) f.repeatN2 = Math.max(f.repeatN2, Math.min(f.repeatN > 1 ? PAIR_MOST : 8, f.repeatN2 + 1));
+  else {
+    if (f.repeatN > 0) f.repeatN--; if (f.repeatN2 > 0) f.repeatN2--;
+    if (f.repeatId === 0) f.repeatId = id; else if (f.repeatId2 === 0) f.repeatId2 = id;
+    else if (f.repeatN === 0 && f.repeatN2 === 0) { f.repeatId = f.repeatId2; f.repeatId2 = id; } // the older of the two is forgotten
+    else if (f.repeatN === 0) f.repeatId = id; else if (f.repeatN2 === 0) f.repeatId2 = id;
+  }
+}
+/** One of two is a little harder to be ready for than the only one. */
+const PAIR_MOST = 3;
 /** 0..~9 how well the other man knows what this one is about to throw. Small quick strikes stay useful longest. */
-export const staleness = (f: FighterState, d: StrikeDef): number => (f.repeatId === d.id ? f.repeatN * (0.35 + d.commit) : 0);
+export const staleness = (f: FighterState, d: StrikeDef): number => repeats(f, d.id) * (0.35 + d.commit);
 /** 0 fresh .. 1 empty, up to about 1.15 for a man with nothing left at all, whose arms no longer do what he tells them. */
 export const fatigueOf = (f: FighterState): number => clamp01((0.62 - f.stamina) / 0.62) * 0.8 + clamp01((0.12 - f.stamina) / 0.12) * 0.2 + (1 - f.staminaMax) * 0.22;
 export const leadIsLeft = (f: FighterState): boolean => f.stance === Stance.Orthodox;
@@ -70,7 +89,7 @@ export function resolveStrikeTiming(s: MatchState, who: number, strike: number, 
 /** All exertion goes through here. `amount` is in units of the short-term pool for an average lightweight (a cross is 0.014). */
 export function spendStamina(s: MatchState, who: number, amount: number): void {
   const f = s.fighters[who], at = ROSTER[f.def].attr;
-  const c = amount * TUNE.staminaCost * WEIGHT_CLASSES[s.weightClass].staminaCost * (1.6 - 0.008 * at.cardio) * (1 + 0.9 * f.body.body);
+  const c = amount * TUNE.staminaCost * WEIGHT_CLASSES[s.weightClass].staminaCost * (1.249 - 0.0035 * at.cardio) * (1 + 0.9 * f.body.body);
   f.stamina = Math.max(0, f.stamina - c);
   // Going to the well when it is already dry costs far more in the long run.
   f.staminaMax = Math.max(0.3, f.staminaMax - c * TUNE.longTerm * (1 + 1.5 * clamp01(1 - f.stamina * 2)));
@@ -85,7 +104,7 @@ export function stepCondition(s: MatchState, who: number, effort: number): void 
   const f = s.fighters[who], b = f.body, at = ROSTER[f.def].attr;
   if (f.react.t < 9999) f.react.t++;
   if (f.mode === Mode.Unconscious) { b.wind = Math.max(0.15, b.wind - DT * 0.1); f.breath += DT * 0.22; if (f.breath >= 1) f.breath -= 1; return; }
-  const regen = TUNE.regen * (0.55 + 0.6 * at.cardio * 0.01) * (1 - 0.75 * b.body) * (1 - 0.85 * clamp01(effort));
+  const regen = TUNE.regen * (0.823 + 0.25 * at.cardio * 0.01) * (1 - 0.75 * b.body) * (1 - 0.85 * clamp01(effort));
   f.stamina = Math.min(f.staminaMax, f.stamina + regen * DT);
   const want = clamp01((1 - f.stamina) * 1.05 + b.body * 0.2);
   b.wind += (want - b.wind) * DT * (want > b.wind ? 0.9 : 0.22);
@@ -97,7 +116,7 @@ export function stepCondition(s: MatchState, who: number, effort: number): void 
   f.evade = Math.max(0, f.evade - DT * 0.24);
   f.stagger = Math.max(0, f.stagger - DT * 0.42);
   if (f.guardCd > 0) f.guardCd--;
-  if (f.repeatT > 0 && --f.repeatT === 0) { if (f.repeatN > 0) { f.repeatN--; f.repeatT = REPEAT_MEMORY; } else f.repeatId = 0; }
+  if (f.repeatT > 0 && --f.repeatT === 0) { if (f.repeatN > 0) f.repeatN--; else f.repeatId = 0; if (f.repeatN2 > 0) f.repeatN2--; else f.repeatId2 = 0; if (f.repeatId || f.repeatId2) f.repeatT = REPEAT_MEMORY; }
   if (f.crumpleT > 0 && f.mode === Mode.Grappling) { // already holding on to somebody: it costs the lungs, not the feet
     f.crumpleT = 0; f.stamina *= 0.6; b.wind = 1;
   }
@@ -116,7 +135,7 @@ export function recoverBetweenRounds(s: MatchState, who: number, seconds: number
   b.bleed *= 1 - 0.7 * k;
   b.body = Math.max(0, b.body - 0.05 * k * rec); b.leftLeg = Math.max(0, b.leftLeg - 0.03 * k * rec); b.rightLeg = Math.max(0, b.rightLeg - 0.03 * k * rec);
   for (const e of [Spot.LeftEye, Spot.RightEye]) f.swelling[e] *= 1 - 0.18 * k;
-  f.guardWear = 0; f.evade = 0; f.stagger = 0; f.crumpleT = 0; f.repeatN = Math.floor(f.repeatN / 2); f.balance = 1; f.downT = 0;
+  f.guardWear = 0; f.evade = 0; f.stagger = 0; f.crumpleT = 0; f.repeatN = Math.floor(f.repeatN / 2); f.repeatN2 = Math.floor(f.repeatN2 / 2); f.balance = 1; f.downT = 0;
 }
 
 // ------------------------------------------------------------------------------------------------ damage
@@ -225,7 +244,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
     v.guardWear = clamp01(v.guardWear + absorbed * 0.16);
     spendStamina(s, victim, absorbed * 0.006);
   }
-  let outcome = StrikeOutcome.None, cut = false;
+  let outcome = StrikeOutcome.None, cut = false; const falls = v.fall.n;
   if (result === HitResult.Checked) {
     // Shin met shin. The one who swung pays.
     const hurt = e * TUNE.leg * 1.25 / lerpAttr(da.attr.legToughness, 0.6, 1.3);
@@ -268,6 +287,8 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
   if (result !== HitResult.Parried && mag >= live) {
     r.t = 0; r.dur = Math.round(14 + 26 * mag); r.region = region; r.spot = spot; r.strike = strike; r.result = result; r.mag = mag; r.dx = dx; r.dy = dy; r.dz = dz;
   }
+  // He went down from this one, so it is this one that says which way and how hard. Written here because only now is it known.
+  if (v.fall.n !== falls) { const f = v.fall; f.region = region; f.mag = mag; f.dx = dx; f.dy = dy; f.dz = dz; }
   emit({ type: 'contact', tick: s.tick, who: attacker, victim, strike, result, region, spot, power: result === HitResult.Blocked ? e * 0.7 : impact, x: pt.x, y: pt.y, z: pt.z, dx, dy, dz, cut });
   lastHit.impact = impact; lastHit.result = result; lastHit.region = region; lastHit.spot = spot;
   return outcome;
@@ -304,7 +325,7 @@ function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDe
   if (x >= TUNE.rock) {
     if (b.stunTicks === 0) emit({ type: 'rocked', tick: s.tick, who: victim });
     b.stun = clamp01(b.stun + 0.4); b.stunTicks = Math.max(b.stunTicks, Math.round(130 * (1.35 - at.recovery * 0.007)));
-    if (!grappling && !down) setHitAction(v, ActionKind.Stunned, Math.round(26 * (1 - 0.6 * v.stagger)));
+    if (!grappling && !down) setHitAction(v, ActionKind.Stunned, Math.round(26 * (1 - 0.72 * v.stagger)));
     v.stagger = clamp01(v.stagger + 0.5); v.balance = Math.max(0, v.balance - 0.35);
     return StrikeOutcome.Rocked;
   }
@@ -319,7 +340,7 @@ function bodyShot(s: MatchState, victim: number, spot: Spot, impact: number, gra
   b.wind = clamp01(b.wind + h * prime * 0.2);
   const fold = h * prime * (1 + 1.3 * b.body) * (1 + 0.3 * fatigueOf(v)) * randRange(s, 1 - TUNE.noise, 1 + TUNE.noise);
   // The liver takes a moment to file its complaint.
-  if (fold > TUNE.crumple && prime > 1 && !grappling && v.mode === Mode.Standing && v.crumpleT === 0) { v.crumpleT = Math.round(randRange(s, 10, 24)); v.crumple = fold / TUNE.crumple; return StrikeOutcome.Hurt; }
+  if (fold > TUNE.crumple * (1 + 0.4 * v.stagger) && prime > 1 && !grappling && v.mode === Mode.Standing && v.crumpleT === 0) { v.crumpleT = Math.round(randRange(s, 10, 24)); v.crumple = fold / TUNE.crumple; return StrikeOutcome.Hurt; }
   return h > 0.5 ? StrikeOutcome.Hurt : StrikeOutcome.None;
 }
 function legShot(s: MatchState, victim: number, region: Region, impact: number, grappling: boolean, emit: Emit): StrikeOutcome {
@@ -344,14 +365,14 @@ export function setHitAction(v: FighterState, kind: ActionKind, ticks: number): 
 /** Lose his feet without going down. `action.dir` is the way he is carried, in his own frame like a Burst: 0 forward, + right. */
 export function stumble(s: MatchState, attacker: number, victim: number, ticks: number): void {
   const v = s.fighters[victim], a = s.fighters[attacker];
-  setHitAction(v, ActionKind.Stumble, Math.round(ticks * (1 - 0.45 * v.stagger)));
+  setHitAction(v, ActionKind.Stumble, Math.round(ticks * (1 - 0.65 * v.stagger)));
   v.action.dir = wrapAngle(v.yaw - yawTo(a.x, a.z, v.x, v.z));
 }
 export function clearAction(f: FighterState): void {
   const a = f.action;
   a.kind = 0; a.strike = 0; a.phase = 0; a.t = 0; a.startup = 0; a.active = 0; a.recovery = 0; a.power = 0; a.resolved = -1; a.dir = 0; a.combo = 0;
 }
-/** Write down how he goes down, for the picture (see FallState). Changes nothing the fight reads. */
+/** Write down how he goes down, for the picture (see FallState). Changes nothing the fight reads. The blow itself is not in `react` yet: applyStrike adds it. */
 function recordFall(s: MatchState, attacker: number, victim: number, out: number): void {
   const v = s.fighters[victim], o = s.fighters[attacker], r = v.react, f = v.fall;
   f.n++; f.x = v.x; f.z = v.z; f.yaw = v.yaw; f.vx = v.vx; f.vz = v.vz; f.hx = v.hx; f.hy = v.hy; f.hz = v.hz; f.stance = v.stance;

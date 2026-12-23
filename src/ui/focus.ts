@@ -1,7 +1,7 @@
 import type { NavIntent } from '../input';
 
-const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex="0"]';
-const list = (root: Element): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((e) => e.offsetParent !== null || e.getClientRects().length > 0);
+const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), a[href], input:not([disabled]), select:not([disabled]), summary, [tabindex="0"]';
+const list = (root: Element): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((e) => (e.tagName === 'SUMMARY' || !e.closest('details:not([open])')) && (e.offsetParent !== null || e.getClientRects().length > 0)); // what is in a closed group has a place on the page, but cannot be focused
 
 /** Arrow keys and the d-pad move to the nearest control in that direction, judged by what is on screen. */
 export function moveFocus(root: Element, dir: NavIntent): boolean {
@@ -29,10 +29,14 @@ export function moveFocus(root: Element, dir: NavIntent): boolean {
 }
 export function focusFirst(root: Element): void { (root.querySelector<HTMLElement>('[data-first]') ?? list(root)[0])?.focus({ preventScroll: true }); }
 /** Left and right nudge a slider or step through a choice instead of leaving it. */
-export function adjust(dir: NavIntent): boolean {
-  const e = document.activeElement;
-  if (!(e instanceof HTMLInputElement) || e.type !== 'range' || (dir !== 'left' && dir !== 'right')) return false;
-  if (dir === 'right') e.stepUp(); else e.stepDown();
+export function adjust(dir: NavIntent, repeat = false): boolean {
+  const e = document.activeElement; if (dir !== 'left' && dir !== 'right') return false;
+  // A list opens for a mouse only. From the keys and the pad one steps through it where it stands.
+  if (e instanceof HTMLSelectElement) { const i = e.selectedIndex + (dir === 'right' ? 1 : -1); if (i >= 0 && i < e.options.length) { e.selectedIndex = i; e.dispatchEvent(new Event('change', { bubbles: true })); } return true; }
+  if (!(e instanceof HTMLInputElement) || e.type !== 'range') return false;
+  // Held down, a long scale moves in steps that get him somewhere; a single press is always the smallest there is.
+  const n = repeat ? Math.max(1, Math.round((Number(e.max) - Number(e.min)) / (Number(e.step) || 1) / 60)) : 1;
+  if (dir === 'right') e.stepUp(n); else e.stepDown(n);
   e.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
 }

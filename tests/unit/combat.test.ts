@@ -204,7 +204,13 @@ describe('phase 3: what QA found', () => {
   });
   it('a favourite is remembered through a pause, and variety wears the memory down', () => {
     const s = arena(3); run(s, 1500, (t) => ({ b: t % 250 === 0 ? RK | X : 0, mx: 0, mz: 0 }), hold(0, -127, 60)); const spam = s.fighters[0].repeatN; expect(spam).toBeGreaterThanOrEqual(2);
-    const m = arena(3); run(m, 1500, (t) => ({ b: t % 250 === 0 ? RK | X : t % 125 === 0 ? RP : 0, mx: 0, mz: 0 }), hold(0, -127, 60)); expect(m.fighters[0].repeatN).toBeLessThan(spam);
+    const m = arena(3), other = [RP, LP | M, LK, RK | B]; run(m, 1500, (t) => ({ b: t % 250 === 0 ? RK | X : t % 125 === 0 ? other[Math.floor(t / 250) % 4] : 0, mx: 0, mz: 0 }), hold(0, -127, 60)); expect(m.fighters[0].repeatN).toBeLessThan(spam);
+  });
+  it('a one-two over and over is read as well, three things in turn are not, and each thing only for itself', () => {
+    const throwing = (l: readonly number[]): MatchState => { const s = arena(3); run(s, 60 * 40, (t) => ({ b: t % 60 === 0 ? l[(t / 60) % l.length] : 0, mx: 0, mz: 0 }), hold(0, -127, 60)); return s; };
+    const two = throwing([LP, RP]).fighters[0], three = throwing([LP, RP, RK]).fighters[0], one = throwing([RP]).fighters[0], n = (f: MatchState['fighters'][0], id: number): number => (f.repeatId === id ? f.repeatN : f.repeatId2 === id ? f.repeatN2 : 0);
+    expect(n(two, StrikeId.Jab)).toBeGreaterThanOrEqual(3); expect(n(two, StrikeId.Cross)).toBeGreaterThanOrEqual(3); expect(n(two, StrikeId.RearLowKick)).toBe(0);
+    expect(Math.max(three.repeatN, three.repeatN2)).toBeLessThanOrEqual(1); expect(n(one, StrikeId.Cross)).toBeGreaterThan(n(two, StrikeId.Cross));
   });
   it('a parried man is open: the answer comes sooner and harder', () => {
     const at = (parry: boolean): number => { const s = arena(1.15); let n = -1; run(s, 60, tap(RP), (t) => (t >= at_(7) && t < at_(14) ? { b: parry ? G : 0, mx: 0, mz: 0 } : t === at_(17) ? { b: RP, mx: 0, mz: 0 } : IDLE), (st) => { const a = st.fighters[1].action; if (a.kind === ActionKind.Strike) n = a.startup; return n >= 0; }); return n; };
@@ -277,6 +283,15 @@ describe('damage', () => {
   });
   it('weak hits never overwrite a strong reaction', () => {
     const s = arena(1); applyStrike(s, 0, StrikeId.Overhand, {}, () => {}); const m = s.fighters[1].react.mag; s.fighters[1].react.t = 2; applyStrike(s, 0, StrikeId.Jab, { quality: 0.4 }, () => {}); expect(s.fighters[1].react.mag).toBe(m); expect(s.fighters[1].react.strike).toBe(StrikeId.Overhand);
+  });
+  it('a fall is written down with the blow that caused it, not the one before', () => {
+    const s = arena(1.05); let falls = 0;
+    // a jab from the front, then something heavy from his right: whoever draws the fall must see the second one
+    for (let k = 0; k < 40 && !falls; k++) {
+      applyStrike(s, 0, StrikeId.Jab, {}, () => {}); const n = s.fighters[1].fall.n; applyStrike(s, 0, StrikeId.RearHeadKick, { boost: 1.6, dx: 1, dy: 0, dz: 0 }, () => {});
+      if (s.fighters[1].fall.n > n) { falls++; const f = s.fighters[1].fall, r = s.fighters[1].react; expect([f.dx, f.dy, f.dz]).toEqual([1, 0, 0]); expect(f.mag).toBe(r.mag); expect(f.region).toBe(r.region); expect(f.mag).toBeGreaterThan(0.8); }
+    }
+    expect(falls).toBe(1);
   });
   it('a knocked-down man can survive, get up, or be finished', () => {
     const up = arena(1.5); knockDown(up, 0, 1, 60, () => {}); run(up, 400, idle, hold(Btn.Disengage), (s) => s.fighters[1].mode === Mode.Standing); expect(up.fighters[1].mode).toBe(Mode.Standing);

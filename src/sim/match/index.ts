@@ -11,7 +11,7 @@ import { ROUND_BREAK_SECONDS, TICK_RATE, secs } from '../../shared/constants';
 import { clamp01 } from '../../shared/math';
 import { chance } from '../../shared/rng';
 import type { MatchConfig } from '../index';
-import { decide, judgeRound, markRound, MARKS, totals } from './judges';
+import { decide, judgeRound, markRound, MARKS, roundWork, totals } from './judges';
 import { isGround, signal, stepReferee } from './referee';
 import { CORNER_Z, MARK_Z, TOUCH_Z, placeAt, settle, walkBoth } from './staging';
 import { BREAK, DECISION, INTRO, SKIP_AFTER, STOPPED_TICKS } from './timing';
@@ -83,6 +83,8 @@ export function endByForfeit(s: MatchState, loser: number, kind: Finish, emit: E
 
 /** What one significant strike adds to the referee's worry at full risk: a flat part, and a part for how hard it visibly landed. Swept by tools/balance.ts. */
 export const WORRY = { base: 0.1, force: 0.26 };
+/** Knockdowns in one round after which it is over, however quickly he gets up. */
+export const ENOUGH = 4;
 /** Judged by the referee: is this fighter still defending himself? Returns true when he has seen enough. */
 function watchFighter(s: MatchState, i: number): boolean {
   const f = s.fighters[i], o = s.fighters[1 - i], r = s.rules, g = s.grapple;
@@ -120,6 +122,8 @@ function stepFighting(s: MatchState, emit: Emit): void {
     if (f.mode !== Mode.KnockedDown) continue;
     if ((legGone(f) && f.modeT > secs(0.8)) || (f.react.region === Region.Body && f.modeT > secs(4))) return finish(s, Finish.TKO, 1 - i, emit);
   }
+  // --- down again and again: he may be getting up every time, but nobody lets that go on
+  for (let i = 0; i < 2; i++) if (s.fighters[i].mode === Mode.KnockedDown && s.fighters[i].modeT > secs(0.8) && roundWork(s, 1 - i).knockdowns >= ENOUGH) return finish(s, Finish.TKO, 1 - i, emit);
   // --- intelligent defence
   const stop0 = watchFighter(s, 0), stop1 = watchFighter(s, 1);
   s.intelligentDefense = clamp01(Math.max(r.worry[0], r.worry[1]));
@@ -170,16 +174,19 @@ function stepFighting(s: MatchState, emit: Emit): void {
 
 /** Would the ringside doctor let this fighter see the next round? Eyes first: a fighter who cannot see cannot defend. */
 function examine(s: MatchState): number {
+  // How badly each of them needs looking at. The doctor goes to the worse one: with both marked up, the blue corner used to be the only one he ever saw.
+  let who = -1, worst = 0;
   for (let i = 0; i < 2; i++) {
-    const f = s.fighters[i], c = f.cuts, w = f.swelling;
-    const cut = Math.max(c[Spot.LeftEye], c[Spot.RightEye], c[Spot.Forehead] * 0.85);
-    const shut = Math.max(w[Spot.LeftEye], w[Spot.RightEye]), both = Math.min(w[Spot.LeftEye], w[Spot.RightEye]);
+    const c = s.fighters[i].cuts, w = s.fighters[i].swelling, cut = Math.max(c[Spot.LeftEye], c[Spot.RightEye], c[Spot.Forehead] * 0.85), shut = Math.max(w[Spot.LeftEye], w[Spot.RightEye]);
     if (cut < 0.75 && shut < 0.85) continue;
-    // Rare on purpose. A bad cut is usually worked on and sent back out; one he cannot see through is not.
-    const p = clamp01((cut - 0.88) * 2.4) * (0.35 + 0.65 * f.body.bleed) + clamp01((both - 0.82) * 2.5);
-    return (chance(s, clamp01(p)) ? 2 : 1) + i * 4;
+    const need = 1 + danger(s, i) + 0.01 * (cut + shut); if (need > worst) { worst = need; who = i; }
   }
-  return 0;
+  return who < 0 ? 0 : (chance(s, danger(s, who)) ? 2 : 1) + who * 4;
+}
+/** Chance that he is stopped. Rare on purpose: a bad cut is usually worked on and sent back out; one he cannot see through is not. */
+function danger(s: MatchState, i: number): number {
+  const f = s.fighters[i], c = f.cuts, w = f.swelling, cut = Math.max(c[Spot.LeftEye], c[Spot.RightEye], c[Spot.Forehead] * 0.85), both = Math.min(w[Spot.LeftEye], w[Spot.RightEye]);
+  return clamp01(clamp01((cut - 0.88) * 2.4) * (0.35 + 0.65 * f.body.bleed) + clamp01((both - 0.82) * 2.5));
 }
 
 function takeReady(s: MatchState, inputs: readonly [InputFrame, InputFrame]): boolean {

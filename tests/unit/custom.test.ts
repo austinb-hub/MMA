@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLASS_ORDER, LEAN, LIMIT, MAX_CODE, RANGE, classOf, cleanText, decodeCustom, encodeCustom, fatRange, freshSpec, isFoul, muscleOf, seal, weightRange, type CustomSpec, type Field } from '../../src/shared/custom';
+import { CLASS_ORDER, LEAN, LIMIT, MAX_CODE, RANGE, classOf, cleanText, decodeCustom, encodeCustom, fatRange, freshSpec, isFoul, leftOut, muscleOf, seal, weightRange, type CustomSpec, type Field } from '../../src/shared/custom';
 import { SKILLS, STYLES, bodyEffects, budgetOf, buildDef, checkCustom, costOf, readCustom, skillsOf, spendFor, spentOf } from '../../src/shared/customBuild';
 import { EIGHT, PROS, ROSTER, WEIGHT_CLASSES, fightersIn } from '../../src/data/roster';
 import { OWN_FROM, OWN_MAX, ROOM_FROM, freeSlot, slotsInUse, takeSlot } from '../../src/data/registry';
@@ -60,6 +60,9 @@ describe('who is allowed', () => {
   });
   it('names: letters only, no slurs, and ordinary names stay possible', () => {
     expect(cleanText('<script>Bob</script>\u202e7', 'first')).toBe('scriptBobscrip'); expect(cleanText('Jürgen  O’Neil', 'first')).toBe('Jürgen O’Neil');
+    // a letter the typeface lacks keeps its plain form, and what is left out altogether can be named
+    for (const [a, b] of [['Nguyễn Văn', 'Nguyen Văn'], ['Ștefăniță', 'Stefănită'], ['Łódź', 'Łódź'], ['Дмитрий', ''], ['李 Bruce 7', ' Bruce ']]) expect(cleanText(a, 'nick')).toBe(b);
+    expect(leftOut('李 Nguyễn 77')).toBe('李7'); expect(leftOut('O’Neil Jr.')).toBe('');
     expect(isFoul('Adolf', atob('aGl0bGVy'))).toBe(true); expect(isFoul('N i g', 'ger')).toBe(true); expect(isFoul('Níg', 'gér')).toBe(true); expect(isFoul('The', atob('ZmFncw=='))).toBe(true);
     for (const n of ['Kikerov', 'Pakistani', 'Dickson', 'Cockburn', 'Scunthorpe', 'Raccoon', 'Japp', 'Nazir', 'Drapeau', 'Assan', 'Hancock', 'Spicer', 'Tycoon']) expect(isFoul('Ben', n), n).toBe(false);
   });
@@ -85,7 +88,7 @@ describe('weight classes', () => {
   it('five, each with four men who make the weight, and constants that rise or fall with it', () => {
     expect(WEIGHT_CLASSES.map((w) => w.id)).toEqual(WEIGHT_CLASSES.map((_, i) => i)); expect(CLASS_ORDER.length).toBe(WEIGHT_CLASSES.length); let last = 0;
     for (const w of CLASS_ORDER) { expect(LIMIT[w]).toBeGreaterThan(last); last = LIMIT[w]; const men = fightersIn(w); expect(men.length).toBe(4); for (const i of men) expect(Math.round(ROSTER[i].physique.massKg * 10)).toBeLessThanOrEqual(LIMIT[w]); }
-    for (const k of ['moveSpeed', 'accel', 'strikeTime', 'power', 'staminaCost', 'grappleTime', 'scramble', 'getUp', 'chin', 'trunk', 'legs', 'shove', 'turn', 'weight'] as const) { const v = CLASS_ORDER.map((w) => WEIGHT_CLASSES[w][k]), up = Math.sign(v[4] - v[0]); for (let i = 1; i < 5; i++) expect(Math.sign(v[i] - v[i - 1]) * up, `${k} ${v}`).toBeGreaterThan(0); }
+    for (const k of ['moveSpeed', 'accel', 'strikeTime', 'power', 'staminaCost', 'grappleTime', 'scramble', 'getUp', 'chin', 'trunk', 'legs', 'turn', 'weight'] as const) { const v = CLASS_ORDER.map((w) => WEIGHT_CLASSES[w][k]), up = Math.sign(v[4] - v[0]); for (let i = 1; i < 5; i++) expect(Math.sign(v[i] - v[i - 1]) * up, `${k} ${v}`).toBeGreaterThan(0); }
     expect(classOf({ weight: 703 })).toBe(WeightClass.Lightweight); expect(classOf({ weight: 704 })).toBe(WeightClass.Welterweight); expect(classOf({ weight: 1202 })).toBe(WeightClass.Heavyweight);
   });
 });

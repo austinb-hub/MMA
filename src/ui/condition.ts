@@ -30,6 +30,11 @@ const LINES: [number, string[], number][] = [[0, ['neck', 'head'], 0.05], [1, ['
 const FACE_GAP = 0.7;
 
 export interface Condition { el: HTMLElement; /** `f` is confirmed, so nothing here is ever taken back, not even the flash of a hit. */ update(f: FighterState, tick: number, dt: number): void }
+/** A canvas forgets its picture when its size changes: the old one stands in, stretched, until the new one has been taken. */
+function resize(c: HTMLCanvasElement, w: number, h: number): void {
+  const old = c.dataset.taken && c.width && c.height ? document.createElement('canvas') : null; if (old) { old.width = c.width; old.height = c.height; old.getContext('2d')!.drawImage(c, 0, 0); }
+  c.width = w; c.height = h; if (old) c.getContext('2d')!.drawImage(old, 0, 0, w, h);
+}
 export function condition(who: 0 | 1, photograph: Photograph | undefined): Condition {
   const face = h('canvas', { class: 'face' }), body = h('canvas', { class: 'whole' }), el = h('div', { class: 'cond2', 'aria-hidden': 'true' }, face, body), struck = toggler(face, 'hit');
   /** The body as it was photographed: brightness and coverage per pixel, and how much each pixel belongs to each part. */
@@ -55,7 +60,7 @@ export function condition(who: 0 | 1, photograph: Photograph | undefined): Condi
     faceWait -= dt;
     if ((sizeWait -= dt) <= 0) {
       sizeWait = 0.5; const k = Math.min(3, devicePixelRatio || 1);
-      for (const [c, kind] of [[face, 'face'], [body, 'body']] as const) { const w = Math.round(c.clientWidth * k), hh = Math.round(c.clientHeight * k); if (!w || (c.width === w && c.height === hh && c.dataset.taken)) continue; if (!photograph) return; c.width = w; c.height = hh; c.dataset.taken = '1'; if (kind === 'body') { plate = null; photograph(who, 'body', c, develop); } else faceKey = ''; }
+      for (const [c, kind] of [[face, 'face'], [body, 'body']] as const) { const w = Math.round(c.clientWidth * k), hh = Math.round(c.clientHeight * k); if (!w || (c.width === w && c.height === hh && c.dataset.taken)) continue; if (!photograph) return; resize(c, w, hh); c.dataset.taken = '1'; if (kind === 'body') { plate = null; photograph(who, 'body', c, develop); } else faceKey = ''; }
     }
     const r = f.react, lit = r.t < 14 && r.mag > 0.12 && (r.result === HitResult.Clean || r.result === HitResult.Partial) ? OF_REGION[r.region] ?? -1 : -1, step = (v: number): number => Math.round(v * 24);
     struck(lit === 0); const levels = PARTS.map((p) => step(f.body[p])).concat(step(f.body.trauma)).join(), key = `${levels}/${lit}`; if (plate && key !== bodyKey) { bodyKey = key; colour(f, lit); }

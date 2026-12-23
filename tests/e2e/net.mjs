@@ -53,7 +53,7 @@ await step('fight over HTTPS and WSS', async () => {
 
   // The guest's line dies without a sound, and comes back.
   PB.state = 'dead'; const [ta, tb] = await Promise.all([A, B].map(async (p, i) => { const t = Date.now(); await linkSays(p, i ? /Your connection dropped/ : /Your opponent lost connection/, 15000); return Date.now() - t; }));
-  check(true, `both are told: the host after ${ta} ms, the guest after ${tb} ms`); check(ta < 3500 && tb < 4500, 'and soon'); await shot(A, 'dead-host'); await shot(B, 'dead-guest');
+  check(true, `both are told: the host after ${ta} ms, the guest after ${tb} ms`); check(ta < 3500 && tb < 4500, 'and soon'); check((await A.locator('.net').innerText()) === '', 'and is not shown the speed of a line with nobody at the other end'); await shot(A, 'dead-host'); await shot(B, 'dead-guest');
   const frozen = await clock(A); await A.waitForTimeout(2500); check((await clock(A)) === frozen, 'the clock stands still'); check(/They have 1?\d seconds/.test(await link(A)), `the host sees how long: ${await link(A)}`);
   PB.state = 'up'; await linkSays(A, /Back on/, 15000).then(() => check(true, 'a countdown before it goes on'), () => check(false, 'a countdown before it goes on')); await Promise.all([linkClear(A), linkClear(B)]);
   const t1 = await clock(A); await A.waitForTimeout(2500); check((await clock(A)) !== t1 && (await clock(B)) !== t1, 'the same fight continues on both screens');
@@ -68,7 +68,7 @@ await step('fight over HTTPS and WSS', async () => {
 await step('restarted server', async () => {
   const { A, B, close } = await fight(); process.kill(serve.child.pid, 'SIGTERM'); await new Promise((r) => serve.child.once('exit', r)); await linkSays(A, /Your connection dropped/, 10000); await A.waitForTimeout(1500); await serve({ HEADKICKED_DEV: '0', PORT: new URL(game).port, HEADKICKED_SERVER_PORT: new URL(game).port });
   for (const [n, p] of [['host', A], ['guest', B]]) { await p.waitForFunction(() => /server was restarted/.test(document.body.innerText), null, { timeout: 20000 }); check(true, `the ${n} is told that the server was restarted`); } await shot(A, 'restarted');
-  await button(A, 'Main menu').click(); await button(A, 'Play a friend').click(); await A.waitForSelector('.roomcode', { timeout: 15000 }); check(true, 'and can open a new room at once'); await close();
+  await button(A, 'Open a new room').click(); await A.waitForSelector('.roomcode', { timeout: 15000 }); check(true, 'and can open a new room at once'); await button(A, 'Leave room').click(); await button(A, 'Play a friend').click(); await A.waitForSelector('.roomcode', { timeout: 15000 }); check(true, 'from the menu as well'); await close();
 });
 
 await step('outdated page', async () => {
