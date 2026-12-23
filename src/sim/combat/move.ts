@@ -2,6 +2,7 @@
  * OWNER: Agent 1. Feet, hips and head: locomotion, turning, posture, balance. Velocities are real: nothing here sets a
  * position directly except separation and the cage.
  */
+import { LAND_TICKS, landsAway } from './falling';
 import type { InputFrame } from '../../shared/input';
 import { Btn } from '../../shared/input';
 import type { Emit, FighterState, MatchState } from '../../shared/state';
@@ -111,6 +112,7 @@ export function stepMovement(s: MatchState, who: number, inp: InputFrame): void 
   if (el <= step) { ox = tx; oz = tz; } else { ox += (ex / el) * step; oz += (ez / el) * step; }
   f.vx = ox + f.kx; f.vz = oz + f.kz;
   f.x += f.vx * DT; f.z += f.vz * DT;
+  if (f.mode === Mode.Unconscious && f.modeT < LAND_TICKS && f.fall.out) { const d = landsAway(f.fall) / LAND_TICKS; f.x += f.fall.dx * d; f.z += f.fall.dz * d; } // he does not fall on the spot: the referee has to find him where he lies
   if (vf > 0.2 && f.mode === Mode.Standing) f.stats.aggression += vf * DT * 0.35;
 
   // --- weight and balance

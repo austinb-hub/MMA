@@ -13,6 +13,9 @@ import { FL, Goals, HUNCH } from '../goals';
 import { type Frame, PairPlayer, type PairKeyGoals, toWorld } from '../pair';
 import { Blows } from './blows';
 import { Effort } from './effort';
+import { Mat } from './mat';
+import { going, hold, movements, rest } from './mats';
+import type { Track } from './track';
 import { type PoseStore, poseStore } from './poseStore';
 import { POSES, POSES_UP, SUBS, SUBS_AT, clipFor } from './poses';
 
@@ -27,13 +30,14 @@ export class GrappleLayer {
   private readonly pp: PairPlayer; private readonly stand: [Goals, Goals] = [new Goals(), new Goals()]; private readonly fs: Frame = { x: 0, z: 0, yaw: 0 }; private readonly fe: Frame = { x: 0, z: 0, yaw: 0 }; 
   /** how far the top man has postured up */ private up = 0; private dt = 1 / 60; private was = false; private readonly blows = [new Blows(), new Blows()];
   private readonly store: PoseStore;
-  constructor(private readonly f: [FighterAnim, FighterAnim]) { this.store = poseStore(f[0].rig, f[1].rig); this.pp = new PairPlayer([f[0].solver, f[1].solver], [f[0].g, f[1].g], this.store.cache); }
+  constructor(private readonly f: [FighterAnim, FighterAnim]) { this.store = poseStore(f[0].rig, f[1].rig); this.pp = new PairPlayer([f[0].solver, f[1].solver], [f[0].g, f[1].g], this.store.cache); this.mat = new Mat(f, this.store); }
   /** For the checks: poses that had to be solved in the middle of a frame. */ get late(): number { return this.pp.late; }
+  private readonly mat: Mat;
   static active(s: MatchState): boolean { return s.grapple.pos !== Pos.None; }
 
   /** Without a worker: solve one unseen pose while nothing is happening, so the first takedown of the night does not cost a frame. */
   prepare(): void { const w = this.store.spare(); if (w) { this.pp.key('', w[0], w[1], w[2]); this.pp.late--; } }
-  private base(pos: Pos, top: number, side: number): PairKeyGoals | null { const p = POSES[pos]; return p ? this.pp.key('', p, top, side === 1) : null; }
+  private base(pos: Pos, top: number, side: number): PairKeyGoals | null { const p = POSES[pos]; return !p ? null : POSITIONS[pos].standing ? this.pp.key('', p, top, side === 1) : this.store.ready(rest(pos, top)!) ? this.mat.track(rest(pos, top)!, side).first : this.pp.key('', p, top, side === 1); }
 
   /** Returns false when there is no picture for this state (then the standing layer carries on). `standing(i)` fills fighter i's own goals as if free. */
   update(prev: MatchState, curr: MatchState, al: number, dt: number, v: [FView, FView], standing: (i: number) => void): boolean {
@@ -41,17 +45,24 @@ export class GrappleLayer {
     // moveFrames returns shared objects: take what we need from the older state first
     let mp = moveFrames(prev); const p0 = mp.p, s0 = copy(mp.start), e0 = copy(mp.end); mp = moveFrames(curr); const entry = mp.entry, p1 = mp.p; if (same) { lerpF(s0, mp.start, al, this.fs); lerpF(e0, mp.end, al, this.fe); } else { lerpF(mp.start, mp.start, 0, this.fs); lerpF(mp.end, mp.end, 0, this.fe); }
     for (const f of this.f) if (entry) f.solver.close = false; else f.solver.closeUp(); // still rushing at each other they move like standing men; from contact on, like men who hold each other
-    const spot = g.pos * 4 + g.top * 2 + g.side; if (spot !== this.at) { this.at = spot; this.away = null; this.hold = null; this.up = 0; } // a new position starts bare
+    const spot = g.pos * 4 + g.top * 2 + g.side; if (spot !== this.at) { this.at = spot; this.store.hurry(movements().filter((m) => m.top === g.top && m.way.startsWith(`m${g.pos}:`) || m.way === `u${g.pos}` && m.top === g.top)); this.away = null; this.hold = null; this.up = 0; } // a new position starts bare
     const p = same ? p0 + (p1 - p0) * al : p1, moving = g.move !== Move.None, exit = moving && g.to === Pos.None, pp = this.pp;
     if (moving) { this.hold = null; if (p > 0.7) { this.away = null; this.up = 0; } } // if it fails and runs back it runs back to the bare position
+    const low = !entry && !(moving && POSITIONS[g.pos].standing) ? !POSITIONS[g.pos].standing : false, way = moving ? going(g) : null, laid = way && this.store.ready(way) ? this.mat.track(way, g.side) : null, onMat = laid ? p <= laid.until : low && !moving && this.store.ready(rest(g.pos as Pos, g.top)!);
+    for (const f of this.f) f.laid = onMat;
+    if (onMat) {
+      for (const f of this.f) f.lying = false; if (way && laid) { this.hold = null; this.up = g.move === Move.PostureUp && POSES_UP[g.pos as Pos] ? p : 0; this.mat.lay(`${way.id}${g.side}`, laid, p, this.fs, dt); } else this.lie(curr, dt);
+      this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); this.mat.place(this.effort.nudge); this.pp.adopt();
+      for (let i = 0; i < 2; i++) this.blows[i].play(this.f[i], v[i], this.f[1 - i].solver, true, dt, () => { /* flesh.ts parts them, a little every tick */ }, POSITIONS[g.pos].standing ? 1 - smooth(0.08, 0.3, p) : 1); this.was = true; return true;
+    } this.mat.off();
     if (moving) {
       // One path: where they are, the key poses of the movement, where it leads. Coming together it begins with two standing men, letting go it ends with them.
       const free = entry || exit; if (free) for (let i = 0; i < 2; i++) { const f = this.f[i]; if (entry && f.lying) { this.stand[i].copy(f.lieG); continue; } f.feet.over = entry ? this.steps0(i) : null; f.shot = entry && i === g.mover && (g.move === Move.ShootDouble || g.move === Move.ShootSingle) ? 1 : 0; standing(i); f.shot = 0; f.feet.over = null; this.stand[i].copy(f.g); }
       if (!entry) for (const f of this.f) f.lying = false;
-      const to = exit ? null : this.base(g.to, g.toTop, g.toSide) ?? from, role = g.mover === g.top ? 0 : 1, K = clipFor(g.pos, g.move, role)?.keys ?? [], m = g.toSide === 1; /* the whole movement goes to the side he chose, not to the old side and then across */
-      let i = 0; while (i < K.length && p > K[i].t) i++; const last = i >= K.length, ta = i ? K[i - 1].t : 0, tb = last ? 1 : K[i].t, ka = i ? pp.key('', K[i - 1].pose, g.top, m) : entry ? null : this.away ?? from, kb = last ? to : pp.key('', K[i].pose, g.top, m), fa = this.fs, fb = last && !exit ? this.fe : this.fs;
+      const to = exit ? null : this.base(g.to as Pos, g.toTop, g.toSide) ?? from, role = g.mover === g.top ? 0 : 1, K = clipFor(g.pos, g.move, role)?.keys ?? [], m = g.toSide === 1; /* the whole movement goes to the side he chose, not to the old side and then across */
+      let i = 0; while (i < K.length && p > K[i].t) i++; const last = i >= K.length, ta = i ? K[i - 1].t : 0, tb = last ? 1 : K[i].t, ka = i ? (last && laid ? laid.last : pp.key('', K[i - 1].pose, g.top, m)) : entry ? null : this.away ?? from, kb = last ? to : pp.key('', K[i].pose, g.top, m), fa = this.fs, fb = last && !exit ? this.fe : this.fs;
       const t = sat((p - ta) / Math.max(1e-4, tb - ta)), ease = last ? undefined : K[i].ease, u = ease ? EASE[ease](t) : through(t, i > 0 ? 1 : 0, last ? 0 : 1);
-      if (!ka) pp.mixStanding(this.stand, kb ?? from, fb, u); else if (!kb) pp.mixStanding(this.stand, ka, fa, 1 - u); else pp.mix(ka, fa, kb, fb, u);
+      if (!ka) pp.mixStanding(this.stand, kb ?? from, fb, u); else if (!kb) pp.mixStanding(this.stand, ka, fa, 1 - u); else { pp.mix(ka, fa, kb, fb, u); if (!POSITIONS[g.pos].standing) pp.turnOver(); }
     } else this.settled(curr, from);
     this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); pp.calm = this.calm; this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); pp.finish(moving && p > 0.5 ? g.toTop : g.top, 3, dt);
     for (let i = 0; i < 2; i++) this.blows[i].play(this.f[i], v[i], this.f[1 - i].solver, !POSITIONS[g.pos].standing, dt, () => { pp.clear(i as 0 | 1); }, moving && !entry && !exit && POSITIONS[g.pos].standing && !POSITIONS[g.to].standing ? 1 - smooth(0.08, 0.3, p) : 1); this.was = true; return true;
@@ -60,13 +71,21 @@ export class GrappleLayer {
   private calm = 0; private hold: PairKeyGoals[] | null = null; private holdId = 0; private depth = 0;
   /** Where the bodies really are when something new begins, if that is not the bare position: sat up to punch, or still in a hold. */
   private away: PairKeyGoals | null = null; private at = -1;
+  /** On the canvas and nobody is going anywhere: in the bare position, sat up to hit, or some way into a hold. Each of these is a movement too, and he is somewhere in it. */
+  private depthAt = 0; private inHold = ''; private lie(s: MatchState, dt: number): void {
+    const g = s.grapple, sub = g.sub, top = g.top, M = this.mat, deep = sub.id && sub.stage !== SubStage.None ? hold(g.pos as Pos, sub.id, sub.attacker, top) : null, into = deep && this.store.ready(deep) ? deep : null, at = `${g.pos}:${top}${g.side}`;
+    if (this.heldAt !== at) { this.held = null; this.heldAt = at; } if (into) { const id = `${into.id}${g.side}`; if (!this.held || this.inHold !== id) { this.inHold = id; this.depthAt = 0; this.up = 0; this.held = M.track(into, g.side); } }
+    if (this.held) { const want = into ? Math.min(3, sub.stage) - 1 + sat(sub.progress * 1.15) * (1 - 0.3 * sub.defense) : 0, sp = dt * (into ? 2.6 : 2.2); this.depthAt += Math.max(-sp, Math.min(sp, want - this.depthAt)); M.lay(this.inHold, this.held, this.depthAt / 3, this.fs, dt); if (!into && this.depthAt <= 0) this.held = null; return; }
+    const way = rest(g.pos as Pos, top)!, want = POSES_UP[g.pos as Pos] ? smooth(0.6, 0.15, g.pressure) : 0, sp = dt * 2.4; this.up += Math.max(-sp, Math.min(sp, want - this.up)); M.lay(`${way.id}${g.side}`, M.track(way, g.side), this.up, this.fs, dt);
+  }
+  private heldAt = ''; private held: Track | null = null;
   private settled(s: MatchState, from: PairKeyGoals): void {
     const g = s.grapple, sub = g.sub, pp = this.pp, m = g.side === 1, d = sub.id ? SUBS_AT[`${sub.id}:${g.pos}:${sub.attacker === g.top ? 'top' : 'bottom'}`] ?? SUBS_AT[`${sub.id}:${g.pos}`] ?? SUBS[sub.id as keyof typeof SUBS] : undefined, on = d !== undefined && sub.stage !== SubStage.None, id = sub.id * 2 + (sub.attacker === g.top ? 1 : 0);
     if (on && (!this.hold || this.holdId !== id)) { this.hold = [this.away ?? from, pp.key('', d.setup, g.top, m), pp.key('', d.locked, g.top, m), pp.key('', d.finishing, g.top, m)]; this.holdId = id; this.depth = 0; this.up = 0; }
     if (this.hold) {
       // stages jump in the state (a lock starts half tight, an escape is over in a tick); arms and legs get there at their own speed
       const want = on ? Math.min(3, sub.stage) - 1 + sat(sub.progress * 1.15) * (1 - 0.3 * sub.defense) : 0, sp = this.dt * (on ? 3.2 : 2.4); this.depth += Math.max(-sp, Math.min(sp, want - this.depth)); if (!on) this.hold[0] = from;
-      const K = this.hold, q = Math.min(2, Math.floor(this.depth)), near = Math.round(this.depth); this.away = near ? K[near] : null; pp.mix(K[q], this.fs, K[q + 1], this.fs, smooth(0, 1, this.depth - q)); if (!on && this.depth <= 0) this.hold = null; return;
+      const K = this.hold, q = Math.min(2, Math.floor(this.depth)), near = Math.round(this.depth); this.away = near ? K[near] : null; pp.mix(K[q], this.fs, K[q + 1], this.fs, smooth(0, 1, this.depth - q)); pp.turnOver(); if (!on && this.depth <= 0) this.hold = null; return;
     }
     const u = POSES_UP[g.pos as Pos], want = u ? smooth(0.6, 0.15, g.pressure) : 0; // he only sits up when he has stopped driving his weight in
     this.up += (want - this.up) * (1 - Math.exp(-this.dt * 5)); const k = u && this.up > 0.01 ? pp.key('', u, g.top, m) : null; this.away = k && this.up > 0.5 ? k : null; if (k) pp.mix(from, this.fs, k, this.fs, smooth(0, 1, this.up)); else pp.mix(from, this.fs, from, this.fs, 0);
@@ -84,9 +103,9 @@ export class GrappleLayer {
     const g = s.grapple, how = moving ? HARD[g.move] : undefined; if (how && p >= LANDING && this.hit > 0.8) { this.hit = Math.min(0.1, ((p - LANDING) * g.mdur) / 60); this.hitMan = 1 - g.mover; this.hitBy = how; } else if (this.hit < 9) this.hit += dt; if (this.hit > 1.5) return;
     const t = this.hit, blow = (t / 0.045) * Math.exp(1 - t / 0.045) * this.hitBy, fly = Math.sin(Math.PI * sat(t / 0.26)) * this.hitBy, whip = Math.sin(Math.PI * sat((t - 0.02) / 0.2)) * this.hitBy, turn = (o: Quat, a: number): void => { vset(X, 1, 0, 0); qrot(X, o, X); qaxis(Q, X[0], X[1], X[2], a); qmul(Q2, Q, o); o.set(Q2); };
     const v = this.f[this.hitMan].g, N = this.effort.nudge[this.hitMan], a = this.f[1 - this.hitMan].g; vset(X, 0, 0, 1); qrot(X, v.chestQ, X); const supine = X[1] > 0.2; // on his back the head goes back, on his belly it is thrown forward
-    v.pelvis[1] -= 0.035 * blow; v.d[HUNCH] += 0.12 * blow; turn(v.headQ, (supine ? -0.4 : 0.3) * whip); turn(v.chestQ, (supine ? -0.09 : 0.08) * whip); for (let l = 0; l < 4; l++) { N[l][1] += (l < 2 ? 0.07 : 0.12) * fly * (l & 1 ? 0.8 : 1); qrot(X, v.chestQ, vset(X, (l & 1 ? -1 : 1) * 0.09, 0, 0)); N[l][0] += X[0] * fly; N[l][2] += X[2] * fly; }
-    { const on = smooth(0, 0.12, t) * (1 - smooth(0.35, 1.5, t)) * Math.min(1, this.hitBy); turn(a.chestQ, 0.42 * on); turn(a.pelvisQ, 0.16 * on); turn(a.headQ, 0.1 * on); a.pelvis[1] -= 0.04 * on; } // he stays where he has come down, his weight on the other, and sits up when he has his breath
-    turn(a.chestQ, 0.13 * whip); a.pelvis[1] -= 0.03 * blow; turn(a.headQ, 0.12 * whip);
+    v.pelvis[1] -= 0.015 * blow; v.d[HUNCH] += 0.12 * blow; turn(v.headQ, (supine ? -0.4 : 0.3) * whip); turn(v.chestQ, (supine ? -0.09 : 0.08) * whip); for (let l = 0; l < 4; l++) { N[l][1] += (l < 2 ? 0.07 : 0.12) * fly * (l & 1 ? 0.8 : 1); qrot(X, v.chestQ, vset(X, (l & 1 ? -1 : 1) * 0.09, 0, 0)); N[l][0] += X[0] * fly; N[l][2] += X[2] * fly; }
+    { const on = smooth(0, 0.12, t) * (1 - smooth(0.35, 1.5, t)) * Math.min(1, this.hitBy); turn(a.chestQ, 0.12 * on); turn(a.headQ, 0.1 * on); a.pelvis[1] -= 0.01 * on; } // he stays where he has come down, his weight on the other, and sits up when he has his breath
+    turn(a.chestQ, 0.08 * whip); a.pelvis[1] -= 0.012 * blow; turn(a.headQ, 0.12 * whip);
   }
   private readonly effort = new Effort();
   /** Where the ball of each foot belongs in the pose they are heading for: [x, z, yaw]. */
@@ -109,7 +128,7 @@ export class GrappleLayer {
   private afoot(f: FighterAnim): void { const P = f.solver.pose, R = f.rig; for (let j = 0; j < 2; j++) { const toe = R.id[j ? 'toeR' : 'toeL'], q = P.W[R.leg[j].end]; vcopy(X, P.P[toe]); X[1] -= R.rest[toe * 3 + 1]; qrot(B, q, vset(B, 0, 0, 1)); f.feet.hold(j, true, X, Math.atan2(B[0], B[2]), q); f.feet.hold(j, false, undefined, undefined, q); } }
   private readonly tmp = new Goals();
   /** Called when nobody is holding anybody. */
-  rest(): void { if (this.was) { this.pp.forget(); this.at = -1; this.hold = null; this.away = null; this.up = 0; for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.effort.forget(); this.low = false; this.hit = 9; this.pp.feet = null; } }
+  rest(): void { if (this.was) { this.mat.off(); this.held = null; this.pp.forget(); this.at = -1; this.hold = null; this.away = null; this.up = 0; for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.effort.forget(); this.low = false; this.hit = 9; this.pp.feet = null; } }
 }
 /** How hard a man comes down, by technique. */
 const HARD: Partial<Record<number, number>> = { [Move.SuplexThrow]: 1.25, [Move.HipThrow]: 1.1, [Move.LateralDrop]: 1, [Move.FinishDouble]: 0.85, [Move.BodyLockTakedown]: 0.85, [Move.MatReturn]: 0.9, [Move.FinishSingle]: 0.65, [Move.RunThePipe]: 0.7, [Move.OutsideTrip]: 0.7, [Move.InsideTrip]: 0.7, [Move.Foot_Sweep]: 0.7, [Move.CatchKickSweep]: 0.75 };

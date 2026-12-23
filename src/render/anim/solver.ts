@@ -211,7 +211,7 @@ export class BodySolver {
   }
   private hug(l: LimbDef, limb: number, T: Vec, want: Vec, min: number, rUp: number, rLo: number, sets: (WorldCapsule[] | undefined)[], skip: string): number {
     const P = this.pose, S = P.P[l.root], M = P.P[l.mid], E = P.P[l.end], D = C1, u = C2, v = C3, arm = limb < 2, floor = arm ? 0.05 : 0.06;
-    vsub(D, T, S); const reach = norm(D), max = (l.a + l.b) * 0.9985, c = clampN(reach, (l.a + l.b) * min, max), x = (c * c + l.a * l.a - l.b * l.b) / (2 * c), h = Math.sqrt(Math.max(0, l.a * l.a - x * x)); vmad(E, S, D, c);
+    vsub(D, T, S); const reach = norm(D), max = (l.a + l.b) * 0.9985, near = reach / ((l.a + l.b) * min); if (near < 1 && this.swings[limb]) { /* nearer than a folded limb can come there is no telling which way to point: the less, the more it stays where it was */ vadd(C5, this.lay[limb][0], this.lay[limb][1]); if (norm(C5) > 0.05) { const q = near * near; for (let i = 0; i < 3; i++) D[i] = C5[i] + (D[i] - C5[i]) * q; norm(D); } } const c = clampN(reach, (l.a + l.b) * min, max), x = (c * c + l.a * l.a - l.b * l.b) / (2 * c), h = Math.sqrt(Math.max(0, l.a * l.a - x * x)); vmad(E, S, D, c);
     vcopy(u, want); if (perp(u, D) < 0.05) { vset(u, 0, 0, 1); if (perp(u, D) < 0.05) { vset(u, 1, 0, 0); perp(u, D); } } cross(v, D, u);
     const led = this.led[limb]; if (led) this.near.length = 0; else this.gather(l, S, E, Math.max(rUp, rLo), sets, skip);
     const base = P.W[arm ? this.ids.upper : this.ids.hips], sd = limb & 1 ? -1 : 1, bend = Math.acos(clampN((c * c - l.a * l.a - l.b * l.b) / (2 * l.a * l.b), -1, 1)) * R2D, N = this.near, set = (a: number): void => { const cs = Math.cos(a), sn = Math.sin(a); for (let i = 0; i < 3; i++) { C4[i] = u[i] * cs + v[i] * sn; M[i] = S[i] + D[i] * x + C4[i] * h; } };
@@ -444,6 +444,8 @@ export class BodySolver {
     vset(T1, 0, -h * 0.2, 0.2 * this.rig.k); qrot(T1, q, T1); low = Math.min(low, T1[1] + 0.05);
     if (T[1] + low < 0) T[1] = -low;
   }
+  /** `q`, how a hand or a foot is wanted, made into how it can stand on the arm or leg as that hangs now. */
+  able(limb: number, q: Quat): Quat { const s = limb & 1, g = ABLE; qcopy(g.q[limb], q); g.d[lo(limb) + L_QW] = 1; if (limb > 1) { this.ankleLimit(g, s, 1, q); return q; } g.d[CURL + s] = 0; const l = this.rig.arm[s], keep = q4(); qcopy(keep, this.pose.W[l.mid]); qcopy(this.pose.W[l.mid], this.fore[s]); this.wristLimit(g, s, 1, q); qcopy(this.pose.W[l.mid], keep); return q; }
   private ankleLimit(g: Goals, s: number, qw: number, out: Quat): void {
     const F = this.pose.W[this.rig.leg[s].mid];
     // relaxed foot: slightly pointed
@@ -457,7 +459,7 @@ export class BodySolver {
     b[0] = soften(b[0], -(R.up + (R.upBent - R.up) * soft + m) / R2D, (R.down + m) / R2D); b[1] = soften(b[1], -t, t); b[2] = -e * soften(-e * b[2], -(R.ev + m) / R2D, (R.inv + m) / R2D);
   }
 }
-const NONE = q4(), DUMMY = new Goals(), BACK = { flex: 0, ext: RANGE.back.ext, side: RANGE.back.side, turn: RANGE.back.turn };
+const ABLE = new Goals(); const NONE = q4(), DUMMY = new Goals(), BACK = { flex: 0, ext: RANGE.back.ext, side: RANGE.back.side, turn: RANGE.back.turn };
 /** 0 to 1 with a soft start and end, straight in between. */ const ramp = (t: number): number => { const x = t < 0 ? 0 : t > 1 ? 1 : t; return 0.45 * x + 0.55 * x * x * (3 - 2 * x); };
 const C1 = v3(), C2 = v3(), C3 = v3(), C4 = v3(), C5 = v3(), STEPS = [0.24, 0.08, 0.025], /** centimetres squared of overlap that one degree squared past a joint's range is worth */ JOINT = 0.25;
 const R1 = v3(), R2 = v3(), R3 = v3(), R4 = v3(), R5 = v3(), R6 = v3(), R7 = v3(), R8 = v3(), R9 = v3();
