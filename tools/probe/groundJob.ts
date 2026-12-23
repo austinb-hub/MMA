@@ -45,7 +45,7 @@ export function run(j: GroundJob): GroundReport {
       if (floor(g.pos) || floor(pos)) { sp.secs += 1 / 60; const t = floor(g.pos) ? g.top : top; sp.topLanded += landed[t]; sp.topThrown += thrown[t]; sp.lowLanded += landed[1 - t]; sp.lowThrown += thrown[1 - t]; }
       if (s.finish && !over) { over = true; end(s.finish === Finish.Submission || s.finish === Finish.TechnicalSubmission ? 'submission' : 'stoppage'); }
       else if (s.phase !== MatchPhase.Fighting && !floor(g.pos)) end(last === 'referee' ? 'referee' : 'bell');
-      else if (!floor(g.pos) && ++off > 45) end(last === 'referee' ? 'referee' : last || 'scramble, stood');
+      else if (!floor(g.pos) && ++off > 45) end(last === 'referee' ? 'referee' : last || (g.pos === Pos.Scramble || !g.pos ? 'scramble' : 'up into a clinch'));
     }
   }
   end('bell'); out.winner = s.winner; out.finish = s.finish; void Sub; return out;
