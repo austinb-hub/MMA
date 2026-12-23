@@ -225,7 +225,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
     v.guardWear = clamp01(v.guardWear + absorbed * 0.16);
     spendStamina(s, victim, absorbed * 0.006);
   }
-  let outcome = StrikeOutcome.None, cut = false;
+  let outcome = StrikeOutcome.None, cut = false; const falls = v.fall.n;
   if (result === HitResult.Checked) {
     // Shin met shin. The one who swung pays.
     const hurt = e * TUNE.leg * 1.25 / lerpAttr(da.attr.legToughness, 0.6, 1.3);
@@ -268,6 +268,8 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
   if (result !== HitResult.Parried && mag >= live) {
     r.t = 0; r.dur = Math.round(14 + 26 * mag); r.region = region; r.spot = spot; r.strike = strike; r.result = result; r.mag = mag; r.dx = dx; r.dy = dy; r.dz = dz;
   }
+  // He went down from this one, so it is this one that says which way and how hard. Written here because only now is it known.
+  if (v.fall.n !== falls) { const f = v.fall; f.region = region; f.mag = mag; f.dx = dx; f.dy = dy; f.dz = dz; }
   emit({ type: 'contact', tick: s.tick, who: attacker, victim, strike, result, region, spot, power: result === HitResult.Blocked ? e * 0.7 : impact, x: pt.x, y: pt.y, z: pt.z, dx, dy, dz, cut });
   lastHit.impact = impact; lastHit.result = result; lastHit.region = region; lastHit.spot = spot;
   return outcome;
@@ -351,7 +353,7 @@ export function clearAction(f: FighterState): void {
   const a = f.action;
   a.kind = 0; a.strike = 0; a.phase = 0; a.t = 0; a.startup = 0; a.active = 0; a.recovery = 0; a.power = 0; a.resolved = -1; a.dir = 0; a.combo = 0;
 }
-/** Write down how he goes down, for the picture (see FallState). Changes nothing the fight reads. */
+/** Write down how he goes down, for the picture (see FallState). Changes nothing the fight reads. The blow itself is not in `react` yet: applyStrike adds it. */
 function recordFall(s: MatchState, attacker: number, victim: number, out: number): void {
   const v = s.fighters[victim], o = s.fighters[attacker], r = v.react, f = v.fall;
   f.n++; f.x = v.x; f.z = v.z; f.yaw = v.yaw; f.vx = v.vx; f.vz = v.vz; f.hx = v.hx; f.hy = v.hy; f.hz = v.hz; f.stance = v.stance;

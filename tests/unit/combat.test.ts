@@ -278,6 +278,15 @@ describe('damage', () => {
   it('weak hits never overwrite a strong reaction', () => {
     const s = arena(1); applyStrike(s, 0, StrikeId.Overhand, {}, () => {}); const m = s.fighters[1].react.mag; s.fighters[1].react.t = 2; applyStrike(s, 0, StrikeId.Jab, { quality: 0.4 }, () => {}); expect(s.fighters[1].react.mag).toBe(m); expect(s.fighters[1].react.strike).toBe(StrikeId.Overhand);
   });
+  it('a fall is written down with the blow that caused it, not the one before', () => {
+    const s = arena(1.05); let falls = 0;
+    // a jab from the front, then something heavy from his right: whoever draws the fall must see the second one
+    for (let k = 0; k < 40 && !falls; k++) {
+      applyStrike(s, 0, StrikeId.Jab, {}, () => {}); const n = s.fighters[1].fall.n; applyStrike(s, 0, StrikeId.RearHeadKick, { boost: 1.6, dx: 1, dy: 0, dz: 0 }, () => {});
+      if (s.fighters[1].fall.n > n) { falls++; const f = s.fighters[1].fall, r = s.fighters[1].react; expect([f.dx, f.dy, f.dz]).toEqual([1, 0, 0]); expect(f.mag).toBe(r.mag); expect(f.region).toBe(r.region); expect(f.mag).toBeGreaterThan(0.8); }
+    }
+    expect(falls).toBe(1);
+  });
   it('a knocked-down man can survive, get up, or be finished', () => {
     const up = arena(1.5); knockDown(up, 0, 1, 60, () => {}); run(up, 400, idle, hold(Btn.Disengage), (s) => s.fighters[1].mode === Mode.Standing); expect(up.fighters[1].mode).toBe(Mode.Standing);
     let fin = 0; for (let i = 0; i < 12; i++) { const s = arena(1.1, 0, 1, i); knockDown(s, 0, 1, 160, () => {}); s.fighters[1].body.stun = 0.7; run(s, 500, (t) => ({ b: t % 6 === 0 ? RP : 0, mx: 127, mz: 0 }), idle, (st) => st.finish !== 0); if (s.winner === 0) fin++; } expect(fin).toBeGreaterThan(8);

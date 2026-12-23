@@ -56,7 +56,9 @@ export const HABITS: Record<string, Habit> = {
   opening: { next: (r, s) => (round(s) < 480 ? [S.Overhand, S.LeadHook] : any(r, ANY)) },
   /** Six times out of ten the low kick, else anything. */
   favourite: { next: (r) => (r() < 0.6 ? [S.RearLowKick] : any(r, ANY)), is: (b) => b === S.RearLowKick },
-  mixer: { next: sensible }, random: { next: (r) => any(r, ANY) },
+  mixer: { next: sensible },
+  /** The same without a single shot: what his hands and feet are worth by themselves. */
+  standup: { next: (r, s, me, last) => { let c = sensible(r, s, me, last); while (c.some(isEntry)) c = sensible(r, s, me, last); return c; } }, random: { next: (r) => any(r, ANY) },
   /** Three things he likes, and something else one time in three. */
   normal: { next: (r, s, me, last) => (r() < 0.65 ? any(r, [[S.Jab, S.Cross], [S.RearLowKick], [S.LeadHook]]) : sensible(r, s, me, last)) },
   /** The one-two until half time, then low kicks; and the other way round. `lowKick` and `oneTwo` at the same minute are what to compare with. */
