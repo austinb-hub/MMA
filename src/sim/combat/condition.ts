@@ -33,8 +33,27 @@ export const TUNE = {
 export const skill = (v: number): number => (v - 50) / 50;
 /** Ticks for an opponent to forget one repetition of a favourite. */
 export const REPEAT_MEMORY = 540;
+/** How many times too often he has thrown this one. */
+export const repeats = (f: FighterState, id: number): number => (f.repeatId === id ? f.repeatN : f.repeatId2 === id ? f.repeatN2 : 0);
+/**
+ * He is known by the two things he throws most: their counts rise with each one, and anything that is neither wears both down. So a
+ * one-two over and over is read like a low kick over and over, and somebody with three things in turn is not read at all.
+ */
+export function remember(f: FighterState, id: number): void {
+  f.repeatT = REPEAT_MEMORY;
+  if (f.repeatId === id) f.repeatN = Math.max(f.repeatN, Math.min(f.repeatN2 > 1 ? PAIR_MOST : 8, f.repeatN + 1));
+  else if (f.repeatId2 === id) f.repeatN2 = Math.max(f.repeatN2, Math.min(f.repeatN > 1 ? PAIR_MOST : 8, f.repeatN2 + 1));
+  else {
+    if (f.repeatN > 0) f.repeatN--; if (f.repeatN2 > 0) f.repeatN2--;
+    if (f.repeatId === 0) f.repeatId = id; else if (f.repeatId2 === 0) f.repeatId2 = id;
+    else if (f.repeatN === 0 && f.repeatN2 === 0) { f.repeatId = f.repeatId2; f.repeatId2 = id; } // the older of the two is forgotten
+    else if (f.repeatN === 0) f.repeatId = id; else if (f.repeatN2 === 0) f.repeatId2 = id;
+  }
+}
+/** One of two is a little harder to be ready for than the only one. */
+const PAIR_MOST = 3;
 /** 0..~9 how well the other man knows what this one is about to throw. Small quick strikes stay useful longest. */
-export const staleness = (f: FighterState, d: StrikeDef): number => (f.repeatId === d.id ? f.repeatN * (0.35 + d.commit) : 0);
+export const staleness = (f: FighterState, d: StrikeDef): number => repeats(f, d.id) * (0.35 + d.commit);
 /** 0 fresh .. 1 empty, up to about 1.15 for a man with nothing left at all, whose arms no longer do what he tells them. */
 export const fatigueOf = (f: FighterState): number => clamp01((0.62 - f.stamina) / 0.62) * 0.8 + clamp01((0.12 - f.stamina) / 0.12) * 0.2 + (1 - f.staminaMax) * 0.22;
 export const leadIsLeft = (f: FighterState): boolean => f.stance === Stance.Orthodox;
@@ -97,7 +116,7 @@ export function stepCondition(s: MatchState, who: number, effort: number): void 
   f.evade = Math.max(0, f.evade - DT * 0.24);
   f.stagger = Math.max(0, f.stagger - DT * 0.42);
   if (f.guardCd > 0) f.guardCd--;
-  if (f.repeatT > 0 && --f.repeatT === 0) { if (f.repeatN > 0) { f.repeatN--; f.repeatT = REPEAT_MEMORY; } else f.repeatId = 0; }
+  if (f.repeatT > 0 && --f.repeatT === 0) { if (f.repeatN > 0) f.repeatN--; else f.repeatId = 0; if (f.repeatN2 > 0) f.repeatN2--; else f.repeatId2 = 0; if (f.repeatId || f.repeatId2) f.repeatT = REPEAT_MEMORY; }
   if (f.crumpleT > 0 && f.mode === Mode.Grappling) { // already holding on to somebody: it costs the lungs, not the feet
     f.crumpleT = 0; f.stamina *= 0.6; b.wind = 1;
   }
@@ -116,7 +135,7 @@ export function recoverBetweenRounds(s: MatchState, who: number, seconds: number
   b.bleed *= 1 - 0.7 * k;
   b.body = Math.max(0, b.body - 0.05 * k * rec); b.leftLeg = Math.max(0, b.leftLeg - 0.03 * k * rec); b.rightLeg = Math.max(0, b.rightLeg - 0.03 * k * rec);
   for (const e of [Spot.LeftEye, Spot.RightEye]) f.swelling[e] *= 1 - 0.18 * k;
-  f.guardWear = 0; f.evade = 0; f.stagger = 0; f.crumpleT = 0; f.repeatN = Math.floor(f.repeatN / 2); f.balance = 1; f.downT = 0;
+  f.guardWear = 0; f.evade = 0; f.stagger = 0; f.crumpleT = 0; f.repeatN = Math.floor(f.repeatN / 2); f.repeatN2 = Math.floor(f.repeatN2 / 2); f.balance = 1; f.downT = 0;
 }
 
 // ------------------------------------------------------------------------------------------------ damage

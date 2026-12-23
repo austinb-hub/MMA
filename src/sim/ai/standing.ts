@@ -367,6 +367,8 @@ export class Standing {
     const held = this.set > 0;
     out.mx = Math.trunc(clamp(gap * (held ? 260 : 340), -115, 115)); if (Math.abs(gap) < (held ? 0.22 : 0.08)) out.mx = 0;
     out.mz = held ? 0 : Math.trunc(this.circle * (55 + 40 * this.def.attr.footwork * 0.01));
+    // He always goes the same way round: be there before him instead of turning after him. His right is my left.
+    const round = this.opp.circling * this.k.learn; if (Math.abs(round) > 0.4 && !held && dist < 2.7) out.mz = round > 0 ? -100 : 100;
     // Back to the fence: get off it sideways rather than walking further into it.
     const back = fenceDistance(me.x, me.z).dist;
     if (back < 0.95 && dist < 2.2) { const side = this.roomSide(s); out.mz = side * 127; if (out.mx < 0) out.mx = 0; }
