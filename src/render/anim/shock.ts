@@ -75,8 +75,8 @@ export class Shock {
         A[0] = Math.cos(yaw); A[2] = -Math.sin(yaw); vmul(this.over, this.over, 0.6); this.over[0] += A[0] * 0.6; this.over[2] += A[2] * 0.6; const q = Math.max(0.5, len(this.over)); vmul(this.over, this.over, 1 / q); this.side = r.spot === Spot.LeftRibs ? 1 : r.spot === Spot.RightRibs || r.spot === Spot.Liver ? -1 : 0; }
     } else if (r.region === Region.LeftLeg || r.region === Region.RightLeg) {
       const i = r.region === Region.LeftLeg ? 0 : 1, calf = r.spot === Spot.LeftCalf || r.spot === Spot.RightCalf, shin = r.result === HitResult.Checked; vset(A, N[0], 0, N[2]); cross(C, UP, A);
-      vmad(this.knee[i].v, this.knee[i].v, A, (shin ? 6 : calf ? 9 : 14) * m); vmad(this.hips.v, this.hips.v, A, 0.2 * m); vmad(this.trunk.v, this.trunk.v, C, -1.0 * m); this.giveV += (shin ? 0.35 : 1.35) * m; this.sore[i] = Math.min(1, Math.max(this.spare[i], shin ? 0.35 : 1.25 * m)); this.rest[i] = 0;
-      if (!shin && m > 0.3) { this.swept = i; vmul(this.sweep, A, (calf ? 0.24 : 0.15) * Math.min(1, m)); }
+      vmad(this.knee[i].v, this.knee[i].v, A, (shin ? 6 : calf ? 12 : 18) * m); vmad(this.hips.v, this.hips.v, A, 0.2 * m); vmad(this.trunk.v, this.trunk.v, C, -1.7 * m); this.giveV += (shin ? 0.35 : 2) * m; this.sore[i] = Math.min(1, Math.max(this.spare[i], shin ? 0.35 : 1.25 * m)); this.rest[i] = 0;
+      if (!shin && m > 0.3) { this.swept = i; vmul(this.sweep, A, (calf ? 0.26 : 0.18) * Math.min(1, m)); }
     } else {
       // on the guard: the forearms are driven back, the head behind them gets the rest
       const i = r.region === Region.LeftArm ? 0 : 1; for (let q = 0; q < 2; q++) vmad(this.arm[q].v, this.arm[q].v, N, (q === i ? 2.4 : 1.2) * m); vset(A, N[0], 0, N[2]); cross(C, UP, A); vmad(this.trunk.v, this.trunk.v, C, 1.3 * m); vmad(this.hips.v, this.hips.v, A, 0.15 * m); vmad(this.neck.v, this.neck.v, C, 2.5 * m); this.giveV += 0.12 * m;

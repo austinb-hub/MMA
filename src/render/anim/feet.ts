@@ -98,6 +98,8 @@ export class Feet {
   }
   /** Step to a chosen spot: the foot that carries a man into range as he strikes. Skims the canvas. */
   step(i: number, dx: number, dz: number, dur: number): void { const f = this.f[i]; if (f.held) return; /* already in the air: this is where it goes instead */ this.lift(i, dur, Math.max(f.y, 0.022 * this.rig.k)); f.set = true; f.gx = f.x + dx; f.gz = f.z + dz; f.gyaw = f.yaw; }
+  /** A kick takes the foot from under him: it is off at once with the speed of the blow (`v` m/s along x, z, and up), swings, and is put down again (dx, dz) from where it stood. */
+  knock(i: number, dx: number, dz: number, vx: number, vz: number, up: number, dur: number): void { const f = this.f[i]; if (f.held) return; this.lift(i, dur, 0); f.set = true; f.gx = f.x + dx; f.gz = f.z + dz; f.gyaw = f.yaw; f.free = true; qcopy(f.from, f.q); f.vx = vx; f.vz = vz; f.vy = up; }
   private lift(i: number, dur: number, h: number): void { const f = this.f[i]; f.down = false; f.set = false; f.t = 0; f.fx = f.x; f.fz = f.z; f.fyaw = f.yaw; f.gx = NaN; f.dur = dur; f.lift = h; f.free = false; f.pitch = 0; f.crisp = this.hurry; }
   /** Ankle position and foot rotation from the ball, heel lift and pivot. */
   place(i: number, pivot = 0): void {

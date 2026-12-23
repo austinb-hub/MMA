@@ -688,7 +688,7 @@ export class FighterAnim {
     for (let i = 0; i < 2; i++) { vmad(this.armKick[i], q.arm[i].x, D, -0.7); vcopy(this.kneeKick[i], q.knee[i].x); } // hands belong to the shoulders: they do not snap back with the head
     if (!standing) return;
     for (let i = 0; i < 2; i++) if (q.spare[i] > 0.01) { const o = this.feet.f[1 - i], w = 0.42 * q.spare[i]; if (o.held) continue; g.pelvis[0] += (o.x - g.pelvis[0]) * w; g.pelvis[2] += (o.z - g.pelvis[2]) * w; const f = this.feet.f[i]; if (f.down) f.heel = Math.max(f.heel, 0.34 * q.spare[i]); }
-    if (q.swept >= 0) { const f = this.feet.f[q.swept]; if (f.down && !f.held && this.feet.f[1 - q.swept].down) this.feet.step(q.swept, q.sweep[0], q.sweep[2], 0.2); }
+    if (q.swept >= 0) { const f = this.feet.f[q.swept]; if (f.down && !f.held && this.feet.f[1 - q.swept].down) { const l = Math.max(0.02, Math.hypot(q.sweep[0], q.sweep[2])), v = Math.min(3.4, l * 21) / l; this.feet.knock(q.swept, q.sweep[0], q.sweep[2], q.sweep[0] * v, q.sweep[2] * v, l * 13, 0.36); } }
   }
   private reactHead(standing = false): void { const q = this.shock; if (standing) { vmad(this.live.snap, q.neck.x, q.trunk.x, 0.6); vmul(E3, q.over, 0.4 * q.fold); } else { vmad(E3, q.neck.x, q.trunk.x, 0.6); vmad(E3, E3, q.over, 0.4 * q.fold); } qexp(QE, E3); qmul(this.g.headQ, QE, this.g.headQ); }
   /** The elbow comes down over the place that hurts. */
