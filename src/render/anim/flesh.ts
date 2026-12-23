@@ -89,7 +89,7 @@ class Trunk {
 }
 const FOOT = [v3(), v3()], KN = [v3(), v3()], FQ = [q4(), q4()];
 /** Parts of one man that lie against each other anyway. */
-const joined = (limb: number, part: number, c: string): boolean => (limb < 2 ? part === 0 || c === 'neck' && part === 1 : c === 'pelvis' || c === 'belly' && part === 0 || part === 0);
+const joined = (limb: number, part: number, c: string): boolean => (limb < 2 ? part === 0 : c === 'pelvis' || c === 'belly' && part === 0 || part === 0);
 /** Too far from each other whatever the nearest points are: middles further apart than both can reach. */
 const apart = (a: Vec, b: Vec, c: Vec, d: Vec, r: number): boolean => { const x = a[0] + b[0] - c[0] - d[0], y = a[1] + b[1] - c[1] - d[1], z = a[2] + b[2] - c[2] - d[2], u = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) + Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) + Math.abs(c[2] - d[2]) + 2 * r; return x * x + y * y + z * z > u * u; };
 interface Side { n: Vec; at: number; /** ticks he has been on the wrong side of it without a way back */ stuck: number }
