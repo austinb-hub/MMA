@@ -181,7 +181,8 @@ export class Opponent {
   private predict(now: number, v: Sight, me: FighterState): void {
     const p = this.p; this.chain = this.pending && this.last >= 0 && now - this.lands < CHAIN - 6;
     const base = this.chain ? this.last : OPEN, t = this.trust(base);
-    for (let c = 0; c < COLS; c++) p[c] = t * this.share(base, c);
+    const f = this.fastN[base], m = this.slowN[base], w = 0.6 * (f / (f + 0.8)), r = base * COLS, fast = this.fast, slow = this.slow; // share(), once per tick for a whole row
+    for (let c = 0; c < COLS; c++) p[c] = t * (w * (f ? fast[r + c] / f : 0) + (1 - w) * (m ? slow[r + c] / m : 0));
     if (!this.chain) {
       const mix = (row: number, k: number): void => { const w = Math.max(0, this.trust(row) - 0.25) * k; if (w > 0) for (let c = 0; c < COLS; c++) p[c] = p[c] * (1 - w) + w * this.share(row, c); };
       if (this.roundT < 600 && this.firstOfRound) mix(BELL, 1.25); if (now - this.hitHim < 60) mix(HIT, 0.7); if (now - this.missT < 60) mix(MISSED, 0.6); if (fenceDistance(v.x, v.z).dist < 0.9) mix(FENCED, 0.6); if (v.tired > 0) mix(TIRED, 0.5);
