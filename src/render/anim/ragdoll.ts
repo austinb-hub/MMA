@@ -26,7 +26,7 @@ const A = v3(), B = v3(), C = v3(), D = v3(), X = v3(), Y = v3(), Z = v3(), E = 
 export const STEP = 1 / 120; export const MASSES = P.N;
 /** Something he can land on. */ export interface Solid { a: Vec; b: Vec; r: number }
 export class Ragdoll {
-  readonly x: Vec[] = Array.from({ length: P.N }, () => v3()); private readonly o: Vec[] = Array.from({ length: P.N }, () => v3()); private readonly rest: number[] = []; private readonly held: number[] = []; /** scratch: see muscles */ private readonly aim: Vec[] = Array.from({ length: P.N }, () => v3()); private readonly was = new Float64Array(P.UP + 1);
+  readonly x: Vec[] = Array.from({ length: P.N }, () => v3()); private readonly o: Vec[] = Array.from({ length: P.N }, () => v3()); private readonly rest: number[] = []; private readonly held: number[] = []; /** scratch: see muscles */ private readonly aim: Vec[] = Array.from({ length: P.N }, () => v3()); private readonly was = new Float64Array(P.N);
   /** Hardest contact with the canvas this frame, m/s, for the camera and mat. */ thud = 0;
   constructor(private readonly rig: Rig) {}
   private bones(): string[] { return ['thighL', 'thighR', 'spine3', 'upper', 'head', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'shinL', 'shinR', 'footL', 'footR', 'toeL', 'toeR']; }
@@ -48,7 +48,7 @@ export class Ragdoll {
       }
       if (will.sag > 0) for (let i = 0; i < 2; i++) { vsub(A, this.x[P.HL + i], this.x[P.WL + i]); const d = norm(A), q = will.sag * h * h * Math.min(1, Math.max(0, (d - 0.15) / 0.3)); vmad(this.x[P.WL + i], this.x[P.WL + i], A, q); vmad(this.x[P.EL + i], this.x[P.EL + i], A, q * 0.8); }
       if (slide && still > 0.2) { this.topple(P.HL, P.HR, h * Math.sqrt(still)); this.topple(P.SL, P.SR, h * Math.sqrt(still)); if (this.slack) for (let s = 0; s < 2; s++) { this.drop(P.HL + s, P.KL + s, P.AL + s, h); this.kneel(s, h); } }
-      for (let i = 0; i <= P.UP; i++) this.was[i] = this.o[i][1];
+      for (let i = 0; i < P.N; i++) this.was[i] = this.o[i][1];
       for (let it = 0; it < 6; it++) {
         for (let l = 0; l < LINKS.length; l++) {
           const [a, b, s] = LINKS[l], p = this.x[a], q = this.x[b]; vsub(A, q, p); const d = len(A) || 1e-6, soft = s < 0.5 ? (Math.abs(d - this.rest[l]) < this.rest[l] * (slide && b === P.HD ? 0.5 : 0.14) /* the head of a man who is out hangs until it lies on something */ ? 0 : s) : s, e = ((d - this.rest[l]) / d) * soft, wa = 1 / MASS[a], wb = 1 / MASS[b], w = 1 / (wa + wb); vmad(p, p, A, e * wa * w); vmad(q, q, A, -e * wb * w);
@@ -60,8 +60,10 @@ export class Ragdoll {
       }
       // Held at one end and drawn along at the other a stiff body would vault. Hips, back and chest of a slack man only ever sink, whatever his limbs do.
       if (slide) for (let i = 0; i <= P.UP; i++) { const x = this.x[i], top = this.was[i] + 0.4 * h; if (x[1] > top) { x[1] = top; this.o[i][1] = top; } }
+      if (this.slack) for (let i = P.KL; i < P.N; i++) { const x = this.x[i], top = this.was[i] + (this.was[i] > 0.34 * this.rig.k ? 0 : 0.7 * h); if (x[1] > top) { x[1] = top; this.o[i][1] = Math.max(this.o[i][1], top); } } // nor do his legs go up in the air by themselves
       for (let l = 0; l < 4; l++) { for (let i = 0; i < 4; i++) { this.joint(l, 0, l < 2 ? TURN : TURN * 4); if (l > 1) { this.ankle(l - 2, 0.02); this.above(l); } } this.bend(l, 0.11); }
       if (this.slack) this.lie(h);
+      for (let i = 0; i < P.N; i++) { const x = this.x[i], up = RAD[i] * this.rig.k * 0.9 - x[1]; if (up > 0) { x[1] += up; this.o[i][1] += up; } } // whatever a joint asked for, the canvas is there
     }
   }
   /** What his own strength does to each mass, m/s2, into `aim`. Whatever pulls one way pushes the rest of him the other. */
@@ -105,7 +107,7 @@ export class Ragdoll {
     vsub(A, x[m], A0); const L = norm(A); vsub(B, x[z], x[m]); const l2 = norm(B); if (L < 1e-5 || l2 < 1e-5) return; const loc = (o: Vec, v: Vec): Vec => vset(o, v[0] * X[0] + v[1] * X[1] + v[2] * X[2], v[0] * Y[0] + v[1] * Y[1] + v[2] * Y[2], v[0] * Z[0] + v[1] * Z[1] + v[2] * Z[2]); loc(J0, A); loc(J1, B);
     const cb = J0[0] * J1[0] + J0[1] * J1[1] + J0[2] * J1[2]; vcopy(JF, J1); let n = perp(JF, J0); if (n < 0.03) { cross(C, this.pole[l], A); loc(JF, C); if (perp(JF, J0) < 1e-3) return; n = 0; }
     vcopy(JD, J0); vcopy(JG, JF); if (!socket(arm, JD, JG, e, Math.atan2(n, cb) * R2D, 0.4)) return; perp(JF, JD); const c = Math.max(0, JF[0] * JG[0] + JF[1] * JG[1] + JF[2] * JG[2]), q = cb > 0 ? n * c : n; for (let i = 0; i < 3; i++) JU[i] = JD[i] * cb + JG[i] * q; if (norm(JU) < 1e-4) return;
-    vsub(C, JD, J0); vsub(D, JU, J1); const far = Math.max(len(C), len(D)), t = Math.min(1, most / Math.max(1e-9, far)); vmad(JD, J0, C, t); norm(JD); vmad(JU, J1, D, t); norm(JU); cross(C, J0, JD); cross(D, J1, JU); vmad(C, C, D, 0.5);
+    vsub(C, JD, J0); vsub(D, JU, J1); const far = Math.max(len(C), len(D)), t = Math.min(1, (this.slack ? most * (0.12 + 0.28 * this.live) : most) / Math.max(1e-9, far)); vmad(JD, J0, C, t); norm(JD); vmad(JU, J1, D, t); norm(JU); cross(C, J0, JD); cross(D, J1, JU); vmad(C, C, D, 0.5);
     const w = (o: Vec, v: Vec): Vec => vset(o, X[0] * v[0] + Y[0] * v[1] + Z[0] * v[2], X[1] * v[0] + Y[1] * v[1] + Z[1] * v[2], X[2] * v[0] + Y[2] * v[1] + Z[2] * v[2]); w(E, C); w(C, vsub(C, JD, J0)); w(D, vsub(D, JU, J1)); const mv = (i: number, by: Vec, k: number): void => { for (let j = 0; j < 3; j++) { const d = Math.round(by[j] * k * 1e7) / 1e7; x[i][j] += d; this.o[i][j] += d; } };
     mv(m, C, L * (1 - share)); vmul(A, C, L); vmad(A, A, D, l2); mv(z, A, 1 - share); if (!arm) mv(P.TL + s, A, 1 - share);
     if (share > 0 && this.slack) E[1] = 0; /* he rolls over it; it does not wheel him round on the canvas */
