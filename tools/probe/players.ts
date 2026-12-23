@@ -16,17 +16,30 @@ export const HANDS: Record<string, Hand> = {
   slow: { delay: 24, rest: [55, 170], err: 0.16, cover: 0.15, home: 0.15, breath: 0.25 },
   quick: { delay: 18, rest: [20, 85], err: 0.09, cover: 0.45, home: 0.5, breath: 0.4 },
   good: { delay: 14, rest: [15, 65], err: 0.045, cover: 0.75, home: 0.9, breath: 0.55 },
+  /** The man on the sofa: average reactions, average distance, sometimes remembers to cover. */
+  normal: { delay: 21, rest: [35, 130], err: 0.12, cover: 0.3, home: 0.35, breath: 0.33 },
   expert: { delay: 13, rest: [25, 90], err: 0.03, cover: 0.85, home: 1, breath: 0.6, school: true },
 };
 type R = () => number;
 const rng = (seed: number): R => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const any = <T>(r: R, l: readonly T[]): T => l[Math.floor(r() * l.length)];
 
-/** What somebody who mixes throws: every height, both hands, both legs, one to three at a time. */
-const MIX: readonly Beat[][] = [[S.Jab], [S.Jab, S.Cross], [S.Cross], [S.RearLowKick], [S.CalfKick], [S.LeadLowKick], [S.LeadHook], [S.Jab, S.BodyCross], [S.LeadBodyHook, S.LeadHook], [S.Overhand], [S.RearBodyKick], [S.Jab, S.RearLowKick], [S.RearHeadKick], [S.LeadTeep], [S.Jab, S.Cross, S.LeadHook], [S.RearTeep], [S.Jab, S.LeadBodyKick], [S.LeadHook, S.RearUppercut], [Entry.Double], [S.Jab, Entry.Double], [S.RearHook], [S.LeadHeadKick]];
+/** Anything at all, in any order: variety without a thought behind it. */
+const ANY: readonly Beat[][] = [[S.Jab], [S.Jab, S.Cross], [S.Cross], [S.RearLowKick], [S.CalfKick], [S.LeadLowKick], [S.LeadHook], [S.Jab, S.BodyCross], [S.LeadBodyHook, S.LeadHook], [S.Overhand], [S.RearBodyKick], [S.Jab, S.RearLowKick], [S.RearHeadKick], [S.LeadTeep], [S.Jab, S.Cross, S.LeadHook], [S.RearTeep], [S.Jab, S.LeadBodyKick], [S.LeadHook, S.RearUppercut], [Entry.Double], [S.Jab, Entry.Double], [S.RearHook], [S.LeadHeadKick]];
+/** What somebody who mixes throws: big things behind small ones, every height, both hands and both legs, sorted by where they end. */
+const UP: readonly Beat[][] = [[S.Jab, S.Cross], [S.Jab, S.Cross, S.LeadHook], [S.Jab, S.Overhand], [S.LeadBodyHook, S.LeadHook], [S.BodyCross, S.LeadHook], [S.Jab, S.Jab, S.Cross], [S.Jab, S.RearHeadKick], [S.Cross, S.LeadHook]];
+const MIDDLE: readonly Beat[][] = [[S.Jab, S.BodyCross], [S.Jab, S.Cross, S.LeadBodyHook], [S.LeadHook, S.RearBodyHook], [S.RearBodyKick], [S.Jab, S.RearBodyKick], [S.LeadHook, S.RearUppercut]];
+const DOWN: readonly Beat[][] = [[S.Jab, S.RearLowKick], [S.CalfKick], [S.Jab, S.Cross, S.RearLowKick], [S.LeadHook, S.RearLowKick], [S.Cross, S.LeadLowKick], [S.RearLowKick], [S.Jab, Entry.Double]];
+/** Looks where the hands are, goes somewhere else, and not where he went the last two times. */
+const sensible = (r: R, s: MatchState, me: number, last: string[]): readonly Beat[] => {
+  const g = s.fighters[1 - me].guard, w = g === 1 ? [0.22, 0.4, 0.38] : g === 2 ? [0.6, 0.08, 0.32] : [0.45, 0.25, 0.3]; let c: readonly Beat[] = UP[0];
+  for (let n = 0; n < 6; n++) { const q = r(); c = any(r, q < w[0] ? UP : q < w[0] + w[1] ? MIDDLE : DOWN); if (!last.includes(String(c))) break; }
+  last.push(String(c)); if (last.length > 2) last.shift(); return c;
+};
+
 export interface Habit {
   /** The next thing to throw. */
-  next: (r: R, s: MatchState) => readonly Beat[];
+  next: (r: R, s: MatchState, me: number, last: string[]) => readonly Beat[];
   /** Counts as the habit in the report. Default: everything he throws. */
   is?: (id: Beat) => boolean;
   walk?: boolean; circle?: number; shell?: boolean;
@@ -40,13 +53,15 @@ export const HABITS: Record<string, Habit> = {
   forward: { next: (r) => any(r, [[S.LeadHook, S.RearHook], [S.Cross, S.LeadHook], [S.LeadBodyHook, S.LeadHook], [S.Jab, S.Cross]]), walk: true },
   circler: { next: (r) => any(r, [[S.Jab], [S.Jab, S.Cross], [S.Cross]]), circle: 1 },
   shell: { next: (r) => any(r, [[S.Cross], [S.Cross, S.LeadHook], [S.RearUppercut]]), shell: true },
-  opening: { next: (r, s) => (round(s) < 480 ? [S.Overhand, S.LeadHook] : any(r, MIX)) },
+  opening: { next: (r, s) => (round(s) < 480 ? [S.Overhand, S.LeadHook] : any(r, ANY)) },
   /** Six times out of ten the low kick, else anything. */
-  favourite: { next: (r) => (r() < 0.6 ? [S.RearLowKick] : any(r, MIX)), is: (b) => b === S.RearLowKick },
-  mixer: { next: (r) => any(r, MIX) },
-  /** One habit for two minutes, then another. */
-  switcher: { next: (_r, s) => (s.round === 1 ? [S.RearLowKick] : [S.Overhand]) },
-  /** Shows the low kick until it is expected, then throws something else off the same leg or behind the feint. */
+  favourite: { next: (r) => (r() < 0.6 ? [S.RearLowKick] : any(r, ANY)), is: (b) => b === S.RearLowKick },
+  mixer: { next: sensible }, random: { next: (r) => any(r, ANY) },
+  /** Three things he likes, and something else one time in three. */
+  normal: { next: (r, s, me, last) => (r() < 0.65 ? any(r, [[S.Jab, S.Cross], [S.RearLowKick], [S.LeadHook]]) : sensible(r, s, me, last)) },
+  /** The one-two until half time, then low kicks; and the other way round. `lowKick` and `oneTwo` at the same minute are what to compare with. */
+  halfLow: { next: (_r, s) => (s.round === 1 || (s.round === 2 && s.clock > s.rules.roundTicks / 2) ? [S.Jab, S.Cross] : [S.RearLowKick]) },
+  halfTwo: { next: (_r, s) => (s.round === 1 || (s.round === 2 && s.clock > s.rules.roundTicks / 2) ? [S.RearLowKick] : [S.Jab, S.Cross]) },
   bodyKick: only([S.RearBodyKick]), bodyCross: only([S.BodyCross]), bodyHook: only([S.LeadBodyHook]),
   switchUp: { next: (r, s) => (Math.floor(round(s) / 1200) % 3 < 2 ? [S.RearLowKick] : any(r, [[S.RearHeadKick], [S.Overhand], [S.Cross, S.LeadHook]])) },
   setter: { next: (r) => (r() < 0.4 ? [S.RearLowKick] : any(r, [[S.RearHeadKick], [S.Cross, S.LeadHook], [S.Jab, S.Overhand], [Entry.Double]])) },
@@ -55,7 +70,7 @@ export const LEFT_ALONE = { b: 0, mx: 0, mz: 0 } as const;
 
 export function person(h: Habit, hand: Hand, seed: number): Player {
   const r = rng(seed), past: { kind: number; strike: number; t: number; phase: number; mode: number }[] = [], c = (v: number): number => Math.max(-127, Math.min(127, Math.round(v)));
-  let plan: Beat[] = [], since = 0, rest = 60, want = 1.75, side = 0, feet = 0, cover = 0, lift = 0, down = 0, noise = 0, tap = 0, /** ticks a press can still turn into a strike */ out4 = 0, was = 0, answered = -1;
+  const last: string[] = []; let plan: Beat[] = [], since = 0, rest = 60, want = 1.75, side = 0, feet = 0, cover = 0, lift = 0, down = 0, noise = 0, tap = 0, /** ticks a press can still turn into a strike */ out4 = 0, was = 0, answered = -1;
   return (s, me) => {
     const f = s.fighters[me], o = s.fighters[1 - me], a = f.action, d = Math.hypot(o.x - f.x, o.z - f.z), def = ROSTER[f.def], out: InputFrame = { b: 0, mx: 0, mz: 0 };
     past.push({ kind: o.action.kind, strike: o.action.strike, t: o.action.t, phase: o.action.phase, mode: o.mode }); if (past.length > 40) past.shift();
@@ -69,7 +84,7 @@ export function person(h: Habit, hand: Hand, seed: number): Player {
     // --- covers when he has seen it coming, as often as he does
     if (seen.kind === ActionKind.Strike && seen.phase === Phase.Startup && d < 1.8 && answered !== s.tick - seen.t) { if (Math.abs(answered - (s.tick - seen.t)) > 3 && r() < hand.cover) { cover = 26; const z = STRIKES[seen.strike].zone; down = hand.school && z === 1 ? 1 : 0; if (hand.school && z === 2) { cover = 0; lift = Math.max(1, o.action.startup - seen.t - hand.delay - 12); } } answered = s.tick - seen.t; }
     if (cover > 0) cover--; if (lift > 0 && --lift === 0 && a.kind === ActionKind.None) return { b: Btn.Guard | Btn.LeadKick, mx: 0, mz: 0 };
-    if (!plan.length && --rest <= 0 && f.stamina > Math.min(hand.breath, f.staminaMax * 0.8)) { plan = h.next(r, s).slice(); since = 0; }
+    if (!plan.length && --rest <= 0 && f.stamina > Math.min(hand.breath, f.staminaMax * 0.8)) { plan = h.next(r, s, me, last).slice(); since = 0; }
     const guard = h.shell && !plan.length ? Btn.Guard : cover > 0 && !(a.kind === ActionKind.Strike && a.phase !== Phase.Recovery) ? Btn.Guard | (down ? Btn.Body : 0) : hand.school && !plan.length && d < 1.6 ? Btn.Guard : 0;
     if (plan.length) {
       const b = plan[0], leg = !isEntry(b) && isLegStrike(STRIKES[b]), k = isEntry(b) ? 1 : rangeScale(def, leg), sc = d / k, q = isEntry(b) ? 1.4 : STRIKES[b].bestRange + STRIKES[b].step * 0.6 + noise;

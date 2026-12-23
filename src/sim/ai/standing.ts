@@ -30,6 +30,8 @@ export class Standing {
   private guessWait = 60; private patience = 50; private turned = -1; private ready = false;
   /** The other man's reach against the average, as anybody can see it. */
   private readonly his: FighterDef; private readonly hisArm: number; private readonly hisLeg: number;
+  /** 0..1 how well a shot, and a tie-up, should go for him against this man. */
+  private readonly shoots: number; private readonly holds: number;
   /** How much this fighter wants to stay out of the other one's hands, 0..1. */
   private wary = 0;
   private want = 1.6; private circle = 1; private feetT = 0; /** ticks left of standing set, or (negative) of moving */ private set = 0; private bob = 0; private cover = 0;
@@ -39,7 +41,8 @@ export class Standing {
   private crowd = 0;
 
   constructor(private readonly who: 0 | 1, def: number, his: number, private readonly k: Skill, private readonly dice: Dice, private readonly opp: Opponent) {
-    this.def = ROSTER[def]; this.his = ROSTER[his]; this.hisArm = rangeScale(this.his, false); this.hisLeg = rangeScale(this.his, true); this.armS = rangeScale(this.def, false); this.legS = rangeScale(this.def, true);
+    this.def = ROSTER[def]; this.his = ROSTER[his]; this.hisArm = rangeScale(this.his, false); this.hisLeg = rangeScale(this.his, true);
+    const a = this.def.attr, b = this.his.attr; this.shoots = clamp01((a.takedowns - 40) / 30) * clamp01(0.55 + (a.takedowns - b.takedownDefense) * 0.02); this.holds = clamp01(0.4 + (a.clinch + 0.4 * a.strength - b.clinch - 0.4 * b.strength) * 0.025); this.armS = rangeScale(this.def, false); this.legS = rangeScale(this.def, true);
     this.combos = repertoire(this.def, k.combo);
   }
   /** Ticks before he looks to grab again. Everyone needs a moment after a scramble, and so does the other man. */
@@ -90,6 +93,7 @@ export class Standing {
     if (wary > 0.15 && dist < 1.4 * Math.max(1, this.hisArm) && !seen.hurt) {
       const l = dist || 1, closing = -((seen.vx - me.vx) * (o.x - me.x) + (seen.vz - me.vz) * (o.z - me.z)) / l;
       if (closing > 0.5 && me.action.kind === ActionKind.None) {
+        if (dist < 1.3 && dice.chance(0.07 * this.grab())) return this.seize(out);
         if (dice.chance(0.045 * (0.5 + this.k.punish) * air * air)) { this.begin(this.choose(s, INTERCEPT, dist), now); return this.press(s, seen, dist, out); }
         if (this.wary >= wary) { out.mx = -127; out.mz = this.roomSide(s) * 127; if (me.stamina > 0.5 && dice.chance(0.05 * wary)) out.b = Btn.Burst; return out; }
         // He is coming to hit, not to hold: hands up and off to the side. Straight back only ends at the fence.
@@ -99,6 +103,7 @@ export class Standing {
     // --- smothered, or with the fence behind him: waiting for a better moment is how he loses the round
     const cornered = fenceDistance(me.x, me.z).dist < 0.95 && dist < 1.5, close = dist < (me.stamina < 0.35 ? 1.2 : 0.92) * this.armS; this.crowd = close ? Math.min(400, this.crowd + 1) : Math.max(0, this.crowd - 0.5);
     const smothered = close && this.crowd > 80 - 60 * clamp01(this.opp.pressing * 1.4 - 0.2) * this.k.learn; // a man who lives there is met there
+    if (close && me.action.kind === ActionKind.None && me.stamina > 0.15 && dice.chance(0.02 * this.grab())) return this.seize(out);
     if (cornered && me.action.kind === ActionKind.None && me.stamina > 0.4 && dice.chance(0.02 * this.k.punish)) { out.b = Btn.Burst; out.mx = 0; out.mz = this.roomSide(s) * 127; return out; }
     // Blown and crowded: tie him up or get out of there. Trading like this is what he wants.
     if (smothered && me.stamina < 0.4 && me.action.kind === ActionKind.None && !this.easy) {
@@ -261,7 +266,21 @@ export class Standing {
     const skill = (d.zone === Zone.Legs ? at.footwork : Math.max(at.headMovement, at.blocking)) * 0.01, left = o.lands - now;
     let p = k.defend * (0.36 + 0.52 * skill) * (1 - 0.35 * fatigueOf(me)); p += (k.best - p) * known;
     if (left < 2) p *= 0.15 + 0.5 * known; // already on its way: only luck helps now
-    if (dice.chance(p)) this.react = this.meet(s, take, o.lands, known, false);
+    if (!dice.chance(p)) return;
+    this.react = this.meet(s, take, o.lands, known, false);
+  }
+  /**
+   * Somebody who walks in swinging, or keeps coming back to the ribs, is not to be boxed with all night: his arms are busy and his hips are close.
+   * 0..1 how good an idea it is to get hold of him, for men who are better at that than he is.
+   */
+  private grab(): number {
+    if (this.entryWait > 0) return 0; const o = this.opp, l = this.k.learn, sure = Math.max(clamp01(o.pressing * 1.6 - 0.25) * l, 0.8 * o.height(Kind.BodyPunch));
+    return sure * Math.max(this.shoots, this.holds);
+  }
+  /** Under his arms or round them. */
+  private seize(out: InputFrame): InputFrame {
+    const shot = this.dice.chance(this.shoots * this.shoots / (this.shoots * this.shoots + this.holds * this.holds + 0.001)); this.entryWait = this.dice.range(200, 420); this.drop();
+    out.b = shot ? Btn.Grapple | Btn.Body : Btn.Grapple; out.mx = shot ? 127 : 40; out.mz = 0; return out;
   }
   private meet(s: MatchState, kind: Kind, lands: number, known: number, guess: boolean): Reaction | null {
     const me = s.fighters[this.who], r = answer(kind, this.def, s.tick, Math.round(lands), known, this.k.timing, fenceDistance(me.x, me.z).dist, this.roomSide(s), this.dice);
@@ -271,7 +290,8 @@ export class Standing {
   private myTurn(s: MatchState, dist: number): boolean {
     const o = this.opp, me = s.fighters[this.who]; if (this.turned === o.began || !o.over || s.tick < o.lands || this.react || this.then || this.plan.length || dist > 1.65 * this.armS) return false;
     if (me.action.kind !== ActionKind.None && me.action.kind !== ActionKind.Parry) return false;
-    this.turned = o.began; if (!this.dice.chance(0.75 * this.k.punish * this.air)) return false;
+    this.turned = o.began; if (this.dice.chance(0.35 * this.grab())) { this.begin([this.dice.chance(this.shoots / (this.shoots + this.holds + 0.01)) ? Entry.Double : Entry.TieUp], s.tick); this.entryWait = 200; return true; }
+    if (!this.dice.chance(0.75 * this.k.punish * this.air)) return false;
     this.begin(this.choose(s, REPLY[o.lastKind], dist), s.tick); return true;
   }
   /** Nothing has started yet, but he knows this man by now: be ready, guess, or get there first. */

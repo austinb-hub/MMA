@@ -11,8 +11,10 @@ import { StrikeId } from '../../src/shared/ids';
 import { Way, type HabitJob, type HabitReport, type Try } from './habitsJob';
 const a = process.argv.slice(2), opt = (n: string, d: string): string => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1]; };
 const N = +opt('n', '8'), seed0 = +opt('seed', '1'), only = opt('only', ''), names = only ? only.split(',') : [...Object.keys(HABITS), ...Object.keys(DRILLS)], levels = opt('level', '2').split(',').map(Number), hands = opt('hand', 'quick').split(',');
-const all = fightersIn(0).concat(fightersIn(1)), jobs: HabitJob[] = [];
-for (const hand of hands) for (const level of levels) for (const habit of names) for (let k = 0; k < N; k++) { const me = all[(k * 5) % 8], pals = fightersIn(me < 4 ? 0 : 1).filter((x) => x !== me); jobs.push({ habit, hand, level, me, cpu: pals[(k + Math.floor(k / 8)) % 3], seed: seed0 * 1000 + k * 37 + 11, secs: +opt('secs', '120'), rounds: +opt('rounds', '3') }); }
+/** Every pairing in every class, in an order that is balanced early. */
+const PAIRS = [0, 1].flatMap((w) => fightersIn(w).flatMap((x) => fightersIn(w).filter((y) => y !== x).map((y) => [x, y] as const)));
+const jobs: HabitJob[] = [];
+for (const hand of hands) for (const level of levels) for (const habit of names) for (let k = 0; k < N; k++) { const [me, cpu] = PAIRS[(k * 7) % PAIRS.length]; jobs.push({ habit, hand, level, me, cpu, seed: seed0 * 1000 + k * 37 + 11, secs: +opt('secs', '120'), rounds: +opt('rounds', '3') }); }
 const out = await runBundled<HabitJob, HabitReport>('tools/probe/habitsJob.ts', jobs);
 const pc = (x: number, n: number): string => (n ? `${Math.round((100 * x) / n)}` : '-').padStart(3), cnt = (l: Try[], ...w: Way[]): number => l.filter((t) => w.includes(t.way)).length;
 const say = (l: Try[]): string => `${pc(cnt(l, Way.Clean, Way.Partial, Way.Taken), l.length)} ${pc(cnt(l, Way.Checked, Way.Parried, Way.Caught, Way.Slipped, Way.Blocked, Way.Stuffed), l.length)} ${pc(cnt(l, Way.Short), l.length)} ${pc(l.filter((t) => t.hit).length, l.length)}`;
