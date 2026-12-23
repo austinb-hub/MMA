@@ -28,6 +28,7 @@ const RAD = [0.12, 0.12, 0.125, 0.09, 0.095, 0.07, 0.07, 0.048, 0.048, 0.055, 0.
 /** Bones and the share of the chest's turn (rest: the hips') each of them takes. */
 const SPINE: [string, number][] = [['spine1', 0.3], ['spine2', 0.55], ['spine3', 0.8], ['chest', 1], ['upper', 1]];
 const H = 1 / 120;
+/** How much of what happens to a shoulder its elbow and hand go along with. */ const CARRIED = 0.9; const REL = v3(), RELV = v3();
 const A = v3(), B = v3(), C = v3(), X = v3(), Y = v3(), Z = v3(), QA = q4(), QB = q4(), QP = q4(), QC = q4(), QH = q4(), QI = q4(), QI0 = q4(), QS = q4(), QN = q4();
 
 /** A blow as the body feels it. */
@@ -81,9 +82,9 @@ export class Live {
   half(foe: Live | null, caps: CapsuleSet | null): void {
     const soft = 1 - 0.5 * this.slack - 0.28 * this.limp, arms = 1 - 0.58 * this.slack - 0.3 * this.limp;
     for (let i = 0; i < M.N; i++) {
-      const d = this.d[i], v = this.v[i], tone = Math.max(0.2, i >= M.EL ? arms : i >= M.SP ? soft : 0.5 + 0.5 * soft), w = PULL[i] * tone * (d[0] * v[0] + d[1] * v[1] + d[2] * v[2] < 0 ? SLOW : QUICK[i]), c = 2 * DAMP[i] * w; for (let k = 0; k < 3; k++) v[k] += (-w * w * d[k] - c * v[k]) * H;
+      const v = this.v[i], sh = i >= M.EL ? M.SL + ((i - M.EL) & 1) : -1, by = sh < 0 ? 0 : CARRIED * (1 - this.busy[(i - M.EL) & 1]); vcopy(REL, this.d[i]); vcopy(RELV, v); if (by > 0) { vmad(REL, REL, this.d[sh], -by); vmad(RELV, RELV, this.v[sh], -by); } /* arms hang from shoulders: when those are knocked back the guard goes with them, or he would stand there with his hands stretched out */ const d = REL, tone = Math.max(0.2, i >= M.EL ? arms : i >= M.SP ? soft : 0.5 + 0.5 * soft), w = PULL[i] * tone * (d[0] * RELV[0] + d[1] * RELV[1] + d[2] * RELV[2] < 0 ? SLOW : QUICK[i]), c = 2 * DAMP[i] * w; for (let k = 0; k < 3; k++) v[k] += (-w * w * d[k] - c * RELV[k]) * H;
       if (i >= M.EL) v[1] -= 9.81 * (1 - tone) * 0.8 * H; // tired or stunned arms are held up by less
-      vmad(d, d, v, H); vcopy(this.was[i], d); vadd(this.x[i], this.T[i], d);
+      const e = this.d[i]; vmad(e, e, v, H); vcopy(this.was[i], e); vadd(this.x[i], this.T[i], e);
     }
     const x = this.x, k = this.rig.k;
     for (let it = 0; it < 5; it++) {
