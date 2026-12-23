@@ -24,6 +24,7 @@ import type { FighterAssets } from './assets';
 import { environment } from './arena';
 import { FighterMesh, strandTexture } from './fighterMesh';
 import { type Kitbag, buildOwn, loadGrown, loadKitbag, pictures, wardrobe } from './own';
+import { typeface } from './ownCloth';
 import { type Paint, paintMan } from './ownPaint';
 import { LEVELS, makeGL } from './renderer';
 
@@ -68,7 +69,7 @@ class Studio implements StudioView {
     try { while (this.want && !this.dead) { const s = this.want; this.want = null; await this.take(s); await new Promise((ok) => setTimeout(ok, 0)); } } catch (e) { if (!this.dead) this.fail(e); } finally { this.busy = false; }
   }
   private async take(s: CustomSpec): Promise<void> {
-    this.bag ??= await loadKitbag(); const b = this.bag, g = await loadGrown(s, b.index); if (this.dead) return; const old = this.has, diff = old ? (Object.keys(s) as (keyof CustomSpec)[]).filter((k) => s[k] !== old[k]) : null; if (diff && !diff.length) return;
+    this.bag ??= await loadKitbag(); const b = this.bag, [g] = await Promise.all([loadGrown(s, b.index), typeface(s)]); if (this.dead) return; const old = this.has, diff = old ? (Object.keys(s) as (keyof CustomSpec)[]).filter((k) => s[k] !== old[k]) : null; if (diff && !diff.length) return;
     const def = buildDef(s); putFighter(DRAFT, def); this.has = s;
     if (!this.paint) this.paint = paintMan(this.gl, b, s, g, this.o.quality === 'lite' ? 1024 : 2048); else { if (diff!.some((k) => ON_SKIN.has(k as Field))) this.paint.skin(s, g); if (diff!.some((k) => ON_CLOTH.has(k))) this.paint.cloth(s); }
     if (!diff || diff.some(isShape) || diff.includes('eyes')) {

@@ -10,8 +10,9 @@ import * as THREE from 'three';
 import { decodeCustom, type CustomSpec } from '../../shared/custom';
 import { EYES } from '../../shared/customBuild';
 import { NORMAL_M, ShapeKit, type ShapeHead, type Shaped } from '../body/shape';
-import { type FighterAssets, type Parts, type Shared, assemble, bin, json, loadShared, raw, texture } from './assets';
+import { type FighterAssets, type Parts, type Shared, assemble, bin, insideLegs, json, loadShared, raw, texture } from './assets';
 import { type Paint, paintMan } from './ownPaint';
+import { typeface } from './ownCloth';
 import { gunzip } from './unpack';
 
 type Slice = [kind: 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'f32', at: number, n: number];
@@ -45,7 +46,16 @@ export function sew(name: string, part: Part, b: ArrayBuffer, shape: ShapeKit, b
     best.sort((a, c) => a[0] - c[0]); let sum = 0; for (let j = 0; j < k; j++) { const [d, p] = best[Math.min(j, best.length - 1)] ?? [1, 0], w = j < best.length ? 1 / (d + soft) ** 2 : 0; near[i * k + j] = p; share[i * k + j] = w; sum += w; } for (let j = 0; j < k; j++) share[i * k + j] /= sum || 1;
   }
   const nb = shape.normals(base), off = new Float32Array(n), hold = loose ? 0.45 : name === 'mouth' || name.startsWith('bun') ? 0 : 1; for (let i = 0; i < n; i++) { const p = near[i * k] * 3; off[i] = (v[i * 3] - base[p]) * nb[p] + (v[i * 3 + 1] - base[p + 1]) * nb[p + 1] + (v[i * 3 + 2] - base[p + 2]) * nb[p + 2]; }
-  return { off, hold, v, uv: Float32Array.from(cut<Uint16Array>(b, part.uv), (x) => x / 32768), bi: cut(b, part.bi), bw: cut(b, part.bw), mat: cut(b, part.mat), tri: cut(b, part.tri), skip: part.skip ? cut(b, part.skip) : null, near, share, k, part };
+  return unwrap({ off, hold, v, uv: Float32Array.from(cut<Uint16Array>(b, part.uv), (x) => x / 32768), bi: cut(b, part.bi), bw: cut(b, part.bw), mat: cut(b, part.mat), tri: cut(b, part.tri), skip: part.skip ? cut(b, part.skip) : null, near, share, k, part });
+}
+/** The print goes once round him, and the last column of the front panel lies just left of where it begins: in the file, a number that went round below zero. Those faces get points of their own on the copy that hangs over the right edge of the print (`drawCloth`). */
+function unwrap(g: Garment): Garment {
+  const ONCE = 640 / 1024, low = (p: number): boolean => g.uv[p * 2] > 1.5, tri = g.tri.slice(), from: number[] = [], to = new Map<number, number>(), n = g.v.length / 3;
+  for (let t = 0; t < tri.length; t += 3) if (low(tri[t]) || low(tri[t + 1]) || low(tri[t + 2])) for (let c = 0; c < 3; c++) { const p = g.tri[t + c]; let q = to.get(p); if (q === undefined) { q = n + from.length; to.set(p, q); from.push(p); } tri[t + c] = q; }
+  insideLegs(g.v, g.uv, g.tri);
+  if (!from.length) return g; const more = <T extends Float32Array | Uint8Array | Uint16Array>(a: T, k: number): T => { const o = new (a.constructor as new (n: number) => T)(a.length + from.length * k); o.set(a); from.forEach((p, i) => { for (let c = 0; c < k; c++) o[a.length + i * k + c] = a[p * k + c]; }); return o; };
+  const uv = more(g.uv, 2); for (let i = 0; i < from.length; i++) uv[(n + i) * 2] += low(from[i]) ? ONCE - 2 : ONCE;
+  return { ...g, tri, uv, v: more(g.v, 3), bi: more(g.bi, 4), bw: more(g.bw, 4), mat: more(g.mat, 4), near: more(g.near, g.k), share: more(g.share, g.k), off: more(g.off, 1) };
 }
 /** The garment on this man: moved with a blur of the skin beneath it, then lifted off that skin again wherever the blur has let it sink in. What is meant to fit like a skin keeps its distance exactly. */
 export function wear(g: Garment, b: Kitbag, m: Shaped, k: number): Float32Array {
@@ -111,6 +121,6 @@ export function loadOwn(code: string): Promise<FighterAssets> {
   const p = loadKitbag().then(async (b) => buildOwn(b, s, await loadGrown(s, b.index), code)); if (cache.size > 7) cache.delete(cache.keys().next().value!); cache.set(code, p); p.catch(() => cache.delete(code)); return p;
 }
 /** His pictures, painted by this card. They belong to the mesh that gets them and go when it goes. */
-export async function dress(gl: THREE.WebGLRenderer, a: FighterAssets): Promise<FighterAssets> { const s = a.spec!, b = await loadKitbag(), p = paintMan(gl, b, s, await loadGrown(s, b.index)); return { ...a, ...pictures(p), release: () => p.dispose() }; }
+export async function dress(gl: THREE.WebGLRenderer, a: FighterAssets): Promise<FighterAssets> { const s = a.spec!, [b] = await Promise.all([loadKitbag(), typeface(s)]), p = paintMan(gl, b, s, await loadGrown(s, b.index)); return { ...a, ...pictures(p), release: () => p.dispose() }; }
 export const pictures = (p: Paint): Pick<FighterAssets, 'albedo' | 'masks' | 'relief' | 'kitMap'> => ({ albedo: p.albedo, masks: p.masks, relief: p.relief, kitMap: p.kitMap });
 

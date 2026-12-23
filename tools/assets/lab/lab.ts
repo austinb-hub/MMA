@@ -9,6 +9,10 @@ import { presetOf } from '../../../src/data/presets';
 import { putFighter } from '../../../src/data/registry';
 import { freshSpec } from '../../../src/shared/custom';
 import { buildDef, readCustom } from '../../../src/shared/customBuild';
+import { loadFighter } from '../../../src/render/gfx/assets';
+import { loadGrown, loadKitbag } from '../../../src/render/gfx/own';
+import { typeface } from '../../../src/render/gfx/ownCloth';
+import { paintMan } from '../../../src/render/gfx/ownPaint';
 import type { FighterDef } from '../../../src/shared/fighter';
 import { cloneState } from '../../../src/shared/stateCodec';
 import { Btn, type InputFrame } from '../../../src/shared/input';
@@ -92,6 +96,17 @@ const lab = {
   blood(v: number): void { (mr as any).setBlood(v); },
   /** Both men settled in a grappling position. */
   hold(pos: number, top: 0 | 1, side: 0 | 1): void { const g = s!.grapple; Object.assign(g, { pos, top, side, t: 90, x: 0, z: 0, yaw: 0, move: 0, to: 0, mt: 0, mdur: 0, control: 0.6, pressure: 0.5, posture: 0 }); s!.fighters.forEach((f, i) => { f.mode = 1; f.x = 0; f.z = i === top ? 0.1 : -0.1; f.yaw = i === top ? 0 : Math.PI; }); prev = cloneState(s!); lab.settle(24); },
+  /**
+   * The sheet of one of the eight's kit with his shorts printed by the creator's own painter (tools/assets/prints.mjs): RGBA, colour and height, 2048 by 1024.
+   */
+  async print(i: number): Promise<string> {
+    const a = await loadFighter(ROSTER[i].id), bag = await loadKitbag(), spec = { ...presetOf(i) }, part = `shorts${spec.shorts}`, uv = a.kit.attributes.uv.array as Float32Array, all = a.kit.index!.array, tri: number[] = []; let hem = 0;
+    for (let t = 0; t < all.length; t += 3) { const u = [0, 1, 2].map((c) => uv[all[t + c] * 2]); if (Math.max(...u) < 0.656) { tri.push(all[t], all[t + 1], all[t + 2]); for (let c = 0; c < 3; c++) hem = Math.max(hem, uv[all[t + c] * 2 + 1] * 512); } }
+    const mine = { ...bag, garments: new Map(bag.garments).set(part, { ...bag.garments.get(part)!, v: a.kit.attributes.position.array as Float32Array, uv, tri: Uint16Array.from(tri) }), index: { ...bag.index, kit: { ...bag.index.kit, parts: { ...bag.index.kit.parts, [part]: { ...bag.index.kit.parts[part], hem } } } } };
+    const gl = new THREE.WebGLRenderer(); await typeface(spec); const p = paintMan(gl, mine, spec, await loadGrown(spec, bag.index)), W = 2048, H = 1024, px = new Uint8Array(W * H * 4), g = gl.getContext() as WebGL2RenderingContext, f = g.createFramebuffer();
+    g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, (gl.properties.get(p.kitMap) as any).__webglTexture, 0); g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, px); p.dispose(); gl.dispose(); gl.forceContextLoss();
+    let o = ''; for (let k = 0; k < px.length; k += 32768) o += String.fromCharCode(...px.subarray(k, k + 32768)); return btoa(o);
+  },
   /** World position of a joint; hide a part of fighter 0 ('body', 'kit' or '' for none); shadows off. For finding out what a picture is made of. */
   spot(i: number, bone: string): number[] { const q = mr!.debug.anim.f[i].pose; return [...q.P[q.rig.id[bone]]] as number[]; }, hide(part: string): void { const m = (mr as any).meshes[0], c = m.group.children; c.forEach((o: THREE.Object3D, k: number) => { o.visible = !(part === 'body' && k === 0) && !(part === 'kit' && k === 1); }); }, noshadow(off: boolean): void { for (const m of (mr as any).meshes) m.group.traverse((o: any) => { o.receiveShadow = !off; if (o.material) o.material.needsUpdate = true; }); },
   /** Ticks with neutral input and the app's camera cuts, nothing drawn. */
