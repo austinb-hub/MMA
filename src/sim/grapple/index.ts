@@ -11,7 +11,7 @@ import { DT } from '../../shared/constants';
 import { PI, approach, clamp, clamp01, dcos, dsin, wrapAngle, yawTo } from '../../shared/math';
 import { rand } from '../../shared/rng';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
-import { StrikeOutcome, clearAction, fatigueOf, knockDown, stepCondition } from '../combat/condition';
+import { StrikeOutcome, clearAction, fatigueOf, knockDown, spendStamina, stepCondition } from '../combat/condition';
 import { massOf, push as shove } from '../combat/weight';
 import { STRIKES } from '../combat/strikes';
 import { fenceDistance } from '../cage';
@@ -67,14 +67,14 @@ export function tryEnterGrapple(s: MatchState, who: number, entry: GrappleEntry,
   const face = Math.abs(wrapAngle(yawTo(b.x, b.z, a.x, a.z) - b.yaw)); // how far off their centre line the entry comes
   let setup = 0;
   if (entry !== 'knockdownFollow' && entry !== 'caughtKick') {
-    setup += exposed(b) * 0.9 + clamp(speed * 0.12, -0.14, 0.2) + clamp(face * 0.35, 0, 0.35);
-    if (b.react.t < 24 && b.react.mag > 0.15) setup += 0.24;          // behind a punch that landed
+    setup += exposed(b) * 1.3 + clamp(speed * 0.12, -0.14, 0.2) + clamp(face * 0.35, 0, 0.35);
+    if (b.react.t < 24 && b.react.mag > 0.15) setup += 0.34;          // behind a punch that landed
     if (a.action.combo > 1 || a.stats.landed > 0 && a.action.kind === ActionKind.Strike) setup += 0.08;
     if (b.guard === Guard.High) setup += 0.12;                        // hands up, hips open
     if (b.guard === Guard.Low) setup -= 0.1;
     if (b.action.kind === ActionKind.Sprawl) setup -= 0.35;
     if (b.headMove !== 0) setup += 0.06;
-    if (entry === 'shootDouble' || entry === 'shootSingle') setup -= Math.max(0, dist - 1.25) * 0.75; // telegraphed from the outside
+    if (entry === 'shootDouble' || entry === 'shootSingle') setup -= 0.06 + Math.max(0, dist - 1.2) * 0.9; // telegraphed from the outside
   }
   let pos: P, move: M, to: P;
   switch (entry) {
@@ -148,10 +148,11 @@ export function stepGrapple(s: MatchState, inputs: readonly [InputFrame, InputFr
   g.clinchT = p.standing ? g.clinchT + 1 : 0;
   for (let i = 0; i < 2; i++) {
     const top = g.top === i, moving = g.move !== M.None || g.sub.id !== Sub.None || s.fighters[i].action.kind !== 0;
-    // Being underneath is tiring, and heavier people are heavier.
-    // On the canvas nobody rests: carrying a man, or being a man who has to hold one down, eats most of what the lungs bring in.
-    const under = p.standing ? 0.2 : top || p.neutral ? 0.35 : 0.42 + 0.28 * g.pressure * WEIGHT_CLASSES[s.weightClass].weight * p.dominance;
-    stepCondition(s, i, moving ? (p.standing ? 0.6 : 0.82) : held(inputs[i], Btn.Guard) ? under + 0.06 : under);
+    if (p.standing) { stepCondition(s, i, moving ? 0.6 : held(inputs[i], Btn.Guard) ? 0.26 : 0.2); continue; }
+    // On the canvas nobody rests. Whoever is underneath carries the other man, the more the worse the place and the heavier he sits (half a minute
+    // under mount is a fifth of the tank, in guard half of that); the one on top holds him there. Techniques, frames and leaning in come on top.
+    const weight = top || p.neutral ? GT.riding : GT.pinned + GT.carrying * p.dominance * (0.55 + 0.75 * g.pressure) * WEIGHT_CLASSES[s.weightClass].weight;
+    spendStamina(s, i, weight * DT); stepCondition(s, i, 1);
   }
 }
 /** The fight is over or someone is out: hold the picture, let the bodies finish arriving. */

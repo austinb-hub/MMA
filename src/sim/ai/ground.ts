@@ -48,7 +48,7 @@ export class Ground {
 
   step(s: MatchState, seen: Sight): InputFrame {
     const g = s.grapple, u = g.sub, out: InputFrame = { b: 0, mx: 0, mz: 0 };
-    if (this.subWait > 0) this.subWait--;
+    if (this.subWait > 0) this.subWait = Math.max(0, this.subWait - 1 - 3 * seen.tired * this.k.grapple); // a man with nothing left is a neck waiting to be taken
     if (u.id === Sub.None && this.hadSub) { this.hadSub = false; this.subWait = Math.round(this.dice.range(6500, 14000) * (1.45 - 0.95 * this.def.style.subBias)); }
     if (u.id !== Sub.None) { this.hadSub = u.attacker === this.who; return u.attacker === this.who ? this.attack(s, seen, out) : this.escape(s, seen, out); }
     if (g.move !== Move.None) return g.mover === this.who ? { b: 0, mx: this.held.mx, mz: this.held.mz } : this.counter(s, seen, out);
@@ -117,7 +117,7 @@ export class Ground {
     // Good fighters rest where it is safe to rest, and hold a position while they get their breath.
     const breath = finish ? 0 : me.stamina < 0.18 ? 0.85 : me.stamina < 0.32 ? 0.6 : me.stamina < 0.45 ? 0.25 : 0;
     // Nobody gets his breath back underneath somebody.
-    if (here > -0.55 && this.dice.chance(breath * (0.4 + 0.6 * k.grapple) * (ground && !top ? 0.4 : 1))) return null;
+    if (here > -0.55 && this.dice.chance(breath * (0.4 + 0.6 * k.grapple) * (ground ? 0.4 : 1))) return null;
     // Underneath and flat: make space before trying anything clever.
     const pinned = ground && !top && here < -0.3;
     // The longer nothing happens the more anything looks better than this; and a pin that is being framed off is a pin to move on from.
@@ -142,7 +142,7 @@ export class Ground {
         if (this.subWait > 0 || (k.grapple > 0.4 && (m.chance < 0.4 - 0.2 * st.subBias || me.stamina < 0.3))) return 0;
         const v = (0.04 + 0.62 * st.subBias + 0.5 * Math.max(0, st.subBias - 0.5) + (a.submissions - 60) * 0.004) * (0.3 + m.chance) * (0.5 + 0.5 * k.grapple);
         // A choke from the back is why you took the back.
-        return Math.max(0, v * (isRear(g.pos) && m.id === Sub.RearNakedChoke ? 2.2 : this.taste[m.id] * again(1000 + m.id)) * (tired > 0.6 ? 0.6 : 1));
+        return Math.max(0, v * (1 + 0.8 * seen.tired * k.grapple) * (isRear(g.pos) && m.id === Sub.RearNakedChoke ? 2.2 : this.taste[m.id] * again(1000 + m.id)) * (tired > 0.6 ? 0.6 : 1));
       }
       const e = LEADS.get(`${g.pos}|${m.id}|${m.label}`); if (!e) return 0.02;
       // Space is what every escape is made of. Good fighters make some before they spend it.

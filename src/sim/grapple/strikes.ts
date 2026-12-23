@@ -59,7 +59,7 @@ export function startStrike(s: MatchState, who: number, id: S, power: number, em
   a.kind = ActionKind.Strike; a.strike = id; a.phase = Phase.Startup; a.t = 0; a.startup = tm.startup; a.active = tm.active; a.recovery = tm.recovery;
   a.power = power; a.zone = d.zone; a.resolved = -1; a.dir = 0; a.combo++;
   aim(s, who);
-  spendStamina(s, who, d.stamina * (0.75 + 0.5 * power));
+  spendStamina(s, who, d.stamina * (0.75 + 0.5 * power) * (s.grapple.top === who && !POSITIONS[s.grapple.pos].standing ? 0.65 : 1)); // downhill is easier
   f.stats.thrown++;
   emit({ type: 'strike', tick: s.tick, who, strike: id });
 }
