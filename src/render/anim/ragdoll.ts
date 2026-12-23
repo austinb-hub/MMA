@@ -125,7 +125,7 @@ export class Ragdoll {
     vsub(Y, x[P.HD], x[P.UP]); norm(Y); vcopy(A, Z); vmad(A, A, X, 0.45 * limp); perp(A, Y); qlook(g.headQ, A, Y);
     for (let s = 0; s < 2; s++) {
       const el = x[P.EL + s], w = x[P.WL + s], kn = x[P.KL + s], an = x[P.AL + s], to = x[P.TL + s]; vcopy(g.pos[s], w); vsub(A, w, x[P.SL + s]); norm(A); cross(g.pole[s], A, pole[s]); norm(g.pole[s]); g.d[lo(s) + L_QW] = 0;
-      vsub(A, w, el); norm(A); vmad(g.pos[s], g.pos[s], A, 0.07 * r.k); vcopy(g.pos[2 + s], an); vsub(A, an, x[P.HL + s]); norm(A); cross(g.pole[2 + s], A, pole[2 + s]); norm(g.pole[2 + s]); vsub(A, to, an); norm(A); vsub(B, kn, an); norm(B); qlook(TQ, A, B); g.q[2 + s].set(TQ); g.d[lo(2 + s) + L_QW] = 0.8; g.d[CURL + s] = 0.38; g.d[THUMB + s] = 0.25;
+      vsub(A, w, el); norm(A); vmad(g.pos[s], g.pos[s], A, 0.07 * r.k); vcopy(g.pos[2 + s], an); vsub(A, an, x[P.HL + s]); norm(A); cross(g.pole[2 + s], A, pole[2 + s]); norm(g.pole[2 + s]); if (!this.toes(A, x, pole, s)) { vsub(A, to, an); norm(A); } vsub(B, kn, an); norm(B); qlook(TQ, A, B); g.q[2 + s].set(TQ); g.d[lo(2 + s) + L_QW] = 0.8; g.d[CURL + s] = 0.38; g.d[THUMB + s] = 0.25;
     }
     g.d[HUNCH] = 0.05; g.d[JAW] = 0.35 * limp; g.d[LID] = limp;
   }
