@@ -8,6 +8,11 @@ import { type Quat, type Vec, clampN, cross, len, q4, qbasis, qconj, qcopy, qexp
 import { Offset, absorb } from '../inertia';
 
 /** How fast a limb may carry on through a seam, rad/s. Little: past the seam it is another man it would carry on into. */ const COAST = 4;
+/**
+ * A knee that lies on the mat and is wanted a little further on past the lowest point goes on past it, and whoever keeps limbs above the canvas
+ * (BodySolver.aboveCanvas) lifts it over. The way round by the top would take the thigh once round in its socket. Beyond this much by the top, radians, it goes underneath.
+ */
+const ROUND = Math.PI;
 const F: Quat = q4(), Q: Quat = q4(), R: Quat = q4(), V = v3(), X = v3(), Y = v3(), D = v3(), J = v3();
 /**
  * V = how far a target has turned from `was` to `now`, measured so that taking it off the offset `x` leaves exactly what was on the screen.
@@ -40,7 +45,7 @@ export class HeldLimb {
   /** Where the elbow or knee was drawn, in the trunk's frame. */ private readonly at = v3(); private shown = false;
   /**
    * The last word on the elbow or knee, in the world: it turns about the line from root to end no faster than a joint can, and where the
-   * canvas is in the way it goes round by the top. Without this it would lie on the mat pointing one way until it is wanted exactly
+   * canvas is in the way it goes round by the top, unless that is the longer way (ROUND). Without this it would lie on the mat pointing one way until it is wanted exactly
    * underneath, and then flip to the other. `low`: height of the canvas for this joint; `x`, `h`: where along the line it sits and how far out.
    */
   route(knee: Vec, axis: Vec, trunk: Quat, rootY: number, x: number, h: number, low: number, speed: number, dt: number): void {
@@ -49,7 +54,7 @@ export class HeldLimb {
     const ang = (v: Vec): number => Math.atan2(v[0] * Y[0] + v[1] * Y[1] + v[2] * Y[2], v[0] * X[0] + v[1] * X[1] + v[2] * X[2]), most = !sure || room >= 1 ? Math.PI : Math.PI / 2 + Math.asin(clampN(room, -1, 1)); // measured from straight up
     let to = sure ? ang(knee) : 0; if (sure) to = clampN(to, -most, most); if (!this.shown) { this.shown = true; if (sure) this.set(knee, to); qconj(Q, trunk); qrot(this.at, Q, knee); return; }
     qrot(V, trunk, this.at); const d = V[0] * axis[0] + V[1] * axis[1] + V[2] * axis[2]; for (let k = 0; k < 3; k++) V[k] -= axis[k] * d; const l = len(V); if (l > 0.1) for (let k = 0; k < 3; k++) V[k] /= l;
-    if (l > 0.1 && sure) { const from = clampN(ang(V), -most, most); let a = to - from; if (most > Math.PI - 0.02 && Math.abs(a) > Math.PI) a -= 2 * Math.PI * Math.sign(a); this.set(knee, from + clampN(a * (1 - Math.exp(-dt * 40)), -speed * dt, speed * dt)); }
+    if (l > 0.1 && sure) { let from = ang(V), a = to - from; if (Math.abs(a) > (most > Math.PI - 0.02 ? Math.PI : ROUND)) a -= 2 * Math.PI * Math.sign(a); else { from = clampN(from, -most, most); a = to - from; } this.set(knee, from + clampN(a * (1 - Math.exp(-dt * 40)), -speed * dt, speed * dt)); }
     else if (l > 0.1) { cross(J, V, knee); const a = Math.atan2(J[0] * axis[0] + J[1] * axis[1] + J[2] * axis[2], V[0] * knee[0] + V[1] * knee[1] + V[2] * knee[2]), b = clampN(a * (1 - Math.exp(-dt * 40)), -speed * dt, speed * dt); cross(J, axis, V); for (let k = 0; k < 3; k++) knee[k] = V[k] * Math.cos(b) + J[k] * Math.sin(b); }
     qconj(Q, trunk); qrot(this.at, Q, knee);
   }
