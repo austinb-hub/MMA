@@ -8,8 +8,12 @@ import { STYLES, buildDef, spendFor } from '../shared/customBuild';
 import type { FighterDef } from '../shared/fighter';
 
 export interface HouseMan { id: string; record: string; bio: string; spec: CustomSpec }
+/** Measured corrections: his style spends the points, then a little is moved so that nobody in a class of four runs away with it. */
+const MOVED: Record<string, Partial<CustomSpec>> = {
+  petkov: { cardio: 76, balance: 88, takedownDefense: 88, clinch: 92 }, callaghan: { cardio: 84, recovery: 82 }, ferreira: { chin: 69, recovery: 61, kickPower: 97 }, dautov: { cardio: 84 }, tupuola: { cardio: 87, guardWork: 58, recovery: 62 },
+};
 /** `arch` first: the way he fights sets how he stands and moves, the rest is his own. */
-const man = (id: string, record: string, bio: string, arch: number, o: Partial<CustomSpec>): HouseMan => { const like = STYLES[arch].like, s: CustomSpec = { ...freshSpec(), arch, moves: like, manner: like, stage: like, ...STYLES[arch].s, ...o }; return { id, record, bio, spec: { ...s, ...spendFor(s) } }; };
+const man = (id: string, record: string, bio: string, arch: number, o: Partial<CustomSpec>): HouseMan => { const like = STYLES[arch].like, s: CustomSpec = { ...freshSpec(), arch, moves: like, manner: like, stage: like, ...STYLES[arch].s, ...o }; return { id, record, bio, spec: { ...s, ...spendFor(s), ...MOVED[id] } }; };
 
 export const HOUSE: readonly HouseMan[] = [
   // ---------------------------------------------------------------- WELTERWEIGHT (170 lb / 77 kg)

@@ -7,7 +7,7 @@ import type { LobbyClient, LobbyError, LobbyView } from '../shared/lobby';
 import type { MatchRenderer, Quality } from '../shared/renderer';
 import type { MatchSession } from '../shared/session';
 import type { MatchState, SimEvent } from '../shared/state';
-import { createCpu } from '../sim/ai';
+import { createCpu, type Cpu, type Learned } from '../sim/ai';
 import { availableMoves } from '../sim/grapple';
 import type { MatchConfig } from '../sim';
 import { h, button } from '../ui/dom';
@@ -64,7 +64,12 @@ const TIPS = [
 const pickOne = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
 const newSeed = (): number => (Math.random() * 0xffffffff) >>> 0;
 
-interface FightExtras { tags?: [string, string]; onOver(final: MatchState): void; quit(): void; overlay?: (el: HTMLElement) => { frame?(s: MatchState, events: SimEvent[], dt: number): void; dispose?(): void; menu?: [string, () => void][]; settings?: () => HTMLElement }; practice?: boolean; /** Overrides the player's setting: a lesson shows its own keys. */ hints?: HintLevel }
+/** What the computer remembers of the person at this keyboard, from one fight to the next. */
+const LEARNED = 'headkicked.learned.v1';
+function learned(now?: Learned): Learned | null {
+  try { if (now) localStorage.setItem(LEARNED, JSON.stringify(now)); return JSON.parse(localStorage.getItem(LEARNED) ?? 'null') as Learned | null; } catch { return now ?? null; }
+}
+interface FightExtras { tags?: [string, string]; /** What the corner has noticed about how the other man reads you. */ advice?: () => string | null; onOver(final: MatchState): void; quit(): void; overlay?: (el: HTMLElement) => { frame?(s: MatchState, events: SimEvent[], dt: number): void; dispose?(): void; menu?: [string, () => void][]; settings?: () => HTMLElement }; practice?: boolean; /** Overrides the player's setting: a lesson shows its own keys. */ hints?: HintLevel }
 
 const FOUGHT = 'headkicked.fought.v1', LAST_CPU = 'headkicked.cpu.v1';
 /** Has to draw for this long, ms, before the level counts as one this computer can take. */
@@ -318,7 +323,7 @@ export class App {
     const el = h('main', { class: 'fight' }, this.stage!.canvas);
     if (this.debug.probe && session instanceof LocalSession) Object.assign(window, { headkicked: session });
     if (this.debug.probe) Object.assign(window, { headkickedStage: () => this.stage?.renderer });
-    const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: () => x.hints ?? this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice, photograph: (...a) => this.stage?.renderer.portrait?.(...a) });
+    const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: () => x.hints ?? this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice, advice: x.advice, photograph: (...a) => this.stage?.renderer.portrait?.(...a) });
     el.append(hud.el);
     const extra = x.overlay?.(el);
     const run = new FightRunner(session, this.stage!.renderer, this.input, () => this.audio, {
@@ -386,17 +391,20 @@ export class App {
 
   /** Pictures of both men after the fight. Nothing draws the cage behind the results, so each is taken with a frame of its own. */
   private stills(final: MatchState, me: 0 | 1): Photograph { return (...a) => { const r = this.stage?.renderer; r?.portrait?.(...a); r?.frame({ prev: final, curr: final, alpha: 1 }, [], 1 / 600, me); }; }
-  private async cpuFight(f: [number, number], seed: number, o: { auto?: boolean; intro?: boolean; speed?: number } = {}): Promise<void> {
+  private async cpuFight(f: [number, number], seed: number, o: { auto?: boolean; intro?: boolean; speed?: number; /** False: a stranger, so that a fight can be repeated exactly. */ known?: boolean } = {}): Promise<void> {
+    const known = !o.auto && o.known !== false; let other: Cpu | null = null;
     const config: MatchConfig = { seed, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: this.cpu.rounds, roundSeconds: this.cpu.roundSeconds, intro: o.intro ?? true };
     const make = (): MatchSession => {
-      const red = createCpu(1, this.cpu.level, seed ^ 0x5bd1e995);
+      const red = other = createCpu(1, this.cpu.level, seed ^ 0x5bd1e995, known ? learned() : null);
       const blue = o.auto ? createCpu(0, this.cpu.level, seed) : null;
       const session = new LocalSession(config, { opponent: (s) => red.think(s), speed: o.speed, self: blue ? (s) => blue.think(s) : undefined });
       return session;
     };
     await this.fight(f, make, {
       quit: () => this.title(),
+      advice: known ? () => other?.insight().find((i) => i.sure > 0.5)?.text ?? null : undefined,
       onOver: (final) => {
+        if (known && other) learned(other.remember());
         const m: ResultsModel = { rematch: 'Rematch', status: '' };
         this.show(resultsScreen(final, { rematch: () => void this.cpuFight(f, newSeed(), o), select: () => this.cpuSetup(), leave: () => this.title() }, m, 'Main menu', this.stills(final, 0)), true);
       },
@@ -413,7 +421,7 @@ export class App {
   }
 
   /** Development and tests: straight into a local fight. See debug.ts. */
-  private debugFight(d: LocalFight): void { this.cpu = { fighter: d.fighters[0], level: d.level, rounds: d.rounds, roundSeconds: d.roundSeconds }; void this.cpuFight(d.fighters, d.seed, d); }
+  private debugFight(d: LocalFight): void { this.cpu = { fighter: d.fighters[0], level: d.level, rounds: d.rounds, roundSeconds: d.roundSeconds }; void this.cpuFight(d.fighters, d.seed, { ...d, known: false }); }
 
   // ------------------------------------------------------------------------------------ online
   private get peer(): boolean { return SITE || this.debug.p2p; }

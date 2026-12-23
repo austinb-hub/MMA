@@ -18,7 +18,7 @@ import { subPad } from './subPad';
 import { clockText, lengthText, reachText, weightText } from './text';
 import { JUDGE_NAMES } from './officials';
 
-export interface HudOptions { input: InputManager; units: 'metric' | 'imperial'; /** Asked every time, so the pause menu takes effect at once. */ hints: () => HintLevel; moves: (s: MatchState, who: number) => AvailableMove[]; tags?: [string, string]; online: boolean; practice?: boolean; /** Asks the renderer for a picture of a fighter. */ photograph?: Photograph }
+export interface HudOptions { input: InputManager; /** What the corner has noticed about how the other man reads you. */ advice?: () => string | null; units: 'metric' | 'imperial'; /** Asked every time, so the pause menu takes effect at once. */ hints: () => HintLevel; moves: (s: MatchState, who: number) => AvailableMove[]; tags?: [string, string]; online: boolean; practice?: boolean; /** Asks the renderer for a picture of a fighter. */ photograph?: Photograph }
 const REF_SAYS: Partial<Record<RefSignal, string>> = {
   [RefSignal.Fight]: 'Fight', [RefSignal.Stop]: 'Stop', [RefSignal.StandUp]: 'Stand up', [RefSignal.Separate]: 'Break', [RefSignal.WaveOff]: 'It is over', [RefSignal.Work]: 'Work', [RefSignal.FightBack]: 'Show me something',
 };
@@ -157,7 +157,7 @@ export class Hud {
           h('header', {}, h('h2', {}, `End of round ${s.round}`), h('p', {}, 'Next round in ', left)),
           h('table', { class: 'stats' }, h('caption', { class: 'sr' }, `Round ${s.round} statistics`), h('thead', {}, h('tr', {}, h('th', { style: 'text-align:left' }, ROSTER[s.fighters[l].def].last), h('th', {}), h('th', { style: 'text-align:right' }, ROSTER[s.fighters[r].def].last))), h('tbody', {},
             row('Significant strikes', a.sigLanded, b.sigLanded), row('Strikes thrown', a.thrown, b.thrown), row('Knockdowns', a.knockdowns, b.knockdowns), row('Takedowns', a.tdLanded, b.tdLanded), row('Control time', a.controlTicks, b.controlTicks, t))),
-          h('div', { class: 'advice' }, h('h3', {}, 'Your corner'), cornerAdvice(s, this.me).map((x) => h('p', {}, x)), h('p', { class: 'soft' }, 'Hold ', h('kbd', {}, keyFor(this.o.input, 'disengage')), ' to have your corner stop the fight.')));
+          h('div', { class: 'advice' }, h('h3', {}, 'Your corner'), [this.o.advice?.() ?? '', ...cornerAdvice(s, this.me)].filter(Boolean).slice(0, 2).map((x) => h('p', {}, x)), h('p', { class: 'soft' }, 'Hold ', h('kbd', {}, keyFor(this.o.input, 'disengage')), ' to have your corner stop the fight.')));
       }
     }
     if (key) this.breakClock(clockText(secs(60) - s.phaseT));
