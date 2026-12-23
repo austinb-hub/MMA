@@ -157,6 +157,30 @@ The twelve are made of nothing but creator settings. Their skills are not writte
 
 **What a body does to his skills** (`bodyEffects`, against the usual man of the division): muscle gives strength and power and costs breath and quickness; fat softens blows to the body and helps on top, and costs breath, quickness and getting up; height and long arms give reach and submissions and cost hand speed, head movement and balance; long legs give kicks and cost balance.
 
-**Points.** A division has a budget (`budgetIn`). Every further step in a skill costs more: half a point below 55, seven points from 90. Skills that decide more fights cost more (`WORTH`, measured). Longer arms than usual cost points, shorter ones give some back.
+**Points.** A division has a budget (`budgetIn`). Every further step in a skill costs more: 0.4 below 45, 0.8 to 60, 1 to 75, 1.2 to 85, 1.5 to 90, then 2.4, times the price of the skill. Skills that decide more fights cost more (`WORTH`, measured). Longer arms than usual cost points, shorter ones give some back.
 
-FAIRNESS
+**Is that fair?** Builds that put everything into one thing, against the four men of their division, computer against computer (contender), 100 fights each, so give or take 5. Per cent won:
+
+| Build | Lightweight | Heavyweight |
+|---|---|---|
+| Hands only, long arms | 68 | 45 |
+| Hands only, short and wide | 31 | 42 |
+| Longest reach there is | 65 | 38 |
+| Cannot be hurt | 24 | 38 |
+| Never tires, never stops | 38 | 52 |
+| Wrestling and nothing else | 34 | 56 |
+| Choke artist | 41 | 55 |
+| Kicks only | 71 | 56 |
+| One punch and a chin | 39 | 58 |
+| Cannot be found | 69 | 45 |
+| Everything the same | 61 | 65 |
+| Muscle to the limit | 39 | 56 |
+
+For comparison, the best of the four of a division win 59 to 67. At lightweight long arms with fast hands, kicks and footwork are still somewhat better than that.
+
+**Setting prices again** (after anything that changes what a skill does, or how the computer fights):
+1. `tools/heavy-lock.sh npx tsx tools/probe/custom.ts worth --n 2500 --wc 0,1` lets 160 men who differ in everything fight each other and fits what twenty points of each skill are worth. The last column is the share of the average skill: times 100, held between about 65 and 550, it is the price.
+2. Put it into `WORTH` in `src/shared/customBuild.ts`. `STEP` just above it is how prices rise, `bodyPrice` what reach costs, `budgetIn` the points.
+3. `budgetIn` has to cover the dearest of the eight. `npx tsx tools/probe/custom.ts table` lists what everybody costs under four price lists; `tests/unit/custom.test.ts` fails when one of the twenty is over.
+4. `... custom.ts extremes --n 25` and `... custom.ts class --n 30` check it; `... custom.ts search` looks for something better at random.
+Prices are not part of a saved code. A saved fighter who has become too dear is kept and marked.
