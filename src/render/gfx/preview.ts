@@ -29,7 +29,8 @@ class Preview implements FighterPreview {
     const mesh = new FighterMesh(a, ROSTER[i], slot, S.detail, this.strands, LEVELS[this.o.quality].layers), state = createFighterState(i, 0); state.x = state.z = 0; this.scene.add(mesh.group); this.slots[slot] = { mesh, anim: new FighterAnim(a.rig, i, S.clips), face: new Face(i + 4), state, roster: i, id: ROSTER[i].id, t: 0 };
   }
   frame(dt: number): void {
-    const n = this.slots.filter(Boolean).length, v = this.v; let tall: number = PREVIEW_STAGE.shortest;
+    // Whoever is still loading has his place and his height already, or the first man would stand in the middle and jump aside when the second arrives.
+    const n = this.want.filter((w) => w !== null).length, v = this.v; let tall: number = PREVIEW_STAGE.shortest; for (const w of this.want) if (w !== null && ROSTER[w]) tall = Math.max(tall, ROSTER[w].physique.heightM);
     for (let i = 0; i < 2; i++) {
       const s = this.slots[i]; if (!s) continue; s.t += dt; const f = s.state, k = s.anim.rig.k; f.breath = (s.t * 0.27) % 1;
       v.s = f; v.x = f.x = n === 2 ? (i ? PREVIEW_STAGE.stand : -PREVIEW_STAGE.stand) : 0; v.z = 0; v.yaw = f.yaw = n === 2 ? (i ? -0.35 : 0.35) : 0.18 * Math.sin(s.t * 0.25); v.tick = s.t * 60; v.breath = f.breath; v.reactT = 9999; tall = Math.max(tall, s.anim.rig.height);

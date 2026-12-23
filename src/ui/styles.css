@@ -189,7 +189,7 @@ input[type='range']::-moz-range-thumb { width: 0.7rem; height: 1.8rem; backgroun
 .results .mat svg { display: none; }
 .verdict { grid-column: 1 / -1; background: var(--ink); color: var(--chalk); padding: 1.3rem var(--pad) 1.2rem; animation: drop 0.6s cubic-bezier(0.16, 0.8, 0.2, 1) both; }
 .verdict.blue { background: var(--blue); } .verdict.red { background: var(--red); }
-.verdict p { font-size: 1.15rem; font-weight: 560; } .verdict .how { font-size: 1.4rem; font-weight: 680; }
+.verdict p { font-size: 1.15rem; font-weight: 560; } .verdict .how { font-size: 1.4rem; font-weight: 680; } .verdict h1 { padding-top: 0.14em; } /* room for the accents on Ő and Š */
 .results .stats { margin: 1.1rem 0 0 var(--pad); width: calc(100% - var(--pad)); } .results .aside { margin: 1.2rem var(--pad) 0 0; display: flex; flex-direction: column; gap: 1.2rem; }
 .results .stats th, .results .stats td { padding-block: 0.2rem; }
 .results > .foot { position: fixed; left: 0; right: 0; bottom: 0; padding: 0.8rem var(--pad) 1.1rem; background: var(--canvas); box-shadow: 0 -0.09rem var(--ink-soft); align-items: center; }

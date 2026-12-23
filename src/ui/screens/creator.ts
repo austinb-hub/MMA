@@ -3,7 +3,7 @@ import '../creator/creator.css';
 import type { Screen } from '../../app/screen';
 import { WEIGHT_CLASSES } from '../../data/roster';
 import { DRAFT, putFighter } from '../../data/registry';
-import { CLASS_ORDER, CUSTOM_TEXT, LIMIT, LONGEST, RANGE, TEXTS, classOf, cleanText, encodeCustom, type CustomSpec, type Text } from '../../shared/custom';
+import { CLASS_ORDER, CUSTOM_TEXT, LIMIT, LONGEST, RANGE, TEXTS, classOf, cleanText, encodeCustom, leftOut, type CustomSpec, type Text } from '../../shared/custom';
 import { SKILLS, buildDef, checkCustom, spendFor, spentOf, budgetOf } from '../../shared/customBuild';
 import type { StudioFocus, StudioMove, StudioView } from '../../shared/renderer';
 import { button, h } from '../dom';
@@ -43,8 +43,11 @@ export function creatorScreen(first: CustomSpec, isNew: boolean, act: CreatorAct
   // ---- pages
   const tabs = [h('button', { type: 'button', role: 'tab', class: 'tab', on: { click: () => open(-1) } }, 'Name'), ...SECTIONS.map((x, i) => h('button', { type: 'button', role: 'tab', class: 'tab', data: i ? {} : { first: 1 }, on: { click: () => open(i) } }, x.name))], more = h('div', { class: 'row pagefoot' });
   const nameCard = (): HTMLElement[] => {
-    const fields = TEXTS.map((k) => { const i = h('input', { class: 'input', id: `n-${k}`, maxlength: LONGEST[k], autocomplete: 'off', spellcheck: 'false', value: s[k] }); i.addEventListener('input', () => { const t = cleanText(i.value, k); if (t !== i.value) { const c = i.selectionStart ?? t.length; i.value = t; i.setSelectionRange(c - 1, c - 1); } set({ [k]: t.trim() } as Partial<CustomSpec>, k); }); controls.push({ el: i, sync: () => { if (document.activeElement !== i && i.value !== s[k]) i.value = s[k]; } }); return h('div', { class: 'field' }, h('label', { for: `n-${k}` }, FIELD_NAME[k]), i); });
-    return [...fields, h('p', { class: 'soft' }, 'Letters only. The other player reads this, so keep it decent.'), card];
+    const RULE = 'Letters only. The other player reads this, so keep it decent.', rule = h('p', { class: 'soft', role: 'status' }, RULE);
+    const fields = TEXTS.map((k) => { const i = h('input', { class: 'input', id: `n-${k}`, maxlength: LONGEST[k], autocomplete: 'off', spellcheck: 'false', value: s[k] }); const typed = (): void => { const raw = i.value, t = cleanText(raw, k); if (t !== raw) { const c = cleanText(raw.slice(0, i.selectionStart ?? raw.length), k).length, gone = leftOut(raw); i.value = t; i.setSelectionRange(c, c); rule.textContent = gone ? `Names take Latin letters only, so ${gone.length > 8 ? 'some of that' : `“${gone}”`} was left out.` : RULE; } set({ [k]: t.trim() } as Partial<CustomSpec>, k); };
+      // A letter that is still being put together (Vietnamese, Korean, a Mac's held key) is left alone until it is done.
+      i.addEventListener('input', (e) => { if (!(e as InputEvent).isComposing) typed(); }); i.addEventListener('compositionend', typed); i.addEventListener('focus', () => { rule.textContent = RULE; }); controls.push({ el: i, sync: () => { if (document.activeElement !== i && i.value !== s[k]) i.value = s[k]; } }); return h('div', { class: 'field' }, h('label', { for: `n-${k}` }, FIELD_NAME[k]), i); });
+    return [...fields, rule, card];
   };
   const look = (f: StudioFocus): void => { view?.focus(f); mark(f); };
   const open = (i: number): void => {
