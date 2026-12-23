@@ -22,7 +22,7 @@ export interface StrikeSpec {
   /** Metres off the canvas at the top. */ jump?: number;
   /** Elbow direction for the striking arm at contact (left-side values): left, up, forward. */ pole?: [number, number, number];
   /** Shin / forearm direction when the tip is a knee or elbow: where the folded segment points (left-side values). */ fold?: [number, number, number];
-  /** Shin direction at contact for kicks: which way knee -> foot runs (kicking-side values: outward +x). */ shin?: [number, number, number];
+  /** Round kicks: share of the leg's turn away from the filmed kick that the pelvis takes on itself (the chest follows with half of it), and how far the leg is rolled about its own length on top (radians, + kneecap turned over). */ tilt?: number; roll?: number;
   /** Follow-through past the target (m) on a miss. */ over?: number;
   /** Ignore the captured trunk (spins with the hands): the body turns as `spin` says and the arm starts folded at the chest. */ free?: boolean;
 }
@@ -49,15 +49,15 @@ export const SPECS: Partial<Record<S, StrikeSpec>> = {
   [S.LeadTeep]: { clip: 'frontL', tip: 'ball', pel: [0.1, -0.22, 0], chest: [0, -0.32, 0], support: 0.35, armSwing: [0.26, -0.16, -0.03], over: 0.1 },
   [S.RearTeep]: { clip: 'frontR', tip: 'ball', pel: [0.15, -0.2, 0], chest: [0.05, -0.3, 0], support: 0.45, armSwing: [0.26, -0.20, -0.06], over: 0.12 },
   [S.FrontKickHead]: { clip: 'frontR', tip: 'ball', pel: [0.15, -0.38, 0], chest: [0.05, -0.42, 0], support: 0.6, armSwing: [0.28, -0.24, -0.09], over: 0.14 },
-  [S.LeadLowKick]: { clip: 'roundL', tip: 'shin', pel: [0.1, -0.05, 0.05], chest: [0.1, 0.02, 0.05], support: 0.7, armSwing: [0.30, -0.20, -0.06], shin: [-0.2, -0.78, 0.6], over: 0.18 },
-  [S.RearLowKick]: { clip: 'roundR', tip: 'shin', pel: [0.0, 0.05, 0.05], chest: [0, 0.12, 0.05], drop: 0.07, support: 0.95, armSwing: [0.36, -0.34, -0.13], shin: [-0.42, -0.62, 0.66], over: 0.3 },
-  [S.CalfKick]: { clip: 'roundR', tip: 'shin', pel: [0, 0.03, 0.1], chest: [0, 0.06, 0.12], drop: 0.12, support: 0.85, armSwing: [0.34, -0.30, -0.12], shin: [-0.36, -0.44, 0.82], over: 0.3 },
-  [S.LeadBodyKick]: { clip: 'roundL', tip: 'shin', pel: [0, -0.05, 0], chest: [0, -0.12, 0.05], support: 1.35, armSwing: [0.36, -0.36, -0.12], shin: [-0.6, 0.27, 0.75], over: 0.25 },
-  [S.RearBodyKick]: { clip: 'roundR', tip: 'shin', pel: [0, -0.05, 0], chest: [0, -0.12, 0.05], support: 1.5, armSwing: [0.40, -0.40, -0.15], shin: [-0.62, 0.26, 0.74], over: 0.35 },
-  [S.LeadHeadKick]: { clip: 'roundL', tip: 'shin', pel: [0, -0.2, 0], chest: [0, -0.35, 0.1], support: 1.75, armSwing: [0.38, -0.40, -0.15], shin: [-0.6, 0.55, 0.58], over: 0.3 },
-  [S.RearHeadKick]: { clip: 'roundR', tip: 'shin', pel: [0, -0.2, 0], chest: [0, -0.35, 0.1], support: 1.9, armSwing: [0.42, -0.44, -0.18], shin: [-0.62, 0.54, 0.57], over: 0.4 },
+  [S.LeadLowKick]: { clip: 'roundL', tip: 'shin', tilt: 0.25, pel: [0.1, -0.05, 0.05], chest: [0.1, 0.02, 0.05], support: 0.7, armSwing: [0.30, -0.20, -0.06], over: 0.18 },
+  [S.RearLowKick]: { clip: 'roundR', tip: 'shin', tilt: 0.25, pel: [0.0, 0.05, 0.05], chest: [0, 0.12, 0.05], drop: 0.07, support: 0.95, armSwing: [0.36, -0.34, -0.13], over: 0.3 },
+  [S.CalfKick]: { clip: 'roundR', tip: 'shin', tilt: 0.25, pel: [0, 0.03, 0.1], chest: [0, 0.06, 0.12], drop: 0.12, support: 0.85, armSwing: [0.34, -0.30, -0.12], over: 0.3 },
+  [S.LeadBodyKick]: { clip: 'roundL', tip: 'shin', tilt: 0.4, pel: [0, -0.05, 0], chest: [0, -0.12, 0.05], support: 1.35, armSwing: [0.36, -0.36, -0.12], over: 0.25 },
+  [S.RearBodyKick]: { clip: 'roundR', tip: 'shin', tilt: 0.4, pel: [0, -0.05, 0], chest: [0, -0.12, 0.05], support: 1.5, armSwing: [0.40, -0.40, -0.15], over: 0.35 },
+  [S.LeadHeadKick]: { clip: 'roundL', tip: 'shin', tilt: 0.5, pel: [0, -0.2, 0], chest: [0, -0.35, 0.1], support: 1.75, armSwing: [0.38, -0.40, -0.15], over: 0.3 },
+  [S.RearHeadKick]: { clip: 'roundR', tip: 'shin', tilt: 0.5, pel: [0, -0.2, 0], chest: [0, -0.35, 0.1], support: 1.9, armSwing: [0.42, -0.44, -0.18], over: 0.4 },
   [S.SpinningBackKick]: { clip: 'sideR', tip: 'heel', spin: -4.4, chest: [0, 0.12, 0], support: 0, armSwing: [0.26, -0.16, -0.06], over: 0.15 },
-  [S.SpinningHeelKick]: { clip: 'sideR', tip: 'heel', spin: -4.6, chest: [0, -0.12, 0], support: 0, armSwing: [0.42, -0.08, -0.12], shin: [0.3, 0.35, 0.85], over: 0.5 },
+  [S.SpinningHeelKick]: { clip: 'sideR', tip: 'heel', spin: -4.6, chest: [0, -0.12, 0], support: 0, armSwing: [0.42, -0.08, -0.12], over: 0.5 },
   [S.LeadKnee]: { clip: 'frontL', tip: 'knee', pel: [0.1, -0.2, 0], chest: [0, -0.1, 0], support: 0.4, fold: [0.05, -0.75, -0.65], armSwing: [0.26, -0.16, 0.00], over: 0.08 },
   [S.RearKnee]: { clip: 'frontR', tip: 'knee', pel: [0.15, -0.22, 0], chest: [0.05, -0.12, 0], support: 0.5, fold: [0.05, -0.75, -0.65], armSwing: [0.26, -0.28, -0.09], over: 0.1 },
   [S.FlyingKnee]: { clip: 'frontR', tip: 'knee', pel: [0.15, -0.12, 0], chest: [0.05, 0.06, 0], jump: 0.5, dip: 0.1, fold: [0.05, -0.8, -0.6], armSwing: [0.26, -0.24, 0.00], over: 0.1 },

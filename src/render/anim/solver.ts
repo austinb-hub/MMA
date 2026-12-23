@@ -5,16 +5,16 @@
  *            shared along the forearm the way radius and ulna do it, wrist limited
  *   feet  -> two-bone IK, ankle limited, sole kept on or above the canvas, toes bent when the heel is up
  */
-import { type Quat, type Vec, clampN, cross, dot, len, norm, perp, q4, qarc, qaxis, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qslerp, smooth, twistAngle, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
+import { type Quat, type Vec, clampN, cross, dist, dot, len, norm, perp, q4, qarc, qaxis, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qrotInv, qslerp, smooth, twistAngle, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
 import { type LimbDef, Rig } from '../body/rig';
 import { CLAV, CURL, Goals, HUNCH, JAW, L_QW, THUMB, TOE, lo } from './goals';
 import { closest, segSeg } from './collide';
+import { Anatomy, R2D, RANGE, armCost, armZero, legCost, rollAbove, rollOf, rolled, socket, soften, spineLimit } from './anatomy';
 
 const DEG = Math.PI / 180;
+/** Ranges of the joints are in anatomy.ts. Here only how far a limb folds, and how far a head may be carried from the chest between two pair poses. */
 export const LIMITS = {
-  shoulderRoll: 105 * DEG, spineSwing: 75 * DEG, spineTwist: 50 * DEG, neck: 72 * DEG,
-  wristSwing: 62 * DEG, forearmTwistIn: 95 * DEG, forearmTwistOut: 85 * DEG,
-  ankleDorsi: 32 * DEG, anklePlantar: 55 * DEG, ankleTwist: 38 * DEG, elbowMin: 0.3 /* folded reach as a fraction of arm length */, kneeMin: 0.36,
+  neck: 72 * DEG, elbowMin: 0.3 /* folded reach as a fraction of arm length */, kneeMin: 0.36,
 };
 const T1 = v3(), T2 = v3(), T3 = v3(), T4 = v3(), X = v3(), Y = v3(), QA = q4(), QB = q4(), QC = q4(), QD = q4(), HIT = closest();
 
@@ -58,8 +58,10 @@ export class BodySolver {
   /** 0..1: how strongly elbows and knees avoid bodies. */
   avoid = 1;
   private readonly spine: number[]; private readonly ids: Record<string, number>;
+  /** What his joints can do. */ readonly an: Anatomy;
+  /** 1 when somebody or something else is bending him (a hold, the canvas): ranges are what can be forced, not what he does himself. */ get forced(): number { return this.close || !this.winds ? 1 : 0; }
   constructor(readonly rig: Rig) {
-    this.pose = new Pose(rig); this.caps = new CapsuleSet(this.pose); this.ids = rig.id;
+    this.an = new Anatomy(rig); this.pose = new Pose(rig); this.caps = new CapsuleSet(this.pose); this.ids = rig.id;
     this.spine = ['spine1', 'spine2', 'spine3', 'chest', 'upper'].map((n) => rig.id[n]);
   }
   /** Everything. `opp` = the other body's collision volumes, if limbs should stay out of them. */
@@ -71,16 +73,15 @@ export class BodySolver {
     vcopy(P.P[hips], g.pelvis); qcopy(W[hips], g.pelvisQ);
     // rotation the spine has to make up, split into bend and twist so each can be limited like a spine
     const up = vset(T1, 0, 1, 0); qrel(QA, g.pelvisQ, g.chestQ); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1;
-    let tw = twistAngle(QA, up); qaxis(QB, 0, 1, 0, -tw); qmul(QC, QA, QB); qlog(T2, QC); const sw = len(T2);
-    if (sw > LIMITS.spineSwing) vmul(T2, T2, LIMITS.spineSwing / sw); tw = clampN(tw, -LIMITS.spineTwist, LIMITS.spineTwist);
+    let tw = twistAngle(QA, up); qaxis(QB, 0, 1, 0, -tw); qmul(QC, QA, QB); qlog(T2, QC); const more = RANGE.back.more * this.forced; BACK.flex = RANGE.back.flex - g.d[HUNCH] * R2D; tw = spineLimit(T2, tw, BACK, more);
     // lumbar bends more than it twists, thoracic twists more than it bends
     const B = [0.3, 0.52, 0.74, 0.92, 1], TW = [0.1, 0.22, 0.42, 0.85, 1];
     for (let i = 0; i < 5; i++) {
       vmul(T3, T2, B[i]); if (i === 4) T3[0] += g.d[HUNCH]; else if (i === 3) T3[0] += g.d[HUNCH] * 0.4;
       qexp(QB, T3); qaxis(QC, 0, 1, 0, tw * TW[i]); qmul(QB, QB, QC); qmul(W[this.spine[i]], g.pelvisQ, QB); P.fk(this.spine[i]);
     }
-    const upper = id.upper; qrel(QA, W[upper], g.headQ); qlog(T2, QA); const na = len(T2); if (na > LIMITS.neck) vmul(T2, T2, LIMITS.neck / na);
-    vmul(T3, T2, 0.46); qexp(QB, T3); qmul(W[id.neck], W[upper], QB); P.fk(id.neck); qexp(QB, T2); qmul(W[id.head], W[upper], QB); P.fk(id.head);
+    const upper = id.upper; qrel(QA, W[upper], g.headQ); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1; let ht = twistAngle(QA, up); qaxis(QB, 0, 1, 0, -ht); qmul(QC, QA, QB); qlog(T2, QC); ht = spineLimit(T2, ht, RANGE.neck, RANGE.neck.more * this.forced);
+    vmul(T3, T2, 0.46); qexp(QB, T3); qaxis(QC, 0, 1, 0, ht * 0.46); qmul(QB, QB, QC); qmul(W[id.neck], W[upper], QB); P.fk(id.neck); qexp(QB, T2); qaxis(QC, 0, 1, 0, ht); qmul(QB, QB, QC); qmul(W[id.head], W[upper], QB); P.fk(id.head);
     qaxis(QB, 1, 0, 0, g.d[JAW] * 0.42); qmul(W[id.jaw], W[id.head], QB); P.fk(id.jaw);
     for (const e of ['eyeL', 'eyeR']) { qcopy(W[id[e]], W[id.head]); P.fk(id[e]); }
     for (let s = 0; s < 2; s++) this.clavicle(g, s);
@@ -130,9 +131,9 @@ export class BodySolver {
    */
   private readonly ref = [v3(), v3(), v3(), v3()]; private readonly now = [v3(), v3(), v3(), v3()]; private known = false; private turn = 0;
   /** Limbs that are hitting this frame: allowed to turn faster, and never mistaken for a seam. */ readonly loose = [false, false, false, false];
-  /** Twists of arm and forearm remember which way round they came. Only for men on their feet: somebody tumbling would wind himself up. */ winds = true; private readonly wound = [0, 0]; private readonly windNow = [0, 0]; private readonly rolled = [0, 0]; private readonly rolledNow = [0, 0];
-  begin(dt: number): void { this.wound[0] = this.windNow[0]; this.wound[1] = this.windNow[1]; this.rolled[0] = this.rolledNow[0]; this.rolled[1] = this.rolledNow[1]; this.loose.fill(false); this.through = -1; if (this.turn > 0) { for (let i = 0; i < 4; i++) vcopy(this.ref[i], this.now[i]); this.known = true; } else this.known = false; this.turn = dt; }
-  forget(): void { this.windNow.fill(0); this.rolledNow.fill(0); this.known = false; this.turn = 0; this.swings.fill(false); }
+  /** Twists of arm and forearm remember which way round they came. Only for men on their feet: somebody tumbling would wind himself up. */ winds = true; private readonly wound = [0, 0]; private readonly windNow = [0, 0];
+  begin(dt: number): void { this.wound[0] = this.windNow[0]; this.wound[1] = this.windNow[1]; this.loose.fill(false); this.through = -1; if (this.turn > 0) { for (let i = 0; i < 4; i++) vcopy(this.ref[i], this.now[i]); this.known = true; } else this.known = false; this.turn = dt; }
+  forget(): void { this.windNow.fill(0); this.known = false; this.turn = 0; this.swings.fill(false); }
   /** Shared two-bone solve. Writes mid joint, end joint and both segment rotations; returns the reach error. */
   private two(l: LimbDef, target: Vec, pole: Vec, min: number, limb: number): number {
     const P = this.pose, S = P.P[l.root], D = T1; vsub(D, target, S); const want = norm(D), max = (l.a + l.b) * 0.9985;
@@ -189,7 +190,7 @@ export class BodySolver {
     if (floor > 0 && M[1] < floor) { push[1] += floor - M[1]; n++; }
     if (!n) return;
     vsub(V2, E, S); norm(V2); vsub(V3, M, S); const along = dot(V3, V2); vmad(V3, V3, V2, -along); const h = len(V3); if (h < 1e-3) return;
-    vmad(push, push, V2, -dot(push, V2)); const m = len(push); const cap = Math.min(0.2, h * 0.9); if (m > cap) vmul(push, push, cap / m); // a nearly straight limb must not flip over
+    vmad(push, push, V2, -dot(push, V2)); const m = len(push); const cap = Math.min(0.2, h * 0.9 * smooth(0.01, 0.1, h)); if (m > cap) vmul(push, push, cap / m); // a nearly straight limb must not flip over
     vmad(V3, V3, push, this.avoid); if (norm(V3) > 1e-4) vcopy(pole, V3);
   }
 
@@ -213,12 +214,12 @@ export class BodySolver {
     vsub(D, T, S); const reach = norm(D), max = (l.a + l.b) * 0.9985, c = clampN(reach, (l.a + l.b) * min, max), x = (c * c + l.a * l.a - l.b * l.b) / (2 * c), h = Math.sqrt(Math.max(0, l.a * l.a - x * x)); vmad(E, S, D, c);
     vcopy(u, want); if (perp(u, D) < 0.05) { vset(u, 0, 0, 1); if (perp(u, D) < 0.05) { vset(u, 1, 0, 0); perp(u, D); } } cross(v, D, u);
     const led = this.led[limb]; if (led) this.near.length = 0; else this.gather(l, S, E, Math.max(rUp, rLo), sets, skip);
-    const N = this.near, set = (a: number): void => { const cs = Math.cos(a), sn = Math.sin(a); for (let i = 0; i < 3; i++) { C4[i] = u[i] * cs + v[i] * sn; M[i] = S[i] + D[i] * x + C4[i] * h; } };
+    const base = P.W[arm ? this.ids.upper : this.ids.hips], sd = limb & 1 ? -1 : 1, bend = Math.acos(clampN((c * c - l.a * l.a - l.b * l.b) / (2 * l.a * l.b), -1, 1)) * R2D, N = this.near, set = (a: number): void => { const cs = Math.cos(a), sn = Math.sin(a); for (let i = 0; i < 3; i++) { C4[i] = u[i] * cs + v[i] * sn; M[i] = S[i] + D[i] * x + C4[i] * h; } };
     const cost = (a: number): number => {
       set(a); let k = (arm ? 5 : 9) * (1 - Math.cos(a)); // centimetres of overlap, squared, against leaving the authored direction
       for (const q of N) { segSeg(HIT, S, M, q.a, q.b); let d = (rUp + q.r - 0.012 - HIT.d) * 100; if (d > 0 && HIT.s > 0.3) k += d * d * smooth(0.3, 0.5, HIT.s); segSeg(HIT, M, E, q.a, q.b); d = (rLo + q.r - 0.012 - HIT.d) * 100; if (d > 0 && HIT.s < 0.85) k += d * d * (1 - smooth(0.7, 0.85, HIT.s)); }
       const y = (floor - M[1]) * 100; if (y > 0) k += 2 * y * y;
-      if (arm) { cross(C5, C4, D); this.orient(l, C5); const o = (Math.abs(this.roll(limb)) - LIMITS.shoulderRoll) * DEG10; if (o > 0) k += o * o; }
+      for (let i = 0; i < 3; i++) { R4[i] = (D[i] * x + C4[i] * h) / l.a; R5[i] = -C4[i]; } qrotInv(R4, base, R4); qrotInv(R5, base, R5); perp(R5, R4); k += JOINT * (arm ? armCost(R4, R5, sd, 1) : legCost(R4, R5, sd, bend, 1));
       return k;
     };
     let a0 = 0, best: number; const first = !this.swings[limb];
@@ -264,7 +265,7 @@ export class BodySolver {
       this.miss[s] = this.two(l, T, pole, LIMITS.elbowMin, s); this.wristLimit(g, s, qw, Wh);
       if (it < 3) this.swivel(l, pole, R['uarm' + n].r, R['farm' + n].r, [this.caps.torso, opp?.torso, opp?.arms, opp?.legs], 'neck', 0.05);
     }
-    this.shoulder(l, T, s); this.settle(l, s, T, LIMITS.elbowMin); if (qw > 0) this.wristLimit(g, s, qw, Wh); else qcopy(Wh, P.W[l.mid]);
+    this.relieve(l, s, T, LIMITS.elbowMin); this.settle(l, s, T, LIMITS.elbowMin); if (qw > 0) this.wristLimit(g, s, qw, Wh); else qcopy(Wh, P.W[l.mid]);
     this.dressArm(g, s);
   }
   /**
@@ -289,35 +290,48 @@ export class BodySolver {
     this.footUp(0); this.footUp(1);
   }
   /** A hip that is already on the floor cannot lift a pointed foot any further: the canvas turns the foot up instead. */
-  private footUp(s: number): void {
+  footUp(s: number, share = 1): void {
     const P = this.pose, l = this.rig.leg[s], A = P.P[l.end], toe = P.P[this.ids[s ? 'toeR' : 'toeL']], r = 0.03; if (toe[1] >= r || this.plant[s]) return;
     vsub(V1, toe, A); const L = len(V1), h = Math.hypot(V1[0], V1[2]), y = clampN(r - A[1], -L, L), flat = Math.sqrt(Math.max(0, L * L - y * y)); vset(V3, 0, 1, 0); qrot(V3, P.W[l.end], V3); const w = 1 - h / L, x = V1[0] + V3[0] * L * w, z = V1[2] + V3[2] * L * w, m = Math.hypot(x, z); if (m < 1e-3) return; // a foot pointing straight down is turned toward its instep
-    vset(V2, (x / m) * flat, y, (z / m) * flat); norm(V1); norm(V2); qarc(QD, V1, V2); qmul(P.W[l.end], QD, P.W[l.end]); this.dressLeg(DUMMY, s);
+    vset(V2, (x / m) * flat, y, (z / m) * flat); norm(V1); norm(V2); qarc(QD, V1, V2); if (share < 1) qslerp(QD, NONE, QD, share); qmul(P.W[l.end], QD, P.W[l.end]); this.dressLeg(DUMMY, s);
   }
   private lastG: Goals = DUMMY;
-  /** Degrees of arm raise past which roll about its own axis stops meaning anything (the rest pose hangs down). */
-  private raised(s: number): number { const l = this.rig.arm[s]; vsub(V3, this.pose.P[l.mid], this.pose.P[l.root]); norm(V3); qconj(QA, this.pose.W[this.ids[s ? 'clavR' : 'clavL']]); qrot(V3, QA, V3); return Math.acos(clampN(dot(V3, l.dUp), -1, 1)); }
-  /** How far the upper arm is rolled about its own axis from rest, relative to the shoulder blade. */
-  roll(s: number): number { const w = 1 - smooth(1.45, 1.9, this.raised(s)); if (w <= 0) return 0; const l = this.rig.arm[s]; qrel(QA, this.pose.W[this.ids[s ? 'clavR' : 'clavL']], this.pose.W[l.root]); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1; return w * twistAngle(QA, l.dUp); }
-  /** A shoulder rolls about a right angle each way and no further; past that the elbow has to come round. */
-  private shoulder(l: LimbDef, T: Vec, s: number): void {
-    const P = this.pose;
-    for (let k = 0; k < 2; k++) {
-      const r = this.roll(s), over = Math.abs(r) - LIMITS.shoulderRoll; if (over < 0.01) return; vsub(V1, P.P[l.end], P.P[l.root]); norm(V1); vsub(V2, P.P[l.mid], P.P[l.root]); if (perp(V2, V1) < 0.02) return; cross(V3, V1, V2); const a = Math.min(over, 1.2);
-      for (const sg of [1, -1]) { for (let i = 0; i < 3; i++) VQ[i] = V2[i] * Math.cos(a) + V3[i] * sg * Math.sin(a); this.two(l, T, VQ, LIMITS.elbowMin, s); if (Math.abs(this.roll(s)) < Math.abs(r)) break; }
-    }
+  /**
+   * Hand and shoulder (foot and hip) stay where they are; the elbow or knee swings round the line between them until the socket can bear it.
+   * It goes downhill from where it is to the first place that is good enough, so what moves a little at the root moves a little here.
+   */
+  relieve(l: LimbDef, limb: number, T: Vec, min: number, foot: Quat | null = null): boolean {
+    const P = this.pose, arm = limb < 2, S = P.P[l.root], M = P.P[l.mid], E = P.P[l.end], base = P.W[arm ? this.ids.upper : this.ids.hips], e = limb & 1 ? -1 : 1, D = R1, u = R2, v = R3, d = R4, f = R5; vsub(D, E, S); const c = norm(D); if (c < 1e-3) return false; vsub(u, M, S); const x = dot(u, D), h = perp(u, D); if (h < 1e-4) return false;
+    const bend = Math.acos(clampN((c * c - l.a * l.a - l.b * l.b) / (2 * l.a * l.b), -1, 1)) * R2D; qrotInv(D, base, D); qrotInv(u, base, u); cross(v, D, u); if (foot) { vset(R6, 0, 0, 1); qrot(R6, foot, R6); qrotInv(R6, base, R6); }
+    const more = this.forced, R = RANGE.ankle, turnMost = foot ? R.turn + (R.turnBent - R.turn) * smooth(5, 50, bend) + R.more * more : 0, cost = (a: number): number => {
+      const cs = Math.cos(a), sn = Math.sin(a); for (let i = 0; i < 3; i++) { const m = u[i] * cs + v[i] * sn; d[i] = (D[i] * x + m * h) / l.a; f[i] = -m; } perp(f, d); let k = arm ? armCost(d, f, e, more) : legCost(d, f, e, bend, more);
+      if (foot) { for (let i = 0; i < 3; i++) R7[i] = (D[i] * c - d[i] * l.a) / l.b; vcopy(R8, R6); if (perp(R8, R7) > 0.3) { for (let i = 0; i < 3; i++) f[i] = u[i] * cs + v[i] * sn; perp(f, R7); cross(R9, f, R8); const t = Math.abs(Math.atan2(dot(R9, R7), dot(f, R8))) * R2D - turnMost + 5; if (t > 0) k += t * t; } }
+      return k + 0.02 * a * a * R2D * R2D;
+    };
+    const c0 = cost(0); if (c0 < 1) return false; const st = 0.14; let sg = cost(0.02) <= cost(-0.02) ? 1 : -1, a = 0, k = c0, next = cost(st * sg); if (next >= k) { next = cost(-st * sg); if (next < k) sg = -sg; }
+    let n = 0; while (next < k && n++ < 21) { a += st * sg; k = next; next = cost(a + st * sg); } let lo1 = a - st, hi1 = a + st; for (let i = 0; i < 9; i++) { const p = lo1 + (hi1 - lo1) * 0.382, q = lo1 + (hi1 - lo1) * 0.618; if (cost(p) < cost(q)) hi1 = q; else lo1 = p; } a = (lo1 + hi1) / 2; if (Math.abs(a) < 1e-3) return false;
+    for (let i = 0; i < 3; i++) VQ[i] = u[i] * Math.cos(a) + v[i] * Math.sin(a); qrot(VQ, base, VQ); const t = this.turn; this.turn = 0; this.two(l, T, VQ, min, limb); this.turn = t; return true;
   }
+  /** Lay a limb: upper bone along `up`, elbow or knee bent by `bend` (radians) towards `fold`, hand or foot turned as `end` says. World directions. */
+  place(limb: number, up: Vec, fold: Vec, bend: number, end: Quat): void {
+    const s = limb & 1, l = limb < 2 ? this.rig.arm[s] : this.rig.leg[s], P = this.pose; P.fk(l.root); vmad(P.P[l.mid], P.P[l.root], up, l.a); const c = Math.cos(bend) * l.b, n = Math.sin(bend) * l.b, M = P.P[l.mid], E = P.P[l.end]; for (let i = 0; i < 3; i++) E[i] = M[i] + up[i] * c + fold[i] * n;
+    cross(X, up, fold); this.orient(l, X); if (limb < 2) { qcopy(this.handQ[s], end); this.dressArm(this.lastG, s); } else { qcopy(P.W[l.end], end); this.dressLeg(this.lastG, s); }
+  }
+  /** Hand against the forearm, foot in the world: the rest of the limb stays as it is. */
+  setHand(s: number, rel: Quat): void { const P = this.pose; qcopy(P.W[this.rig.arm[s].mid], this.fore[s]); qmul(this.handQ[s], this.fore[s], rel); qcopy(P.W[this.rig.arm[s].root], P.W[this.ids[s ? 'uarmTR' : 'uarmTL']]); this.dressArm(this.lastG, s); }
+  setFoot(s: number, q: Quat): void { qcopy(this.pose.W[this.rig.leg[s].end], q); this.dressLeg(this.lastG, s); }
+  /** Roll of the upper arm in its socket, radians, as a turn about the bone. */
+  private rolledArm(s: number): number { const l = this.rig.arm[s], e = s ? -1 : 1, up = this.pose.W[this.ids.upper], q = this.pose.W[l.root]; qrot(T3, q, l.dUp); qrotInv(T3, up, T3); qrot(T4, q, this.an.fold[s]); qrotInv(T4, up, T4); perp(T4, T3); armZero(X, T3, e); cross(Y, X, T4); return Math.atan2(dot(Y, T3), dot(X, T4)); }
   /** Everything downstream of the two arm segments: twist, deltoid, hand, fingers. */
   private dressArm(g: Goals, s: number): void {
     const P = this.pose, W = P.W, id = this.ids, n = s ? 'R' : 'L', l = this.rig.arm[s], hand = l.end, Wh = this.handQ[s];
     qcopy(W[hand], Wh); qcopy(this.fore[s], W[l.mid]);
     // share the forearm's twist
-    qrel(QA, W[l.mid], Wh); let tw = twistAngle(QA, l.dLo); if (this.known && this.winds && !this.close) { const near = tw - 2 * Math.PI * Math.round((tw - this.wound[s]) / (2 * Math.PI)); if (Math.abs(near) < 3.9) tw = near; } vcopy(T1, l.dLo);
+    qrel(QA, W[l.mid], Wh); const tw = twistAngle(QA, l.dLo); vcopy(T1, l.dLo);
     qaxis(QB, T1[0], T1[1], T1[2], tw * 0.72); qmul(W[id['farmT' + n]], W[l.mid], QB); qaxis(QB, T1[0], T1[1], T1[2], tw * 0.22); qmul(QC, W[l.mid], QB);
     // upper arm: deltoid follows half the swing, biceps half the twist
-    const clav = W[id['clav' + n]]; qrel(QA, clav, W[l.root]); let ut = twistAngle(QA, l.dUp); if (this.known && this.winds && !this.close) { const near = ut - 2 * Math.PI * Math.round((ut - this.rolled[s]) / (2 * Math.PI)); if (Math.abs(near) < 4.2) ut = near; ut = clampN(ut, -2.7, 2.7); } else ut *= 1 - (this.winds ? smooth(2.2, 3.1, Math.abs(ut)) : smooth(2.55, 3.12, Math.abs(ut))); /* at half a turn plus and minus are the same place: without this the drawn arm jumps there */ vcopy(T2, l.dUp);
-    ut *= smooth(0.12, 0.42, Math.hypot(QA[3], QA[0] * T2[0] + QA[1] * T2[1] + QA[2] * T2[2])); // an arm straight overhead has been swung half a turn, and then nobody can say how far it was twisted
-    if (this.known && this.turn > 0 && !this.close) { const top = 13 * this.turn; ut = this.rolled[s] + clampN(ut - this.rolled[s], -top, top); } this.rolledNow[s] = ut; // only the skin's share of the twist: it may lag, it may not whip
+    // How far that is, is read from the same zero as the range of the shoulder (anatomy.ts): it never passes half a turn, and says something for an arm overhead too.
+    const clav = W[id['clav' + n]]; vcopy(T2, l.dUp); const ut = this.rolledArm(s) - this.an.roll[s];
     qcopy(QD, W[l.root]); qcopy(W[id['uarmT' + n]], QD);
     qaxis(QB, T2[0], T2[1], T2[2], -ut * 0.55); qmul(W[l.root], QD, QB);
     qaxis(QB, T2[0], T2[1], T2[2], -ut * 0.9); qmul(QA, QD, QB); qslerp(W[id['delt' + n]], clav, QA, 0.5);
@@ -334,17 +348,25 @@ export class BodySolver {
     const l = this.rig.arm[s], F = this.pose.W[l.mid], a = l.dLo;
     if (qw <= 0) { qcopy(out, F); return; }
     qrel(QA, F, g.q[s]); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1;
-    let raw = twistAngle(QA, a); const e = s ? -1 : 1;
+    let raw = twistAngle(QA, a);
     if (this.known && this.winds && !this.close) { const w = this.wound[s], near = raw - 2 * Math.PI * Math.round((raw - w) / (2 * Math.PI)); if (Math.abs(near) < 3.9) raw = near; this.windNow[s] = raw; } // plus and minus half a turn are the same hand: stay on the side it came from, or the forearm would unwind in a frame
     else qw *= 1 - smooth(2.1, 2.9, Math.abs(raw)); // half a turn away there is no right answer: let the wrist go neutral
-    qaxis(QB, a[0], a[1], a[2], -raw); qmul(QC, QA, QB); qlog(T1, QC); const sw = len(T1); if (sw > LIMITS.wristSwing) vmul(T1, T1, LIMITS.wristSwing / sw);
-    const tw = (raw * e > 0 ? Math.min(raw * e, LIMITS.forearmTwistIn) : Math.max(raw * e, -LIMITS.forearmTwistOut)) * e;
-    vmul(T1, T1, qw); qexp(QC, T1); qaxis(QB, a[0], a[1], a[2], tw * qw); qmul(QC, QC, QB); qmul(out, F, QC);
+    qaxis(QB, a[0], a[1], a[2], -raw); qmul(QC, QB, QA); qlog(T1, QC); const tw = this.handRange(T1, raw, s, g.d[CURL + s]); // the forearm winds first and takes the wrist's own axes along
+    vmul(T1, T1, qw); qexp(QC, T1); qaxis(QB, a[0], a[1], a[2], tw * qw); qmul(QC, QB, QC); qmul(out, F, QC);
+  }
+  /**
+   * A bend of the wrist (rotation vector in the hand's frame) and a turn of the forearm, kept in range. An open hand bends a long way
+   * back when it props him up; a clenched one hardly at all: the tendons that close it hold it straight, and nobody hits with a bent wrist.
+   */
+  private handRange(b: Vec, turn: number, s: number, curl: number): number {
+    const e = s ? -1 : 1, an = this.an, R = RANGE.wrist, x = an.hx[s], y = an.hy[s], m = this.forced * R.more, fist = smooth(0.5, 0.9, curl), to = (v: number, w: number): number => (v + (w - v) * fist + m) / R2D, f0 = an.wrist[s], d0 = an.wristSide[s];
+    const f = soften(f0 - e * dot(b, x), -to(R.ext, 30), to(R.flex, 34)), d = soften(d0 - e * dot(b, y), -to(R.ulnar, 16), to(R.radial, 11)); for (let i = 0; i < 3; i++) b[i] = -e * (x[i] * (f - f0) + y[i] * (d - d0));
+    const F = RANGE.forearm, n = F.more * this.forced; return (an.thumb[s] - soften(an.thumb[s] - turn * e, -(F.out + n) / R2D, (F.in + n) / R2D)) * e;
   }
   /** Turn a wanted hand rotation `q` toward `to` by `w`, the way a hand turns: the forearm winds, within its range, and the wrist bends. Between two rotations half a turn apart a plain blend goes round either side. */
   turnHand(q: Quat, to: Quat, s: number, w: number): void {
-    const F = this.fore[s], a = this.rig.arm[s].dLo, e = s ? -1 : 1, part = (x: Quat, o: Vec): number => { qrel(QA, F, x); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1; const t = twistAngle(QA, a); qaxis(QB, a[0], a[1], a[2], -t); qmul(QC, QA, QB); qlog(o, QC); return (t * e > 0 ? Math.min(t * e, LIMITS.forearmTwistIn) : Math.max(t * e, -LIMITS.forearmTwistOut)) * e; };
-    const t0 = part(q, V5), t1 = part(to, V6), t = t0 + (t1 - t0) * w; for (let i = 0; i < 3; i++) V5[i] += (V6[i] - V5[i]) * w; qexp(QC, V5); qaxis(QB, a[0], a[1], a[2], t); qmul(QC, QC, QB); qmul(q, F, QC);
+    const F = this.fore[s], a = this.rig.arm[s].dLo, part = (x: Quat, o: Vec): number => { qrel(QA, F, x); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1; const t = twistAngle(QA, a); qaxis(QB, a[0], a[1], a[2], -t); qmul(QC, QB, QA); qlog(o, QC); return this.handRange(o, t, s, 1); };
+    const t0 = part(q, V5), t1 = part(to, V6), t = t0 + (t1 - t0) * w; for (let i = 0; i < 3; i++) V5[i] += (V6[i] - V5[i]) * w; qexp(QC, V5); qaxis(QB, a[0], a[1], a[2], t); qmul(QC, QB, QC); qmul(q, F, QC);
   }
   private fingers(g: Goals, s: number, n: string): void {
     const P = this.pose, id = this.ids, c = g.d[CURL + s], th = g.d[THUMB + s], a = this.rig.fingerAxis[s], Wh = P.W[id['hand' + n]], t = this.rig.thumbAxis[s];
@@ -357,6 +379,7 @@ export class BodySolver {
 
   leg(g: Goals, s: number, opp?: CapsuleSet): void {
     const P = this.pose, W = P.W, rig = this.rig, id = this.ids, n = s ? 'R' : 'L', limb = 2 + s, l = rig.leg[s], foot = l.end, toe = id['toe' + n], qw = g.d[lo(limb) + L_QW], T = V5, pole = VP;
+    if (this.loose[limb]) opp = undefined; // a kick is meant to touch him: his body does not push the knee aside
     P.fk(l.root); vcopy(pole, g.pole[limb]); vcopy(T, g.pos[limb]); const Wf = W[foot], R = this.caps.by;
     if (qw > 0) { qcopy(Wf, g.q[limb]); this.sole(s, Wf, T); }
     if (this.close) {
@@ -370,7 +393,8 @@ export class BodySolver {
       if (it < 2) this.swivel(l, pole, R['thigh' + n].r, R['shin' + n].r, [opp?.torso, opp?.legs, opp?.arms, this.otherLeg(s)], '', 0.06);
     }
     this.miss[limb] = this.two(l, T, pole, LIMITS.kneeMin, limb); // the last word on the ankle: the ball of a planted foot stays, a free one clears the canvas
-    this.settle(l, limb, T, LIMITS.kneeMin);
+    this.relieve(l, limb, T, LIMITS.kneeMin, qw > 0 && this.plant[s] ? g.q[limb] : null); this.settle(l, limb, T, LIMITS.kneeMin); this.ankleLimit(g, s, qw, Wf); // the foot goes with the shin as it stands now
+    if (this.plant[s] && qw > 0) { vcopy(V6, T); this.ballStays(g, s, Wf, T); if (dist(V6, T) > 1e-4) { const t = this.turn; this.turn = 0; vcopy(VQ, this.now[limb]); this.two(l, T, VQ, LIMITS.kneeMin, limb); this.turn = t; } }
     this.dressLeg(g, s);
   }
   /** The ankle ran out of range: the heel moves, the ball of the foot does not. */
@@ -387,14 +411,16 @@ export class BodySolver {
   /** Direction of a solved elbow or knee: unit, across the line from root to end (written to `axis`). */
   kneeOf(o: Vec, axis: Vec, limb: number): Vec { const P = this.pose, l = limb < 2 ? this.rig.arm[limb] : this.rig.leg[limb & 1]; vsub(axis, P.P[l.end], P.P[l.root]); norm(axis); vsub(o, P.P[l.mid], P.P[l.root]); if (perp(o, axis) < 0.004) { vset(o, 1, 0, 0); qrot(o, l.fLo, o); qrot(o, P.W[l.mid], o); cross(V1, axis, o); vcopy(o, V1); norm(o); } return o; }
   /** A limb whose joints are known already (a falling body's): laid along them, turned the way the elbow or knee points. No solving, so nothing to choose between. */
-  private readonly rollU = [v3(), v3(), v3(), v3()]; private readonly rollL = [v3(), v3(), v3(), v3()];
+  private readonly dirU = [v3(), v3(), v3(), v3()]; private readonly rollU = [0, 0, 0, 0];
   lay3(limb: number, root: Vec, mid: Vec, end: Vec, hinge: Vec, g: Goals): void {
     const s = limb & 1, arm = limb < 2, l = arm ? this.rig.arm[s] : this.rig.leg[s], P = this.pose; if (!arm) P.fk(l.root); const S = P.P[l.root], M = P.P[l.mid], E = P.P[l.end]; const low = arm ? 0.045 : 0.06, down = (from: Vec, to: Vec, o: Vec, n: number): void => { vsub(o, to, from); norm(o); const y = clampN((low - from[1]) / n, -1, 1); if (o[1] < y) { const h = Math.hypot(o[0], o[2]) || 1e-6, f = Math.sqrt(1 - y * y) / h; o[0] *= f; o[2] *= f; o[1] = y; } }; // its own shoulder is a little off the mass that stands for it: aim at the joints, and lie on the canvas
     down(S, mid, V4, l.a); vmad(M, S, V4, l.a); down(M, end, V5, l.b); vmad(E, M, V5, l.b); vsub(this.lay[limb][0], M, S); vsub(this.lay[limb][1], E, M); // the hinge is carried from the mass's own segment to the drawn one, and on from the upper to the lower; taken over as it is, it can lie along a segment and say nothing
-    vsub(V1, mid, root); norm(V1); qarc(QD, V1, V4); qrot(V6, QD, hinge); qarc(QD, V4, V5); qrot(V2, QD, V6); const seg = (x: Vec, z: Vec, f: Quat, o: Quat, was: Vec): void => { vcopy(T4, x); perp(T4, z);
-      // how a slack limb is rolled about its own length is nobody's business but the skin's: it never whips
-      if (this.known && this.turn > 0 && len(was) > 0.5 && perp(was, z) > 0.1) { cross(Y, was, T4); const a = Math.atan2(dot(Y, z), dot(was, T4)), top = 15 * this.turn; if (Math.abs(a) > top) { cross(Y, z, was); const b = a < 0 ? -top : top; for (let i = 0; i < 3; i++) T4[i] = was[i] * Math.cos(b) + Y[i] * Math.sin(b); } } vcopy(was, T4); cross(Y, z, T4); qbasis(QA, T4, Y, z); qconj(QB, f); qmul(o, QA, QB); }; seg(V6, V4, l.fUp, P.W[l.root], this.rollU[limb]); seg(V2, V5, l.fLo, P.W[l.mid], this.rollL[limb]);
-    vsub(V6, E, S); norm(V6); cross(this.now[limb], V6, hinge); norm(this.now[limb]);
+    const e = s ? -1 : 1, base = P.W[arm ? this.ids.upper : this.ids.hips], cb = clampN(dot(V4, V5), -1, 1), bend = Math.min(Math.acos(cb), ((arm ? RANGE.elbow.flex : RANGE.knee.flex) + 4) / R2D); vsub(V1, mid, root); norm(V1); qarc(QD, V1, V4); qrot(V6, QD, hinge); cross(V2, V6, V4); perp(V2, V4); vcopy(R5, V5); const sn = perp(R5, V4), w = smooth(0.08, 0.35, sn); for (let i = 0; i < 3; i++) V2[i] += (R5[i] - V2[i]) * w; if (perp(V2, V4) < 0.1) vcopy(V2, R5); // where the elbow folds to: a bent limb shows it, a straight one takes it from the hinge
+    qrotInv(R4, base, V4); qrotInv(R5, base, V2); const lies = rollOf(arm, R4, R5, e); socket(arm, R4, R5, e, bend * R2D, 1);
+    if (this.known && this.turn > 0) { const was = this.dirU[limb], a = Math.acos(clampN(dot(was, R4), -1, 1)), top = (arm ? 30 : 22) * this.turn; if (a > top && len(was) > 0.5) { vcopy(R6, R4); if (perp(R6, was) > 1e-3) { for (let i = 0; i < 3; i++) R7[i] = was[i] * Math.cos(top) + R6[i] * Math.sin(top); qarc(QD, R4, R7); qrot(R5, QD, R5); vcopy(R4, R7); socket(arm, R4, R5, e, bend * R2D, 1); } } } { qrot(V4, base, R4); down(S, vadd(V6, S, V4), V4, l.a); qrotInv(R4, base, V4); perp(R5, R4); } vcopy(this.dirU[limb], R4); // upper and lower arm are one hinge, and how it is rolled in its socket never whips
+    { vset(R6, 0, 1, 0); qrotInv(R6, base, R6); const to = rollAbove(arm, R4, lies, rollOf(arm, R4, R5, e), e, bend, R6, (low - S[1] - dot(R4, R6) * l.a) / l.b), was = this.rollU[limb], now = this.known && this.turn > 0 ? was + clampN(to - was, -20 * this.turn, 20 * this.turn) : to; this.rollU[limb] = now; if (now !== to) rolled(R5, arm, R4, now, e); }
+    qrot(V4, base, R4); qrot(V2, base, R5); vmad(M, S, V4, l.a); for (let i = 0; i < 3; i++) V5[i] = V4[i] * Math.cos(bend) + V2[i] * Math.sin(bend); down(M, vadd(V6, M, V5), V5, l.b); vmad(E, M, V5, l.b); vcopy(V2, V5); if (perp(V2, V4) < 0.02) qrot(V2, base, R5); cross(V6, V4, V2); this.orient(l, V6);
+    vsub(V6, E, S); norm(V6); vsub(this.now[limb], M, S); perp(this.now[limb], V6);
     if (arm) { qcopy(this.handQ[s], P.W[l.mid]); this.dressArm(g, s); } else { qcopy(P.W[l.end], g.q[limb]); this.ankleLimit(g, s, 0.8, P.W[l.end]); this.dressLeg(g, s); this.footUp(s); }
   }
   /** Rotation of the forearm as the bones have it, before the skin's share of the twist (dressArm) is mixed in. */ readonly fore = [q4(), q4()];
@@ -418,11 +444,16 @@ export class BodySolver {
     // relaxed foot: slightly pointed
     qaxis(QD, 1, 0, 0, 0.35); qmul(QD, F, QD);
     if (qw <= 0) { qcopy(out, QD); return; }
-    qrel(QA, F, g.q[2 + s]); qlog(T1, QA); qw *= 1 - smooth(1.7, 2.6, len(T1)); T1[0] = clampN(T1[0], -LIMITS.ankleDorsi, LIMITS.anklePlantar); T1[1] = clampN(T1[1], -LIMITS.ankleTwist, LIMITS.ankleTwist); T1[2] = clampN(T1[2], -LIMITS.ankleTwist, LIMITS.ankleTwist);
-    qexp(QA, T1); qmul(QA, F, QA); if (qw < 1) qslerp(out, QD, QA, qw); else qcopy(out, QA);
+    qrel(QA, F, g.q[2 + s]); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1; qlog(T1, QA); qw *= 1 - smooth(1.7, 2.6, len(T1)); vset(T2, 0, 1, 0); const yaw = twistAngle(QA, T2); qaxis(QB, 0, 1, 0, -yaw); qmul(QC, QB, QA); qlog(T1, QC); T1[1] = yaw; this.footRange(T1, s); qaxis(QB, 0, 1, 0, T1[1]); T1[1] = 0; qexp(QA, T1); qmul(QA, QB, QA); qmul(QA, F, QA); if (qw < 1) qslerp(out, QD, QA, qw); else qcopy(out, QA);
+  }
+  /** How the foot may stand on the shin: toes come up further when the knee is bent, the sole turns in more than out, and only a bent knee lets the shin turn. */
+  footRange(b: Vec, s: number): void {
+    const P = this.pose, l = this.rig.leg[s], e = s ? -1 : 1, R = RANGE.ankle, m = this.forced * R.more; vsub(T3, P.P[l.mid], P.P[l.root]); vsub(T4, P.P[l.end], P.P[l.mid]); norm(T3); norm(T4); const knee = Math.acos(clampN(dot(T3, T4), -1, 1)) * R2D, soft = smooth(5, 50, knee), t = (R.turn + (R.turnBent - R.turn) * soft + m) / R2D;
+    b[0] = soften(b[0], -(R.up + (R.upBent - R.up) * soft + m) / R2D, (R.down + m) / R2D); b[1] = soften(b[1], -t, t); b[2] = -e * soften(-e * b[2], -(R.ev + m) / R2D, (R.inv + m) / R2D);
   }
 }
-const DUMMY = new Goals();
+const NONE = q4(), DUMMY = new Goals(), BACK = { flex: 0, ext: RANGE.back.ext, side: RANGE.back.side, turn: RANGE.back.turn };
 /** 0 to 1 with a soft start and end, straight in between. */ const ramp = (t: number): number => { const x = t < 0 ? 0 : t > 1 ? 1 : t; return 0.45 * x + 0.55 * x * x * (3 - 2 * x); };
-const C1 = v3(), C2 = v3(), C3 = v3(), C4 = v3(), C5 = v3(), STEPS = [0.24, 0.08, 0.025], DEG10 = 18 / Math.PI;
+const C1 = v3(), C2 = v3(), C3 = v3(), C4 = v3(), C5 = v3(), STEPS = [0.24, 0.08, 0.025], /** centimetres squared of overlap that one degree squared past a joint's range is worth */ JOINT = 0.25;
+const R1 = v3(), R2 = v3(), R3 = v3(), R4 = v3(), R5 = v3(), R6 = v3(), R7 = v3(), R8 = v3(), R9 = v3();
 const V1 = v3(), V2 = v3(), V3 = v3(), V4 = v3(), V5 = v3(), V6 = v3(), VP = v3(), VQ = v3();

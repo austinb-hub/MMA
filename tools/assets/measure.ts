@@ -1,4 +1,5 @@
 /** Numbers for judging animation without eyes. Shared by tools/assets/check.ts and tests/unit/render-anim.test.ts. */
+import { A, CHANNELS, at, read } from '../../src/render/anim/anatomy';
 import type { MatchAnim } from '../../src/render/anim/match';
 import type { FighterAnim } from '../../src/render/anim/fighter';
 import { closest, segSeg } from '../../src/render/anim/collide';
@@ -10,6 +11,7 @@ export interface Report {
   floor: number; own: number; opp: number; popTrunk: number; popArm: number; popLeg: number; popWhere: string; popArmAt: string; wrist: number; neck: number; spine: number; knee: number; weapon: number; floorAt: string; /** upper-arm roll, and how far behind the chest an elbow gets while above the shoulder */ roll: number; behind: number;
 }
 const DEG = 180 / Math.PI, hit = closest(), Q = q4(), V = v3(), U = v3();
+const ANG = new Float64Array(CHANNELS);
 export class Meter {
   r: Report = { frames: 0, skateMax: 0, skateSpeed: 0, floor: 0, own: 0, opp: 0, popTrunk: 0, popArm: 0, popLeg: 0, popWhere: '', popArmAt: '', wrist: 0, neck: 0, spine: 0, knee: 0, weapon: 0, floorAt: '', roll: 0, behind: 0 };
   private prev: { q: Float64Array; toe: number[][]; planted: boolean[] }[] = []; private skateSum = 0; private skateN = 0; ignoreLimb = -1;
@@ -28,7 +30,7 @@ export class Meter {
       for (const c of f.solver.caps.all) { if (/hand|foot/.test(c.name)) continue; const y = Math.min(c.a[1], c.b[1]) - c.r; if (-y > R.floor) { R.floor = -y; R.floorAt = c.name; } }
       for (const n of ['footL', 'footR']) { const c = f.solver.caps.by[n], y = Math.min(c.a[1], c.b[1]) - c.r; if (-y > R.floor) R.floor = -y; }
       const o = this.an.f[1 - i]; R.own = Math.max(R.own, pen(f.solver.caps, f.solver.caps, true, '')); R.opp = Math.max(R.opp, pen(f.solver.caps, o.solver.caps, false, i === striker ? limb : ''));
-      for (let s = 0; s < 2; s++) { R.roll = Math.max(R.roll, Math.abs(f.solver.roll(s)) * DEG); const u = p.W[id.upper]; vsub(V, p.P[rig.arm[s].end], p.P[rig.arm[s].root]); qrotInv(V, u, V); if (V[1] > 0.02) R.behind = Math.max(R.behind, -V[2]); }
+      read(f.solver, f.solver.an, ANG); for (let s = 0; s < 2; s++) { R.roll = Math.max(R.roll, Math.abs(ANG[at(A.ArmRoll, s)])); const u = p.W[id.upper]; vsub(V, p.P[rig.arm[s].end], p.P[rig.arm[s].root]); qrotInv(V, u, V); if (V[1] > 0.02) R.behind = Math.max(R.behind, -V[2]); }
       for (let s = 0; s < 2; s++) { const l = rig.arm[s]; qrel(Q, p.W[id[s ? 'farmTR' : 'farmTL']], p.W[l.end]); qlog(V, Q); R.wrist = Math.max(R.wrist, len(V) * DEG); vsub(V, p.P[rig.leg[s].end], p.P[rig.leg[s].mid]); vsub(U, p.P[rig.leg[s].mid], p.P[rig.leg[s].root]); }
       qrel(Q, p.W[id.upper], p.W[id.head]); qlog(V, Q); R.neck = Math.max(R.neck, len(V) * DEG); qrel(Q, p.W[id.hips], p.W[id.upper]); R.spine = Math.max(R.spine, Math.abs(twistAngle(Q, [0, 1, 0])) * DEG);
     }

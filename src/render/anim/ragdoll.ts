@@ -33,7 +33,7 @@ export class Ragdoll {
   }
   /** tone 0..1 pulls every mass toward the target pose; hips get their own, so he lands where the sim says he is. */
   step(aim: Vec[], tone: number, hipTone: number, others: readonly Solid[], hold = 0, slide = false, tip: Vec | null = null): void {
-    for (let i = 0; i < P.N; i++) vcopy(this.aim[i], aim[i]); this.thud = 0; const h = STEP; { let sx = 0, sz = 0; if (slide) { const g = 150 * hipTone * h * h; sx = ((this.aim[P.HL][0] + this.aim[P.HR][0] - this.x[P.HL][0] - this.x[P.HR][0]) / 2) * g; sz = ((this.aim[P.HL][2] + this.aim[P.HR][2] - this.x[P.HL][2] - this.x[P.HR][2]) / 2) * g; } // drawn along the canvas in one piece, never turned over
+    for (let i = 0; i < P.N; i++) vcopy(this.aim[i], aim[i]); this.thud = 0; this.firm = slide ? Math.max(SLACK, hold) : 1; const h = STEP; { let sx = 0, sz = 0; if (slide) { const g = 150 * hipTone * h * h; sx = ((this.aim[P.HL][0] + this.aim[P.HR][0] - this.x[P.HL][0] - this.x[P.HR][0]) / 2) * g; sz = ((this.aim[P.HL][2] + this.aim[P.HR][2] - this.x[P.HL][2] - this.x[P.HR][2]) / 2) * g; } // drawn along the canvas in one piece, never turned over
       for (let i = 0; i < P.N; i++) {
         const x = this.x[i], o = this.o[i], t = slide ? 0 : i <= P.HR ? hipTone : i === P.SP || i === P.UP ? Math.max(tone, hipTone * 0.5) : tone; vsub(A, x, o); vmul(A, A, 0.994); A[1] -= 9.81 * h * h; vsub(B, this.aim[i], x); const pull = 150 * t * h * h; vmad(A, A, B, pull); if (t > 0) vmul(A, A, 1 - 0.05 * t); if (slide) { A[0] += sx; A[2] += sz; if (x[1] < 0.3) vmul(A, A, 0.95); } // on the canvas a slack body soaks up its own bounce
         if (tip && (i <= P.HD || i === P.SL || i === P.SR)) vmad(A, A, tip, h * h * Math.min(1, x[1] / 0.45)); vcopy(o, x); vadd(x, x, A);
@@ -43,7 +43,7 @@ export class Ragdoll {
         for (let l = 0; l < LINKS.length; l++) {
           const [a, b, s] = LINKS[l], p = this.x[a], q = this.x[b]; vsub(A, q, p); const d = len(A) || 1e-6, soft = s < 0.5 ? (Math.abs(d - this.rest[l]) < this.rest[l] * 0.14 ? 0 : s) : s, e = ((d - this.rest[l]) / d) * soft, wa = 1 / MASS[a], wb = 1 / MASS[b], w = 1 / (wa + wb); vmad(p, p, A, e * wa * w); vmad(q, q, A, -e * wb * w);
         }
-        this.hinge(P.HL, P.KL, P.AL, 1); this.hinge(P.HR, P.KR, P.AR, 1); this.hinge(P.SL, P.EL, P.WL, -1); this.hinge(P.SR, P.ER, P.WR, -1); this.apart(P.KL, P.KR, 0.13); this.apart(P.AL, P.AR, 0.11); this.apart(P.WL, P.SP, 0.16); this.apart(P.WR, P.SP, 0.16); this.apart(P.HD, P.SP, 0.34); this.apart(P.SL, P.WL, 0.24); this.apart(P.SR, P.WR, 0.24); this.apart(P.HL, P.AL, 0.3); this.apart(P.HR, P.AR, 0.3); /* flesh between them: no limb folds flat */
+        this.hinge(P.HL, P.KL, P.AL, 1); this.hinge(P.HR, P.KR, P.AR, 1); this.hinge(P.SL, P.EL, P.WL, -1); this.hinge(P.SR, P.ER, P.WR, -1); this.socket(P.HL, P.KL, P.AL, 1, false); this.socket(P.HR, P.KR, P.AR, -1, false); this.socket(P.SL, P.EL, P.WL, 1, true); this.socket(P.SR, P.ER, P.WR, -1, true); this.apart(P.KL, P.KR, 0.13); this.apart(P.AL, P.AR, 0.11); this.apart(P.WL, P.SP, 0.16); this.apart(P.WR, P.SP, 0.16); this.apart(P.HD, P.SP, 0.34); this.apart(P.SL, P.WL, 0.24); this.apart(P.SR, P.WR, 0.24); this.apart(P.HL, P.AL, 0.3); this.apart(P.HR, P.AR, 0.3); /* flesh between them: no limb folds flat */
         for (let l = 0; l < HOLD.length; l++) { const [a, b, s0, s1] = HOLD[l], s = s1 + (s0 - s1) * hold; if (s <= 0) continue; const p = this.x[a], q = this.x[b]; vsub(A, q, p); const d = len(A) || 1e-6, e = ((d - this.held[l]) / d) * s * 0.5, wa = 1 / MASS[a], wb = 1 / MASS[b], w = 1 / (wa + wb); vmad(p, p, A, e * wa * w); vmad(q, q, A, -e * wb * w); }
         this.cone(P.SP, P.UP, P.HD, 0.66); vlerp(D, this.x[P.HL], this.x[P.HR], 0.5); this.cone(-1, P.SP, P.UP, 0.6); this.collide(others);
       }
@@ -75,6 +75,19 @@ export class Ragdoll {
     vsub(X, this.x[P.SL], this.x[P.SR]); if (s > 0) vsub(X, this.x[P.HL], this.x[P.HR]); vsub(Y, this.x[P.UP], this.x[P.SP]); if (s > 0) { vlerp(Y, this.x[P.HL], this.x[P.HR], 0.5); vsub(Y, this.x[P.SP], Y); } cross(Z, X, Y); if (norm(Z) < 1e-6) return;
     vsub(B, this.x[e], this.x[a]); const L = norm(B); if (L < 1e-4) return; vcopy(C, Z); vmul(C, C, s); if (perp(C, B) < 0.15) return; vsub(D, this.x[m], this.x[a]); const f = C[0] * D[0] + C[1] * D[1] + C[2] * D[2]; if (f >= 0.004) return; const q = Math.min(0.0045, (0.004 - f) * 0.5); /* it comes round, it is not thrown: what is pushed gains no speed from it */ for (const [i, w] of [[m, q], [a, -q * 0.4], [e, -q * 0.4]]) { vmad(this.x[i], this.x[i], C, w); vmad(this.o[i], this.o[i], C, w); }
   }
+  /** How hard the ends of a joint's travel push back: less once a slack man lies, or they would hold a leg up in the air. */ private firm = 1;
+  /** Shoulders and hips have ends to their travel too (the ranges of anatomy.ts, in sines and cosines: nothing but sums, products and roots here, so that every browser gets the same masses). */
+  private socket(a: P, m: P, z0: P, e: number, arm: boolean): void {
+    if (arm) { vsub(X, this.x[P.SL], this.x[P.SR]); vsub(Y, this.x[P.UP], this.x[P.SP]); } else { vsub(X, this.x[P.HL], this.x[P.HR]); vlerp(Y, this.x[P.HL], this.x[P.HR], 0.5); vsub(Y, this.x[P.SP], Y); } if (norm(X) < 1e-6 || perp(Y, X) < 1e-4) return; cross(Z, X, Y);
+    const A0 = this.x[a], M = this.x[m]; vsub(C, M, A0); const L = len(C); if (L < 1e-5) return; const x = ((C[0] * X[0] + C[1] * X[1] + C[2] * X[2]) / L) * e, y = (C[0] * Y[0] + C[1] * Y[1] + C[2] * Y[2]) / L, z = (C[0] * Z[0] + C[1] * Z[1] + C[2] * Z[2]) / L;
+    const push = (n: Vec, by: number, sign: number): void => { if (by <= 0) return; const q = Math.min(0.03, by * L * 0.6) * this.firm * sign; vmad(M, M, n, q * 0.6); vmad(A0, A0, n, -q * 0.4); vmad(this.o[m], this.o[m], n, q * 0.5); vmad(this.o[a], this.o[a], n, -q * 0.34); };
+    push(Z, -z - (arm ? 0.72 - 0.3 * Math.max(0, y) : 0.52), 1); push(X, -x - (arm ? (z > 0.2 ? 0.72 : 0.38) : z > 0.4 ? 0.7 : 0.5), e); if (!arm) { push(Y, y - (z > 0.4 ? 0.7 : 0.1), -1); push(X, x - 0.92, -e); }
+    // and they roll only so far: which way the limb folds, against where it would fold unrolled (anatomy.ts, rollOf), in the frame of the trunk
+    const W = this.x[z0]; vsub(C, M, A0); if (norm(C) < 1e-5) return; vsub(D, W, M); const l = norm(D); if (l < 1e-5) return; vset(A, C[0] * X[0] + C[1] * X[1] + C[2] * X[2], C[0] * Y[0] + C[1] * Y[1] + C[2] * Y[2], C[0] * Z[0] + C[1] * Z[1] + C[2] * Z[2]); vset(B, D[0] * X[0] + D[1] * X[1] + D[2] * X[2], D[0] * Y[0] + D[1] * Y[1] + D[2] * Y[2], D[0] * Z[0] + D[1] * Z[1] + D[2] * Z[2]); const t = A[0] * B[0] + A[1] * B[1] + A[2] * B[2]; vmad(B, B, A, -t); const n = len(B); if (n < 0.15) return;
+    const c = arm ? A[2] : -A[1]; if (c < -0.9) return; vset(D, arm ? -e * 0.5736 : 0, arm ? 0.8192 : 0, arm ? 0 : -1); vset(E, 0, arm ? 0 : -1, arm ? 1 : 0); cross(E, E, A); cross(C, E, D); vadd(D, D, C); cross(C, E, C); vmad(D, D, C, 1 / (1 + c)); cross(E, A, D);
+    const fc = B[0] * D[0] + B[1] * D[1] + B[2] * D[2], fs = (B[0] * E[0] + B[1] * E[1] + B[2] * E[2]) * e, inn = fs > 0, lc = arm ? (inn ? 0 : 0.5) : inn ? 0.7 : 0.45, ls = arm ? (inn ? 1 : 0.866) : inn ? 0.714 : 0.893, over = Math.abs(fs) * lc - fc * ls; if (over <= 0) return;
+    cross(C, A, B); const q = ((Math.min(0.007, 0.25 * over * l) * this.firm) / n) * (inn ? -e : e), w: Vec = vset(A, X[0] * C[0] + Y[0] * C[1] + Z[0] * C[2], X[1] * C[0] + Y[1] * C[1] + Z[1] * C[2], X[2] * C[0] + Y[2] * C[1] + Z[2] * C[2]); for (const [i, u] of [[z0, q * 0.6], [m, -q * 0.25], [a, -q * 0.15]]) { vmad(this.x[i], this.x[i], w, u); vmad(this.o[i], this.o[i], w, u); } // turned, not thrown
+  }
   private collide(others: readonly Solid[]): void {
     const k = this.rig.k;
     for (let i = 0; i < P.N; i++) {
@@ -98,4 +111,4 @@ export class Ragdoll {
     g.d[HUNCH] = 0.05; g.d[JAW] = 0.35 * limp; g.d[LID] = limp;
   }
 }
-const TQ = q4();
+const TQ = q4(), SLACK = 0.2;
