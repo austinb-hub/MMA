@@ -657,7 +657,7 @@ export class FighterAnim {
       // outside him: straight in to the nearest skin. Inside: back out the way the blow came.
       const q = smooth(0.4, 1, d / c.r); vmul(L3, L3, q / Math.max(1e-6, d)); vmad(L3, L3, dir, -(1 - q)); norm(L3); vmad(L1, L2, L3, c.r);
     }
-    const O = this.foeAt, sure = res < 0 && Math.hypot(this.view.tx - O.x, this.view.ty - O.y, this.view.tz - O.z) < 0.1, hit = sure || res > 0 && res !== HitResult.Slipped; /* what is going to hit goes for where he is drawn from the start: not past him and then back */ vlerp(T, T, L1, 1 - (hit ? smooth(0.3, 0.5, Math.abs(best)) : this.shaken ? smooth(0.3, 0.5, Math.abs(best)) : smooth(0.12, 0.3, Math.abs(best))));
+    const O = this.foeAt, sure = res < 0 && Math.hypot(this.view.tx - O.x, this.view.ty - O.y, this.view.tz - O.z) < 0.17, hit = sure || res > 0 && res !== HitResult.Slipped; /* what is going to hit goes for where he is drawn from the start: not past him and then back */ vlerp(T, T, L1, 1 - (hit ? smooth(0.3, 0.5, Math.abs(best)) : this.shaken ? smooth(0.3, 0.5, Math.abs(best)) : smooth(0.12, 0.3, Math.abs(best))));
   }
   /** Where the simulation has what he strikes at now; a blow whose aim falls short of it is out of reach. */ readonly foeAt = { x: 0, y: 0, z: 0 }; private view!: FView;
   private fistTurn(sp: StrikeSpec, s: number, w: number): void {

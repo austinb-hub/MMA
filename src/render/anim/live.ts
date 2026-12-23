@@ -25,6 +25,7 @@ const LINKS: [M, M, number][] = [[M.HL, M.HR, 1], [M.HL, M.SP, 1], [M.HR, M.SP, 
 /** A blow moves a part at once and the man brings it back in his own time: that difference is most of what looks heavy. */ const QUICK = [1.1, 1.1, 1.1, 1.05, 1.4, 1.1, 1.1, 1.3, 1.3, 1.3, 1.3], SLOW = 0.72;
 /** How far each part goes ahead of late hips to land a punch. */ const AHEAD = [0, 0, 0.2, 0.85, 0.75, 1, 1, 0, 0, 0, 0];
 const RAD = [0.12, 0.12, 0.125, 0.09, 0.095, 0.07, 0.07, 0.048, 0.048, 0.055, 0.055];
+/** How far a blow or a shove turns hips and shoulders, as a share of their width: 30 and 40 degrees. */ const HIPS = 0.52, SHOULDERS = 0.68;
 /** Bones and the share of the chest's turn (rest: the hips') each of them takes. */
 const SPINE: [string, number][] = [['spine1', 0.3], ['spine2', 0.55], ['spine3', 0.8], ['chest', 1], ['upper', 1]];
 const H = 1 / 120;
@@ -92,9 +93,13 @@ export class Live {
       // his own gloves stop at his own face and ribs: a blow on the guard gets through to the head behind it
       for (let s = 0; s < 2; s++) { this.apart(M.WL + s, M.HD, 0.135 * k); this.apart(M.WL + s, M.UP, 0.15 * k); this.apart(M.EL + s, M.SP, 0.17 * k); } this.apart(M.HD, M.SP, 0.3 * k);
     }
-    if (foe && caps) this.meet(foe, caps);
+    if (foe && caps) this.meet(foe, caps); this.square(M.HL, M.HR, HIPS); this.upright(); this.square(M.SP, M.UP, SHOULDERS); this.square(M.SL, M.SR, SHOULDERS);
     for (let i = 0; i < M.N; i++) { vsub(A, x[i], this.T[i]); const L = len(A), most = i >= M.EL ? 0.5 : i === M.HD ? 0.34 : i >= M.UP ? 0.26 : 0.2; if (L > most) vmul(A, A, most / L); vsub(B, A, this.was[i]); vmad(this.v[i], this.v[i], B, 1 / H); const s = len(this.v[i]), top = i >= M.EL ? 9 : i === M.HD ? 6.5 : 3.6; if (s > top) vmul(this.v[i], this.v[i], top / s); vcopy(this.d[i], A); }
   }
+  /** Two hips, two shoulders, the chest over the waist are knocked round only so far. Pushed further they would change places, and nothing brings them back: he goes on with his pelvis the wrong way round. */
+  private square(a: number, b: number, most: number): void { vsub(A, this.x[a], this.T[a]); vsub(B, this.x[b], this.T[b]); vsub(A, A, B); const L = len(A), m = most * len(vsub(B, this.T[a], this.T[b])); if (L <= m) return; const e = (0.5 * (L - m)) / L; vmad(this.x[a], this.x[a], A, -e); vmad(this.x[b], this.x[b], A, e); }
+  /** The same for the waist over the hips: it is a hand's breadth above them, and a man folded over his own arms had it pushed underneath. */
+  private upright(): void { const x = this.x, T = this.T; vlerp(A, x[M.HL], x[M.HR], 0.5); vsub(A, x[M.SP], A); vlerp(B, T[M.HL], T[M.HR], 0.5); vsub(B, T[M.SP], B); const m = HIPS * len(B); vsub(A, A, B); const L = len(A); if (L <= m) return; const e = (L - m) / L; vmad(x[M.SP], x[M.SP], A, -0.7 * e); vmad(x[M.HL], x[M.HL], A, 0.3 * e); vmad(x[M.HR], x[M.HR], A, 0.3 * e); }
   private free(i: number): number { return (1 - (i >= M.WL ? this.busy[i - M.WL] : 0)) / MASS[i]; }
   private apart(a: number, b: number, m: number): void { const r = Math.min(m, len(vsub(A, this.T[b], this.T[a])) * 0.97), x = this.x; vsub(A, x[b], x[a]); const L = len(A); if (L >= r || L < 1e-5) return; const wa = this.free(a), wb = this.free(b), w = wa + wb; if (w <= 0) return; const e = (L - r) / L; vmad(x[a], x[a], A, (e * wa) / w); vmad(x[b], x[b], A, (-e * wb) / w); }
   /** Two bodies cannot be in one place. Each gives way by the other's mass, and what he gives he goes on moving with. */
