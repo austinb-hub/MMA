@@ -5,7 +5,7 @@ import { MatchPhase } from '../../shared/ids';
 import type { MatchState } from '../../shared/state';
 import { BREAK } from '../../sim/match/timing';
 import { Pile, linear } from './kit3';
-import { type People, type Placed, crowdOf } from './people';
+import { type People, type Placed, crowdOf, evenHems } from './people';
 import { softShadow } from './softShadow';
 
 /** Where each stands, in the resting man's own frame: ahead of him, to his left; which way he faces from there. */
@@ -16,7 +16,7 @@ const IN = 90, OUT = BREAK.walkOut;
 export class Corners {
   readonly group = new THREE.Group(); private readonly teams: THREE.Mesh[] = []; private readonly stools: THREE.Mesh[] = []; private readonly junk: { dispose(): void }[] = [];
   constructor(people: People) {
-    const keep = <T extends { dispose(): void }>(x: T): T => { this.junk.push(x); return x; };
+    people = Object.fromEntries(CREW.map((q) => [q.who, evenHems(people[q.who])])); const keep = <T extends { dispose(): void }>(x: T): T => { this.junk.push(x); return x; };
     for (const i of [0, 1]) {
       const team = linear(i ? 0x76161c : 0x183a7a), list: Placed[] = CREW.map((q, k) => ({ who: q.who, x: q.left, y: 0, z: q.ahead, yaw: q.face, top: team, beat: 0.17 + k * 0.31 + i * 0.13 })), g = keep(crowdOf(people, list));
       const m = keep(surface({ vertexColors: true, roughness: 0.82 })), uT = { value: 0 }; m.userData.uT = uT; m.onBeforeCompile = (s) => { s.uniforms.uT = uT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 life; uniform float uT; varying float vAo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAo = life.x; { float k = smoothstep(.4, 1.5, life.z), a = uT * (1.1 + life.y) + life.y * 37.; transformed += k * vec3(sin(a) * .012, sin(a * 1.7) * .005, cos(a * .8) * .014); }'); s.fragmentShader = softShadow(s.fragmentShader).replace('#include <common>', '#include <common>\nvarying float vAo;').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vAo; reflectedLight.directDiffuse *= .35 + .65 * vAo;'); }; m.customProgramCacheKey = () => 'corner';

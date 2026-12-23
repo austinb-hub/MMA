@@ -24,6 +24,22 @@ export function loadPeople(): Promise<People> {
   p.catch(() => { if (people === p) people = undefined; }); return p;
 }
 
+/**
+ * Where a sleeve, a shirt or a cap ends the colour changes from one triangle to the next, and from close by the hem is a saw. Each ring of such points is brought into one plane, across the limb.
+ */
+export function evenHems(f: Figure): Figure {
+  const pos = new Float32Array(f.pos), at = new Map<string, number[]>(), n = f.part.length; for (let i = 0; i < n; i++) { const k = `${Math.round(pos[i * 3] * 2e3)},${Math.round(pos[i * 3 + 1] * 2e3)},${Math.round(pos[i * 3 + 2] * 2e3)}`; (at.get(k) ?? at.set(k, []).get(k)!).push(i); }
+  const spot = new Int32Array(n), spots = [...at.values()]; spots.forEach((v, k) => { for (const i of v) spot[i] = k; });
+  const hem = spots.map((v) => v.some((i) => f.part[i] === Cloth.Top) && v.some((i) => f.part[i] === Cloth.Skin || f.part[i] === Cloth.Bottom)), next = spots.map(() => new Set<number>()); for (let t = 0; t < f.index.length; t += 3) for (let e = 0; e < 3; e++) { const a = spot[f.index[t + e]], b = spot[f.index[t + ((e + 1) % 3)]]; if (a !== b && hem[a] && hem[b]) { next[a].add(b); next[b].add(a); } }
+  const seen = new Uint8Array(spots.length), P = (k: number, c: number): number => pos[spots[k][0] * 3 + c]; for (let k = 0; k < spots.length; k++) {
+    if (!hem[k] || seen[k]) continue; const ring = [k]; seen[k] = 1; for (let i = 0; i < ring.length; i++) for (const q of next[ring[i]]) if (!seen[q]) { seen[q] = 1; ring.push(q); } if (ring.length < 8) continue;
+    const c = [0, 1, 2].map((a) => ring.reduce((s, q) => s + P(q, a), 0) / ring.length), M = [0, 1, 2].map((a) => [0, 1, 2].map((b) => ring.reduce((s, q) => s + (P(q, a) - c[a]) * (P(q, b) - c[b]), 0) / ring.length)), wide = M[0][0] + M[1][1] + M[2][2];
+    let v = [0.31, 0.52, 0.8]; for (let i = 0; i < 60; i++) { const w = [0, 1, 2].map((a) => wide * v[a] - M[a][0] * v[0] - M[a][1] * v[1] - M[a][2] * v[2]), l = Math.hypot(...w) || 1; v = w.map((x) => x / l); } // the way the ring is thinnest
+    const off = (q: number): number => (P(q, 0) - c[0]) * v[0] + (P(q, 1) - c[1]) * v[1] + (P(q, 2) - c[2]) * v[2]; if (Math.sqrt(ring.reduce((s, q) => s + off(q) ** 2, 0) / ring.length) > 0.022) continue; // a hem that is not cut straight
+    for (const q of ring) { const d = off(q); if (Math.abs(d) < 0.05) for (const i of spots[q]) for (let a = 0; a < 3; a++) pos[i * 3 + a] -= v[a] * d; }
+  } return { ...f, pos };
+}
+
 export interface Placed { who: string; x: number; y: number; z: number; yaw: number; scale?: number; /** Replaces the colour of tops and team caps. */ top?: THREE.Color; /** 0..1, when he moves and how. */ beat?: number }
 /** One solid mesh out of many people. `extra` = beat + how high above his own feet the vertex is, for a little life in the shader. */
 export function crowdOf(p: People, list: readonly Placed[]): THREE.BufferGeometry {
