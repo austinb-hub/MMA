@@ -730,3 +730,9 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 | Sub toward | Guillotine | Submission |
 | Sub side | Kimura | Submission |
 | Sub away | Heel hook | Submission |
+
+## The timed sprawl (`sprawl.ts`)
+
+Against a shot from the outside (`entry` = 1, double or single) the defender has one try: `Disengage` once (`Grapple` + away does the same). His hips arrive `hipsTake` ticks later (4 fresh, up to 9.5 empty, 5 more when he was caught swinging or has just been hit). They must arrive inside `sprawlWindow`, in ticks since the two touched, which is 5 ticks after the shot begins: 10 to 17 against a fresh shooter, 12 to 32 against an empty one, a little wider or narrower by takedown defence against takedowns. In time it stops 96% (60% with his head ringing). Up to 5 ticks outside it still leans on the shot, further out it helps the shooter. Hips that were already back when the shot came are a guess and worth little, so holding or hammering the key is no defence. Bracing (`Guard` + direction), the whizzer and the neck work as before.
+
+`grapple.hips` counts down to the arrival (-1: tried), `grapple.slow` is the delay, event `sprawl` carries how many ticks he was off. The CPU aims at the middle of the window from what it has seen, with an error by level (`Ground.sprawl`). In presses after the first movement of the shot (`tools/probe/sprawl.ts`): both fresh 12 to 18 ticks, tired shooter about 4 to 32, tired defender 8 to 14, both tired 8 to 26.

@@ -1,8 +1,9 @@
 /** On-screen control hints. Everything comes from the simulation's own tables, so a hint is never a lie. */
 import type { MatchState } from '../shared/state';
 import { Btn } from '../shared/input';
-import { ActionKind, Mode } from '../shared/ids';
-import { STRIKES, strikeFor } from '../sim/combat';
+import { ActionKind, Mode, Move } from '../shared/ids';
+import { STRIKES, flows, strikeFor } from '../sim/combat';
+import { shotComing } from '../sim/grapple';
 import type { InputManager } from '../input';
 import { actionForBit, codeLabel, type Action } from '../input';
 import { h } from './dom';
@@ -26,13 +27,13 @@ export function comboKeys(input: InputManager, bits: number, mx = 0, mz = 0): st
 }
 export const keys = (labels: string[]): HTMLElement => h('span', { class: 'keys' }, labels.map((l, i) => [i > 0 && h('span', { class: 'plus' }, '+'), h('kbd', {}, l)]));
 
-export interface HintRow { label: string; bits: number; mx: number; mz: number; hold: boolean; chance: number; urgent: boolean; /** Cannot be done for a moment yet. */ later?: boolean }
+export interface HintRow { label: string; bits: number; mx: number; mz: number; hold: boolean; chance: number; urgent: boolean; /** Cannot be done for a moment yet, or does not follow from what he has just thrown. */ later?: boolean; /** Flows out of the strike he is throwing. */ next?: boolean }
 /** The few options worth showing right now. */
 export function hintRows(s: MatchState, me: number, moves: AvailableMove[]): HintRow[] {
   if (s.fighters[me].mode !== Mode.Grappling) return [];
   // The submission display says what to do about the grip, so the list only adds what it does not.
   if (s.grapple.sub.id !== 0) moves = moves.filter((m) => m.kind === 'sub' && m.id !== s.grapple.sub.id);
-  const rows = moves.filter((m) => m.kind !== 'strike').map((m) => ({ label: m.label, bits: m.b, mx: m.mx, mz: m.mz, hold: m.hold, chance: m.chance, later: (m.wait ?? 0) > 6, urgent: m.kind === 'defend' || (m.kind === 'escape' && s.grapple.sub.id !== 0) }));
+  const rows = moves.filter((m) => m.kind !== 'strike').map((m) => ({ label: m.label, bits: m.b, mx: m.mx, mz: m.mz, hold: m.hold, chance: m.chance, later: (m.wait ?? 0) > 6, urgent: m.kind === 'defend' || (m.id === Move.SprawlDefend && m.kind === 'move' && shotComing(s)) || (m.kind === 'escape' && s.grapple.sub.id !== 0) }));
   // Two ways to the same thing are one option: the likelier stays.
   for (let i = rows.length - 1; i >= 0; i--) if (rows.some((r, k) => k !== i && r.label === rows[i].label && (r.chance > rows[i].chance || (r.chance === rows[i].chance && k < i)))) rows.splice(i, 1);
   // The list arrives best first. Keep the best few, then show them in a fixed order, so a hint stays where it was
@@ -50,7 +51,9 @@ const FAR = 1.75;
 export function standingRows(s: MatchState, me: number): HintRow[] {
   const f = s.fighters[me], o = s.fighters[1 - me], d = Math.hypot(o.x - f.x, o.z - f.z);
   const row = (label: string, bits: number, x: Partial<HintRow> = {}): HintRow => ({ label, bits, mx: 0, mz: 0, hold: false, chance: -1, urgent: false, ...x });
-  const hit = (button: number, mods = 0): HintRow => row(STRIKES[strikeFor(s, me, button, button | mods)].name, button | mods);
+  // In the middle of a strike the list says what makes a combination of it; behind a broken one nothing does for a moment.
+  const busy = f.action.kind === ActionKind.Strike, out = f.offbeat > 0;
+  const hit = (button: number, mods = 0): HintRow => { const id = strikeFor(s, me, button, button | mods), next = busy && !out && flows(f.action.seq, id); return row(STRIKES[id].name, button | mods, { next, later: out || (busy && !next) }); };
   if (f.mode === Mode.KnockedDown) return f.downT > 0 || f.body.stun >= 0.62
     ? [row('Cover up', Btn.Guard, { hold: true, urgent: true }), hit(Btn.RearKick)] : [row('Get up', Btn.Disengage, { urgent: true }), row('Cover up', Btn.Guard, { hold: true }), hit(Btn.RearKick)];
   if (f.mode !== Mode.Standing) return [];

@@ -9,6 +9,7 @@ import { Dir, EDGES, MOVE_DEFS, POSITIONS, availableMoves, isGuard, isRear, type
 import { ready } from '../grapple/strikes';
 import { STRIKES } from '../combat/strikes';
 import { fatigueOf } from '../combat/condition';
+import { hipsTake, shotComing, sprawlWindow } from '../grapple/sprawl';
 import type { Dice, Sight } from './senses';
 import type { Opponent } from './model';
 import type { Skill } from './index';
@@ -22,6 +23,8 @@ const HOLDING = 0.72;
 /** How far along the way back to the feet each bottom position is. */
 const UPNESS: Partial<Record<Pos, number>> = { [Pos.SeatedFence]: 0.5, [Pos.OpenGuardStanding]: 0.45, [Pos.Turtle]: 0.36, [Pos.ButterflyGuard]: 0.2, [Pos.FullGuard]: 0.12, [Pos.HalfGuard]: 0.1, [Pos.SprawlPos]: 0.25 };
 
+/** Ticks of a shot that are to be seen before the two touch, and how often a master of it tries to time his hips. */
+const SHOOT = 5, SPRAWLS = 0.85;
 export class Ground {
   private readonly def: FighterDef;
   private think = 0; private held: InputFrame = { b: 0, mx: 0, mz: 0 }; private pressNext = 0;
@@ -33,6 +36,8 @@ export class Ground {
   /** Punches still to come in this flurry from on top. */
   private flurry = 0;
   /** His move has begun and this is the brace that was ready for it, before there was anything to see. */
+  /** Tick of the shot at which he throws his hips back: 0 = not thought about yet, -1 = he will not, or has. */
+  private shot = 0;
   private guess: { move: number; answer: InputFrame } | null = null; private felt = 0; private late = 0; private know = 0;
 
   /** What each position is worth to him with what it leads to, [pos * 2 + (0 on top, 1 underneath)]. */
@@ -204,14 +209,13 @@ export class Ground {
   // ---------------------------------------------------------------------------------------------- stopping theirs
   private counter(s: MatchState, seen: Sight, out: InputFrame): InputFrame {
     const g = s.grapple;
+    if (shotComing(s)) { const f = this.sprawl(s); if (f) return f; } else this.shot = 0;
     // He has to have felt it start.
     if (seen.move !== g.move || seen.mover !== g.mover) {
       // A body moves against his and he has a good idea what it is, because it always is. Right, he is in its way at once; wrong, he is leaning into it.
       if (!this.felt) {
         this.felt = 1; const mine = g.top === this.who, role = g.top === g.mover ? 0 : 1, coming = g.entry === 1, can = EDGES.filter((e) => e.from === g.pos && (e.by === 2 || e.by === role) && (!coming || e.move === Move.ShootDouble || e.move === Move.ShootSingle || e.move === Move.EnterCollarTie || e.move === Move.EnterThai)), x = this.opp.expectMove(mine, can.map((e) => e.move)), e = can.find((q) => q.move === x.move);
-        this.know = x.sure; this.late = 0; const hips = coming && (x.move === Move.ShootDouble || x.move === Move.ShootSingle); this.guess = e && this.dice.chance(x.sure * this.k.best * (hips ? 0.9 : 0.6)) ? { move: x.move, answer: { b: Btn.Guard, mx: e.stop === Dir.Toward ? 127 : e.stop === Dir.Away ? -127 : 0, mz: e.stop === Dir.Side ? 127 : 0 } } : null;
-        // A shot he was waiting for finds the hips already on their way back.
-        if (this.guess && hips) return { b: Btn.Disengage, mx: -127, mz: 0 };
+        this.know = x.sure; this.late = 0; this.guess = e && this.dice.chance(x.sure * this.k.best * 0.6) ? { move: x.move, answer: { b: Btn.Guard, mx: e.stop === Dir.Toward ? 127 : e.stop === Dir.Away ? -127 : 0, mz: e.stop === Dir.Side ? 127 : 0 } } : null;
       }
       if (this.guess) return this.guess.answer;
       out.b = this.k.defend > 0.5 ? Btn.Guard : 0; return out;
@@ -220,7 +224,7 @@ export class Ground {
     if (this.answered !== g.move) {
       this.answered = g.move; if (this.guess?.move === g.move) { this.answer = this.guess.answer; this.pressNext = 0; return this.answer; }
       const known = this.guess ? 0 : 0.7 * this.know * (this.opp.expectMove(g.top === this.who, [g.move]).sure > 0 ? 1 : 0);
-      const list = availableMoves(s, this.who), stop = list.find((m) => m.kind === 'defend'), other = list.filter((m) => m.kind === 'move' && !m.wait && (m.id !== Move.GuillotinePull || this.subWait <= 0 && this.dice.chance(this.def.style.subBias)));
+      const list = availableMoves(s, this.who), stop = list.find((m) => m.kind === 'defend'), other = list.filter((m) => m.kind === 'move' && !m.wait && !(m.id === Move.SprawlDefend && shotComing(s)) && (m.id !== Move.GuillotinePull || this.subWait <= 0 && this.dice.chance(this.def.style.subBias)));
       // Feeling which way a man underneath you is going is harder than seeing a shot come.
       const over = !POSITIONS[g.pos].standing && g.top === this.who, hold = HOLDING + (1 - HOLDING) * known;
       const d = this.dice, up = POSITIONS[g.pos].standing, good = over ? (0.25 + 0.72 * this.k.grapple) * hold : up ? 0.35 + 0.63 * this.k.grapple : 0.25 + 0.72 * this.k.grapple;
@@ -237,6 +241,22 @@ export class Ground {
     if (!this.answer) return out;
     if (this.pressNext === 2) { this.pressNext = 0; const a = this.answer; this.answer = { b: Btn.Guard, mx: a.mx, mz: a.mz }; return a; }
     return this.answer;
+  }
+
+  /**
+   * A shot from the outside: one try, and it is all timing. He sees it as late as anybody, means the middle of the window and misses it by as much as
+   * his level says; a favourite he was waiting for he times better. Null while there is nothing to press.
+   */
+  private sprawl(s: MatchState): InputFrame | null {
+    const g = s.grapple, k = this.k, d = this.dice;
+    if (this.shot === 0) {
+      const known = this.opp.expectMove(false, [g.move]).sure * k.best, w = sprawlWindow(s, this.who), mid = (w.from + w.to) / 2 - hipsTake(s.fighters[this.who]) - g.slow;
+      // What he can see has to have reached him first; what he expects he is quicker with.
+      const sees = (k.delay - SHOOT) * (1 - 0.35 * known) + d.range(0, 4), off = d.range(-1, 1) * (1 - 0.5 * known) * (3 + 11 * (1 - k.grapple));
+      this.shot = d.chance(SPRAWLS * (0.25 + 0.75 * k.grapple) + 0.25 * known) ? Math.max(1, Math.round(Math.max(sees, mid + off))) : -1;
+    }
+    if (this.shot < 0 || g.hold + 1 < this.shot) return null;
+    this.shot = -1; return { b: Btn.Disengage, mx: -127, mz: 0 };
   }
 
   // ---------------------------------------------------------------------------------------------- submissions

@@ -26,6 +26,7 @@ export interface ActionState {
   resolved: number;    // HitResult once decided, else -1
   dir: number;         // signed parameter (slip side, burst direction angle, stumble direction...)
   combo: number;       // strikes chained so far
+  seq: number;         // the strikes of this combination, latest in the low six bits (sim/combat/chain.ts)
 }
 /** Last blow received: drives reactions. Survives rollback because it is state. */
 export interface HitReact {
@@ -90,11 +91,13 @@ export interface FighterState {
   prevButtons: number; // last tick's buttons, for edge detection
   buffer: number;      // buffered command bits
   bufferT: number;     // ticks left on buffer
+  next: number;        // the strike pressed after that one, waiting its turn; 0 = none
   // --- combat bookkeeping (Agent 1) ---
   yawV: number;        // turning speed, rad/s: lets the renderer step the feet through a pivot
   guardWear: number;   // 0..1 guard beaten open by recent blocked shots
   guardCd: number;     // ticks until another guard tap can parry or catch
   guardOut: number;    // ticks his guard stays broken: beaten open, his arms do not come up; 0 = he can cover
+  offbeat: number;     // ticks in which he cannot strike: what he pressed did not follow from what he had thrown
   evade: number;       // 0..1 head movement overuse: slower, shallower, readable
   repeatId: number; repeatN: number; repeatT: number; // same strike over and over: easier to read, less snap
   repeatId2: number; repeatN2: number; // his second favourite: one-two, one-two is as easy to read as one
@@ -152,6 +155,8 @@ export interface GrappleState {
   burst: number;       // 1 when the move is the explosive version
   entry: number;       // 1 while the pair is still coming together from standing (blend from the standing layer)
   driveV: number;      // m/s the clinch is being walked along the frame's +Z
+  hips: number;        // a sprawl against a shot on its way in: ticks until the hips are back, 0 = none yet, -1 = he has had his try
+  slow: number;        // ticks the man being shot at is late with it: caught swinging, or behind a punch that landed
   hold: number;        // ticks the move has been contested, including time spent stalled or going backwards
   // Per fighter index: [0], [1]
   cd: number[];        // ticks until this fighter may start another move
@@ -212,6 +217,8 @@ export type SimEvent =
   /** `who` covered up once too often: his arms are down for `guardOut` ticks. */
   | { type: 'guardBreak'; tick: number; who: number }
   | { type: 'grapple'; tick: number; who: number; move: number; from: number; to: number; outcome: 'start' | 'success' | 'fail' }
+  /** The hips of `who` went back against a shot. `off` 0: in time; below 0 too soon, above 0 too late, by so many ticks. */
+  | { type: 'sprawl'; tick: number; who: number; off: number }
   | { type: 'slam'; tick: number; who: number; power: number; x: number; z: number }
   | { type: 'sub'; tick: number; who: number; sub: number; stage: number; outcome: 'attempt' | 'advance' | 'escaped' | 'finish' }
   | { type: 'fence'; tick: number; who: number; power: number }

@@ -152,7 +152,7 @@ Tables: `docs/AI.md`. All people are scripts; nobody has played it.
 
 ## Stamina, guard bar and classes (23 December 2026)
 All people are scripts; measured with `tools/probe/ground.ts`, `habits.ts`, `rates.ts`.
-- Champion: walking in swinging wins as often as mixing (34 and 33% of 100 fights each). Before the guard and stamina rules mixing was ahead, 43 to 31. More punishing and less reckless settings looked better on one seed (39 to 31) and not on the next (33 to 33), so they were not taken.
+- Champion: mixing wins 37% and walking in swinging 19 to 25% (200 fights each) since strikes only chain as combinations; before that they were level.
 - The CPU's takedowns on an ordinary hand still work 90 to 100% of the time.
 - A person who only covers under the CPU breaks his guard rarely, because the CPU punches in short bursts.
 - Classes are within 45 to 57% at contender, but single pairings are not even: up to 78 to 22. At the other levels the classes were not measured on this roster.

@@ -385,7 +385,7 @@ function legShot(s: MatchState, victim: number, region: Region, impact: number, 
 export function setHitAction(v: FighterState, kind: ActionKind, ticks: number): void {
   const a = v.action, owed = a.kind === ActionKind.Strike || a.kind === ActionKind.HitReact || a.kind === ActionKind.Stunned || a.kind === ActionKind.Stumble ? a.startup + a.active + a.recovery - a.t : 0;
   const left = a.kind === ActionKind.Strike && a.t < a.startup ? 0 : Math.max(0, owed);
-  a.kind = kind; a.strike = 0; a.phase = 0; a.t = 0; a.startup = 0; a.active = 0; a.recovery = Math.max(ticks, Math.min(left, 30)); a.power = 0; a.resolved = -1; a.dir = 0; a.combo = 0;
+  a.kind = kind; a.strike = 0; a.phase = 0; a.t = 0; a.startup = 0; a.active = 0; a.recovery = Math.max(ticks, Math.min(left, 30)); a.power = 0; a.resolved = -1; a.dir = 0; a.combo = 0; a.seq = 0;
   v.headMove = 0; v.headT = 0;
 }
 /** Lose his feet without going down. `action.dir` is the way he is carried, in his own frame like a Burst: 0 forward, + right. */
@@ -396,7 +396,7 @@ export function stumble(s: MatchState, attacker: number, victim: number, ticks: 
 }
 export function clearAction(f: FighterState): void {
   const a = f.action;
-  a.kind = 0; a.strike = 0; a.phase = 0; a.t = 0; a.startup = 0; a.active = 0; a.recovery = 0; a.power = 0; a.resolved = -1; a.dir = 0; a.combo = 0;
+  a.kind = 0; a.strike = 0; a.phase = 0; a.t = 0; a.startup = 0; a.active = 0; a.recovery = 0; a.power = 0; a.resolved = -1; a.dir = 0; a.combo = 0; a.seq = 0;
 }
 /** Write down how he goes down, for the picture (see FallState). Changes nothing the fight reads. The blow itself is not in `react` yet: applyStrike adds it. */
 function recordFall(s: MatchState, attacker: number, victim: number, out: number): void {
@@ -410,7 +410,7 @@ export function knockDown(s: MatchState, attacker: number, victim: number, minTi
   const v = s.fighters[victim];
   recordFall(s, attacker, victim, 0);
   clearAction(v); v.mode = Mode.KnockedDown; v.modeT = 0; v.downT = minTicks; v.guard = 0; v.guardT = 0; v.headMove = 0; v.headT = 0; v.hx = 0; v.hy = 0; v.hz = 0;
-  v.crumpleT = 0; v.vx *= 0.4; v.vz *= 0.4; v.kx *= 0.4; v.kz *= 0.4; v.balance = 0.4; v.buffer = 0; v.bufferT = 0;
+  v.crumpleT = 0; v.vx *= 0.4; v.vz *= 0.4; v.kx *= 0.4; v.kz *= 0.4; v.balance = 0.4; v.buffer = 0; v.bufferT = 0; v.next = 0; v.offbeat = 0;
   v.body.knockdowns++; s.fighters[attacker].stats.knockdowns++;
   emit({ type: 'knockdown', tick: s.tick, who: victim });
 }
@@ -419,7 +419,7 @@ export function knockOut(s: MatchState, attacker: number, victim: number, strike
   const v = s.fighters[victim], fell = v.mode === Mode.Standing || v.mode === Mode.GettingUp;
   if (fell) recordFall(s, attacker, victim, 1);
   clearAction(v); v.mode = Mode.Unconscious; v.modeT = 0; v.guard = 0; v.guardT = 0; v.headMove = 0; v.headT = 0; v.hx = 0; v.hy = 0; v.hz = 0;
-  v.body.stun = 1; v.body.stunTicks = 0; v.crumpleT = 0; v.buffer = 0; v.bufferT = 0;
+  v.body.stun = 1; v.body.stunTicks = 0; v.crumpleT = 0; v.buffer = 0; v.bufferT = 0; v.next = 0; v.offbeat = 0;
   s.finishStrike = strike;
   if (fell) { v.body.knockdowns++; s.fighters[attacker].stats.knockdowns++; emit({ type: 'knockdown', tick: s.tick, who: victim }); }
 }

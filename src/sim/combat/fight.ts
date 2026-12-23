@@ -12,7 +12,9 @@ import { randRange } from '../../shared/rng';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
 import { tryEnterGrapple } from '../grapple';
 import type { GrappleEntry } from '../grapple';
+import { hipsTake } from '../grapple/sprawl';
 import { STRIKES, isKick, isLegStrike } from './strikes';
+import { NEW_ATTACK, OFFBEAT, addToSeq, alone, flowPoint, flows } from './chain';
 import { STRIKE_BUTTONS, mapStrike } from './strikemap';
 import { Vol, buildVolumes, isDown, limbSide, rangeScale, strikePoint, sweep, sweepVolume, vec3, volRadius, weaponPath, weaponRadius } from './body';
 import { BURST_TICKS, FEINT_DIR, fenceGap, lockTick, pocket, wantsStanceChange } from './move';
@@ -27,21 +29,6 @@ export const BUFFER_TICKS = 13;
 /** action.dir for TieUp / Shoot. */
 const ENTRIES: readonly GrappleEntry[] = ['tieUp', 'shootDouble', 'shootSingle', 'thaiPlum', 'guillotinePull'];
 
-/** Share of the recovery that must pass before `next` can flow out of `prev`. Alternating sides is what makes a combination. */
-export function flowPoint(prev: StrikeDef, next: StrikeDef | null, missed: boolean, combo: number): number {
-  let k: number;
-  if (prev.spinning || prev.airborne || !next || next.spinning || next.airborne) k = 1;
-  else {
-    const ph = prev.limb < Limb.LeadLeg, nh = next.limb < Limb.LeadLeg, pr = (prev.limb & 1) === 1, nr = (next.limb & 1) === 1;
-    if (ph && nh) k = pr !== nr ? 0.3 : prev.commit < 0.2 ? 0.6 : 0.92;
-    else if (ph) k = pr !== nr ? 0.36 : 0.62;
-    else if (nh) k = pr !== nr ? 0.62 : 0.78;
-    else k = pr !== nr ? 0.85 : 0.97;
-  }
-  if (missed) k += prev.commit > 0.5 ? 1 : 0.12 + prev.commit * 0.6;
-  return Math.min(1, k + Math.max(0, combo - 2) * 0.1);
-}
-
 /** His strike was made to fail by timing, not by distance: slipped, parried, checked or caught. He is stuck behind it and knows it. */
 const beaten = (a: FighterState['action']): boolean => a.kind === ActionKind.Strike && a.phase === Phase.Recovery && a.resolved >= HitResult.Checked;
 const timing = { startup: 0, active: 0, recovery: 0 };
@@ -53,7 +40,7 @@ const POWER_IS_THE_TECHNIQUE = new Set<number>([StrikeId.LeadUppercut, StrikeId.
 function startStrike(s: MatchState, who: number, id: StrikeId, load: number, chained: boolean, emit: Emit): void {
   const f = s.fighters[who], a = f.action, d = STRIKES[id], combo = chained ? a.combo + 1 : 0;
   resolveStrikeTiming(s, who, id, load, timing);
-  a.kind = ActionKind.Strike; a.strike = id; a.phase = Phase.Startup; a.t = 0; a.resolved = -1; a.dir = 0; a.combo = combo;
+  a.kind = ActionKind.Strike; a.strike = id; a.phase = Phase.Startup; a.t = 0; a.resolved = -1; a.dir = 0; a.combo = combo; a.seq = addToSeq(chained ? a.seq : 0, id);
   // The last punch already wound the hips for this one.
   // And there is nothing to be careful about when the other man has just been made to miss.
   a.startup = Math.max(6, Math.round(timing.startup * (chained ? 0.87 : beaten(s.fighters[1 - who].action) ? 0.8 : 1))); a.active = timing.active; a.recovery = timing.recovery;
@@ -97,17 +84,25 @@ export function strikeFor(s: MatchState, who: number, button: number, buttons: n
   return mapStrike(button, buttons, Math.sqrt(dx * dx + dz * dz) / rangeScale(ROSTER[f.def], leg), ducked);
 }
 
+/** The next strike of a combination waits for its turn however early it was asked for. Behind a miss or a broken one it is forgotten like any other press. */
+const waits = (f: FighterState): boolean => { const a = f.action; return a.kind === ActionKind.Strike && f.offbeat === 0 && (f.buffer & STRIKE_BUTTONS) !== 0 && (a.phase !== Phase.Recovery || a.resolved > HitResult.Miss && a.resolved !== HitResult.Slipped); };
+
 // ------------------------------------------------------------------------------------------------ input -> action
 export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emit): void {
   const f = s.fighters[who], o = s.fighters[1 - who], a = f.action, down = inp.b & ~f.prevButtons;
+  if (f.offbeat > 0 && a.kind !== ActionKind.Strike) f.offbeat--;
   if (down & COMMANDS) {
     // Strikes outrank the burst they may be pressed together with: Burst is then their modifier.
-    const cmd = down & STRIKE_BUTTONS || down & (Btn.Grapple | Btn.Sub | Btn.SwitchStance) || down & Btn.Burst;
-    f.buffer = (cmd & -cmd) | (inp.b & (MODS | Btn.Guard)); f.bufferT = BUFFER_TICKS;
-    // Remember which bit is the command, because Burst is both a command and a modifier.
-    if (cmd === Btn.Burst) f.buffer = Btn.Burst;
-  } else if (down & Btn.Guard) f.bufferT = 0; // changed his mind: cover up, do not swing first
-  else if (f.bufferT > 0) f.bufferT--;
+    const cmd = down & STRIKE_BUTTONS || down & (Btn.Grapple | Btn.Sub | Btn.SwitchStance) || down & Btn.Burst, bits = (cmd & -cmd) | (inp.b & (MODS | Btn.Guard));
+    // Fingers are quicker than fists: in the middle of a strike the next two presses wait in line, so one, two, three typed fast comes out as one, two, three.
+    if (cmd & STRIKE_BUTTONS && f.bufferT > 0 && f.buffer & STRIKE_BUTTONS && a.kind === ActionKind.Strike) { if (f.next === 0) f.next = bits; }
+    else {
+      f.buffer = bits; f.bufferT = BUFFER_TICKS; f.next = 0;
+      // Remember which bit is the command, because Burst is both a command and a modifier.
+      if (cmd === Btn.Burst) f.buffer = Btn.Burst;
+    }
+  } else if (down & Btn.Guard) { f.bufferT = 0; f.next = 0; } // changed his mind: cover up, do not swing first
+  else if (f.bufferT > 0 && !waits(f) && --f.bufferT === 0) f.next = 0;
 
   stepGuard(s, who, inp);
 
@@ -123,7 +118,7 @@ export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emi
     f.stamina = Math.min(f.staminaMax, f.stamina + STRIKES[a.strike].stamina * 0.9); if (f.repeatId === a.strike && f.repeatN > 0) f.repeatN--; else if (f.repeatId2 === a.strike && f.repeatN2 > 0) f.repeatN2--;
     clearAction(f); f.balance = Math.max(0, f.balance - 0.03); return; }
   // Hips back and chest down before he gets there: the answer to a shot you read rather than one you feel.
-  if (down & Btn.Disengage && (a.kind === ActionKind.None || a.kind === ActionKind.Burst || a.kind === ActionKind.Parry)) { f.bufferT = 0; begin(f, ActionKind.Sprawl, 5, 12, 13); spendStamina(s, who, 0.012); return; }
+  if (down & Btn.Disengage && (a.kind === ActionKind.None || a.kind === ActionKind.Burst || a.kind === ActionKind.Parry)) { f.bufferT = 0; begin(f, ActionKind.Sprawl, hipsTake(f), 12, 13); spendStamina(s, who, 0.012); return; }
   if (f.bufferT <= 0) return;
 
   const button = f.buffer & STRIKE_BUTTONS, mods = f.buffer & MODS;
@@ -134,17 +129,20 @@ export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emi
     }
     const id = strikeFor(s, who, button, mods);
     if (id === StrikeId.None) { f.bufferT = 0; return; }
+    const load = mods & Btn.Power && !POWER_IS_THE_TECHNIQUE.has(id) ? 1 : 0.5;
     let ok = false, chained = false;
-    if (a.kind === ActionKind.None) ok = true;
-    else if (a.kind === ActionKind.Burst) ok = a.t >= 2;
+    if (a.kind === ActionKind.None) ok = f.offbeat === 0;
+    else if (a.kind === ActionKind.Burst) ok = a.t >= 2 && f.offbeat === 0;
     else if (a.kind === ActionKind.Parry) ok = a.t >= 2;
     else if (a.kind === ActionKind.CheckKick) ok = a.t >= 13;
     else if (a.kind === ActionKind.SwitchStance) ok = a.t >= a.startup + 3;
     else if (a.kind === ActionKind.Strike && a.phase === Phase.Recovery) {
-      const p = STRIKES[a.strike];
-      ok = a.t - a.startup - a.active >= a.recovery * flowPoint(p, STRIKES[id], a.resolved <= HitResult.Miss || a.resolved === HitResult.Slipped, a.combo); chained = ok;
+      const p = STRIKES[a.strike], since = a.t - a.startup - a.active;
+      if (f.offbeat === 0 && flows(a.seq, id, load === 1, a.power === 1)) { ok = since >= a.recovery * flowPoint(p, STRIKES[id], a.resolved <= HitResult.Miss || a.resolved === HitResult.Slipped, a.combo); chained = ok; }
+      // Nothing that follows from what he has just thrown: the hands come home, he finds his feet, and only then does it start again.
+      else if (f.offbeat === 0 && a.recovery - since > NEW_ATTACK && !alone(p) && !alone(STRIKES[id])) { f.offbeat = OFFBEAT; f.next = 0; }
     }
-    if (ok) { f.bufferT = 0; startStrike(s, who, id, mods & Btn.Power && !POWER_IS_THE_TECHNIQUE.has(id) ? 1 : 0.5, chained, emit); }
+    if (ok) { const more = f.next; f.bufferT = 0; f.next = 0; startStrike(s, who, id, load, chained, emit); if (more) { f.buffer = more; f.bufferT = BUFFER_TICKS; } }
     return;
   }
   const idle = a.kind === ActionKind.None || (a.kind === ActionKind.Strike && a.phase === Phase.Recovery && a.t - a.startup - a.active >= a.recovery * flowPoint(STRIKES[a.strike], null, a.resolved <= HitResult.Miss, 0) * 0.8);

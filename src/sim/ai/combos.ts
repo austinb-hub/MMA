@@ -37,8 +37,8 @@ const SIGNATURE: Record<string, readonly Beat[][]> = {
   valadao: [[S.LeadTeep], [S.RearBodyKick], [S.FrontKickHead], [S.Jab, Entry.TieUp], [S.Jab, S.Cross, Entry.TieUp], [S.Cross, Entry.Single], [S.LeadTeep, S.Cross], [S.LeadLowKick], [S.Jab, S.FlyingKnee], [S.LeadHeadKick]],
   obiora: [[S.Cross], [S.Cross, S.LeadHook], [S.Jab], [S.RearHeadKick], [S.LeadHook], [S.SupermanPunch], [S.RearTeep], [S.SpinningBackfist], [S.SpinningBackKick], [S.LeadHeadKick], [S.SpinningHeelKick], [S.FlyingKnee]],
   vaskelis: [[S.RearLowKick], [S.Jab, S.Cross, S.RearBodyKick], [S.LeadTeep, S.RearLowKick], [S.Jab, Entry.Plum], [S.Cross, Entry.Plum], [S.LeadElbow, S.RearElbow], [S.RearKnee], [S.Jab, S.RearElbow], [S.RearBodyKick], [Entry.Plum], [S.LeadKnee], [S.Jab, S.SpinningElbow], [S.FlyingKnee]],
-  rawhiti: [[S.Jab, S.Cross, S.RearLowKick], [S.Jab, S.Cross, Entry.Double], [S.Overhand, S.LeadHook], [S.Jab, S.RearBodyKick], [S.LeadHook, Entry.TieUp], [S.Jab, S.LeadBodyHook], [S.Cross, S.LeadHook, S.RearLowKick], [S.LeadTeep]],
-  kobakhia: [[Entry.TieUp], [S.Overhand, Entry.TieUp], [S.Jab, Entry.TieUp], [S.LeadHook, Entry.TieUp], [S.Overhand], [S.RearHook, Entry.TieUp], [S.LeadHook, S.RearHook]],
+  rawhiti: [[S.Jab, S.Cross, S.RearLowKick], [S.Jab, S.Cross, Entry.Double], [S.Overhand, S.LeadBodyHook], [S.Jab, S.RearBodyKick], [S.LeadHook, Entry.TieUp], [S.Jab, S.LeadBodyHook], [S.Cross, S.LeadHook, S.RearLowKick], [S.LeadTeep]],
+  kobakhia: [[Entry.TieUp], [S.Overhand, Entry.TieUp], [S.Jab, Entry.TieUp], [S.LeadHook, Entry.TieUp], [S.Overhand], [S.RearHook, Entry.TieUp], [S.LeadHook, S.RearUppercut]],
 };
 /** Somebody nobody has seen before: the schools his style comes from, each as far as he belongs to it. */
 const SCHOOLS: readonly { list: readonly Beat[][]; of: (f: FighterDef) => number }[] = [
@@ -55,7 +55,7 @@ export const COUNTERS: readonly Beat[][] = [[S.Cross], [S.Cross, S.LeadHook], [S
 export const INTERCEPT: readonly Beat[][] = [[S.RearUppercut], [S.Cross, S.LeadHook], [S.RearKnee], [S.LeadHook], [S.RearTeep], [S.Jab, S.Cross]];
 /** Chest to chest there is no room for a straight punch. */
 export const INSIDE: readonly Beat[][] = [[S.RearElbow, S.LeadElbow], [S.LeadElbow, S.RearUppercut], [S.RearUppercut, S.LeadHook], [S.RearKnee], [S.LeadBodyHook, S.RearElbow], [S.LeadUppercut, S.RearHook]];
-export const SWARM: readonly Beat[][] = [[S.Cross, S.LeadHook, S.RearHook], [S.LeadHook, S.RearHook, S.LeadUppercut], [S.Jab, S.Cross, S.LeadHook, S.Cross], [S.LeadBodyHook, S.RearUppercut, S.LeadHook], [S.RearElbow, S.LeadHook]];
+export const SWARM: readonly Beat[][] = [[S.Cross, S.LeadHook, S.RearUppercut], [S.LeadHook, S.RearUppercut, S.LeadHook], [S.Jab, S.Cross, S.LeadHook, S.Cross], [S.LeadBodyHook, S.RearUppercut, S.LeadHook], [S.RearElbow, S.LeadHook]];
 
 /** How well one beat suits this man, 0..~1.5. */
 function fit(f: FighterDef, b: Beat): number {

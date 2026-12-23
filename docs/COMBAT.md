@@ -48,7 +48,7 @@ Four strike buttons, four modifiers, one idea each:
 | `Head`+forward diagonal | Roll |
 | `Disengage` during the first 60% of your own startup | Feint: the strike is pulled |
 | `Burst`+direction | Dash, 10 driving ticks and 9 recovering. No direction: a feint on the spot (`action.dir = FEINT_DIR`) |
-| `Disengage` while free | **Sprawl**: hips back, chest down, about half a second. Lowers the odds of a shot that arrives during it; open to knees and uppercuts |
+| `Disengage` while free | **Sprawl**: hips back, chest down, about half a second, the hips take longer the more tired he is. Against a shot it is all timing: see GRAPPLING.md, The timed sprawl. Open to knees and uppercuts |
 | `SwitchStance` | About 18 ticks; the stance flips halfway |
 
 Clinch entries while standing: `Grapple` ties up in close and shoots a double from range or with the stick forward; +`Body` double; +`Body`+`Mod` single; +`Mod` Thai clinch; `Sub` guillotine. Combat shows a 5-tick reach or level change, then calls `tryEnterGrapple`; `false` is a whiff.
@@ -57,7 +57,7 @@ Knocked down: hold `Guard` to cover, kick to upkick, move or `Disengage` to get 
 
 ## HOW A STRIKE WORKS
 
-1. **Press.** Starts on the same tick if he is free, else it waits in a 13-tick buffer (pressing `Guard` afterwards cancels it). `Guard` itself works from 35 to 75% of a strike's recovery on, sooner after small strikes. Out of a strike's recovery it starts at the *flow point*: 30% for the other hand, 36% into the opposite leg, 60 to 92% for the same hand, 100% after spins and jumps. A chained strike starts 13% faster.
+1. **Press.** Starts on the same tick if he is free, else it waits in a 13-tick buffer (pressing `Guard` afterwards cancels it). `Guard` itself works from 35 to 75% of a strike's recovery on, sooner after small strikes. Out of a strike's recovery it starts at the *flow point* if it makes a combination (below): 30% for the other hand, 36% into the opposite leg, about 60% otherwise. A chained strike starts 13% faster. During a strike two presses wait in line (`buffer`, `next`), so a one-two-three typed fast comes out as one.
 2. **Startup.** The target point follows the opponent for 60% of startup, then locks with an aim error (accuracy, fatigue, blood and swelling in the eyes, being rocked). Leaving the line after the lock beats it.
 3. **Active.** The weapon is swept along `weaponPath` against capsules for head, torso, shoulders, thighs and shins. Those follow `hx, hy, hz`.
 4. **Contact.** Quality = how central x range falloff x repetition. Under 0.17 it is a miss. Multipliers: closing speed, counters (scaled by what the other man had committed), unseen angles beyond 66 degrees, ducking into something rising, fence behind.
@@ -76,6 +76,8 @@ Other consequences: legs lose mobility, kick power and balance, and at 1.0 the l
 Nothing in it knows weight classes: mass comes from the `FighterDef`, any body from 57 to 120 kg.
 
 Clinch: both push with their strength and their share of the weight of both; two bodies take time to get going and do not stop when the stick is let go (`driveFrame`). Who breaks away pushes himself off, the lighter one goes further. A takedown slides on for a hand or two (`slide`).
+
+**Combinations (`chain.ts`).** A strike flows out of the last one only if `flows(seq, next)` says so: the other hand; the same hand behind a jab, or lead hand from body to head and back; any leg behind a hand; the opposite hand behind a leg; a kick with the other leg behind a teep. Never two wide ones at the head in a row, two loaded ones in a row, the same pair twice in one combination, or more than five strikes. Spins and jumps stand alone. Anything else pressed early costs him his rhythm: the strike before it comes all the way back, then `offbeat` (18 ticks) in which he can cover, move and grab but not strike. Pressed in the last 7 ticks of the recovery it is simply a new attack. Blows at a man who is down are exempt. The hints mark what flows, the line under the bars counts the combination and says "Off rhythm". The CPU's lists obey the same function (`tests/unit/combination.test.ts`). Measure with `tools/probe/wins.ts`.
 
 Anti-stunlock: `stagger` shortens each successive hit reaction, stumble and fold (by up to 88, 65 and 60%), and a man still reeling from one body shot is harder to fold with the next. Searched with `tools/probe/helpless.ts` (3,000 loops of one to three blows on men who cover, step out, dash, run or swing back, in the open and at the fence, up to the creator's most unequal bodies): nobody who covers or gets out is held longer than 0.8 s by somebody who tires, 1.0 s by somebody who never does, and there is no loop without a way out. Timed defence pays: after a slip, parry, check or catch the other man's next strike starts 20% faster and lands harder.
 

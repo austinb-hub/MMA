@@ -10,6 +10,7 @@ import { advantage, labour, oddsFrom, roleOf } from './contest';
 import { ST, subAdvantage } from './subs';
 import { SUB_DEFS, chainTarget, subsFrom } from './subTable';
 import { ready, strikeFor } from './strikes';
+import { SP, shotComing, sprawlOff } from './sprawl';
 import { WEIGHT_CLASSES } from '../../data/roster';
 
 export interface AvailableMove {
@@ -68,7 +69,10 @@ export function availableMoves(s: MatchState, who: number): AvailableMove[] {
     const e = activeEdge(g.pos, g.move, g.to, 1 - role);
     if (!e || g.success === 1) return out;
     out.push({ kind: 'defend', id: g.move, label: `Stop it: ${e.label.toLowerCase()}`, b: Btn.Guard, mx: dx(e.stop), mz: dz(e.stop), hold: true, chance: clamp01(0.5 - 0.6 * (g.contest - 0.2)), cost: 0.02 });
+    const shot = shotComing(s);
     for (const c of edgesFrom(g.pos, role)) if (c.counter) {
+      // One try, one key, and what decides is when.
+      if (shot && c.move === Move.SprawlDefend) { if (c.fam === Fam.D && g.hips === 0) out.push({ kind: 'move', id: c.move, label: c.label, b: Btn.Disengage, mx: 0, mz: 0, hold: false, chance: sprawlOff(s, who) === 0 ? SP.sure : 0.2, cost: SP.cost, danger: 0.3 }); continue; }
       out.push({ wait: g.cd[who], kind: 'move', id: c.move, label: c.label, b: famBtn(c.fam), mx: dx(c.dir), mz: dz(c.dir), hold: false, chance: oddsFrom(advantage(s, who, c) - 0.4 * g.contest), cost: labour(c) * wc.staminaCost, danger: risk(c) });
     }
     return out;

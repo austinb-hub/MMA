@@ -97,7 +97,7 @@ Won by scripted people, 23 December, final roster, 40 fights a cell unless noted
 |---|---|---|---|---|
 | Ordinary hand, mixes | 80% | 40% | 24% | 15% |
 | Expert hand, mixes | | | 46% | 33% (100 fights) |
-| Expert, walks in swinging | | | 40% | 34% (100 fights) |
+| Expert, walks in swinging | | | 40% before combinations | 22% (200 fights) |
 | Expert, one-two only | | | 8% | 3% |
 | Expert, low kicks only | | | 0% | 0% |
 

@@ -15,10 +15,10 @@ export const sideOf = (i: number): number => (i === 0 ? -1 : 1);
 export function settle(f: FighterState, mode: Mode): void {
   if (f.mode !== mode) { f.mode = mode; f.modeT = 0; }
   const a = f.action;
-  a.kind = a.strike = a.phase = a.t = a.startup = a.active = a.recovery = a.power = a.zone = a.dir = a.combo = 0;
+  a.kind = a.strike = a.phase = a.t = a.startup = a.active = a.recovery = a.power = a.zone = a.dir = a.combo = a.seq = 0;
   a.resolved = -1;
   f.guard = f.guardT = f.headMove = f.headT = f.hx = f.hy = f.hz = f.weight = 0;
-  f.buffer = f.bufferT = 0;
+  f.buffer = f.bufferT = f.next = f.offbeat = 0;
   f.balance = 1; f.kx = f.kz = 0;
 }
 export function placeAt(f: FighterState, i: number, z: number): void {

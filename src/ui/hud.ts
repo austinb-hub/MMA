@@ -1,7 +1,7 @@
 /** Everything drawn over the fight. Updated every frame, so nothing here writes to the page unless it changed. */
 import type { MatchSession } from '../shared/session';
 import type { MatchState, SimEvent } from '../shared/state';
-import { MatchPhase, Mode, RefSignal, Stance } from '../shared/ids';
+import { ActionKind, MatchPhase, Mode, RefSignal, Stance } from '../shared/ids';
 import { secs } from '../shared/constants';
 import { Btn } from '../shared/input';
 import { ROSTER } from '../data/roster';
@@ -72,9 +72,9 @@ export class Hud {
       u.stamina(`${have}%`); u.lost(`${100 - Math.round(f.staminaMax * 100)}%`); u.low(f.stamina < 0.25); const open = f.guardOut > 0; u.guard(`${open ? 0 : Math.round((1 - f.guardWear) * 100)}%`); u.thin(!open && f.guardWear > 0.65); u.broken(open); u.cond.update(c, sure.tick, dt);
       // With nothing to report the line names the bar above it, which is how a newcomer learns what it is.
       // It changes on the beat of the fight's clock, so both players read the same words at the same moment.
-      const beat = Math.floor(sure.tick / 48), n = beat === u.noteAt ? this.notes[i] : (this.notes[i] = conditionNote(c, c.stance === Stance.Orthodox)); u.noteAt = beat; u.note(open ? 'Guard broken' : n || `Stamina ${have}%`); u.soft(!open && !n);
+      const beat = Math.floor(sure.tick / 48), n = beat === u.noteAt ? this.notes[i] : (this.notes[i] = conditionNote(c, c.stance === Stance.Orthodox)); u.noteAt = beat; const says = this.say[i]; this.moment(s, i); if (says.t > 0) says.t -= dt; const word = !open && says.t > 0 ? says.text : ''; u.note(open ? 'Guard broken' : word || n || `Stamina ${have}%`); u.soft(!open && !n && !word);
     });
-    this.refSays(events, dt);
+    this.timing(events); this.refSays(events, dt);
     this.breakSoon(s);
     this.hints(s, dt);
     this.pad.update(s, this.me, this.o.input);
@@ -85,6 +85,15 @@ export class Hud {
   }
 
   private readonly notes = ['', ''];
+  /** What has just happened to each of them, for as long as it takes to read. */
+  private readonly say = [{ text: '', t: 0 }, { text: '', t: 0 }];
+  /** A combination while it grows, and the moment it falls apart: his to use, yours to learn from. */
+  private moment(s: MatchState, i: number): void {
+    const f = s.fighters[i], says = this.say[i], a = f.action;
+    if (f.mode === Mode.Standing && f.offbeat > 0) { says.text = 'Off rhythm'; says.t = 0.5; }
+    else if (a.kind === ActionKind.Strike && a.combo > 0 && f.mode === Mode.Standing) { says.text = `Combination of ${a.combo + 1}`; says.t = 0.7; }
+  }
+  private readonly timing = (events: SimEvent[]): void => { for (const e of events) if (e.type === 'sprawl' && e.who === this.me) { const says = this.say[e.who]; says.text = e.off === 0 ? 'Sprawl in time' : e.off < 0 ? 'Sprawl too early' : 'Sprawl too late'; says.t = 1.6; } };
 
   private refSays(events: SimEvent[], dt: number): void {
     for (const e of events) if (e.type === 'ref') { const t = REF_SAYS[e.signal as RefSignal]; if (t) { this.ref.textContent = t; this.refT = 1.6; } }
@@ -104,13 +113,13 @@ export class Hud {
     const held = s.fighters[this.me].mode === Mode.Grappling, on = s.phase === MatchPhase.Fighting && (this.o.hints() === 'all' || (this.o.hints() === 'grappling' && held));
     if (!on) { if (this.hintKey) { this.hintKey = ''; this.hintBox.replaceChildren(); } return; }
     // A few times a second is plenty, and lets the eye settle on a list. Danger does not wait.
-    const rows = held ? [] : standingRows(s, this.me), alarm = rows.some((r) => r.urgent);
+    const rows = held ? [] : standingRows(s, this.me), alarm = rows.some((r) => r.urgent || r.next);
     if ((this.hintWait -= dt) > 0 && alarm === this.alarm) return; this.hintWait = held ? 0.1 : 0.25; this.alarm = alarm;
     if (held) rows.push(...hintRows(s, this.me, this.o.moves(s, this.me)));
-    const dev = this.o.input.device, key = `${dev}|${held}|${rows.map((r) => `${r.label}${Math.round(r.chance * 5)}${r.urgent}${r.later}`).join('|')}`;
+    const dev = this.o.input.device, key = `${dev}|${held}|${rows.map((r) => `${r.label}${Math.round(r.chance * 5)}${r.urgent}${r.later}${r.next}`).join('|')}`;
     if (key === this.hintKey) return; this.hintKey = key;
     this.hintBox.classList.toggle('standing', !held);
-    this.hintBox.replaceChildren(...rows.map((r) => h('div', { class: `hint ${r.urgent ? 'urgent' : ''} ${r.later ? 'later' : ''}` }, keys(comboKeys(this.o.input, r.bits, r.mx, r.mz)), h('span', {}, r.label, r.hold && h('small', {}, 'hold')),
+    this.hintBox.replaceChildren(...rows.map((r) => h('div', { class: `hint ${r.urgent ? 'urgent' : ''} ${r.later ? 'later' : ''} ${r.next ? 'next' : ''}` }, keys(comboKeys(this.o.input, r.bits, r.mx, r.mz)), h('span', {}, r.label, r.hold && h('small', {}, 'hold')),
         r.chance >= 0 && h('span', { class: 'odds', role: 'img', 'aria-label': `${Math.round(r.chance * 100)} percent`, style: `--p:${Math.round(r.chance * 100)}%` }))));
   }
   private alarm = false;

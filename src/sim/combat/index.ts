@@ -14,6 +14,7 @@ export { neutralHeadY, neutralHeadForward, rangeScale, strikePoint } from './bod
 export { StrikeOutcome, TUNE, applyStrike, clearAction, fatigueOf, knockDown, legDamage, legGone, mobility, recoverBetweenRounds, resolveStrikeTiming, spendStamina, stepCondition, vision } from './condition';
 export type { StrikeOpts, Timing } from './condition';
 export { strikeFor } from './fight';
+export { COMBO_MOST, flows, isCombination } from './chain';
 export { FEINT_DIR, fenceGap } from './move';
 
 export function createFighterState(def: number, corner: number): FighterState {
@@ -21,14 +22,14 @@ export function createFighterState(def: number, corner: number): FighterState {
   return {
     def, x: 0, z: corner === 0 ? -1.6 : 1.6, yaw: corner === 0 ? 0 : 3.141592653589793, vx: 0, vz: 0,
     stance: ROSTER[def].stance, mode: Mode.Standing, modeT: 0,
-    action: { kind: 0, strike: 0, phase: 0, t: 0, startup: 0, active: 0, recovery: 0, power: 0, zone: 0, tx: 0, ty: 0, tz: 0, resolved: -1, dir: 0, combo: 0 },
+    action: { kind: 0, strike: 0, phase: 0, t: 0, startup: 0, active: 0, recovery: 0, power: 0, zone: 0, tx: 0, ty: 0, tz: 0, resolved: -1, dir: 0, combo: 0, seq: 0 },
     guard: 0, guardT: 0, headMove: 0, headT: 0, hx: 0, hy: 0, hz: 0, balance: 1, weight: 0,
     stamina: 1, staminaMax: 1, breath: 0,
     body: { head: 0, body: 0, leftArm: 0, rightArm: 0, leftLeg: 0, rightLeg: 0, trauma: 0, stun: 0, stunTicks: 0, knockdowns: 0, koRisk: 0, bleed: 0, wind: 0 },
     cuts: zeros(), swelling: zeros(), bruises: zeros(),
     react: { t: 9999, dur: 0, region: 0, spot: 0, strike: 0, result: 0, mag: 0, dx: 0, dy: 0, dz: 1 },
-    prevButtons: 0, buffer: 0, bufferT: 0,
-    yawV: 0, guardWear: 0, guardCd: 0, guardOut: 0, evade: 0, repeatId: 0, repeatN: 0, repeatT: 0, repeatId2: 0, repeatN2: 0, stagger: 0, crumpleT: 0, crumple: 0, downT: 0, kx: 0, kz: 0,
+    prevButtons: 0, buffer: 0, bufferT: 0, next: 0,
+    yawV: 0, guardWear: 0, guardCd: 0, guardOut: 0, offbeat: 0, evade: 0, repeatId: 0, repeatN: 0, repeatT: 0, repeatId2: 0, repeatN2: 0, stagger: 0, crumpleT: 0, crumple: 0, downT: 0, kx: 0, kz: 0,
     fall: { n: 0, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, hx: 0, hy: 0, hz: 0, stance: 0, region: 0, mag: 0, dx: 0, dy: 0, dz: 0, out: 0, ox: 0, oz: 0, oyaw: 0, rx: 0, rz: 0, seed: 0 },
     stats: { thrown: 0, landed: 0, sigLanded: 0, headLanded: 0, bodyLanded: 0, legLanded: 0, damage: 0, knockdowns: 0, tdAttempts: 0, tdLanded: 0, subAttempts: 0, controlTicks: 0, aggression: 0 },
   };
