@@ -11,17 +11,17 @@ export const SKILLS = ['handSpeed', 'handPower', 'accuracy', 'kickSpeed', 'kickP
 export type Skill = (typeof SKILLS)[number];
 
 // ------------------------------------------------------------------------------------------------ what skills cost
-/** Price of the next point, in tenths of a point. It rises, but gently: were the top dearer, the best man would be one who is the same at everything. */
-const STEP = (v: number): number => (v < 60 ? 8 : v < 75 ? 10 : v < 85 ? 12 : v < 92 ? 15 : 20);
+/** Price of the next point, in tenths of a point. It rises, but gently: were the top much dearer, the best man would be one who is the same at everything. The first points are cheap, so that little is won by letting something go altogether. */
+const STEP = (v: number): number => (v < 45 ? 4 : v < 60 ? 8 : v < 75 ? 10 : v < 85 ? 12 : v < 90 ? 15 : 24);
 const LADDER: readonly number[] = ((): number[] => { const o: number[] = []; let c = 0; for (let v = 0; v <= 100; v++) { o.push(c); if (v >= RANGE.handSpeed[0]) c += STEP(v); } return o; })();
 /** How much a skill decides, per cent of the usual price. Measured with tools/probe/custom.ts, see docs/FIGHTERS.md. */
-export const WORTH: Record<Skill, number> = { handSpeed: 130, handPower: 150, accuracy: 140, kickSpeed: 115, kickPower: 145, headMovement: 95, blocking: 75, footwork: 105, chin: 115, bodyToughness: 125, legToughness: 80, cardio: 500, recovery: 80, strength: 125, explosiveness: 80, balance: 90, clinch: 125, takedowns: 85, takedownDefense: 95, topControl: 145, gnp: 70, guardWork: 70, getUps: 95, submissions: 80, submissionDefense: 70 };
+export const WORTH: Record<Skill, number> = { handSpeed: 145, handPower: 150, accuracy: 140, kickSpeed: 115, kickPower: 145, headMovement: 95, blocking: 75, footwork: 110, chin: 115, bodyToughness: 125, legToughness: 80, cardio: 500, recovery: 80, strength: 125, explosiveness: 80, balance: 90, clinch: 125, takedowns: 85, takedownDefense: 95, topControl: 145, gnp: 70, guardWork: 70, getUps: 95, submissions: 80, submissionDefense: 70 };
 export const costOf = (k: Skill, v: number): number => Math.round((LADDER[Math.max(0, Math.min(100, v))] * WORTH[k]) / 1000);
 /** How far a class is from lightweight (0) to heavyweight (1). */
 const UP: Record<WeightClass, number> = { [WeightClass.Lightweight]: 0, [WeightClass.Welterweight]: 0.16, [WeightClass.Middleweight]: 0.33, [WeightClass.LightHeavyweight]: 0.54, [WeightClass.Heavyweight]: 1 };
 const along = (c: WeightClass, light: number, heavy: number): number => light + (heavy - light) * UP[c];
 /** Points to spend, before the body is paid for. */
-export const budgetIn = (c: WeightClass): number => Math.round(along(c, 1526, 1526));
+export const budgetIn = (c: WeightClass): number => Math.round(along(c, 1262, 1262));
 /** The height a class is measured from, cm. */
 export const usual = (c: WeightClass): number => Math.round(along(c, 178, 190));
 /** Points that a longer reach and a longer body take away, or a shorter one gives back. */
