@@ -1,8 +1,11 @@
 /** Undoes gzip. The browser does it where it can; where it cannot (Safari before 16.4), the few lines below do. */
 export async function gunzip(b: Uint8Array): Promise<ArrayBuffer> {
   if (typeof DecompressionStream !== 'undefined') return new Response(new Blob([b as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  return gunzipJs(b).buffer as ArrayBuffer;
+}
+export function gunzipJs(b: Uint8Array): Uint8Array {
   let o = 10; const f = b[3]; if (f & 4) o += 2 + b[o] + (b[o + 1] << 8); for (const bit of [8, 16]) if (f & bit) { while (b[o++]); } if (f & 2) o += 2;
-  return inflate(b.subarray(o, b.length - 8), new DataView(b.buffer, b.byteOffset + b.length - 4, 4).getUint32(0, true)).buffer as ArrayBuffer;
+  return inflate(b.subarray(o, b.length - 8), new DataView(b.buffer, b.byteOffset + b.length - 4, 4).getUint32(0, true));
 }
 const ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 /** Table of a Huffman code: how many codes of each length, and the symbols in order. */
