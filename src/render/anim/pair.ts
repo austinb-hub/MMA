@@ -2,14 +2,14 @@
  * Paired poses: PairPose data (anim/grapple/poses) -> goals for both bodies, with grips that stay on the
  * other body. Frame: see grapple/poseSpec.ts. Pure TypeScript, runs in Node.
  */
-import { type Quat, type Vec, cross, len, norm, perp, q4, qbasis, qconj, qcopy, qexp, qlog, qlook, qmul, qrot, qrel, qrotInv, qset, qslerp, smooth, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
+import { type Quat, type Vec, cross, dot, len, norm, perp, q4, qaxis, qbasis, qconj, qcopy, qexp, qlog, qlook, qmul, qrot, qrel, qrotInv, qset, qslerp, smooth, twistAngle, v3, vadd, vcopy, vmad, vmul, vset, vsub } from '../core/q';
 import type { BodyPose, LimbGoal, PairPose, V3 } from './grapple/poseSpec';
 import { CURL, FL, Goals, L_QW, THUMB, lo } from './goals';
 import { BodySolver, type CapsuleSet, LIMITS } from './solver';
 import { closest, segSeg } from './collide';
 import type { Rig } from '../body/rig';
 import { Press } from './grapple/press';
-import { R2D, armCost, legCost } from './anatomy';
+import { R2D, RANGE, armCost, hipRange, legCost } from './anatomy';
 
 export interface Frame { x: number; z: number; yaw: number }
 /** A limb held to a point on a body: 0 none, 1 own body, 2 the opponent. */
@@ -150,7 +150,7 @@ export class PairPlayer {
     for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) if (!by[i].hold[l].who) { vadd(G[i].pos[l], G[i].pos[l], P.off[i][l]); P.off[i][l].fill(0); }
     for (let p = 0; p < 3; p++) for (let i = 0; i < 2; i++) { aim(i); this.bend(G[i], P, i, K[i]); K[i].limbs(G[i], K[1 - i].caps); } r.sides = P.sides(); for (const k of K) k.led.fill(false);
   }
-  private bend(g: Goals, P: Press, i: number, s: BodySolver): void { for (let l = 0; l < 4; l++) { vadd(g.pos[l], g.pos[l], P.off[i][l]); const b = P.bend[i][l], on = b[0] !== 0 || b[1] !== 0 || b[2] !== 0; s.led[l] = on; if (on) vcopy(g.pole[l], b); } roomy(g, s); for (let l = 0; l < 4; l++) bearable(g, s, l); }
+  private bend(g: Goals, P: Press, i: number, s: BodySolver): void { for (let l = 0; l < 4; l++) { vadd(g.pos[l], g.pos[l], P.off[i][l]); const b = P.bend[i][l], on = b[0] !== 0 || b[1] !== 0 || b[2] !== 0; s.led[l] = on; if (on) vcopy(g.pole[l], b); } roomy(g, s); for (let l = 0; l < 4; l++) bearable(g, s, l); for (let q = 0; q < 2; q++) easy(g, s, q); }
   /** Goals only: u = 0 at a, 1 at b. Call finish() afterwards (possibly after adding motion on top). */
   mix(a: PairKeyGoals, fa: Frame, b: PairKeyGoals, fb: Frame, u: number): void {
     for (let i = 0; i < 2; i++) { toWorld(a.by[i].g, fa, this.wa[i].g); this.wa[i].hold = a.by[i].hold; toWorld(b.by[i].g, fb, this.wb[i].g); this.wb[i].hold = b.by[i].hold; }
@@ -169,7 +169,7 @@ export class PairPlayer {
     const aim = (i: number): void => { this.aim(i); if (this.nudge) for (let l = 0; l < 4; l++) { const n = this.nudge[i][l]; if (n[0] || n[1] || n[2]) { vadd(G[i].pos[l], G[i].pos[l], n); if (l >= FL && G[i].pos[l][1] < 0.06) G[i].pos[l][1] = 0.06; } } for (let s = 0; s < 2; s++) if (this.feet?.[i][s]) this.feet[i][s]!(G[i]); roomy(G[i], S[i]); }, u = this.u;
     for (let i = 0; i < 2; i++) { aim(i); S[i].led.fill(true); S[i].limbs(G[i], S[1 - i].caps); for (let l = 0; l < 4; l++) this.tight[i][l] = l >= FL && this.feet?.[i][l - FL] ? 1 : firmness(this.wa[i].hold[l], l, this.wa[i].g.pos[l]) * (1 - u) + firmness(this.wb[i].hold[l], l, this.wb[i].g.pos[l]) * u; }
     P.play(G, aim, this.tight, dt);
-    for (let p = 1; p < passes; p++) for (let i = 0; i < 2; i++) { aim(i); this.bend(G[i], P, i, S[i]); S[i].limbs(G[i], S[1 - i].caps); }
+    for (let p = 1; p < passes; p++) for (let i = 0; i < 2; i++) { if (p === 1 && tip(G[i], S[i])) { S[i].trunk(G[i]); S[i].caps.update(); } aim(i); this.bend(G[i], P, i, S[i]); S[i].limbs(G[i], S[1 - i].caps); }
   }
   set calm(v: number) { this.press.calm = v; }
   /** They were not holding each other: nothing carries over. */ forget(): void { this.press.forget(); }
@@ -240,6 +240,22 @@ function bearable(g: Goals, S: BodySolver, l: number): void {
   let k = cost(0), a = 0; if (k < 1) return; for (let i = 1; i < 24; i++) { const q = (i * Math.PI) / 12, w = cost(q); if (w < k) { k = w; a = q; } } for (let st = Math.PI / 24; st > 0.004; st /= 2) for (const q of [a - st, a + st]) { const w = cost(q); if (w < k) { k = w; a = q; } }
   for (let i = 0; i < 3; i++) BA[i] = BU[i] * Math.cos(a) + BV[i] * Math.sin(a); qrot(g.pole[l], base, BA);
 }
+/** A grip that would need more wrist than there is: the forearm winds and the wrist bends as far as they go without strain, the palm lies as flat as that leaves it. */
+function easy(g: Goals, S: BodySolver, s: number): void {
+  if (g.d[lo(s) + L_QW] <= 0.01) return; const F = S.fore[s], a = S.rig.arm[s].dLo, e = s ? -1 : 1, an = S.an, W = RANGE.wrist, T = RANGE.forearm; qrel(Q1, F, g.q[s]); if (Q1[3] < 0) for (let i = 0; i < 4; i++) Q1[i] *= -1; const raw = twistAngle(Q1, a); if (Math.abs(raw) > 2.4) return; // half a turn away there is no near side: the solver lets such a hand go
+  qaxis(Q2, a[0], a[1], a[2], -raw); qmul(Q1, Q2, Q1); qlog(BO, Q1); const p = (an.thumb[s] - raw * e) * R2D, x = an.hx[s], y = an.hy[s], f0 = an.wrist[s] * R2D, d0 = an.wristSide[s] * R2D, f = f0 - e * dot(BO, x) * R2D, d = d0 - e * dot(BO, y) * R2D, cap = (v: number, l: number, h: number): number => Math.max(l, Math.min(h, v));
+  const p1 = cap(p, 4 - T.out, T.in - 2), f1 = cap(f, 6 - W.ext, W.flex - 10), d1 = cap(d, 4 - W.ulnar, W.radial - 2); if (Math.abs(p - p1) + Math.abs(f - f1) + Math.abs(d - d1) < 0.01) return;
+  for (let i = 0; i < 3; i++) BO[i] = (-e * (x[i] * (f1 - f0) + y[i] * (d1 - d0))) / R2D; qexp(Q1, BO); qaxis(Q2, a[0], a[1], a[2], (an.thumb[s] - p1 / R2D) * e); qmul(Q1, Q2, Q1); qmul(g.q[s], F, Q1);
+}
+/** A thigh further behind or out to the side than a hip lets it: the pelvis goes after it, and the back takes that up. The knee stays on the canvas. */
+function tip(g: Goals, S: BodySolver): boolean {
+  let back = 0, side = 0; const h = RANGE.hip, P = S.pose, W = P.W[S.rig.id.hips]; for (let s = 0; s < 2; s++) {
+    const l = S.rig.leg[s], e = s ? -1 : 1; vsub(BD, P.P[l.mid], P.P[l.root]); norm(BD); vsub(BU, P.P[l.end], P.P[l.mid]); norm(BU); const knee = Math.acos(Math.max(-1, Math.min(1, dot(BD, BU)))) * R2D; qrotInv(BD, W, BD); hipRange(BD[0] * e, BD[1], BD[2], knee, HIP); const b = Math.asin(Math.max(-1, Math.min(1, -BD[2]))) * R2D - h.ext - 2, o = Math.asin(Math.max(-1, Math.min(1, BD[0] * e))) * R2D, up = Math.acos(Math.max(-1, Math.min(1, -BD[1]))) * R2D - HIP.up;
+    if (b > 0 && b > back) back = b; if (up > 0 && back <= 0) back = -up; if (o > HIP.out) side += (o - HIP.out) * e; else if (o < -HIP.across) side += (o + HIP.across) * e;
+  }
+  if (Math.abs(back) + Math.abs(side) < 0.1) return false; const lim = (v: number): number => 24 * Math.tanh(v / 24); qaxis(Q1, 1, 0, 0, lim(back) / R2D); qaxis(Q2, 0, 0, 1, lim(side) / R2D); qmul(Q1, Q1, Q2); qmul(g.pelvisQ, g.pelvisQ, Q1); return true;
+}
+const HIP = { up: 0, back: 0, out: 0, across: 0, in: 0, turnOut: 0 };
 const BD = v3(), BU = v3(), BV = v3(), BA = v3(), BF = v3(), BO = v3();
 const PA = v3(), PB = v3(), PC = v3(), PD = v3();
 /**
