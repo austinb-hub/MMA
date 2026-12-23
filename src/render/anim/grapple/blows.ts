@@ -99,11 +99,11 @@ export class Blows {
     return any;
   }
 /** Puts the blow on top of the pair pose that is already in f.g and on f.solver. Returns false when nothing is being thrown. */
-play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** takes his trunk back out of the other man */ clear: () => void): boolean {
+play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** takes his trunk back out of the other man */ clear: () => void, /** 0..1: what a leg has left for a blow while both go down or get up: he needs it to stand on */ legs = 1): boolean {
   const a = v.s.action, b = a.kind === ActionKind.Strike ? B[a.strike as S] : undefined; if (!b) { if (this.home(f, dt, -1)) { f.solver.limbs(f.g, opp.caps); this.keep(f); } return false; }
   const d = STRIKES[a.strike], leg = d.limb >= Limb.LeadLeg, lead = v.s.stance === 0 ? 0 : 1, s = d.limb === Limb.RearHand || d.limb === Limb.RearLeg ? 1 - lead : lead, e = s ? -1 : 1, limb = leg ? FL + s : s, g = f.g, S0 = f.solver, P = S0.pose, R = f.rig, l = leg ? R.leg[s] : R.arm[s], L = l.a + l.b;
   const tau = v.t < a.startup ? -1 + v.t / a.startup : v.t < a.startup + a.active ? 0 : sat((v.t - a.startup - a.active) / Math.max(1, a.recovery));
-  const cock = smooth(-1, -0.42, tau) * (1 - smooth(0.3, 1, tau)), c = smooth(-0.56, -0.02, tau) * (1 - smooth(0.04, 0.62, tau)), up = g.chestQ, base = leg ? g.pelvisQ : g.chestQ;
+  const able = leg ? legs : 1, cock = able * smooth(-1, -0.42, tau) * (1 - smooth(0.3, 1, tau)), c = able * smooth(-0.56, -0.02, tau) * (1 - smooth(0.04, 0.62, tau)), up = g.chestQ, base = leg ? g.pelvisQ : g.chestQ;
   // trunk: wound the other way first, then turned and dropped onto the blow
   const root = P.P[l.root], from = v3(), place = (o: Vec, q: readonly number[]): Vec => { vset(o, e * q[0], q[1], q[2]); return qrot(o, base, o); }; if (b.on) place(from, b.on); const side = b.on ? from : undefined, tr = this.tr[limb], fresh = tr.strike !== a.strike || v.t < tr.t - 0.5;
   if (fresh) tr.at = b.foot ? stepped(opp, v) : choose(opp, d.zone, root, RADIUS[b.tip], b.fold ? l.a : 0, leg ? 0 : L * 0.6, side); // picked as it starts and kept, or the blow would wander over him
