@@ -1,18 +1,20 @@
 /** One fight (or one drill on the floor) of a scripted person against the CPU for tools/probe/habits.ts. The person is always fighter 0 or 1 by `flip`. */
 import { createMatch, stepMatch } from '../../src/sim';
-import { createCpu, type Level } from '../../src/sim/ai';
+import { SKILLS, createCpu, type Level } from '../../src/sim/ai';
 import { placeInPosition } from '../../src/sim/grapple';
 import { ActionKind, HitResult, MatchPhase, Mode, Phase } from '../../src/shared/ids';
 import { ROSTER } from '../../src/data/roster';
 import { DRILLS, HABITS, HANDS, driller, person } from './players';
-export interface HabitJob { habit: string; hand: string; level: number; me: number; cpu: number; seed: number; secs: number; rounds: number }
+export interface HabitJob { habit: string; hand: string; level: number; me: number; cpu: number; seed: number; secs: number; rounds: number; /** 'learn:0.9,defend:0.7': this level with other numbers */ skill?: string }
 /** How one attempt went. The first seven are HitResult's meanings under names a table can carry. */
 export enum Way { Clean, Partial, Blocked, Checked, Parried, Caught, Slipped, Short, Spoiled, Taken, Stuffed }
 export interface Try { min: number; n: number; way: Way; /** he was hit cleanly from the start of it to 45 ticks after */ hit: number; id: number }
 export interface HabitReport { tries: Try[]; given: number[]; taken: number[]; won: number; finish: number; mins: number; kd: number }
 const WAY: Record<number, Way> = { [HitResult.Miss]: Way.Short, [HitResult.Clean]: Way.Clean, [HitResult.Partial]: Way.Partial, [HitResult.Blocked]: Way.Blocked, [HitResult.Checked]: Way.Checked, [HitResult.Parried]: Way.Parried, [HitResult.Caught]: Way.Caught, [HitResult.Slipped]: Way.Slipped };
 
+const OWN = SKILLS.map((k) => ({ ...k }));
 export function run(j: HabitJob): HabitReport {
+  Object.assign(SKILLS[j.level], OWN[j.level]); for (const kv of (j.skill ?? '').split(',').filter(Boolean)) { const [k, v] = kv.split(':'); if (!(k in OWN[0])) throw new Error(`no skill ${k}`); (SKILLS[j.level] as unknown as Record<string, number>)[k] = Number(v); }
   if (DRILLS[j.habit]) return drill(j);
   const w = j.seed & 1, F: [number, number] = w ? [j.cpu, j.me] : [j.me, j.cpu], s = createMatch({ seed: j.seed, weightClass: ROSTER[j.me].weightClass, fighters: F, rounds: j.rounds, roundSeconds: j.secs });
   const h = HABITS[j.habit], man = person(h, HANDS[j.hand], j.seed * 7 + 1), cpu = createCpu((1 - w) as 0 | 1, j.level as Level, j.seed * 5 + 2), me = s.fighters[w], him = s.fighters[1 - w], is = (b: number): boolean => b < 31 + 1 && (h.is?.(b) ?? true);

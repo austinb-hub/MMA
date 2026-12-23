@@ -56,7 +56,7 @@ export class Ground {
     if (--this.think > 0) return this.settle(s, out, hurt);
     // A hurt man underneath is the end of the fight if you hurry and the start of another round if you do not.
     const finish = seen.hurt === 1 && g.top === this.who && !POSITIONS[g.pos].standing && this.dice.chance(0.4 + 0.6 * this.k.punish);
-    const m = this.decide(s, finish);
+    const m = this.decide(s, seen, finish);
     this.think = finish ? Math.round(this.dice.range(9, 20)) : Math.round(this.dice.range(22, 74) * (1.7 - 0.8 * this.k.grapple) * (1 + 0.9 * fatigueOf(s.fighters[this.who])));
     if (!m) return this.settle(s, out);
     const burst = m.kind === 'move' && s.fighters[this.who].stamina > 0.5 && this.dice.chance(0.12 + 0.25 * (this.def.attr.explosiveness - 60) * 0.02);
@@ -97,7 +97,7 @@ export class Ground {
     return v;
   }
   private value(pos: number, top: boolean): number { return this.worth[pos * 2 + (top || POSITIONS[pos].neutral ? 0 : 1)]; }
-  private decide(s: MatchState, finish: boolean): AvailableMove | null {
+  private decide(s: MatchState, seen: Sight, finish: boolean): AvailableMove | null {
     const g = s.grapple, me = s.fighters[this.who], top = g.top === this.who, here = this.like(g.pos, top || POSITIONS[g.pos].neutral), worth = this.value(g.pos, top), st = this.def.style, a = this.def.attr, k = this.k;
     const list = availableMoves(s, this.who); if (!list.length || g.cd[this.who] > 0) return null;
     const tired = fatigueOf(me), ground = !POSITIONS[g.pos].standing;
@@ -116,7 +116,7 @@ export class Ground {
         let v = 0.16 + 0.35 * (ground ? a.gnp : knee ? st.clinchBias * 100 : 45) * 0.01 + 0.18 * Math.min(1.6, d.damage);
         // Punching is what loses positions. He picks his moments unless the other man is hurt.
         if (ground && top) v *= 0.32 + 0.42 * (1 - g.pressure);
-        if (d.zone === Zone.Head && s.fighters[1 - this.who].guard === 1) v *= 0.7;
+        if (d.zone === Zone.Head && seen.guard === 1) v *= 0.7;
         // Trading knees with a clincher is his fight. Someone who does not belong there spends his effort leaving.
         if (!ground) v *= clamp(0.3 + 1.6 * Math.max(st.clinchBias, 0.6 * st.takedownBias), 0.3, 1.2);
         if (finish) return v * 5;
