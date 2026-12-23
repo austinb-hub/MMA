@@ -80,10 +80,11 @@ export class GrappleLayer {
   /** Seconds since somebody was put on the canvas, who, and how hard. */ private hit = 9; private hitMan = 0; private hitBy = 0;
   /** The canvas hits back: a man who lands is driven flat, his head and shoulders whip, arms and legs fly up and fall; whoever put him there comes down on him. */
   private impact(s: MatchState, dt: number, moving: boolean, p: number): void {
-    const g = s.grapple, how = moving ? HARD[g.move] : undefined; if (how && p >= LANDING && this.hit > 0.8) { this.hit = Math.min(0.1, ((p - LANDING) * g.mdur) / 60); this.hitMan = 1 - g.mover; this.hitBy = how; } else if (this.hit < 9) this.hit += dt; if (this.hit > 0.6) return;
+    const g = s.grapple, how = moving ? HARD[g.move] : undefined; if (how && p >= LANDING && this.hit > 0.8) { this.hit = Math.min(0.1, ((p - LANDING) * g.mdur) / 60); this.hitMan = 1 - g.mover; this.hitBy = how; } else if (this.hit < 9) this.hit += dt; if (this.hit > 1.5) return;
     const t = this.hit, blow = (t / 0.045) * Math.exp(1 - t / 0.045) * this.hitBy, fly = Math.sin(Math.PI * sat(t / 0.26)) * this.hitBy, whip = Math.sin(Math.PI * sat((t - 0.02) / 0.2)) * this.hitBy, turn = (o: Quat, a: number): void => { vset(X, 1, 0, 0); qrot(X, o, X); qaxis(Q, X[0], X[1], X[2], a); qmul(Q2, Q, o); o.set(Q2); };
     const v = this.f[this.hitMan].g, N = this.effort.nudge[this.hitMan], a = this.f[1 - this.hitMan].g; vset(X, 0, 0, 1); qrot(X, v.chestQ, X); const supine = X[1] > 0.2; // on his back the head goes back, on his belly it is thrown forward
     v.pelvis[1] -= 0.035 * blow; v.d[HUNCH] += 0.12 * blow; turn(v.headQ, (supine ? -0.4 : 0.3) * whip); turn(v.chestQ, (supine ? -0.09 : 0.08) * whip); for (let l = 0; l < 4; l++) { N[l][1] += (l < 2 ? 0.07 : 0.12) * fly * (l & 1 ? 0.8 : 1); qrot(X, v.chestQ, vset(X, (l & 1 ? -1 : 1) * 0.09, 0, 0)); N[l][0] += X[0] * fly; N[l][2] += X[2] * fly; }
+    { const on = smooth(0, 0.12, t) * (1 - smooth(0.35, 1.5, t)) * Math.min(1, this.hitBy); turn(a.chestQ, 0.42 * on); turn(a.pelvisQ, 0.16 * on); turn(a.headQ, 0.1 * on); a.pelvis[1] -= 0.04 * on; } // he stays where he has come down, his weight on the other, and sits up when he has his breath
     turn(a.chestQ, 0.13 * whip); a.pelvis[1] -= 0.03 * blow; turn(a.headQ, 0.12 * whip);
   }
   private readonly effort = new Effort();
