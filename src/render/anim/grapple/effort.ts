@@ -10,7 +10,8 @@
 import { Pos } from '../../../shared/ids';
 import type { MatchState } from '../../../shared/state';
 import { POSITIONS } from '../../../sim/grapple';
-import { type Quat, type Vec, q4, qaxis, qmul, qrot, sat, smooth, v3, vmad, vset } from '../../core/q';
+import { massOf } from '../../../sim/combat/weight';
+import { type Quat, type Vec, clampN, q4, qaxis, qmul, qrot, sat, smooth, v3, vmad, vset } from '../../core/q';
 import type { FView, FighterAnim } from '../fighter';
 import { CLAV, HUNCH } from '../goals';
 
@@ -32,12 +33,12 @@ function tilt(o: Quat, x: number, y: number, z: number): void { const l = Math.h
 export class Effort {
   /** Metres added to each hand and foot after its grip has been found: a hand that lets go and takes hold again, a foot set anew. */ readonly nudge = [0, 1].map(() => [0, 1, 2, 3].map(() => v3()));
   /** On the feet: how far each man shifts his stance, x and z; the footwork turns it into steps. */ readonly shift = [v3(), v3()];
-  private readonly jolt = [0, 0]; private work = 0;
-  forget(): void { this.jolt.fill(0); this.work = 0; }
+  private readonly jolt = [0, 0]; private work = 0; /** how fast the pair is being walked, m/s, as their bodies feel it; and how that changes */ private drive = 0; private surge = 0;
+  forget(): void { this.jolt.fill(0); this.work = 0; this.drive = this.surge = 0; }
 
   apply(s: MatchState, f: readonly [FighterAnim, FighterAnim], v: readonly [FView, FView], dt: number, moving: boolean, p: number): void {
     const g = s.grapple, P = POSITIONS[g.pos], sub = g.sub, strainNow = moving ? 0.45 + 0.75 * Math.abs(g.contest) + (Math.abs(g.contest) < 0.35 ? 0.35 : 0) : sub.id ? 0.4 + 0.5 * sub.tightness + 0.5 * sub.danger + 0.3 * sub.defense : 0.3 + 0.3 * Math.abs(g.posture) + 0.2 * g.pressure;
-    this.work += (strainNow - this.work) * (1 - Math.exp(-dt / 0.12));
+    this.work += (strainNow - this.work) * (1 - Math.exp(-dt / 0.12)); { const was = this.drive; this.drive += ((P.standing ? g.driveV : 0) - this.drive) * (1 - Math.exp(-dt / 0.09)); this.surge += ((this.drive - was) / dt - this.surge) * (1 - Math.exp(-dt / 0.06)); }
     const quiet = moving ? 0.45 : sub.id ? 0.6 : 1; // a technique is under way: the bursts stay out of its road
     for (let i = 0; i < 2; i++) {
       const G = f[i].g, me = v[i].s, k = f[i].rig.k, top = i === g.top, t = v[i].tick / 60, fresh = 0.35 + 0.65 * me.stamina, tired = sat((0.62 - me.stamina) / 0.5), o = v[1 - i].s, N = this.nudge[i]; for (const n of N) n.fill(0); this.shift[i].fill(0);
@@ -45,6 +46,7 @@ export class Effort {
       const failed = g.cd[i] > 14 ? 1 : 0; this.jolt[i] += (failed - this.jolt[i]) * (1 - Math.exp(-dt / (failed ? 0.05 : 0.11))); const J = this.jolt[i] * fresh;
       qrot(F, G.pelvisQ, vset(F, 0, 0, 1)); qrot(R, G.pelvisQ, vset(R, 1, 0, 0)); qrot(U, G.pelvisQ, vset(U, 0, 1, 0)); // his own front, left and spine
       const amp = quiet * fresh * (0.75 + 0.5 * this.work) * (P.standing ? 1.15 : 1.5), hold = me.guard ? 1.35 : 1;
+      if (P.standing) this.load(i, G, top ? 1 : -1, k, massOf(me) / (massOf(me) + massOf(o)));
       if (P.standing) this.stand(i, G, N, t, k, amp * hold, top, g.pos as Pos, me.stamina, J);
       else if (top) this.above(i, G, N, t, k, amp * hold, g.pressure, g.pos as Pos, me.stamina, J);
       else this.below(i, G, N, t, k, amp * hold, g.posture, g.pos as Pos, me.stamina, J, moving);
@@ -60,6 +62,12 @@ export class Effort {
       if (moving && p > 0.02) { const c = g.contest, mine = i === g.mover ? c : -c; vmad(G.pelvis, G.pelvis, F, 0.02 * mine * Math.sin(t * 9.1 + i) * k); }
    
     }
+  }
+  /** Who drives leans in low behind it, head and chest first, legs far back; who is driven is stood up straight, sits against it with his hips and gives way step by step. `part`: his share of the weight of both. */
+  private load(i: number, G: FighterAnim['g'], sign: number, k: number, part: number): void {
+    const v = this.drive * sign, a = clampN(this.surge * sign, -3, 3), in_ = sat(v / 0.8 + 0.12 * Math.max(0, a)), back = sat(-v / 0.8 + 0.16 * Math.max(0, -a)), w = 1.5 - part; void i;
+    if (in_ > 0.01) { G.pelvis[1] -= 0.07 * in_ * k; vmad(G.pelvis, G.pelvis, F, -0.07 * in_ * k); tilt(G.pelvisQ, 0.12 * in_, 0, 0); tilt(G.chestQ, 0.3 * in_, 0, 0); tilt(G.headQ, 0.1 * in_, 0, 0); G.d[HUNCH] += 0.08 * in_; }
+    if (back > 0.01) { G.pelvis[1] -= 0.035 * back * w * k; vmad(G.pelvis, G.pelvis, F, 0.03 * back * w * k); tilt(G.chestQ, -0.2 * back * w, 0, 0); tilt(G.headQ, -0.06 * back * w, 0, 0); }
   }
   private pace(standing: boolean, below: boolean): number { return standing ? 1.25 : below ? 1.35 : 1.7; }
 

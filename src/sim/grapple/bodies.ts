@@ -112,10 +112,13 @@ export function moveRoots(s: MatchState, e: Edge | null): void {
     f.yaw = wrapAngle(f.yaw + clamp(angleDelta(f.yaw, t.yaw), -ROOT_TURN * DT, ROOT_TURN * DT));
   }
 }
-/** Walking a tied-up opponent about: `push` and `turn` are the net of both sticks, -1..1. */
+/**
+ * Walking a tied-up opponent about: `push` and `turn` are the net of both sticks, -1..1. Two men are twice as much to get going, and
+ * once they go they do not stop because somebody lets go of a stick: driving hard gathers speed, easing off gives it back slowly.
+ */
 export function driveFrame(s: MatchState, push: number, turn: number): void {
-  const g = s.grapple, wc = WEIGHT_CLASSES[s.weightClass];
-  g.driveV = approach(g.driveV, push * wc.moveSpeed * 0.62, wc.accel * 0.35 * DT);
+  const g = s.grapple, wc = WEIGHT_CLASSES[s.weightClass], want = push * wc.moveSpeed * 0.68, eases = want * g.driveV >= 0 && Math.abs(want) < Math.abs(g.driveV);
+  g.driveV = approach(g.driveV, want, wc.accel * (eases ? 0.2 : 0.26 + 0.12 * Math.abs(push)) * DT);
   g.x += dsin(g.yaw) * g.driveV * DT; g.z += dcos(g.yaw) * g.driveV * DT;
   g.yaw = wrapAngle(g.yaw + turn * 1.1 * DT);
 }

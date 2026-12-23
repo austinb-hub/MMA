@@ -29,7 +29,7 @@ const D = v3(), F = v3(), U = v3(), V = v3(), Q = q4(), QB = q4(), R = q4(), UP 
  * make (the plan has jumped) is caught up with as fast as strength allows, and never faster than can still be braked before it gets there.
  */
 /** Share of a speed that is wrong put right in a tick, and of a distance closed. Together they are just short of swinging over. */ const GRIP = 0.55, CLOSE = 0.14;
-/** Most that a blow which has to land is helped along in a tick: when the plan has a bad moment just then, the arm does not follow it there. */ const PULL = 0.35;
+/** Most that a blow which has to land is helped along in a tick: when the plan has a bad moment just then, the arm does not follow it there. */ const PULL = 0.5;
 /** Wider than any joint, but a hinge does not swing through its end. */ const LO = [-2.4, -2.4, -2.4, 0, -2.2, -1.7, -1.2], HI = [2.4, 2.4, 2.4, 2.65, 2.2, 1.7, 1.2];
 class Track {
   readonly r = new Float64Array(N); readonly y = new Float64Array(N); private readonly was = new Float64Array(N); private readonly v = new Float64Array(N); /** how fast the wanted limb moves, as far as that can be believed */ private readonly up = new Float64Array(N); private readonly odd = new Uint8Array(N); private known = 0; private sure = 0; late = 0;

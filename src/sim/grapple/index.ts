@@ -11,6 +11,7 @@ import { PI, approach, clamp, clamp01, dcos, dsin, wrapAngle, yawTo } from '../.
 import { rand } from '../../shared/rng';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
 import { StrikeOutcome, clearAction, fatigueOf, knockDown, stepCondition } from '../combat/condition';
+import { massOf, push as shove } from '../combat/weight';
 import { fenceDistance } from '../cage';
 import type { Edge } from './graph';
 import { Dir, Fam, MOVE_DEFS, POSITIONS, activeEdge, autoEdge, edgesFrom, findEdge, isGuard } from './graph';
@@ -180,7 +181,7 @@ function settled(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
     // In the plum it is all about his posture: pulled down by grip (Guard) and weight (stick away), held up by framing and standing tall.
     const stoop = g.pos === P.ThaiClinch ? clamp(-0.1 - 0.9 * (g.control - 0.5) - 0.4 * tGuard - (tx < -0.35 ? 0.3 : 0) + 0.6 * bGuard + (bx < -0.35 ? 0.35 : 0) - 0.4 * fb, -1, 1) : 0;
     g.posture += (stoop - g.posture) * 0.025;
-    const pow = (i: number, x: number): number => x * (0.55 + 0.006 * attrOf(s, i).strength) * (1 - 0.4 * fatigueOf(s.fighters[i]));
+    const both = massOf(s.fighters[0]) + massOf(s.fighters[1]), pow = (i: number, x: number): number => x * ((2 * massOf(s.fighters[i])) / both) * (0.55 + 0.006 * attrOf(s, i).strength) * (1 - 0.4 * fatigueOf(s.fighters[i]));
     const rear = g.pos === P.RearStanding, held1 = g.pos === P.SingleLegHold || g.pos === P.DoubleLegShot || g.pos === P.SingleLegShot;
     // both sticks are "toward the opponent", so opposite pushes cancel; behind someone, both walk the same way
     const push = clamp(pow(T, tx) * (0.7 + 0.6 * g.control) - (rear ? -0.25 : 1) * pow(B, bx) * (1.3 - 0.6 * g.control), -1, 1);
@@ -421,13 +422,16 @@ function fail(s: MatchState, e: Edge, emit: Emit): void {
 }
 /** Hand both fighters back to combat, apart and facing each other. */
 function leave(s: MatchState): void {
-  const g = s.grapple;
+  const g = s.grapple, by = g.move === M.BreakClinch && g.burst !== BROKEN && POSITIONS[g.pos].standing ? g.mover : -1;
   clearSub(s); resetPair(g);
   g.pos = P.None; g.t = 0;
   for (let i = 0; i < 2; i++) {
     const f = s.fighters[i], o = s.fighters[1 - i];
     clearAction(f); f.mode = Mode.Standing; f.modeT = 0; f.guard = 0; f.guardT = 0; f.headMove = 0; f.headT = 0; f.hx = 0; f.hy = 0; f.hz = 0;
-    f.yaw = yawTo(f.x, f.z, o.x, o.z); f.vx *= 0.3; f.vz *= 0.3; f.action.combo = 0;
+    f.yaw = yawTo(f.x, f.z, o.x, o.z); f.vx *= 0.3; f.vz *= 0.3; f.kx = 0; f.kz = 0; f.action.combo = 0;
+  }
+  if (by >= 0) { // he pushes himself off: the lighter of the two goes further
+    const a = s.fighters[by], b = s.fighters[1 - by], ns = 34 + 0.3 * attrOf(s, by).strength; shove(b, b.x - a.x, b.z - a.z, ns); shove(a, a.x - b.x, a.z - b.z, ns * 0.7);
   }
 }
 

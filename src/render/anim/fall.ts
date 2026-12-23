@@ -22,7 +22,7 @@ export class Fall {
     // the other two men as pillars where they stood. Not as drawn: that differs by centimetres between screens, and a ragdoll makes decimetres of it.
     const man = (x: number, z: number, yaw: number, k: number, apart: number): void => { const c = Math.cos(yaw), s = Math.sin(yaw); for (const e of [1, -1]) { const fx = e * 0.2 * k * apart, sx = e * 0.12 * k; this.solids.push({ a: v3(x + s * fx + c * sx, 0.05, z + c * fx - s * sx), b: v3(x + s * fx * 0.3 + c * sx * 0.7, 0.92 * k, z + c * fx * 0.3 - s * sx * 0.7), r: 0.085 * k }); } this.solids.push({ a: v3(x, 0.98 * k, z), b: v3(x, 1.42 * k, z), r: 0.14 * k }); };
     man(f.ox, f.oz, f.oyaw, foe.k, 1); man(f.rx, f.rz, 0, 1.03, 0.4);
-    const k = 1.1 + 1.3 * Math.min(1.5, f.mag); vset(this.push, f.dx * k + f.vx * 0.5, Math.max(-0.5, f.dy) * k * 0.5 + 0.2, f.dz * k + f.vz * 0.5);
+    const k = 1.1 + 1.3 * Math.min(1.5, f.mag); vset(this.push, f.dx * k + f.vx * 0.7, Math.max(-0.5, f.dy) * k * 0.5 + 0.2, f.dz * k + f.vz * 0.7);
     // which way a slack man topples when nothing else decides it: the way the blow went, turned a little to one side
     const a = Math.atan2(f.dx, f.dz) + (f.seed - 0.5) * 2.2; vset(this.tip, round(Math.sin(a)), 0, round(Math.cos(a))); for (const q of this.solids) for (const v of [q.a, q.b]) for (let i = 0; i < 3; i++) v[i] = round(v[i]); this.rewind();
   }

@@ -378,6 +378,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
   const ns = momentumOf(f, d, load) * h.q * (0.75 + 0.25 * quality) * (teep ? (1 - 0.25 * Math.min(2, f.repeatN)) * (res === HitResult.Blocked ? 0.6 : 1) : res === HitResult.Blocked ? 0.85 : 1);
   // A kicked leg is swept away and takes part of the blow with it.
   if (v.mode === Mode.Standing) { push(v, ux, uz, ns * (zone === Zone.Legs ? 0.5 : 1)); if (teep) v.balance = Math.max(0, v.balance - 0.22); else if (zone !== Zone.Legs) v.balance = Math.max(0, v.balance - ns / massOf(v) * 0.18); }
+  else if (!downed) { push(v, ux, uz, ns); v.fall.vx = v.vx; v.fall.vz = v.vz; } // it takes him along on his way down
   if (!downed) push(f, -ux, -uz, ns * (isLegStrike(d) ? 0.4 : 0.25));
   if (res === HitResult.Blocked) { a.recovery += Math.round(2 * d.commit * 4); return; }
   if (v.mode !== Mode.Standing || out >= StrikeOutcome.Rocked) return;
