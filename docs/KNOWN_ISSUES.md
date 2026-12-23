@@ -105,11 +105,20 @@ Figures: `tools/grapple-audit.ts` on phase 4's code. All 24 pairings, both sides
 
 ## Weight and form (December 2026)
 
-- The mass layer (`live.ts`) works standing only. Clinch, ground and falls keep the systems they had.
+- The mass layer (`live.ts`) and the footing limit in it (`ground.ts`) work standing only. Clinch and ground have the mass of both men in the push (`grapple/bodies.ts`) and a driver who leans, no more.
 - A rear uppercut thrown from under about 0.7 m still flicks the upper arm or the hand for a frame now and then: the fist has no room and the solver finds two answers.
 - Blows are about 30% slower than before. Balance was checked CPU against CPU (192 fights per class: win rates within noise, same number landed per minute). Defence windows were left as they were, so parries and slips are a little easier for people. How it feels in the hands is untested.
 - Knees still shake about twice as much as those of captured boxers while stepping, and elbows rise higher in hooks and overhands (p90 14 cm over the shoulder against 4). A quick hand comes home a little faster than theirs (0.23 s against 0.32).
 - Steps no longer land on exactly the same spot on both players' screens after a disturbance: median about 4 cm apart. Hits are not affected.
+
+## Weight of blows (December 2026)
+Method and numbers: `docs/ANIMATION.md` and `docs/COMBAT.md`; probes `tools/probe/weight.ts`, `arrive.ts`, `forces.py`.
+- The momentum of a blow (`sim/combat/weight.ts`) is an estimate for kicks, knees and elbows: published measurements give speeds of the foot but no impulse. Only punches lean on a measured effective mass.
+- Hips behind punches still speed up about twice as hard as those of filmed boxers (17 to 23 m/s2 against 9.6 at p99; it was 29 to 36).
+- After a hard head shot the hands of the man hit float out in front of him for about a quarter of a second.
+- The entry and the finish of a double leg are still upright and slow for the weight that is moved. The canvas does not give under a falling body.
+- Lightweights: Achterberg wins 61%, the others 46 to 48% (600 fights, plus or minus 3). Heavyweights 46 to 54%. Knockouts 33% and 51%, submissions 17% and 10%.
+- Impact sound now follows mass and falls sound when the body lands. Measured only: nobody has listened to it.
 
 ## Joints, transitions and contact (December 2026)
 Ranges, sources and method: `docs/ANIMATION.md`, "Joints" and "From one thing to the next". Measured with `tools/probe/body.ts` on two "mashers" (people who press attack after attack from as close as they can get) and on the computer against itself; held by `tests/unit/body.test.ts` and `joints.test.ts`.
@@ -117,6 +126,6 @@ Ranges, sources and method: `docs/ANIMATION.md`, "Joints" and "From one thing to
 - Two mashers standing: some part more than 5 cm inside the other man in about 2% of the time (25% before), mostly legs in kicks and knees thrown chest to chest. In clinch and ground about 10% (78% before): arms trapped between two bodies, a leg wound round a leg. The volumes are capsules; skin is up to 2 cm off them.
 - The free arm of the top man waves about when the man under him gets up with an underhook.
 - A foot stomp and a knee from the collar tie can still end 10 to 20 cm short. Standing, 1.7% of blows end more than 10 cm from what they hit.
-- Limbs still stop hard in one tick when a blow lands. That is most of what the jump count of the probe still finds (about 210 per 1000 for mashers, 510 before; 40 against 60 for the computer).
+- Limbs stop hard in one tick when a blow lands, harder since blows arrive at speed instead of slowing down first. The jump count of the probe is therefore up: about 270 per 1000 for mashers (223 before that change, 510 long before), 51 for the computer (40).
 - Two men on their feet cannot get closer than 76 cm, middle to middle (62 before). `pocket` in `sim/combat/move.ts` keeps what a blow from there is worth as it was. 600 fights a class: win rates 44 to 59%, knockouts 31% and 49% (35% and 58% before).
 - The fold under the buttock is still sharp in high kicks.
