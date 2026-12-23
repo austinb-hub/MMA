@@ -5,7 +5,8 @@ A browser game. Players open a link, share a room code, and fight. No install.
 | Layer | Folder | Owner (phase 1) | Rule |
 |---|---|---|---|
 | Contracts | `src/shared` | lead | Additive changes only. Never renumber an enum. |
-| Roster | `src/data` | lead, tuned by A1/A2 | Data only |
+| Roster | `src/data` | lead, tuned by A1/A2 | Data only. `ROSTER[n]` answers for everybody who can be in a match; who is who beyond the first twenty is in `registry.ts` |
+| Own fighters | `src/shared/custom*.ts`, `src/app/stable.ts`, `src/ui/creator`, `src/render/body/shape.ts`, `src/render/gfx/own*.ts`, `studio.ts` | Creator | Settings are whole numbers. Same settings, same man, everywhere |
 | Combat | `src/sim/combat` | A1 | Pure, deterministic |
 | Grappling | `src/sim/grapple` | A2 | Pure, deterministic |
 | Rules, referee, judges | `src/sim/match` | A5 | Pure, deterministic |
@@ -66,6 +67,10 @@ Cage: eight panels, apothem 4.57 m, `src/sim/cage.ts`.
 - `app/graphics.ts` remembers what this card has managed and picks the level to start with; `gfx/lite.ts` is the lightest one, built from cheaper materials, so a renderer cannot switch into or out of it.
 - `gfx/governor.ts` lowers the quality when frames come slower than 48 a second, and takes it back if that did not help.
 - Decoded textures of every fighter seen stay in memory: 246 MB when all eight and the referee have been loaded, none of it on the JavaScript heap.
+- A fighter from the creator is built in the browser when he is needed: files under `public/assets/creator` (shape 794 KB, kit 152 KB, skin layers and inks, and only the hair and beard he wears), body in 30 to 70 ms, skin and cloth painted once on the graphics card. After that he is a fighter like the others: same mesh, same materials, same number of draw calls (40 against 39), no shader made after the first picture. The code for it (`own`, `studio`, `sections`, `stable`) is loaded only when somebody needs it.
+
+## Own fighters: who has which number
+`src/data/registry.ts`: 0 to 7 the eight, 8 to 19 the twelve, 31 the one in the creator, 32 to 79 the ones saved in this browser, 96 on given out by whoever runs an online match. `putFighter` and `dropFighter` are the only ways in and out. Code that lists fighters to choose from uses `fightersIn(class)` (the twenty only); code that needs somebody's habits, walk-on or signature moves uses `likeOf`, `moves`, `manner`, `stage`, because those belong to the eight.
 
 ## Input
 `src/input` turns keys and pads into `InputFrame`s, once per simulation tick. Standing, screen directions are converted with `renderer.cameraYaw`. While `mode === Grappling` the frame is fixed (right = toward, down = own right), because "toward the opponent" flips when bodies roll. UI hints and the controls screen read `STRIKE_MAP` and `availableMoves()`; there is no second copy of the control scheme.

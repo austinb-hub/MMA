@@ -1,7 +1,7 @@
 /**
  * Is anybody the creator can make better than the men the game comes with?
  *   npx tsx tools/probe/custom.ts class            every class: how its four do against each other
- *   npx tsx tools/probe/custom.ts skills [--wc 0]  what fifteen points more in one skill are worth, against the same man without them
+ *   npx tsx tools/probe/custom.ts worth [--n 3000] what twenty points of each skill, and longer arms, are worth: men who differ in everything, and a fit through all their fights
  *   npx tsx tools/probe/custom.ts extremes         builds that put everything into one thing, on bodies to match, against the men of their class
  *   npx tsx tools/probe/custom.ts search           random builds; the best of a short test are tested again
  * All take [--n fights per pairing] [--level 2] [--seed 0] [--wc 0..4].
@@ -38,9 +38,14 @@ const EXTREMES: readonly [string, Bodily, Partial<CustomSpec>, Style['pts'], num
 const hoist = (o: CustomSpec): string => { const w = checkCustom(o); if (w) throw new Error(`${w} ${budgetOf(o)} ${spentOf(o)}`); return encodeCustom(o); };
 const t0 = Date.now();
 if (mode === 'class') for (const c of classes) { const ids = fightersIn(c), r = await rate(ids, () => ids, +opt('n', '40')); console.log(name(c).padEnd(4), ids.map((i, k) => `${ROSTER[i].last} ${pc(r[k])}`).join('  ')); }
-else if (mode === 'skills') for (const c of classes) {
-  const base = make(c, plain, { ...(STYLES[6].s as Partial<CustomSpec>), kickb: 40, takedownb: 35, subb: 40, clinchb: 35 }, {}, 60), flat = Object.fromEntries(SKILLS.map((k) => [k, 72])), one = { ...base, ...flat } as CustomSpec, up = SKILLS.map((k) => encodeCustom({ ...one, [k]: 87 })), them = [encodeCustom(one), ...fightersIn(c).slice(0, 4)], n = +opt('n', '40'), r = await rate([encodeCustom(one), ...up], () => them, n), zero = r[0];
-  console.log(name(c), `72 in everything against the four: ${pc(zero)}`); SKILLS.map((k, i) => [k, r[i + 1]] as const).sort((x, y) => y[1] - x[1]).forEach(([k, v]) => console.log(`  ${k.padEnd(18)} ${pc(v)}  cost of the 15: ${costOf(k, 87) - costOf(k, 72)}`));
+else if (mode === 'worth') for (const c of classes) {
+  // Everybody different in everything at once: each fight says a little about every skill, which takes twenty times fewer fights than one skill at a time.
+  let x = S0 * 977 + 13 + c; const rnd = (): number => { x = (Math.imul(x, 48271) >>> 0) % 0x7fffffff; return x / 0x7fffffff; }, N = +opt('n', '3000'), M = 160, names = [...SKILLS, 'reach, 10 cm', 'height, 10 cm', 'fat, 5 %'], K = names.length, code: string[] = [], row: number[][] = [];
+  while (code.length < M) { const arch = Math.floor(rnd() * STYLES.length), b: Bodily = { tall: -7 + rnd() * 14, ape: Math.round(-4 + rnd() * 17), fat: rnd() * 0.6, full: 1, legs: 555 }, s = make(c, b, STYLES[arch].s as Partial<CustomSpec>, {}), on = SKILLS.map(() => (rnd() < 0.5 ? 0 : 1)); SKILLS.forEach((k, i) => { s[k] = on[i] ? 85 : 65; }); code.push(encodeCustom(s)); row.push([...on, s.ape / 10, s.height / 10, s.fat / 5]); }
+  const jobs: CustomJob[] = [], pair: [number, number][] = []; for (let i = 0; i < N; i++) { const p = Math.floor(rnd() * M); let q = Math.floor(rnd() * M); if (q === p) q = (q + 1) % M; pair.push([p, q]); jobs.push({ f: [code[p], code[q]], seed: i * 7919 + S0 * 31 + 5, level }); }
+  const out = await fight(jobs), A = Array.from({ length: K + 1 }, () => new Array<number>(K + 2).fill(0)); out.forEach((r, i) => { const v = [...row[pair[i][0]].map((u, k) => u - row[pair[i][1]][k]), 1], y = r.winner < 0 ? 0.5 : r.winner === 0 ? 1 : 0; for (let g = 0; g <= K; g++) { for (let h = 0; h <= K; h++) A[g][h] += v[g] * v[h]; A[g][K + 1] += v[g] * y; } });
+  for (let g = 0; g <= K; g++) { A[g][g] += 1e-6; for (let h = 0; h <= K; h++) if (h !== g) { const m = A[h][g] / A[g][g]; for (let j = g; j <= K + 1; j++) A[h][j] -= m * A[g][j]; } } const w = A.map((r, g) => r[K + 1] / r[g]), mean = SKILLS.reduce((o, _, i) => o + w[i], 0) / SKILLS.length;
+  console.log(name(c), `${N} fights; twenty points of a skill, in per cent of fights won (mean ${pc(mean)}, +-${(100 * Math.sqrt(0.25 / (N * 0.5))).toFixed(1)}), and as a share of the mean`); names.map((k, i) => [k, w[i]] as const).sort((p, q) => q[1] - p[1]).forEach(([k, v]) => console.log(`  ${k.padEnd(18)} ${(100 * v).toFixed(1).padStart(5)}  ${(v / mean).toFixed(2)}`));
 } else if (mode === 'extremes') for (const c of classes) { const men = EXTREMES.map(([, b, st, pts, rest]) => hoist(make(c, b, st, pts, rest))), ids = fightersIn(c), r = await rate(men, () => ids, +opt('n', '30')); console.log(name(c)); EXTREMES.forEach(([n], i) => console.log(`  ${pc(r[i])}  ${n}`)); }
 else if (mode === 'search') for (const c of classes) {
   let x = S0 * 977 + 13; const rnd = (): number => { x = (Math.imul(x, 48271) >>> 0) % 0x7fffffff; return x / 0x7fffffff; }, N = +opt('m', '60'), ids = fightersIn(c), men: string[] = [], about: string[] = [];
