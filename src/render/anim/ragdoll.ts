@@ -58,8 +58,8 @@ export class Ragdoll {
         if (will.lock[0] > 0 || will.lock[1] > 0) for (let l = 0; l < LOCKED.length; l++) { const [a, b, g] = LOCKED[l], s = will.lock[g]; if (s <= 0) continue; const p = this.x[a], q = this.x[b], L = this.from[l] + (this.to[l] - this.from[l]) * will.into; vsub(A, q, p); const d = len(A) || 1e-6, e = ((d - L) / d) * s * 0.5, wa = 1 / MASS[a], wb = 1 / MASS[b], w = 1 / (wa + wb); vmad(p, p, A, e * wa * w); vmad(q, q, A, -e * wb * w); }
         this.cone(P.SP, P.UP, P.HD, 0.66); vlerp(D, this.x[P.HL], this.x[P.HR], 0.5); this.cone(-1, P.SP, P.UP, 0.6); this.collide(others);
       }
-      // Held at one end and drawn along at the other a stiff body would vault. Hips, back and chest of a slack man only ever sink, whatever his limbs do.
-      if (slide) for (let i = 0; i <= P.UP; i++) { const x = this.x[i], top = this.was[i] + 0.4 * h; if (x[1] > top) { x[1] = top; this.o[i][1] = top; } }
+      // Held at one end and drawn along at the other a stiff body would vault. Hips, back and chest of a falling man only ever sink, whatever his limbs do.
+      for (let i = 0; i <= P.UP; i++) { const x = this.x[i], top = this.was[i] + 0.4 * h; if (x[1] > top) { x[1] = top; this.o[i][1] = top; } }
       if (this.slack) for (let i = P.KL; i < P.N; i++) { const x = this.x[i], top = this.was[i] + (this.was[i] > 0.34 * this.rig.k ? 0 : 0.7 * h); if (x[1] > top) { x[1] = top; this.o[i][1] = Math.max(this.o[i][1], top); } } // nor do his legs go up in the air by themselves
       for (let l = 0; l < 4; l++) { for (let i = 0; i < 4; i++) { this.joint(l, 0, l < 2 ? TURN : TURN * 4); if (l > 1) { this.ankle(l - 2, 0.02); this.above(l); } } this.bend(l, 0.11); }
       if (this.slack) this.lie(h);
