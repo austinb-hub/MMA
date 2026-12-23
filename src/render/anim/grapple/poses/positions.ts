@@ -105,7 +105,7 @@ const doubleShot: PairPose = pair(
   body({ // shoulder in his hip, head on the outside of it, back flat, the far leg driving: he is under him, not in front of him
     p: [[0.12, 0.54, -0.72], [0, -0.65, 1], [0, 1, 0.8]], c: [[-0.14, -1, 0.85], [0.2, 0.8, 1]], look: [0.12, -0.05, 1],
     hL: L(opp('kneeBackR', 0, 0.1, 0), [0.95, -0.3, -0.1], 'cup'), hR: L(opp('kneeBackL', 0, 0.1, 0), [-0.95, -0.3, -0.1], 'cup'),
-    fL: L([0.27, 0.08, -0.16], [0.35, 0.6, 1], undefined, [0.2, 0, 1]), fR: L([-0.16, 0.08, -1.3], [-0.15, -0.2, 1], undefined, [-0.15, -0.5, 1]),
+    fL: L([0.36, 0.08, -0.14], [0.85, 0.6, 1], undefined, [0.35, 0, 1]), fR: L([-0.16, 0.08, -1.3], [-0.15, -0.2, 1], undefined, [-0.15, -0.5, 1]),
   }),
   body({
     p: [[-0.02, 0.8, 0.26], [0, -0.5, -1], [0, 1, -0.4]], c: [[0, -1, -0.8], [0, 0.8, -1]], look: [-0.1, -0.7, -1], hu: [0, 0.8, -0.7],
