@@ -189,8 +189,10 @@ export class Ground {
     if (seen.move !== g.move || seen.mover !== g.mover) {
       // A body moves against his and he has a good idea what it is, because it always is. Right, he is in its way at once; wrong, he is leaning into it.
       if (!this.felt) {
-        this.felt = 1; const mine = g.top === this.who, role = g.top === g.mover ? 0 : 1, can = EDGES.filter((e) => e.from === g.pos && (e.by === 2 || e.by === role)), x = this.opp.expectMove(mine, can.map((e) => e.move)), e = can.find((q) => q.move === x.move);
-        this.know = x.sure; this.late = 0; this.guess = e && this.dice.chance(x.sure * this.k.best) ? { move: x.move, answer: { b: Btn.Guard, mx: e.stop === Dir.Toward ? 127 : e.stop === Dir.Away ? -127 : 0, mz: e.stop === Dir.Side ? 127 : 0 } } : null;
+        this.felt = 1; const mine = g.top === this.who, role = g.top === g.mover ? 0 : 1, coming = g.entry === 1, can = EDGES.filter((e) => e.from === g.pos && (e.by === 2 || e.by === role) && (!coming || e.move === Move.ShootDouble || e.move === Move.ShootSingle || e.move === Move.EnterCollarTie || e.move === Move.EnterThai)), x = this.opp.expectMove(mine, can.map((e) => e.move)), e = can.find((q) => q.move === x.move);
+        this.know = x.sure; this.late = 0; const hips = coming && (x.move === Move.ShootDouble || x.move === Move.ShootSingle); this.guess = e && this.dice.chance(x.sure * this.k.best) ? { move: x.move, answer: { b: Btn.Guard, mx: e.stop === Dir.Toward ? 127 : e.stop === Dir.Away ? -127 : 0, mz: e.stop === Dir.Side ? 127 : 0 } } : null;
+        // A shot he was waiting for finds the hips already on their way back.
+        if (this.guess && hips) return { b: Btn.Disengage, mx: -127, mz: 0 };
       }
       if (this.guess) return this.guess.answer;
       out.b = this.k.defend > 0.5 ? Btn.Guard : 0; return out;

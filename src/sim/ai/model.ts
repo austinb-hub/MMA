@@ -227,7 +227,7 @@ export class Opponent {
   /** What a kind of attack is worth against this man, about 0.4..2.5, 1 = nothing known. */
   worth(k: Kind): number {
     let n = 0, w = 0; for (let i = 0; i < K; i++) if (i !== Kind.Shot) { n += this.mineN[i]; w += this.mine[i]; } const all = (w + 1.5 * 0.35) / (n + 1.5), prior = k === Kind.Shot ? 0.6 : all;
-    return clamp(1 + 2.4 * this.learn * ((this.mine[k] + 2.5 * prior) / (this.mineN[k] + 2.5) - prior), 0.35, 2.6);
+    return clamp(1 + 2.4 * this.learn * ((this.mine[k] + 2.5 * prior) / (this.mineN[k] + 2.5) - prior), 0.35, k === Kind.Shot || k === Kind.Clinch ? 1.35 : 2.6); // he knows by himself that he can wrestle
   }
   get circling(): number { return this.ways[0]; } get pressing(): number { return this.ways[1]; }
   get handsHigh(): number { return this.ways[2]; } get handsLow(): number { return this.ways[3]; }
