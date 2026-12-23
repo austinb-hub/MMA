@@ -18,6 +18,7 @@ import { DT } from '../../shared/constants';
 import { Idle, drift } from './idle';
 import { Live } from './live';
 import { Joints } from './joints';
+import { Muscles } from './muscle';
 import { Shock } from './shock';
 import { type Cadence, Feet, stepBeat, type StanceSpot } from './feet';
 import { CLAV, CURL, FL, Goals, HL, HUNCH, JAW, LID, L_QW, THUMB, lo } from './goals';
@@ -60,25 +61,35 @@ export class FighterAnim {
   private key = -1; private lastT = 0; private relax = 0; private lastDt = 1 / 60;
   /** Set by whoever stages the scene: 0 fighting .. 1 standing easy; arms raised in victory; seated. */
   mood = { ease: 0, sit: 0, /** what he does with himself while nobody is fighting (stage.ts) */ act: null as Act | null, /** he is looking the other man in the eye */ stare: 0, /** glove touch 0..1 and where */ touch: 0, /** one arm lifted by the referee: 0 left, 1 right, -1 none */ lifted: -1 }; readonly touchAt = v3();
-  constructor(rig: Rig, readonly roster: number, private readonly lib: ClipLibrary) { this.rig = rig; this.solver = new BodySolver(rig); this.joints = new Joints(this.solver); this.live = new Live(rig); this.feet = new Feet(rig); this.def = ROSTER[roster]; this.seed = roster * 1.7; this.idle = new Idle(roster); this.cadence = { every: 26 + 2 * (roster % 4), seed: roster + 1 }; this.inertia = new Inertia(rig); this.last = new Pose(rig); this.last2 = new Pose(rig); this.aimPose = new BodySolver(rig); }
+  constructor(rig: Rig, readonly roster: number, private readonly lib: ClipLibrary) { this.rig = rig; this.solver = new BodySolver(rig); this.joints = new Joints(this.solver); this.muscles = new Muscles(this.solver); this.live = new Live(rig); this.feet = new Feet(rig); this.def = ROSTER[roster]; this.seed = roster * 1.7; this.idle = new Idle(roster); this.cadence = { every: 26 + 2 * (roster % 4), seed: roster + 1 }; this.inertia = new Inertia(rig); this.last = new Pose(rig); this.last2 = new Pose(rig); this.aimPose = new BodySolver(rig); }
   /** His weight, his muscles and what knocks him about while he stands (live.ts). */ readonly live: Live; private braced = 9;
   /** No joint is drawn outside its range (joints.ts), and everything later goes on from what is drawn. */ human(): void { const F = this.feet.f; STAND[0] = !this.grounded && this.solver.plant[0] && F[0].down; STAND[1] = !this.grounded && this.solver.plant[1] && F[1].down; for (let i = 0; i < 2; i++) TRAIL[i] = !this.grounded && !F[i].held && !this.flying; this.joints.limit(STAND, TRAIL, this.solver.forced); if (this.grounded && !this.solver.close) this.solver.onShoulders(); this.solver.caps.update(); this.last.copy(this.solver.pose); } private readonly joints: Joints;
+  /** The way from one thing to the next, joint by joint (muscle.ts). */ readonly muscles: Muscles; private readonly stood = [0, 0]; private readonly pinAt = v3(); private readonly pinQ = q4();
+  flow(v: FView, dt: number): void {
+    const S = this.solver, h = S.loose, a = v.s.action, hits = a.kind === ActionKind.Strike && a.startup > 0, lands = hits ? smooth(0.35, 0.95, v.t / a.startup) * (1 - smooth(2, 8, v.t - a.startup)) : 0, sd = STRIKES[a.strike], lead = v.s.stance === 0 ? 0 : 1, with_ = !hits ? -1 : sd.limb === Limb.LeadHand ? lead : sd.limb === Limb.RearHand ? 1 - lead : sd.limb === Limb.LeadLeg ? 2 + lead : 3 - lead;
+    for (let i = 0; i < 4; i++) { const leg = i - 2, stands = leg >= 0 && !this.grounded && S.plant[leg]; const down = stands && this.stood[leg] === 0, toe = leg >= 0 ? S.pose.P[S.rig.id[leg ? 'toeR' : 'toeL']] : null; if (leg >= 0) this.stood[leg] = stands ? Math.min(1, this.stood[leg] + 0.2) : 0; if (down) vcopy(BALL, toe!); const pin = stands && !down; if (pin) { const e = S.rig.leg[leg].end; vcopy(this.pinAt, S.pose.P[e]); qcopy(this.pinQ, S.pose.W[e]); } this.lands[i] = Math.max(h[i] || i === with_ ? lands : 0, this.landW > 0 && this.landArm === i ? this.landW : 0); if (leg >= 0) this.stands[leg] = stands; this.muscles.move(i, dt, h[i], Math.max(this.lands[i], stands && !down ? this.stood[leg] : 0)); if (pin) { S.kneeOf(this.axis, BALL, i); S.hang(leg, this.pinAt, this.pinQ, this.axis); } /* a foot that stands stands; only the knee over it is his own */ if (down) { const x = toe![0] - BALL[0], z = toe![2] - BALL[2]; if (Math.hypot(x, z) < 0.16) { this.feet.f[leg].x += x; this.feet.f[leg].z += z; this.seams[i].clear(); } } /* a foot stays where it has come down; the footwork goes on from there */ }
+    S.caps.update();
+  }
+  /** For flesh.ts: feet that stand, limbs that are landing a blow. */ readonly stands = [false, false]; readonly lands = new Float64Array(4);
+  /** What is drawn in the end is what everything later goes on from. */ drew(): void { this.soles(); this.human(); this.soles(); this.solver.caps.update(); this.last.copy(this.solver.pose); }
+  /** A foot on its way comes down on the canvas, not through it. */
+  private soles(): void { if (this.grounded) return; const S = this.solver, P = S.pose; for (let i = 0; i < 2; i++) { if (this.stands[i] && this.stood[i] > 0.3) continue; const e = this.rig.leg[i].end; vcopy(BALL, P.P[e]); S.sole(i, P.W[e], BALL); if (BALL[1] - P.P[e][1] < 5e-4) continue; S.kneeOf(this.axis, F3, 2 + i); qcopy(this.pinQ, P.W[e]); S.hang(i, BALL, this.pinQ, this.axis); } }
   /** After the masses have moved: what is drawn is what everything later goes on from, and a man pushed past his feet takes a step. */
   settle(dt: number): void {
-    this.human(); this.braced += dt; const L = this.live.lean, k = this.rig.k, l = Math.hypot(L[0], L[2]); if (l < 0.085 * k || this.braced < 0.24 || this.B.u > 0 && this.B.past < 0) return; const F = this.feet.f; if (!F[0].down || !F[1].down || F[0].held || F[1].held) return;
+    this.braced += dt; const L = this.live.lean, k = this.rig.k, l = Math.hypot(L[0], L[2]); if (l < 0.085 * k || this.braced < 0.24 || this.B.u > 0 && this.B.past < 0) return; const F = this.feet.f; if (!F[0].down || !F[1].down || F[0].held || F[1].held) return;
     const i = (F[0].x - F[1].x) * L[0] + (F[0].z - F[1].z) * L[2] > 0 ? 0 : 1, m = Math.min(0.32 * k, l * 1.5) / l; this.braced = 0; this.feet.step(i, L[0] * m, L[2] * m, 0.24); // the foot on the side he is falling to goes first, as anybody's does
   }
-  /** The striking hand near contact, 0..1 per side; how hurt he is. */ ready(): void { const b = this.live.busy; b[0] = b[1] = 0; if (this.landW > 0) b[this.landArm] = Math.min(1, this.landW * 1.5); const e = this.live.exact; for (let i = 0; i < 2; i++) e[i] = b[i] * smooth(0.84, 1, this.B.u); const h = this.solver.loose; for (let i = 0; i < 2; i++) if (h[i]) b[i] = Math.max(b[i], smooth(0.35, 0.8, this.B.u) * (1 - smooth(1, 6, this.B.past))); this.live.limp = this.stunW * 0.8; }
+  /** The striking hand near contact, 0..1 per side; how hurt he is. */ ready(): void { const b = this.live.busy; b[0] = b[1] = 0; if (this.landW > 0) b[this.landArm] = Math.min(1, this.landW * 1.5); const h = this.solver.loose; for (let i = 0; i < 2; i++) if (h[i]) b[i] = Math.max(b[i], smooth(0.35, 0.8, this.B.u) * (1 - smooth(1, 6, this.B.past))); this.live.limp = this.stunW * 0.8; }
   /** What is drawn: between two ticks when MatchAnim is running him, else straight from the solver. */ get pose(): Pose { return this.drawn ?? this.solver.pose; } drawn: Pose | null = null;
   /** How far the feet carry the hips along (0..1), and by how much just now. */ private carry = 0; private readonly carried = [0, 0];
   /** His rhythm on his feet. */ private readonly cadence: Cadence;
-  reset(): void { this.first = true; this.live.clear(); this.inertia.reset(); for (const q of this.seams) q.clear(); }
+  reset(): void { this.first = true; this.muscles.clear(); this.live.clear(); this.inertia.reset(); for (const q of this.seams) q.clear(); }
 
   /** One frame. Picks the layer that owns the body, then smooths any seam between layers. */
   frame(v: FView, dt: number, opp: CapsuleSet | undefined, oppPos: Vec, cut: boolean): void {
     const f = v.s, down = f.mode === Mode.KnockedDown || f.mode === Mode.Unconscious || f.mode === Mode.Tapped, rising = f.mode === Mode.GettingUp && v.modeT < 44;
-    this.grounded = down || rising || this.mood.sit > 0.5; if (cut || this.first) { this.inertia.reset(); for (const q of this.seams) q.clear(); }
-    this.solver.plant.fill(false); this.solver.winds = !this.grounded; this.physics = false; this.landW = 0; if (!down) { this.grounded0 = this.solver.pose.P[0][1] < 0.6 * this.rig.k; if (f.fall.n === 0) this.fell = null; } this.inertia.rate = down && v.modeT < 60 && this.grounded0 ? 11 : 32; if (down) this.fall(v, dt, opp); else if (rising) this.rise(v, dt, oppPos, opp); else { this.lying = false; if (this.mood.sit > 0.5) this.pose1(STOOL, v); else this.update(v, dt, opp, oppPos, cut); }
+    this.grounded = down || rising || this.mood.sit > 0.5; if (cut || this.first) { this.muscles.clear(); this.inertia.reset(); for (const q of this.seams) q.clear(); }
+    this.solver.plant.fill(false); this.solver.winds = this.solver.alone = !this.grounded; this.physics = false; this.landW = 0; if (!down) { this.grounded0 = this.solver.pose.P[0][1] < 0.6 * this.rig.k; if (f.fall.n === 0) this.fell = null; } this.inertia.rate = down && v.modeT < 60 && this.grounded0 ? 11 : 32; if (down) this.fall(v, dt, opp); else if (rising) this.rise(v, dt, oppPos, opp); else { this.lying = false; if (this.mood.sit > 0.5) this.pose1(STOOL, v); else this.update(v, dt, opp, oppPos, cut); }
     this.finish(v, dt, (down ? 1 : rising ? 2 : this.mood.sit > 0.5 ? 3 : 4) * 4096 + f.action.kind * 64 + f.action.strike, v.t);
   }
   /** Seam detection and smoothing. `key` names what the body is doing; a new key, or a clock that jumped, is a seam. */
@@ -90,7 +101,7 @@ export class FighterAnim {
     for (let i = 0; i < 4; i++) {
       const q = G[i], arm = i < 2, l = arm ? R.arm[i] : R.leg[i - 2], land = this.landW > 0.01 && this.landArm === i; vcopy(q.end, P.P[l.end]); S.kneeOf(q.knee, A1, i);
       if (arm) { vcopy(this.palm[i], q.end); vsub(q.end, q.end, P.P[up]); qrotInv(q.end, P.W[up], q.end); qrotInv(q.knee, P.W[up], q.knee); qrotInv(A1, P.W[up], A1); qrel(q.turn, S.fore[i], P.W[l.end]); } else { qcopy(q.turn, P.W[l.end]); this.ballOf(q.end, i - 2, q.turn, 1); } // a foot lives at its ball: that is what it stands and turns on
-      if (land) qcopy(this.palmQ, q.turn); q.update(w, dt, jumped, L[i] || land, A1, this.physics); busy ||= q.busy; if (!arm && S.plant[i - 2] && !this.grounded && !S.close && q.busy && q.adopt(BALL)) { const f = this.feet.f[i - 2]; f.x += BALL[0]; f.z += BALL[2]; }
+      if (land) qcopy(this.palmQ, q.turn); if (arm) continue; const loose = !S.plant[i - 2] && !this.grounded; /* its way through the air is muscle.ts's */ q.update(w, dt, jumped && !loose, L[i] || land, A1, this.physics || loose); busy ||= q.busy; if (!arm && S.plant[i - 2] && !this.grounded && !S.close && q.busy && q.adopt(BALL)) { const f = this.feet.f[i - 2]; f.x += BALL[0]; f.z += BALL[2]; }
     }
     this.inertia.apply(P, dt, jumped, Math.hypot(v.vx, v.vz) * dt + 4 * dt + (hitting ? 0.08 : 0), this.physics); // a knee or an elbow is carried in by the hips
     if (this.inertia.active || busy) for (let i = 0; i < 4; i++) {

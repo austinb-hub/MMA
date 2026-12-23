@@ -111,11 +111,12 @@ Figures: `tools/grapple-audit.ts` on phase 4's code. All 24 pairings, both sides
 - Knees still shake about twice as much as those of captured boxers while stepping, and elbows rise higher in hooks and overhands (p90 14 cm over the shoulder against 4). A quick hand comes home a little faster than theirs (0.23 s against 0.32).
 - Steps no longer land on exactly the same spot on both players' screens after a disturbance: median about 4 cm apart. Hits are not affected.
 
-## Joints (December 2026)
-Ranges, sources and method: `docs/ANIMATION.md`, "Joints". `tests/unit/joints.test.ts` holds what is reached.
-- Falls are physics, not poses. Drawn men are outside a range in about 2.6% of the ticks of knockdowns and knockouts (15.6% before), 0.8% by more than 10 degrees: a shoulder, hip or ankle that flips in its socket for a few ticks as the body rolls over it, worst about 95 degrees. The test limits how often, not how far.
-- Submissions: under 1% outside in the sample, but a held arm or leg can still jump when a hold is escaped (more than 25 cm in a tick in 70 of 164,000 samples; worst about 1 m, the left foot in the escape from an armbar at north-south). It needs a pose in between.
-- Standing: 60 one-frame spikes over 4 degrees per 1000 body frames, 57 before the joints work. Mostly upper arms in hooks and crosses.
-- A knee to the body or thigh from the collar tie falls up to 18 cm short when the two men differ much in height (Quintanal and Obiora-Lund).
-- Animation costs about 0.6 ms a frame standing, 0.4 to 0.5 before (measured on a busy machine without a GPU).
+## Joints, transitions and contact (December 2026)
+Ranges, sources and method: `docs/ANIMATION.md`, "Joints" and "From one thing to the next". Measured with `tools/probe/body.ts` on two "mashers" (people who press attack after attack from as close as they can get) and on the computer against itself; held by `tests/unit/body.test.ts` and `joints.test.ts`.
+- Joints: outside a range in 0.01% of drawn men standing, 0.05% in holds, 0.04% in falls, never by more than about 6 degrees.
+- Two mashers standing: some part more than 5 cm inside the other man in about 2% of the time (25% before), mostly legs in kicks and knees thrown chest to chest. In clinch and ground about 10% (78% before): arms trapped between two bodies, a leg wound round a leg. The volumes are capsules; skin is up to 2 cm off them.
+- The free arm of the top man waves about when the man under him gets up with an underhook.
+- A foot stomp and a knee from the collar tie can still end 10 to 20 cm short. Standing, 1.7% of blows end more than 10 cm from what they hit.
+- Limbs still stop hard in one tick when a blow lands. That is most of what the jump count of the probe still finds (about 210 per 1000 for mashers, 510 before; 40 against 60 for the computer).
+- Two men on their feet cannot get closer than 76 cm, middle to middle (62 before). `pocket` in `sim/combat/move.ts` keeps what a blow from there is worth as it was. 600 fights a class: win rates 44 to 59%, knockouts 31% and 49% (35% and 58% before).
 - The fold under the buttock is still sharp in high kicks.

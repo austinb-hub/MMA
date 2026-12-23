@@ -35,7 +35,7 @@ export class Live {
   private readonly T = Array.from({ length: M.N }, () => v3()); private readonly was = Array.from({ length: M.N }, () => v3()); private readonly wv = Array.from({ length: M.N }, () => v3()); readonly x = Array.from({ length: M.N }, () => v3());
   private readonly rest = new Float64Array(LINKS.length); private readonly bone: number[]; private readonly part: Float64Array; private seen = 0;
   /** 0..1: how much of his strength a blow has just knocked out of him. */ slack = 0; /** he is hurt: everything is softer */ limp = 0;
-  /** An arm that is landing a blow: its hand goes where the blow goes (0..1 per side). */ readonly busy = [0, 0]; /** the very ticks in which it lands: nothing may hold it back */ readonly exact = [0, 0];
+  /** An arm that is landing a blow: its hand goes where the blow goes (0..1 per side). */ readonly busy = [0, 0];
   /** Where his weight is going relative to his feet, metres: beyond a hand's breadth he has to step. */ readonly lean = v3();
   /** Hardest push from the other body this tick, m/s. */ bumped = 0;
   constructor(private readonly rig: Rig) {
@@ -43,7 +43,7 @@ export class Live {
     // 0..1 hips to chest, 2 neck and head, 3 legs, 4 arms and collarbones
     const up = new Set(['neck', 'head', 'jaw', 'eyeL', 'eyeR']), sp = new Map(SPINE); this.part = Float64Array.from(rig.names, (n, i) => { if (up.has(n)) return 2; const q = sp.get(n); if (q !== undefined) return q; for (let p = i; p > 0; p = rig.parent[p]) { if (rig.names[p] === 'upper' || rig.names[p] === 'chest') return 4; if (/^(thigh|glute)/.test(rig.names[p])) return 3; } return 0; });
   }
-  clear(): void { for (let i = 0; i < M.N; i++) { this.d[i].fill(0); this.v[i].fill(0); } this.seen = 0; this.known = 0; this.slack = 0; this.lean.fill(0); this.busy[0] = this.busy[1] = 0; }
+  clear(): void { for (let i = 0; i < M.N; i++) { this.d[i].fill(0); this.v[i].fill(0); } this.seen = 0; this.slack = 0; this.lean.fill(0); this.busy[0] = this.busy[1] = 0; }
   private read(p: Pose, o: Vec[]): void { for (let i = 0; i < M.N; i++) vcopy(o[i], p.P[this.bone[i]]); vset(A, 0, 0.09 * this.rig.k, 0.03 * this.rig.k); p.point(o[M.HD], this.bone[M.HD], A); }
 
   /** Momentum at the place it landed. `n`: the way the blow was going. Speeds are what that part of him gains in the first instant. */
@@ -117,32 +117,6 @@ export class Live {
     for (let i = 0; i < 2; i++) { const b = this.busy[i]; vmad(this.end[i], this.end[i], this.d[M.WL + i], 1 - b); this.bend(i, T[M.SL + i], T[M.EL + i], T[M.WL + i], x[M.SL + i], x[M.EL + i], x[M.WL + i]); S.hangArm(i, this.end[i], this.turn[i], this.mid[i]); }
     for (let i = 0; i < 2; i++) S.hang(i, this.end[2 + i], this.turn[2 + i], this.mid[2 + i]);
     S.caps.update();
-  }
-  private readonly hand = [v3(), v3()]; private readonly go = [v3(), v3()]; private readonly goal = [v3(), v3()]; private readonly out = [v3(), v3()]; private readonly palm = [q4(), q4()]; private known = 0;
-  /**
-   * An arm has mass too: a hand gains no more speed in a tick than muscles can give it (some 200 m/s2), and an elbow does not change
-   * sides between two pictures. Where a solve finds two answers and takes them in turn, a jammed uppercut in close, he keeps to one.
-   */
-  steady(S: BodySolver): void {
-    const P = S.pose, R = this.rig, W = P.W; for (let i = 0; i < 2; i++) {
-      const l = R.arm[i], root = P.P[l.root], end = P.P[l.end], to = this.end[i], o = this.mid[i], b = this.exact[i]; S.kneeOf(o, X, i); vsub(to, end, root); let fix = false; qcopy(QH, W[l.end]);
-      if (this.known < 2) vcopy(this.goal[i], to);
-      if (this.known > 1) {
-        // where he wants the hand moves, and he moves with it; what separates him from it he closes no faster than he can still brake.
-        // Without the braking a hand that is late flies past its guard, turns round and flies past again: a windmill.
-        const most = 0.055 * R.k; vsub(X, to, this.goal[i]); vcopy(this.goal[i], to); vadd(Y, this.hand[i], X); vsub(A, to, Y); const e = len(A), close = Math.min(e, Math.sqrt(1.1 * most * e)); if (e > 1e-6) vmul(A, A, close / e); vadd(A, A, X); vsub(B, A, this.go[i]); const a = len(B);
-        if ((a > most || close < e) && b < 1) { fix = true; if (a > most) vmad(A, A, B, most / a - 1); vadd(A, A, this.hand[i]); vlerp(to, A, to, b); const L = len(to), far = (l.a + l.b) * 0.998, near = Math.abs(l.a - l.b) + 0.09; if (L > far) vmul(to, to, far / L); else if (L < near && L > 1e-4) vmul(to, to, near / L); } S.kneeOf(o, X, i); vcopy(X, to); norm(X); perp(o, X);
-        vcopy(C, this.out[i]); if (perp(C, X) > 0.2 && perp(o, X) > 0.2) { const c = Math.max(-1, Math.min(1, C[0] * o[0] + C[1] * o[1] + C[2] * o[2])), turn = Math.acos(c); if (turn > 0.45) { fix = true; if (turn > 3) vlerp(o, C, o, 0.02); else { cross(Y, C, o); norm(Y); vmul(Y, Y, 0.45); qexp(QA, Y); qrot(o, QA, C); } } }
-      }
-      if (this.known > 1 && b < 1) { qrel(QA, this.palm[i], QH); const a = 2 * Math.acos(Math.min(1, Math.abs(QA[3]))); if (a > 0.7) { fix = true; qslerp(QH, this.palm[i], QH, 0.7 / a + (1 - 0.7 / a) * b); } }
-      if (fix) { qrel(this.turn[i], S.fore[i], QH); vadd(A, to, root); vcopy(Z, o); S.hangArm(i, A, this.turn[i], Z); }
-      vsub(this.go[i], to, this.hand[i]); if (this.known < 1) this.go[i].fill(0); vcopy(this.hand[i], to); vcopy(this.out[i], o); qcopy(this.palm[i], QH);
-    }
-    if (this.known < 2) this.known++;
-  }
-  /** What is drawn in the end is where he goes on from: hand, elbow and palm as the joints' limits have left them. */
-  mark(S: BodySolver): void {
-    const P = S.pose, R = this.rig; for (let i = 0; i < 2; i++) { const l = R.arm[i]; vsub(X, P.P[l.end], P.P[l.root]); if (this.known > 1) { vsub(Y, X, this.hand[i]); vadd(this.go[i], this.go[i], Y); } vcopy(this.hand[i], X); S.kneeOf(this.out[i], Y, i); qcopy(this.palm[i], P.W[l.end]); }
   }
   private readonly head0 = q4();
   /** Necks have an end to their travel, and come up against it softly. */

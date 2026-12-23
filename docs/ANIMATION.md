@@ -53,6 +53,17 @@ Order for one tick: key poses (solved once per couple, `poseStore.ts`) are blend
 ### Grapple pose conventions
 See the header of `anim/grapple/poseSpec.ts`. `at` for a hand is the palm centre, for a foot the ankle joint. Offsets are in the bone's bind frame.
 
+## From one thing to the next, and two men in one place
+Last in every tick, for whoever is drawn (`MatchAnim.weigh`): pose with its weight -> joints -> muscles -> flesh -> joints once more.
+
+**Muscles (`anim/muscle.ts`).** An action that follows another changes the plan in one tick. Smoothing the *hand's* way through space takes it in a straight line through his own body, and the arm winds itself round him to follow. So a limb is held as the seven numbers its joints have (where the upper bone points, on a map drawn round the middle of its reach; roll; hinge; forearm and wrist, or foot) and each is brought to what is wanted with the acceleration a man has, never faster than he can brake. A movement he could make is made without delay; a limb that is landing a blow is helped onto its target; a foot that stands is nailed and only its knee is smoothed; one that has come down a little beside its mark stays there and the footwork goes on from it.
+
+**Flesh (`anim/flesh.ts`).** On his feet a man plans his limbs without looking at the other man (`solver.alone`): a way round somebody has several answers, and changing between them from tick to tick was most of the flicker in close fights. Afterwards both bodies are parted: trunks give way a little, heads turn aside on their necks, limbs are turned out at the root and the hinge, inside the socket, by the smallest push that does it, remembered from tick to tick. Two parts keep to the side of each other they came from. A landing blow has the right of way over arms and stops at the skin; it stops on a leg somebody stands on.
+
+**Joints have the last word**, also over the canvas.
+
+`tools/probe/body.ts` measures all three on people who mash (`tools/probe/masher.ts`) and on the computer. Look at mashers first: the computer keeps its distance and hides everything. `tools/assets/combo.ts` draws strips of combinations or of any moment the probe names.
+
 ## Joints
 `anim/anatomy.ts` is the one table of what a human joint can do, and reads a drawn body in the same terms (flexion, abduction, rotation). The solver keeps to it with soft stops, the falling body has hinges for elbows and knees and end stops for shoulders and hips, and `anim/joints.ts` runs after every other layer on both fighters as the last net: it moves the neighbours (blade, trunk, pelvis, foot) before it gives up the hand or foot. The referee does not pass through it. `npx tsx tools/probe/joints.ts` measures everything the bodies ever do, `tests/unit/joints.test.ts` a sample.
 

@@ -49,7 +49,7 @@ export class CapsuleSet {
 }
 
 export class BodySolver {
-  readonly pose: Pose; readonly caps: CapsuleSet;
+  readonly pose: Pose; readonly caps: CapsuleSet; /** nobody has hold of him: he plans his limbs without looking at the other man's */ alone = false;
   private readonly wrist = [v3(), v3()]; private readonly handQ = [q4(), q4()];
   /** Metres by which each limb goal could not be reached last solve (HL, HR, FL, FR). */
   readonly miss = new Float64Array(4);
@@ -252,8 +252,9 @@ export class BodySolver {
     this.miss[s] = this.hug(l, s, T, g.pole[s], LIMITS.elbowMin, R['uarm' + n].r, R['farm' + n].r, [this.caps.torso, opp?.torso, opp?.arms, opp?.legs], 'neck');
     this.wristLimit(g, s, qw, Wh); if (!first) qslerp(Wh, this.palmQ[s], Wh, 0.4); qcopy(this.palmQ[s], Wh); this.dressArm(g, s);
   }
+  /** On his feet he plans his limbs as if he were alone. Finding a way round somebody else has several answers, and a plan that changes between them from tick to tick is a limb that flickers; where two bodies meet they are parted afterwards (flesh.ts). */
   arm(g: Goals, s: number, opp?: CapsuleSet): void {
-    if (this.close) { this.armClose(g, s, opp); return; }
+    if (this.close) { this.armClose(g, s, opp); return; } if (this.alone) opp = undefined;
     const P = this.pose, rig = this.rig, n = s ? 'R' : 'L', l = rig.arm[s], qw = g.d[lo(s) + L_QW], Wh = this.handQ[s], T = this.wrist[s], pole = VP;
     vcopy(pole, g.pole[s]); const R = this.caps.by;
     for (let it = 0; it < 4; it++) {
@@ -383,7 +384,7 @@ export class BodySolver {
 
   leg(g: Goals, s: number, opp?: CapsuleSet): void {
     const P = this.pose, W = P.W, rig = this.rig, id = this.ids, n = s ? 'R' : 'L', limb = 2 + s, l = rig.leg[s], foot = l.end, toe = id['toe' + n], qw = g.d[lo(limb) + L_QW], T = V5, pole = VP;
-    if (this.loose[limb]) opp = undefined; // a kick is meant to touch him: his body does not push the knee aside
+    if (this.loose[limb] || this.alone) opp = undefined; // a kick is meant to touch him: his body does not push the knee aside
     P.fk(l.root); vcopy(pole, g.pole[limb]); vcopy(T, g.pos[limb]); const Wf = W[foot], R = this.caps.by;
     if (qw > 0) { qcopy(Wf, g.q[limb]); this.sole(s, Wf, T); }
     if (this.close) {

@@ -17,8 +17,13 @@ import { fatigueOf, legDamage, mobility, skill, spendStamina } from './condition
 export const BURST_TICKS = 19, BURST_DRIVE = 10;
 /** action.dir of a Burst with no direction: a hard feint on the spot. */
 export const FEINT_DIR = 9;
-/** Bodies cannot stand closer than this. */
-export const MIN_SEPARATION = 0.62;
+/** Bodies cannot stand closer than this, middle to middle: a hip's width behind each man's forward knee and folded arms. Closer than that is a clinch. */
+export const MIN_SEPARATION = 0.76;
+/**
+ * What a distance in the pocket is worth to a blow. The ranges of the strikes were balanced when two men could stand 62 cm apart; the last
+ * hand's width before they touch smothers now what it smothered then.
+ */
+export const pocket = (dist: number): number => (dist >= 0.9 ? dist : 0.9 - (0.9 - dist) * 2);
 
 /** Metres of canvas behind the fence margin; how close his back is to the mesh. */
 export function fenceGap(f: FighterState): number {

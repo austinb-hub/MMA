@@ -13,6 +13,7 @@ import { type CapsuleSet, Pose } from './solver';
 import { Face } from './face';
 import { GrappleLayer } from './grapple/layer';
 import { HEARING, INTROS, LOSSES, READY, WAITING, WINS, newAct, play } from './stage';
+import { Flesh } from './flesh';
 import { Contacts, type SkinContact } from './grapple/contact';
 
 const lerpA = (a: number, b: number, t: number): number => a + (b - a - 2 * Math.PI * Math.round((b - a) / (2 * Math.PI))) * t;
@@ -28,7 +29,7 @@ export function fillView(o: FView, p: MatchState, c: MatchState, i: number, al: 
 export class MatchAnim {
   readonly f: [FighterAnim, FighterAnim]; readonly v: [FView, FView] = [newView(), newView()];
   readonly head: [Vec, Vec] = [v3(), v3()]; private readonly lx = [0, 0]; private readonly lz = [0, 0]; private readonly blow = [0, 0]; private readonly seam = [0, 0]; private started = false; private readonly pair: GrappleLayer; private n = 0;
-  constructor(rigs: [Rig, Rig], readonly roster: [number, number], lib: ClipLibrary) { this.f = [new FighterAnim(rigs[0], roster[0], lib), new FighterAnim(rigs[1], roster[1], lib)]; for (const i of [0, 1]) this.f[i].foe = { k: rigs[1 - i].k, height: rigs[1 - i].height }; this.was = [new Pose(rigs[0]), new Pose(rigs[1])]; this.pair = new GrappleLayer(this.f); this.touch = new Contacts([this.f[0].solver, this.f[1].solver]); }
+  constructor(rigs: [Rig, Rig], readonly roster: [number, number], lib: ClipLibrary) { this.f = [new FighterAnim(rigs[0], roster[0], lib), new FighterAnim(rigs[1], roster[1], lib)]; for (const i of [0, 1]) this.f[i].foe = { k: rigs[1 - i].k, height: rigs[1 - i].height }; this.was = [new Pose(rigs[0]), new Pose(rigs[1])]; this.pair = new GrappleLayer(this.f); this.touch = new Contacts([this.f[0].solver, this.f[1].solver]); this.flesh = new Flesh([this.f[0].solver, this.f[1].solver]); } /** Nobody is inside anybody. */ private readonly flesh: Flesh;
   /** Expressions, blinking and gaze. Bearded mouths move less: the beard is a separate shell. */ readonly face: [Face, Face] = [new Face(1), new Face(2)];
   private readonly touch: Contacts;
   /** Where skin is pressed this frame, strongest first (`anim/grapple/contact.ts`). Read the first `contactCount`, keep none of them. */
@@ -98,7 +99,8 @@ export class MatchAnim {
     for (let i = 0; i < 2; i++) { const f = F[i]; if (!up[i]) { f.live.clear(); continue; } f.ready(); f.live.begin(f.solver.pose); }
     for (let i = 0; i < 2; i++) { const b = up[i] ? F[i].shock.fresh : null; if (!b) continue; F[i].shock.fresh = null; F[i].live.strike(b, this.v[i].yaw); const a = c.fighters[1 - i].action, d = a.kind === ActionKind.Strike ? STRIKES[a.strike] : null; if (d && up[1 - i] && d.limb <= Limb.RearHand) { const lead = c.fighters[1 - i].stance === 0 ? 0 : 1; F[1 - i].live.recoil(d.limb === Limb.LeadHand ? lead : 1 - lead, b.n, b.m); } }
     for (let n = 0; n < 2; n++) for (let i = 0; i < 2; i++) if (up[i]) F[i].live.half(up[1 - i] ? F[1 - i].live : null, up[1 - i] ? F[1 - i].solver.caps : null);
-    for (let i = 0; i < 2; i++) if (up[i]) { F[i].live.dress(F[i].solver, F[i].solver.plant); F[i].human(); F[i].live.steady(F[i].solver); F[i].settle(DT); F[i].live.mark(F[i].solver); } else F[i].human();
+    for (let i = 0; i < 2; i++) if (up[i]) { F[i].live.dress(F[i].solver, F[i].solver.plant); F[i].human(); F[i].flow(this.v[i], DT); F[i].settle(DT); } else { F[i].human(); F[i].flow(this.v[i], DT); }
+    if (cut[0] || cut[1]) this.flesh.clear(); this.flesh.part([F[0].stands, F[1].stands], [F[0].lands, F[1].lands]); for (let m = 0; m < 2; m++) if (!held) for (let i = 0; i < 2; i++) { const v = this.flesh.shove[m][i], l = Math.hypot(v[0], v[2]); if (l < 1e-5) continue; const k = Math.min(1, 0.008 / l); F[m].feet.f[i].x += v[0] * k; F[m].feet.f[i].z += v[2] * k; } for (const f of F) f.drew(); 
   }
   /** One tick for both men. */
   private step(p: MatchState, c: MatchState, alpha: number): void {
@@ -108,6 +110,7 @@ export class MatchAnim {
     for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.v[i]; if (!this.started) vset(this.head[i], w.x, 1.6 * f.rig.k, w.z); else f.headCentre(this.head[i], f.solver.pose); }
     for (let i = 0; i < 2; i++) { const o = c.fighters[1 - i]; this.f[i].threat = o.action.kind === ActionKind.Strike || o.action.kind === ActionKind.Shoot || o.action.kind === ActionKind.TieUp; this.f[i].foeHurt = o.body.stunTicks > 0 ? 1 : Math.max(0, 0.6 * (o.body.head - c.fighters[i].body.head)); }
     this.stage(c); for (let i = 0; i < 2; i++) if (cut[i]) this.f[i].solver.forget(); else this.f[i].solver.begin(dt);
+    if (GrappleLayer.active(c)) for (const f of this.f) f.solver.alone = false;
     const held = GrappleLayer.active(c) && this.pair.update(p, c, alpha, dt, this.v, (i) => this.f[i].update(this.v[i], dt, undefined, this.head[1 - i], cut[i]));
     // An opponent's blow can reach this screen when it is already half thrown. The limb is on its way at once, so that is a seam like any other.
     for (let i = 0; i < 2; i++) { const act = this.v[i].s.action, t = act.kind === ActionKind.Strike ? this.v[i].t : 0; if (held && t > this.blow[i] + dt * 60 + 3) this.seam[i] ^= 1; this.blow[i] = t; }
