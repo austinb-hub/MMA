@@ -32,9 +32,15 @@ export const PROPPED: BodyPose = {
 };
 /** The air has gone out of him: knees on the canvas, both arms round his ribs. */
 export const WINDED: BodyPose = {
-  pelvis: { at: [0, 0.4, -0.12], fwd: [0, -0.55, 1], up: [0, 1, 0.55] }, chest: { fwd: [0.05, -1, 0.75], up: [0, 0.75, 1] }, head: { look: [0.1, -1, 0.7], up: [0, 0.6, 1] },
+  pelvis: { at: [0, 0.385, -0.1], fwd: [0, -0.55, 1], up: [0, 1, 0.55] }, chest: { fwd: [0.05, -1, 0.75], up: [0, 0.75, 1] }, head: { look: [0.1, -1, 0.7], up: [0, 0.6, 1] },
   handL: { at: { on: 'own.belly', off: [0.05, 0, 0.02] }, pole: [1, 0.1, 0], grip: 'cup' }, handR: { at: { on: 'own.belly', off: [-0.07, 0.03, 0.02] }, pole: [-1, 0.1, 0], grip: 'cup' },
-  footL: { at: [0.16, 0.09, -0.56], pole: [0.2, -1, 0.6], dir: [0, -0.9, -0.5] }, footR: { at: [-0.16, 0.09, -0.52], pole: [-0.2, -1, 0.6], dir: [0, -0.9, -0.5] },
+  footL: { at: [0.16, 0.09, -0.29], pole: [0.2, -0.3, 1], dir: [0, -0.9, -0.5] }, footR: { at: [-0.16, 0.09, -0.26], pole: [-0.2, -0.3, 1], dir: [0, -0.9, -0.5] },
+};
+/** Where he is trying to get to while he drops: his feet are still behind him. */
+export const FOLDED: BodyPose = {
+  pelvis: { at: [0, 0.385, -0.1], fwd: [0, -0.55, 1], up: [0, 1, 0.55] }, chest: { fwd: [0.05, -1, 0.75], up: [0, 0.75, 1] }, head: { look: [0.1, -1, 0.7], up: [0, 0.6, 1] },
+  handL: { at: { on: 'own.belly', off: [0.05, 0, 0.02] }, pole: [1, 0.1, 0], grip: 'cup' }, handR: { at: { on: 'own.belly', off: [-0.07, 0.03, 0.02] }, pole: [-1, 0.1, 0], grip: 'cup' },
+  footL: { at: [0.16, 0.09, -0.56], pole: [0.2, -0.3, 1], dir: [0, -0.9, -0.5] }, footR: { at: [-0.16, 0.09, -0.52], pole: [-0.2, -0.3, 1], dir: [0, -0.9, -0.5] },
 };
 /** Up on one hand and the seat, free hand guarding, first beat of a technical stand-up. */
 export const SIT: BodyPose = {
@@ -60,11 +66,12 @@ export const STOOL: BodyPose = {
   handL: { at: { on: 'own.thighL', off: [0, -0.03, 0.02] }, pole: [1, -0.2, -0.3], grip: 'cup' }, handR: { at: { on: 'own.thighR', off: [0, -0.03, 0.02] }, pole: [-1, -0.2, -0.3], grip: 'cup' },
   footL: { at: [0.3, 0.08, 0.42], pole: [0.3, 0.4, 1], dir: [0.25, 0, 1] }, footR: { at: [-0.32, 0.08, 0.36], pole: [-0.3, 0.4, 1], dir: [-0.3, 0, 1] },
 };
-/** Doubled up on his knees after a body shot. */
+/** On his side round his liver, knees drawn up: the picture of a body shot. His head has gone away from the other man. */
+/* He goes over sideways from WINDED, knees first where they are; up again he comes the same way. */
 export const CURLED: BodyPose = {
-  pelvis: { at: [0, 0.36, -0.1], fwd: [0, -0.75, 1], up: [0, 1, 0.75] }, chest: { fwd: [0, -1, 0.35], up: [0, 0.3, 1] }, head: { look: [0.1, -1, 0.5], up: [0, 0.4, 1] },
-  handL: { at: { on: 'own.belly', off: [0.05, 0, 0.02] }, pole: [1, 0.1, 0], grip: 'cup' }, handR: { at: [-0.2, 0.04, 0.42], pole: [-1, 0.3, 0], grip: 'post', dir: [0, -1, 0] },
-  footL: { at: [0.16, 0.09, -0.56], pole: [0.2, -1, 0.6], dir: [0, -0.9, -0.5] }, footR: { at: [-0.16, 0.09, -0.52], pole: [-0.2, -1, 0.6], dir: [0, -0.9, -0.5] },
+  pelvis: { at: [-0.14, 0.19, 0], fwd: [-0.55, 0.3, 0.8], up: [-0.8, 0.05, -0.55] }, chest: { fwd: [-0.45, 0.06, 0.9], up: [-0.8, 0.1, -0.35] }, head: { look: [-0.1, -0.05, 1], up: [-1, 0.05, 0] },
+  handL: { at: { on: 'own.belly', off: [0.05, 0, 0.02] }, pole: [0.5, 1, 0.3], grip: 'cup' }, handR: { at: { on: 'own.belly', off: [-0.07, 0.03, 0.02] }, pole: [-0.6, 0, 0.7], grip: 'cup' },
+  footL: { at: [0.3, 0.2, 0.18], pole: [-0.3, 0.3, 1], dir: [0.8, 0, -0.3] }, footR: { at: [0.3, 0.08, 0.1], pole: [-0.3, 0.3, 1], dir: [0.8, 0, -0.3] },
 };
 /** One foot under him, an arm still across the ribs, the other hand pushing off the knee. */
 export const KNEEL: BodyPose = {
