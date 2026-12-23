@@ -12,7 +12,7 @@ import { ROUND } from '../../shared/customLooks';
 import type { Grown, Kitbag } from './own';
 import { drawCloth } from './ownCloth';
 
-export interface Paint { albedo: THREE.Texture; masks: THREE.Texture; relief: THREE.Texture; kitMap: THREE.Texture; skin(s: CustomSpec, g: Grown): void; cloth(s: CustomSpec): void; dispose(): void }
+export interface Paint { /** The textures are there at once; what is on them, when this comes true. */ made: Promise<void>; albedo: THREE.Texture; masks: THREE.Texture; relief: THREE.Texture; kitMap: THREE.Texture; skin(s: CustomSpec, g: Grown): void; cloth(s: CustomSpec): void; dispose(): void }
 
 /** Share of full cover the shade under each haircut gives, in the order of HAIRS; the same for beards. */
 const SCALP = [0.2, 0.62, 0.86, 0.9, 0.9, 0.82, 0.84, 0.86, 0.95, 0.95, 0.66, 0.93, 0.93, 0.76, 0.76, 0.92], CHIN = [0.14, 0.55, 0.82, 0.86, 0.84, 0.88, 0.8, 0.82, 0.86, 0.8];
@@ -66,8 +66,8 @@ void main(){
   outC = vec4(toLinear(clamp(col, .012, .98)), 1.); }`;
 const MASKS = PARS + TATTOO + /* glsl */`uniform sampler2D H, hairT, beardT, browT; uniform float bald, chinM; void main(){ vec3 h = texture(H, vUv).rgb; float den = texture(hairT, vUv).r * (1. - bald), br = texture(beardT, vUv).r * chinM, brow = texture(browT, vUv).r; outC = vec4(h.r, clamp(h.g - .2 * tattoo(), 0., 1.), clamp(max(den, br) + brow * .8, 0., 1.), 1.); }`;
 const RELIEF = PARS + /* glsl */`uniform sampler2D A, F; uniform float lean, veinK, years; void main(){ vec3 n = texture(A, vUv).rgb, o = texture(F, vUv).rgb; vec2 s = (n.rg - .5) * lean + (o.rg - .5) * mix(veinK, years, smoothstep(.3, .7, hd.x)) * 1.; float r = scars().y * .00022; vec2 px = vec2(length(dFdx(P)), length(dFdy(P))); s -= vec2(dFdx(r) / max(px.x, 1e-6), dFdy(r) / max(px.y, 1e-6)) * .8; outC = vec4(clamp(s, -.5, .5) + .5, n.b * lean, 1.); }`;
-/** Carries colour over the edges of the pieces, so that no seam shows when the picture is made smaller. */
-const SPREAD = /* glsl */`precision highp float; in vec2 vUv; out vec4 outC; uniform sampler2D T; uniform float px; void main(){ vec4 c = texture(T, vUv); if (c.a < .5) { vec4 s = vec4(0.); for (int k = 1; k < 5 && s.a < .5; k++) { float r = px * float(k * k + 1) * .75; for (int i = 0; i < 8; i++) { float a = float(i) * .7854; vec4 q = texture(T, vUv + vec2(cos(a), sin(a)) * r); s += vec4(q.rgb, 1.) * step(.5, q.a); } } c = s.a > .5 ? vec4(s.rgb / s.a, 1.) : c; } outC = vec4(c.rgb, 1.); }`;
+/** (textureLod: a plain texture read inside a loop makes Direct3D unroll all of it, and that costs a second of compiling.) Carries colour over the edges of the pieces, so that no seam shows when the picture is made smaller. */
+const SPREAD = /* glsl */`precision highp float; in vec2 vUv; out vec4 outC; uniform sampler2D T; uniform float px; void main(){ vec4 c = texture(T, vUv); if (c.a < .5) { vec4 s = vec4(0.); for (int k = 1; k < 5 && s.a < .5; k++) { float r = px * float(k * k + 1) * .75; for (int i = 0; i < 8; i++) { float a = float(i) * .7854; vec4 q = textureLod(T, vUv + vec2(cos(a), sin(a)) * r, 0.); s += vec4(q.rgb, 1.) * step(.5, q.a); } } c = s.a > .5 ? vec4(s.rgb / s.a, 1.) : c; } outC = vec4(c.rgb, 1.); }`;
 const FLAT = /* glsl */`out vec2 vUv; void main(){ vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`;
 /** Colour and height of the cloth on one sheet, with the soft creases worn cloth has. */
 const CLOTH = /* glsl */`precision highp float; precision highp int; in vec2 vUv; out vec4 outC; uniform sampler2D C, Z; uniform float soft, from; float h(vec2 p){ p = floor(p); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p, float per){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); float x1 = mod(i.x + 1., per); i.x = mod(i.x, per); return mix(mix(h(i), h(vec2(x1, i.y)), f.x), mix(h(i + vec2(0., 1.)), h(vec2(x1, i.y + 1.)), f.x), f.y) - .5; }
@@ -113,6 +113,10 @@ export function paintMan(gl: THREE.WebGLRenderer, b: Kitbag, first: CustomSpec, 
     mR.uniforms.lean.value = Math.max(0.12, Math.min(1.35, (1.25 - 2.2 * fat) * (0.55 + 0.9 * cut))); mR.uniforms.veinK.value = vein; mR.uniforms.years.value = Math.max(0, Math.min(1.3, (s.age - 22) / 16)); lay(mR, out.relief, false);
   };
   const cloth = (s: CustomSpec): void => { const c = drawCloth(s, b.index.kit.parts[`shorts${s.shorts}`].hem!, sharp / 1024, b.garments.get(`shorts${s.shorts}`)!), tex = (x: HTMLCanvasElement): THREE.CanvasTexture => { const q = new THREE.CanvasTexture(x); q.flipY = false; q.generateMipmaps = false; q.minFilter = THREE.LinearFilter; q.colorSpace = THREE.NoColorSpace; return q; }, a = tex(c.colour), z = tex(c.height); mC.uniforms.C.value = a; mC.uniforms.Z.value = z; mC.uniforms.soft.value = [0.16, 0.13, 0.045][s.shorts]; mC.uniforms.from.value = 30 + [26, 35.5, 19.5][s.shorts]; draw(quad, mC, out.kit); a.dispose(); z.dispose(); };
-  skin(first, grown); cloth(first);
-  return { albedo: out.albedo.texture, masks: out.masks.texture, relief: out.relief.texture, kitMap: out.kit.texture, skin, cloth, dispose: () => { for (const o of Object.values(out)) o.dispose(); for (const m of [mA, mM, mR, mS, mC]) m.dispose(); quad.geometry.dispose(); } };
+  /** All five shaders at once and beside the page where the browser can do that: one after another, on the first picture, they held it up for seconds. */
+  let gone = false; const made = (async () => {
+    const all = new THREE.Scene(), was = gl.getRenderTarget(); for (const [g, m] of [[mesh.geometry, mA], [mesh.geometry, mM], [mesh.geometry, mR], [quad.geometry, mS], [quad.geometry, mC]] as const) all.add(new THREE.Mesh(g, m));
+    gl.setRenderTarget(out.albedo); const ready = gl.compileAsync(all, cam).catch(() => undefined); gl.setRenderTarget(was); await Promise.race([ready, new Promise((ok) => setTimeout(ok, 20000))]); if (gone) return; skin(first, grown); cloth(first);
+  })();
+  return { made, albedo: out.albedo.texture, masks: out.masks.texture, relief: out.relief.texture, kitMap: out.kit.texture, skin, cloth, dispose: () => { gone = true; for (const o of Object.values(out)) o.dispose(); for (const m of [mA, mM, mR, mS, mC]) m.dispose(); quad.geometry.dispose(); } };
 }

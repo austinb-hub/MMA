@@ -1,10 +1,10 @@
 /** The shell: which screen is showing, who owns the GPU and the sound, and how a fight starts and ends. */
 import { InputManager, learnKeyboardLayout, type NavIntent } from '../input';
 import { EIGHT, ROSTER, fightersIn } from '../data/roster';
-import { CUSTOM_TEXT, type CustomSpec } from '../shared/custom';
+import { CUSTOM_TEXT, freshSpec, type CustomSpec } from '../shared/custom';
 import { WeightClass } from '../shared/ids';
 import type { LobbyClient, LobbyError, LobbyView } from '../shared/lobby';
-import type { MatchRenderer, Quality } from '../shared/renderer';
+import type { MatchRenderer, Quality, StudioView } from '../shared/renderer';
 import type { MatchSession } from '../shared/session';
 import type { MatchState, SimEvent } from '../shared/state';
 import { createCpu, type Cpu, type Learned } from '../sim/ai';
@@ -25,7 +25,7 @@ import { selectScreen, type SelectModel, type SelectScreen } from '../ui/screens
 import { pick } from '../ui/parts';
 import { cpuChoices, loadingScreen, settingsScreen, touchScreen, type CpuSetup } from '../ui/screens/simple';
 import { titleScreen } from '../ui/screens/title';
-import { SITE, makeAudio, makeLobby, makeStudio, warmLobby, makeRenderer, type GameAudio } from './deps';
+import { SITE, makeAudio, makeLobby, makeStudio, warmLobby, warmStudio, makeRenderer, type GameAudio } from './deps';
 import type { Own, Stable } from './stable';
 import { FightRunner } from './fight';
 import { readDebug, roomInAddress, type LocalFight } from './debug';
@@ -160,11 +160,11 @@ export class App {
   }
 
   // ------------------------------------------------------------------------------------ plumbing
-  private show(s: Screen, keepStage = false): void {
+  private show(s: Screen, keepStage = false, keepBench = false): void {
     this.trip++;
     this.pauseEl = null; this.input.capture = null; this.input.setFighting(false);
     this.screen?.dispose?.();
-    if (!keepStage) this.dropStage();
+    if (!keepStage) this.dropStage(); if (!keepBench) this.closeBench();
     this.screen = s;
     this.layer.replaceChildren(s.el);
     if (s.enter) s.enter();
@@ -226,13 +226,23 @@ export class App {
   private get own(): readonly Own[] { return this.stable?.list ?? []; }
   /** Whom he fought with last, if that man is still around and allowed. */
   private get me(): number { const i = this.cpu.fighter, o = this.stable?.at(i); return ROSTER[i] && (!o || !o.wrong) ? i : -1; }
+  /** The creator's picture. Begun while the list of fighters is on the screen and kept between visits, so that opening somebody is not a wait of its own. Gone as soon as he leaves the workshop: a fight needs the whole card. */
+  private bench: { canvas: HTMLCanvasElement; view: Promise<StudioView>; fail: (e: unknown) => void } | null = null;
+  private openBench(): NonNullable<App['bench']> {
+    if (this.bench) return this.bench; const canvas = h('canvas', { class: 'studio' }), b: NonNullable<App['bench']> = { canvas, fail: () => {}, view: makeStudio(canvas, { quality: this.quality(), fail: (e) => b.fail(e) }) };
+    b.view.catch(() => { if (this.bench === b) this.bench = null; }); canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.bench === b) { this.bench = null; b.fail('context lost'); } }); return (this.bench = b);
+  }
+  private closeBench(): void { const b = this.bench; this.bench = null; if (b) void b.view.then((v) => v.dispose(), () => {}); }
   private async workshop(notice = ''): Promise<void> {
     const trip = this.trip, [{ stableScreen }, st] = await Promise.all([import('../ui/screens/stable'), this.mine()]); if (trip !== this.trip) return; st.read();
-    this.show(stableScreen(st, { edit: (s, n) => void this.make(s, n), fight: (o) => { this.remember({ fighter: o.index }); this.cpuSetup(); }, back: () => this.title() }, notice));
+    this.show(stableScreen(st, { edit: (s, n) => void this.make(s, n), fight: (o) => { this.remember({ fighter: o.index }); this.cpuSetup(); }, back: () => this.title() }, notice), false, true);
+    // On a card nobody has seen draw a fight yet, a second picture is not opened on the quiet.
+    if (this.bench) return; if ((this.graphics.unproven && !this.debug.gfx) || this.graphics.weary) { warmStudio(); return; }
+    const here = this.trip; setTimeout(() => { if (here === this.trip) void this.openBench().view.then((v) => v.show(Object.assign(freshSpec(), this.own[0]?.spec)), () => {}); }, 350);
   }
   private async make(s: CustomSpec, n: number): Promise<void> {
     const trip = this.trip, [{ creatorScreen }, st] = await Promise.all([import('../ui/screens/creator'), this.mine(), this.preview.release()]); if (trip !== this.trip) return;
-    this.show(creatorScreen(s, n < 0, { studio: (canvas, fail) => makeStudio(canvas, { quality: this.quality(), fail }), dpr: () => this.dpr(), gap: this.debug.drawGap, back: () => void this.workshop(), save: (x) => { const o = st.save(x, n); if (!o) { this.say('There is no room for more. Delete somebody first.'); return; } n = o.n; this.remember({ fighter: o.index }); this.say(st.saved ? `${`${x.first} ${x.last}`.trim()} is saved.` : 'This browser does not let the game keep anything. Get his code before you close the page.'); } }));
+    this.show(creatorScreen(s, n < 0, { studio: () => this.openBench(), dpr: () => this.dpr(), gap: this.debug.drawGap, back: () => void this.workshop(), save: (x) => { const o = st.save(x, n); if (!o) { this.say('There is no room for more. Delete somebody first.'); return; } n = o.n; this.remember({ fighter: o.index }); this.say(st.saved ? `${`${x.first} ${x.last}`.trim()} is saved.` : 'This browser does not let the game keep anything. Get his code before you close the page.'); } }), false, true);
   }
   private title(notice?: string): void {
     this.closeRoom();
