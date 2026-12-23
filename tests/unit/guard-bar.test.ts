@@ -1,6 +1,9 @@
 /** The guard is a second tank: it runs down under blows, breaks, and comes back. And what stamina decides. */
 import { describe, expect, it } from 'vitest';
-import { createMatch } from '../../src/sim';
+import { createMatch, stepMatch } from '../../src/sim';
+import { Btn } from '../../src/shared/input';
+import { placeInPosition } from '../../src/sim/grapple';
+import { standing } from './grappleHelpers';
 import { GUARD, TUNE, applyStrike, stepCondition } from '../../src/sim/combat/condition';
 import { advantage } from '../../src/sim/grapple/contest';
 import { EDGES } from '../../src/sim/grapple/graph';
@@ -51,5 +54,30 @@ describe('stamina decides', () => {
   it('a tired man is hurt by what a fresh one walks through', () => {
     const risk = (st: number): number => { let sum = 0; for (let k = 0; k < 40; k++) { const s = createMatch({ seed: 50 + k, weightClass: 0, fighters: [0, 1], rounds: 3, roundSeconds: 300 }); s.fighters[1].stamina = st; applyStrike(s, 0, StrikeId.RearHook, {}, () => undefined); sum += s.fighters[1].body.koRisk * TUNE.ko; } return sum / 40; };
     expect(risk(0.05)).toBeGreaterThan(risk(0.9) * 1.25);
+  });
+  /** Both lie there for `secs`; the man underneath only covers. What it cost [top, underneath]. */
+  const stay = (pos: Pos, secs: number): [number, number] => {
+    const s = standing(0, 1); placeInPosition(s, pos, 0); for (let t = 0; t < secs * 60 && s.grapple.pos === pos; t++) { s.grapple.stall = 0; stepMatch(s, [{ b: 0, mx: 0, mz: 0 }, { b: Btn.Guard, mx: 0, mz: 0 }]); }
+    return [1 - s.fighters[0].stamina, 1 - s.fighters[1].stamina];
+  };
+  it('lying there costs both of them, the man underneath more, and least in guard', () => {
+    const mount = stay(Pos.Mount, 30), guard = stay(Pos.FullGuard, 30); console.log('half a minute, top and underneath: mount', mount.map((x) => x.toFixed(3)), 'guard', guard.map((x) => x.toFixed(3)));
+    expect(mount[1]).toBeGreaterThan(0.15); expect(mount[1]).toBeLessThan(0.25); expect(mount[0]).toBeGreaterThan(0.03); expect(mount[0]).toBeLessThan(mount[1]);
+    expect(guard[1]).toBeGreaterThan(0.07); expect(guard[1]).toBeLessThan(0.14);
+  });
+  it('the fresher man really gets to his feet more often', () => {
+    const ups = (me: number, op: number): number => { let n = 0; for (let k = 0; k < 60; k++) {
+      const s = standing(0, 1, 900 + k); placeInPosition(s, Pos.HalfGuard, 0); s.grapple.t = 420; s.fighters[1].stamina = me; s.fighters[0].stamina = op; const e = EDGES.find((x) => x.from === Pos.HalfGuard && x.by === 1 && x.move === Move.UnderhookGetUp)!; let won = 0;
+      for (let t = 0; t < 260 && !won; t++) stepMatch(s, [{ b: Btn.Guard, mx: t < 22 ? 0 : e.stop === 0 ? 127 : e.stop === 1 ? -127 : 0, mz: t >= 22 && e.stop === 2 ? 127 : 0 }, t === 5 ? { b: e.fam === 2 ? Btn.Disengage : Btn.Grapple | (e.fam === 1 ? Btn.Mod : 0), mx: e.dir === 0 ? 127 : e.dir === 1 ? -127 : 0, mz: e.dir === 2 ? 127 : 0 } : { b: 0, mx: 0, mz: 0 }], (x) => { if (x.type === 'grapple' && x.who === 1 && x.move === Move.UnderhookGetUp && x.outcome === 'success') won = 1; });
+      n += won; } return n; };
+    const fresh = ups(0.85, 0.6), tired = ups(0.6, 0.85); console.log('got up of 60: fresher', fresh, 'more tired', tired); expect(fresh).toBeGreaterThan(tired + 10); expect(tired).toBeGreaterThan(0); expect(fresh).toBeLessThan(60);
+  });
+});
+describe('a broken guard', () => {
+  it('cannot be put up again until it is over, and what lands then lands clean', () => {
+    const s = standing(0, 1), v = s.fighters[1]; v.guardWear = 1; v.guardOut = 50; let back = 0;
+    for (let t = 1; t <= 60; t++) { stepMatch(s, [{ b: 0, mx: 0, mz: 0 }, { b: Btn.Guard, mx: 0, mz: 0 }]); if (v.guard !== Guard.None && !back) back = t; } expect(back).toBeGreaterThanOrEqual(50); expect(back).toBeLessThan(54);
+    const share = (out: number): number => { let blocked = 0; for (let k = 0; k < 40; k++) { const m = standing(0, 1, 300 + k, 0.85); let done = 0; for (let t = 0; t < 70 && !done; t++) { m.fighters[1].guardOut = out; stepMatch(m, [{ b: t === 20 ? Btn.RearPunch : 0, mx: 0, mz: 0 }, { b: Btn.Guard, mx: 0, mz: 0 }], (e) => { if (e.type === 'contact' && e.who === 0) { done = 1; if (e.result === HitResult.Blocked) blocked++; } }); } } return blocked / 40; };
+    expect(share(0)).toBeGreaterThan(0.6); expect(share(40)).toBe(0);
   });
 });
