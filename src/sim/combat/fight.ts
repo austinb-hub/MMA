@@ -294,7 +294,7 @@ function coverage(s: MatchState, victim: number, d: StrikeDef, zone: number, sid
     if (a.kind === ActionKind.Strike) c *= a.phase === Phase.Recovery ? 0.45 + 0.55 * clamp01((a.t - a.startup - a.active) / Math.max(1, a.recovery)) : 0.45;
   }
   if (v.guard !== Guard.None) {
-    c *= 0.84 + 0.3 * dv.attr.blocking * 0.01;
+    c *= 0.73 + 0.45 * dv.attr.blocking * 0.01;
     if (v.guardT < 4) c *= 0.65;
     c *= 1 - 0.4 * v.guardWear;                                   // beaten open
     if (d.arcSide < 0.1 && !kick && o.stance !== v.stance && d.limb === Limb.RearHand) c *= 0.86; // open stance: the rear hand has a lane
