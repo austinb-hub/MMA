@@ -130,14 +130,16 @@ Ranges, sources and method: `docs/ANIMATION.md`, "Joints" and "From one thing to
 - The fold under the buttock is still sharp in high kicks.
 
 ## Creator and own fighters (December 2026)
-- The eight are still drawn from their own files. The same man out of the creator is the same man to look at, but not to the pixel: skin 0.5 to 1.0 mm apart in the middle (up to 5 mm at nine in ten points), lettering and side stripes of the shorts sit a little differently, Quintanal's band across the chest is a little lower, Vaskelis' beard greyer.
+- The eight are still drawn from their own files. The same man out of the creator is the same man to look at, but not to the pixel: skin 0.5 to 1.0 mm apart in the middle (up to 5 mm at nine in ten points), Quintanal's band across the chest is a little lower, Vaskelis' beard greyer.
 - Breath decides far more than anything else when the computer fights itself: twenty points of cardio are worth about 28 of 100 fights, twenty of an ordinary skill four. The creator prices it accordingly. The cause is in the combat numbers and was not touched.
 - Prices were measured with the computer on both sides (contender). What people make of a build is not known. Blocking and head movement hardly help the computer; they may help people more than they cost.
-- An own fighter costs more to load the first time: up to 1.4 MB once, and 1 to 3 s of building and painting on the test machine without a graphics card. In a fight he costs the same.
-- Muay Thai shorts stand off a very thin thigh. Very deep bellies fold a little at the waistband in crouches.
+- An own fighter costs more to load the first time: up to 1.4 MB once, and about a second of building. The painting is done by the graphics card; here it is imitated by the processor, so what it takes on a real one is unmeasured. In a fight he costs the same.
+- The creator is begun while the list of fighters is on screen. Whoever opens it at once waits: 3 to 6 s on the test machine after a look at the list, up to 15 s without one and with other work going on. That shaders are compiled side by side on a real card (`KHR_parallel_shader_compile`) could not be measured here either.
+- Muay Thai and board shorts stand off a very thin thigh, and from low at the side one can look into the leg of a man who lifts it. Words that cross the hip crease with it in a deep stance. Very deep bellies fold a little at the waistband in crouches.
 - The hall's light and the creator's differ: skin looks a touch lighter in the workshop.
 - Fighters live in one browser. Clearing its data deletes them; the code is the only backup. Names are checked against a short list of slurs; whoever wants to offend will find a way.
-- Own fighters have no win and loss record ("debut").
+- An own fighter's wins and losses are counted in this browser only. They are not part of his code, so the other player online sees none. A fighter who is changed keeps them.
+- The longest neck on the narrowest shoulders looks like nobody alive. It is allowed.
 - A saved fighter made under older prices may have to be changed before he can fight. The list says so.
 ## The computer opponent learns (December 2026)
 Tables: `docs/AI.md`. All people are scripts; nobody has played it.
