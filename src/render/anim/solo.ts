@@ -73,6 +73,8 @@ export const CURLED: BodyPose = {
   handL: { at: { on: 'own.belly', off: [0.05, 0, 0.02] }, pole: [0.5, 1, 0.3], grip: 'cup' }, handR: { at: { on: 'own.belly', off: [-0.07, 0.03, 0.02] }, pole: [-0.6, 0, 0.7], grip: 'cup' },
   footL: { at: [0.3, 0.2, 0.18], pole: [-0.3, 0.3, 1], dir: [0.8, 0, -0.3] }, footR: { at: [0.3, 0.08, 0.1], pole: [-0.3, 0.3, 1], dir: [0.8, 0, -0.3] },
 };
+/** The same when the lights go out there: his arms have let go. */
+export const SPENT: BodyPose = { ...CURLED, handL: { at: [-0.58, 0.06, 0.24], pole: [0.3, 0.6, -0.6], grip: 'open', dir: [0, -1, 0] }, handR: { at: [-0.8, 0.05, 0.02], pole: [-0.8, 0, -0.6], grip: 'open', dir: [0, 1, 0] } };
 /** One foot under him, an arm still across the ribs, the other hand pushing off the knee. */
 export const KNEEL: BodyPose = {
   pelvis: { at: [0, 0.47, -0.04], fwd: [0, -0.25, 1], up: [0, 1, 0.25] }, chest: { fwd: [-0.08, -0.5, 1], up: [0, 1, 0.5] }, head: { look: [0, -0.2, 1] },

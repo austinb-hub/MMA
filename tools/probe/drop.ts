@@ -1,6 +1,6 @@
 /**
  * A man who goes down from a real blow: how he falls, lands, lies and gets up. Numbers, and strips from two sides.
- *   npx tsx tools/probe/drop.ts [--f 0,1] [--cases cross,hook] [--film out.png] [--at 0,4,8,...] [--fence 1] [--seed 7] [--ticks 200] [--sum] [--follow 60]
+ *   npx tsx tools/probe/drop.ts [--f 0,1] [--cases cross,hook] [--film out.png] [--at 0,4,8,...] [--fence 1] [--seed 7] [--ticks 200] [--sum] [--follow 60] [--then 60]
  * hips, shoulders, head: ticks after the blow at which each first touches the canvas (order: how he goes down). deep: worst under the canvas, cm. slide: way of his hips along
  * the canvas once his back or chest is on it. wheel: how far he turns round on the canvas once he lies, degrees. still: how fast his joints move between tick 110 and 170 after the blow (a man who is out should lie still), cm/s. joints: worst
  * angle outside the human range. jump: worst change of a bone's turning speed in one tick, degrees, and where. hands: share of the fall with a hand above his head.
@@ -29,7 +29,7 @@ export const DROPS: Record<string, { by: S; out: boolean }> = {
   cross: { by: S.Cross, out: true }, hook: { by: S.LeadHook, out: true }, rearhook: { by: S.RearHook, out: true }, upper: { by: S.RearUppercut, out: true }, over: { by: S.Overhand, out: true }, headkick: { by: S.RearHeadKick, out: true }, elbow: { by: S.RearElbow, out: true },
   jabDown: { by: S.Jab, out: false }, crossDown: { by: S.Cross, out: false }, hookDown: { by: S.LeadHook, out: false }, upperDown: { by: S.RearUppercut, out: false }, kickDown: { by: S.RearHeadKick, out: false }, liverDown: { by: S.LeadBodyHook, out: false }, bodykickDown: { by: S.RearBodyKick, out: false }, calfDown: { by: S.CalfKick, out: false },
 };
-const pairs = opt('f', '0,1').split(' ').map((p) => pairOf(p.replace(',', '-'))), names = opt('cases', Object.keys(DROPS).join()).split(','), film = opt('film'), T = +opt('ticks', '210'), seeds = opt('seed', '7').split(',').map(Number), fence = opt('fence') !== '', /** ticks after the blow at which the other man follows him to the canvas */ follow = +opt('follow', '-1'), quiet = a.includes('--sum');
+const pairs = opt('f', '0,1').split(' ').map((p) => pairOf(p.replace(',', '-'))), names = opt('cases', Object.keys(DROPS).join()).split(','), film = opt('film'), T = +opt('ticks', '210'), seeds = opt('seed', '7').split(',').map(Number), fence = opt('fence') !== '', /** ticks after the blow at which the other man follows him to the canvas */ follow = +opt('follow', '-1'), /** ticks after the blow at which he is knocked out where he lies */ then = +opt('then', '-1'), quiet = a.includes('--sum');
 const HIT = closest(); const AT = opt('at', '0,5,10,15,20,26,33,42,55,80,130,200').split(',').map(Number), W = +opt('w', '170'), H = +opt('h', '150'), sheet = film ? new Sheet(AT.length * W, names.length * pairs.length * seeds.length * 2 * H) : null; let row = 0; const sums: Record<string, number[]> = {}, sum = (k: string, x: number): void => { (sums[k] ??= []).push(x); };
 const clips = nodeClips(), none: InputFrame = { b: 0, mx: 0, mz: 0 }, cm = (x: number): string => (x * 100).toFixed(0).padStart(4), v = new Float64Array(CHANNELS), lo = new Float64Array(CHANNELS), hi = new Float64Array(CHANNELS);
 console.log('case          who    hips shld head   deep           slide wheel  still  joints                    jump                         hands% in him');
@@ -40,6 +40,7 @@ for (const n of names) for (const F of pairs) for (const seed of seeds) {
   for (let t = -30 - (seed % 23); t < 400; t++) {
     const p = cloneState(s), ev: SimEvent[] = [], q = hit < 0 ? 0 : t - hit; stepMatch(s, [{ ...none, b: t >= 0 && t < 2 ? press : 0 }, { ...none, b: q > 175 && !c.out ? Btn.Guard : 0, mx: q > 150 && q < 190 && !c.out ? -100 : 0 }], (x) => ev.push(x)); let now = false;
     if (hit < 0 && ev.some((x) => x.type === 'contact')) { hit = t; now = true; if (s.fighters[1].mode === Mode.Standing) (c.out ? knockOut(s, 0, 1, c.by, () => {}) : knockDown(s, 0, 1, 110, () => {})); }
+    if (then > 0 && hit >= 0 && t - hit === then) knockOut(s, 0, 1, c.by, () => {});
     if (follow > 0 && hit >= 0 && t - hit === follow) { const [m, w] = s.fighters, l = Math.hypot(w.x - m.x, w.z - m.z) || 1, go = Math.max(0, l - 1.1); m.x += ((w.x - m.x) / l) * go; m.z += ((w.z - m.z) / l) * go; if (!tryEnterGrapple(s, 0, 'knockdownFollow', () => {})) console.log('no entry', Mode[m.mode], Mode[w.mode]); }
     an.update(p, s, 1, 1 / 60); if (hit < 0) { if (t > 80) { console.log(n, 'missed'); break; } continue; } const k = t - hit; if (k > T) break;
     const f = an.f[1], P = f.solver.pose, id = P.rig.id, r = P.rig, by = f.solver.caps.by, low = (x: string): number => Math.min(by[x].a[1], by[x].b[1]) - by[x].r; f.solver.caps.update();

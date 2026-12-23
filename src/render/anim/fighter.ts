@@ -29,7 +29,7 @@ import { BodySolver, CapsuleSet, Pose } from './solver';
 import { HeldLimb } from './grapple/seam';
 import { Inertia, LimbSeam } from './inertia';
 import { Fall } from './fall';
-import { CURLED, DOWN, FLAT, FOLDED, KNEEL, LOCK, PROPPED, RISE, SAT, SHIN, SIT, STOOL, WINDED } from './solo';
+import { CURLED, DOWN, FLAT, FOLDED, KNEEL, LOCK, PROPPED, RISE, SAT, SHIN, SIT, SPENT, STOOL, WINDED } from './solo';
 import type { BodyPose } from './grapple/poseSpec';
 import type { Act } from './stage';
 import { CONTACT, PAIR_SPECS, SPECS, type StrikeSpec } from './strikeSpecs';
@@ -190,14 +190,15 @@ export class FighterAnim {
   private fall(v: FView, dt: number, opp: CapsuleSet | undefined): void {
     void dt; this.spot.lead = (v.s.fall.n ? v.s.fall.stance : v.s.stance) === 0 ? 0 : 1; // whichever screen joins when: lying poses are for the side he stood on
     const f = v.s, out = f.mode !== Mode.KnockedDown, T = v.modeT / 60, slump = out && (f.fall.n ? f.fall.out === 0 : this.grounded0);
-    let bare: Fall | null = null;
+    if (!out) this.knelt = T; const side = slump && f.fall.n > 0 && f.fall.region === Region.Body, over = Math.max(smooth(SWING[0], SWING[1], this.knelt), smooth(0, 0.6, T)); let bare: Fall | null = null; // knocked out on his knees he goes over from there
     if (!slump) {
       const w = this.fallOf(v), keys = catchOf(w.f); w.goals(this.g, T); if (out || T <= keys[0][1]) bare = w; const dx = out ? 0 : v.x - w.f.x, dz = out ? 0 : v.z - w.f.z; /* a man who is out lies where he fell; the simulation goes there too (sim/combat/falling.ts) */ for (const p of [this.g.pelvis, ...this.g.pos]) { p[0] += dx; p[2] += dz; }
       if (!out) { this.solver.trunk(this.g); w.reach(this.solver, this.g, T); }
       if (!bare) this.lies(keys, v, T, this.g); // he has caught himself; then he covers up
     }
+    else if (side) { toWorld(this.soloGoals(WINDED).g, v, this.gB); toWorld(this.soloGoals(SPENT).g, v, this.gA.g); this.g.blend(this.gB, this.gA.g, over); this.g.d[LID] = 1; this.g.d[JAW] = 0.35; }
     else { this.pose1(FLAT, v, this.aimPose); this.g.copy(this.gA.g); this.g.d[LID] = 1; this.g.d[JAW] = 0.35; } // he was on the canvas already: it goes out of him where he lies
-    this.solver.trunk(this.g); if (out) this.layHead(); this.physics = !!bare; if (bare) { bare.limbs(this.solver, this.g, out ? 0 : v.x - bare.f.x, out ? 0 : v.z - bare.f.z, !out); if (!out) for (let i = 0; i < 2; i++) this.solver.arm(this.g, i, opp); } else if (T > SWING[0] && catchOf(this.fell!.f) === CATCH.winded && !slump) this.swing(WINDED, CURLED, smooth(SWING[0], SWING[1], T), opp); else this.solver.limbs(this.g, opp); this.feet.snap(v.x, v.z, v.yaw, this.spot); this.lying = true; this.lieG.copy(this.g); this.lain = slump || out ? null : this.fell; this.lieT = T; this.lieAt.x = v.x; this.lieAt.z = v.z; this.lieAt.yaw = v.yaw;
+    this.solver.trunk(this.g); if (out) this.layHead(); this.physics = !!bare; if (bare) { bare.limbs(this.solver, this.g, out ? 0 : v.x - bare.f.x, out ? 0 : v.z - bare.f.z, !out); if (!out) for (let i = 0; i < 2; i++) this.solver.arm(this.g, i, opp); } else if (side) this.swing(WINDED, CURLED, over, opp); else if (T > SWING[0] && catchOf(this.fell!.f) === CATCH.winded && !slump) this.swing(WINDED, CURLED, smooth(SWING[0], SWING[1], T), opp); else this.solver.limbs(this.g, opp); this.feet.snap(v.x, v.z, v.yaw, this.spot); this.lying = true; this.lieG.copy(this.g); this.lain = slump || out ? null : this.fell; this.lieT = T; this.lieAt.x = v.x; this.lieAt.z = v.z; this.lieAt.yaw = v.yaw;
   }
   /** The neck of a man who is out holds nothing up: his head goes back, or to the side, until it lies on the canvas. */
   private layHead(): void {
@@ -225,6 +226,7 @@ export class FighterAnim {
     out.copy(this.lieG); if (!this.lain || this.lain.f.region !== Region.Body) return; const T = this.lieT + 1.9 * t, keys = catchOf(this.lain.f), last = keys[keys.length - 1]; if (this.lieT >= last[2]) return;
     this.gS.copy(out); for (const [pose, a, b] of keys) { if (T <= a) break; toWorld(this.soloGoals(pose).g, this.lieAt, this.gA.g); this.gS.blend(this.gB.copy(this.gS), this.gA.g, smooth(Math.max(a, this.lieT - 0.01), b, T)); } out.copy(this.gS);
   }
+  /** For how long he had been down when he was last seen awake. */ private knelt = 9;
   private lain: Fall | null = null; private lieT = 0; private readonly lieAt = { x: 0, z: 0, yaw: 0 };
   /** He was already off his feet when the lights went out. */ private grounded0 = false; /** what is drawn comes straight from the falling masses */ private physics = false;
   /** On his knees with no air: the back heaves, the head hangs. */
