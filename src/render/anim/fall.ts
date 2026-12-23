@@ -42,7 +42,7 @@ export class Fall {
   private readonly will: Will = { hold: [1, 1, 1, 1], tone: 0, hips: 0, limp: false, buckle: 0, calm: 0, tip: null, sag: 0, lock: [0, 0], into: 0 };
   private one(T: number): void {
     const f = this.f, out = f.out === 1, body = f.region === Region.Body, W = this.will, how = this.how, stiff = how === 'stiff', H = W.hold;
-    W.limp = out; W.tip = null; W.sag = out && !stiff ? 16 * smooth(0.04, 0.15, T) * (1 - smooth(0.5, 0.7, T)) : 0; W.calm = out ? smooth(1.05, 2.1, T) * (1 - 0.94 * smooth(0.2, 0.32, this.doll.up)) : 0; /* he lies still, but no limb stays up in the air */ W.buckle = stiff || body ? 0 : (out ? 22 : 12) * (1 - smooth(0.1, 0.3, T));
+    W.limp = out; W.tip = null; W.sag = out && !stiff ? 16 * smooth(0.04, 0.15, T) * (1 - smooth(0.5, 0.7, T)) : 0; W.calm = out ? smooth(1.05, 2.1, T) : 0; W.buckle = stiff || body ? 0 : (out ? 22 : 12) * (1 - smooth(0.1, 0.3, T));
     // what lets go, and when: a man who locks up keeps his shape until he lands; else the legs are the first to go and the arms fall out of the guard at once
     if (stiff) { W.lock[0] = 0.9 * (1 - smooth(0.62, 0.85, T)); W.lock[1] = 0.9 * (1 - smooth(0.75, 1.15, T)); W.into = smooth(0, 0.22, T); }
     H[0] = stiff ? 1 - smooth(0.5, 0.75, T) : 0.5 * (1 - smooth(0, out ? 0.06 : 0.12, T)); H[1] = stiff ? 1 - smooth(0.45, 0.7, T) : out ? 0 : 0.6 * (1 - smooth(0.05, 0.25, T)); H[2] = 1 - smooth(stiff ? 0.6 : 0.2, stiff ? 0.9 : 0.6, T); H[3] = stiff ? 1 - smooth(0.4, 0.7, T) : 0.7 * (1 - smooth(0.02, 0.2, T));
