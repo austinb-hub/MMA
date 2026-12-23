@@ -114,14 +114,14 @@ export class FighterAnim {
     for (let i = 0; i < 4; i++) {
       if (i > 1 && walks) { const q = this.seams[i]; this.ballOf(q.end, i - 2, q.turn, -1); P.fk(R.leg[i - 2].root); S.hang(i - 2, q.end, q.turn, q.knee); continue; }
       const h = W[i], arm = i < 2, l = arm ? R.arm[i] : R.leg[i - 2], q = P.W[arm ? up : R.id.hips]; P.fk(l.root); if (arm) { qrot(h.end, P.W[up], vcopy(BALL, h.end)); qrot(h.knee, P.W[up], vcopy(BALL, h.knee)); }
-      vcopy(A1, h.end); const c = Math.max(1e-3, Math.min(norm(A1), (l.a + l.b) * 0.9985)), x = (c * c + l.a * l.a - l.b * l.b) / (2 * c); h.route(h.knee, A1, q, P.P[l.root][1], x, Math.sqrt(Math.max(0, l.a * l.a - x * x)), arm ? 0.046 : 0.059, L[i] ? 60 : arm ? 22 : 17, dt);
+      h.human(q, l.a, l.b); vcopy(A1, h.end); const c = Math.max(1e-3, Math.min(norm(A1), (l.a + l.b) * 0.9985)), x = (c * c + l.a * l.a - l.b * l.b) / (2 * c); h.route(h.knee, A1, q, P.P[l.root][1], x, Math.sqrt(Math.max(0, l.a * l.a - x * x)), arm ? 0.046 : 0.059, L[i] ? 60 : arm ? 22 : 17, dt);
       vadd(A1, h.end, P.P[l.root]); if (arm) S.hangArm(i, A1, h.turn, h.knee); else S.hang(i - 2, A1, h.turn, h.knee);
     }
     S.aboveCanvas();
     for (let i = 0; i < (walks ? 2 : 4); i++) { const q = this.seams[i], arm = i < 2, l = arm ? R.arm[i] : R.leg[i - 2]; vcopy(q.end, P.P[l.end]); S.kneeOf(q.knee, A1, i); if (arm) { vsub(q.end, q.end, P.P[up]); qrotInv(q.end, P.W[up], vcopy(BALL, q.end)); qrotInv(q.knee, P.W[up], vcopy(BALL, q.knee)); qrotInv(A1, P.W[up], vcopy(BALL, A1)); qrel(q.turn, S.fore[i], P.W[l.end]); } else { qcopy(q.turn, P.W[l.end]); this.ballOf(q.end, i - 2, q.turn, 1); } q.update(w, dt, false, true, A1); } // letting go starts from what is drawn
     this.solver.caps.update(); this.last2.copy(this.last); this.last.copy(this.solver.pose); this.lastDt = dt;
   }
-  /** Tied up on his feet: they belong to the canvas, not to his hips. */ walks = false; private walked = false; private holding = false; private readonly wound = [new HeldLimb([330, 60, 420]), new HeldLimb([330, 60, 420]), new HeldLimb([240, 60, 260]), new HeldLimb([240, 60, 260])];
+  /** Tied up on his feet: they belong to the canvas, not to his hips. */ walks = false; private walked = false; private holding = false; private readonly wound = [0, 1, 2, 3].map((i) => new HeldLimb(i < 2 ? [330, 60, 420] : [240, 60, 260], i));
   /** From ankle to ball of the foot (sign 1) or back. */ private ballOf(p: Vec, i: number, turn: Quat, sign: number): void { const r = this.rig.rest, a = this.rig.leg[i].end * 3, t = this.rig.id[i ? 'toeR' : 'toeL'] * 3; vset(BALL, r[t] - r[a], r[t + 1] - r[a + 1], r[t + 2] - r[a + 2]); qrot(BALL, turn, BALL); vmad(p, p, BALL, sign); }
   private readonly seams = [new LimbSeam([170, 480, 300]), new LimbSeam([170, 480, 300]), new LimbSeam([190, 520, 260]), new LimbSeam([190, 520, 260])]; private readonly axis = v3(); private readonly palm = [v3(), v3()]; private readonly palmQ = q4(); private readonly guardQ = q4(); /** a hand on its way to its target is brought there exactly, whatever the trunk is still smoothing */ private landW = 0; private landWas = 0; private landArm = 0;
   /** He is on the canvas: where he lies, in world goals. A grapple that starts from here starts from this, not from standing. */

@@ -19,6 +19,7 @@ interface Blow {
   /** Cocked: hand or foot from the shoulder or hip, same frame, in limb lengths. */ chamber: [number, number, number];
   /** Elbow and knee blows: which way the outer half of the limb points on landing. */ fold?: [number, number, number]; /** ...and how far it is folded back along the limb, 0.3 loosely, 0.75 heel to backside. */ bend?: number;
   /** The side of the target it lands on, same frame, weighed against the side that faces the shoulder. */ on?: [number, number, number];
+  /** Comes down on the foot the simulation says, not on the thigh. */ foot?: boolean;
   palm?: 'in' | 'down' | 'up';
   /** Shoulders turned into it, radians; then how far the trunk drops onto it. */ turn: number; drop: number;
 }
@@ -29,7 +30,7 @@ const B: Partial<Record<S, Blow>> = {
   [S.ClinchKneeBody]: { tip: 'knee', pole: [0.15, 0.2, 1], chamber: [0.12, -0.78, -0.42], fold: [0.05, -0.75, -0.65], turn: -0.12, drop: -0.14 },
   [S.ClinchKneeHead]: { tip: 'knee', on: [0, -1, 0], pole: [0.1, 0.3, 1], chamber: [0.12, -0.78, -0.45], fold: [0.02, -0.85, -0.5], turn: -0.12, drop: -0.18 },
   [S.ClinchKneeThigh]: { tip: 'knee', pole: [0.3, 0, 1], chamber: [0.16, -0.84, -0.3], fold: [0.12, -0.85, -0.5], turn: -0.08, drop: 0 },
-  [S.ClinchFootStomp]: { tip: 'heel', pole: [0.25, 0.1, 1], chamber: [0.14, -0.66, 0.2], turn: 0, drop: 0 },
+  [S.ClinchFootStomp]: { tip: 'heel', foot: true, on: [0, 2, 0], pole: [0.25, 0.1, 1], chamber: [0.14, -0.66, 0.2], turn: 0, drop: 0 },
   [S.GnpStraight]: { tip: 'fist', pole: [0.75, -0.35, -0.5], chamber: [0.2, -0.12, 0.3], palm: 'down', turn: 0.36, drop: 0.24 },
   [S.GnpHook]: { tip: 'fist', on: [1.1, 0.2, -0.1], pole: [1, 0.05, -0.2], chamber: [0.5, -0.05, 0.22], palm: 'in', turn: 0.36, drop: 0.2 },
   [S.GnpHammerfist]: { tip: 'hammer', on: [0.4, 0.5, 0], pole: [0.7, 0, -0.5], chamber: [0.24, 0.16, 0.38], palm: 'in', turn: 0.22, drop: 0.2 },
@@ -67,6 +68,9 @@ function skinAt(o: Vec, opp: BodySolver, at: Spot, from: Vec, r: number, side?: 
 function choose(opp: BodySolver, zone: number, from: Vec, r: number, joint: number, side?: Vec): Spot {
   let best = PLACES[zone][0], low = 9; for (const q of PLACES[zone]) { const d = len(vsub(A, skinAt(A, opp, q, from, r, side), from)), k = (joint ? Math.abs(d - joint) : d) + (q.cap === 'pelvis' ? 0.05 : q.cap === 'shoulders' ? 0.12 : 0); if (k < low) { low = k; best = q; } } return best;
 }
+const FEET: Spot[] = ['footL', 'footR'].map((cap) => ({ cap, u: 0.55 }));
+/** Whichever foot is under the point the simulation aims at. */
+const stepped = (opp: BodySolver, v: FView): Spot => { const far = (q: Spot): number => { const c = opp.caps.by[q.cap]; return Math.hypot((c.a[0] + c.b[0]) / 2 - v.tx, (c.a[2] + c.b[2]) / 2 - v.tz); }; return far(FEET[0]) <= far(FEET[1]) ? FEET[0] : FEET[1]; };
 /** Where a limb that has been hitting is on its way back from, in his chest or hip frame. */
 interface Trail { w: number; p: Vec; from: Vec; strike: number; t: number; at: Spot; /** the solver's memory of it at the end of last frame */ mem: { at: Vec; palm: Quat; known: boolean } }
 const trail = (): Trail => ({ w: 0, p: v3(), from: v3(), strike: 0, t: 0, at: PLACES[Zone.Head][0], mem: { at: v3(), palm: q4(), known: false } });
@@ -97,7 +101,7 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
   const cock = smooth(-1, -0.42, tau) * (1 - smooth(0.3, 1, tau)), c = smooth(-0.56, -0.02, tau) * (1 - smooth(0.04, 0.62, tau)), up = g.chestQ, base = leg ? g.pelvisQ : g.chestQ;
   // trunk: wound the other way first, then turned and dropped onto the blow
   const root = P.P[l.root], from = v3(), place = (o: Vec, q: readonly number[]): Vec => { vset(o, e * q[0], q[1], q[2]); return qrot(o, base, o); }; if (b.on) place(from, b.on); const side = b.on ? from : undefined, tr = this.tr[limb], fresh = tr.strike !== a.strike || v.t < tr.t - 0.5;
-  if (fresh) tr.at = choose(opp, d.zone, root, RADIUS[b.tip], b.fold ? l.a : 0, side); // picked as it starts and kept, or the blow would wander over him
+  if (fresh) tr.at = b.foot ? stepped(opp, v) : choose(opp, d.zone, root, RADIUS[b.tip], b.fold ? l.a : 0, side); // picked as it starts and kept, or the blow would wander over him
   const spot = (): Vec => skinAt(T, opp, tr.at, root, RADIUS[b.tip], side); spot(); vsub(D, T, root); norm(D);
   vset(A, 0, 1, 0); qrot(A, up, A); qaxis(Q, A[0], A[1], A[2], -e * (b.turn * c - 0.22 * Math.sign(b.turn || 1) * cock * (1 - c))); qmul(g.chestQ, Q, g.chestQ);
   cross(A, vset(C, 0, 1, 0), D); if (!floor || Math.abs(D[1]) > 0.97) { vset(A, 1, 0, 0); qrot(A, g.chestQ, A); } if (norm(A) > 0.1) { qaxis(Q, A[0], A[1], A[2], b.drop * c - 0.1 * cock * (1 - c) * (b.drop > 0 ? 1 : 0)); qmul(g.chestQ, Q, g.chestQ); }
