@@ -2,7 +2,10 @@
 import { Finish, MatchPhase, WeightClass } from '../shared/ids';
 import type { LobbyError, LobbyPlayer } from '../shared/lobby';
 import type { MatchState } from '../shared/state';
-import { ROSTER } from '../data/roster';
+import { PROS, ROSTER } from '../data/roster';
+import { freeSlot, takeSlot } from '../data/registry';
+import { CLASS_ORDER } from '../shared/custom';
+import { readCustom } from '../shared/customBuild';
 import type { MatchConfig } from '../sim';
 import type { C2S, InputPacket, S2C, WireView } from '../net/protocol';
 import { MatchHost, type MatchTiming } from './match';
@@ -31,6 +34,8 @@ export class Room {
   private emptyAt: number;
   private viewAt = 0;
   matchesPlayed = 0;
+  /** Numbers in ROSTER that fighters somebody made have in this room (data/registry.ts). */
+  private readonly slots = new Set<number>();
 
   constructor(readonly code: string, readonly ownerIp: string, private o: RoomOptions, now: number) { this.activeAt = this.emptyAt = now; }
 
@@ -93,7 +98,7 @@ export class Room {
   }
   private remove(i: 0 | 1, now: number): void {
     const wasFight = this.stage === 'fighting';
-    this.players[i] = null;
+    this.players[i] = null; this.tidy();
     if (!this.players[1 - i]) { this.closed = true; return; }
     if (!this.players[1 - i]!.member) this.emptyAt = now;
     if (!wasFight) {
@@ -102,6 +107,14 @@ export class Room {
     }
     this.broadcast();
   }
+
+  /** Gives back the numbers of fighters nobody has any more. A fight that is still running, or on the results screen, keeps its men. */
+  private tidy(): void {
+    const used = new Set<number>([...this.players.map((p) => p?.fighter ?? -1), ...(this.match?.config.fighters ?? []), ...(this.decided?.config.fighters ?? [])]);
+    for (const i of this.slots) if (!used.has(i)) { this.slots.delete(i); freeSlot(i); }
+  }
+  /** The room is gone, and nothing in it will be stepped again. */
+  dispose(): void { this.players = [null, null]; this.match = this.decided = null; this.tidy(); }
 
   // ------------------------------------------------------------ stages
   private toSelect(): void {
@@ -120,14 +133,22 @@ export class Room {
     switch (c.k) {
       case 'configure': {
         if (i !== 0 || !choosing) return;
-        if (c.weightClass === 0 || c.weightClass === 1) this.weightClass = c.weightClass;
+        if (CLASS_ORDER.includes(c.weightClass as WeightClass)) this.weightClass = c.weightClass as WeightClass;
         if (c.rounds === 1 || c.rounds === 3 || c.rounds === 5) this.rounds = c.rounds;
         if (typeof c.roundSeconds === 'number' && Number.isFinite(c.roundSeconds)) this.roundSeconds = Math.round(Math.min(300, Math.max(this.o.minRoundSeconds, c.roundSeconds)));
         for (const q of this.players) if (q) { q.ready = false; if (q.fighter >= 0 && ROSTER[q.fighter].weightClass !== this.weightClass) q.fighter = -1; }
         break;
       }
       case 'pick':
-        if (!choosing || p.ready || !Number.isInteger(c.fighter) || ROSTER[c.fighter]?.weightClass !== this.weightClass) return;
+        if (!choosing || p.ready) return;
+        if (c.custom !== undefined) {
+          if (p.fighter >= 0 && ROSTER[p.fighter].code === c.custom) break;
+          const d = readCustom(c.custom, this.weightClass); if (typeof d === 'string') { m.send({ k: 'refused', why: d }); return; }
+          const at = takeSlot(d); if (at < 0) return;
+          this.slots.add(at); p.fighter = at; break;
+        }
+        // The numbers behind the fighters of the game belong to whoever they were given to.
+        if (!Number.isInteger(c.fighter) || c.fighter < 0 || c.fighter >= PROS || ROSTER[c.fighter].weightClass !== this.weightClass) return;
         p.fighter = c.fighter; break;
       case 'ready':
         if (this.stage === 'confirm' && c.on !== true) { this.toSelect(); break; }
@@ -152,7 +173,7 @@ export class Room {
       case 'resync': if (this.match && c.tag === this.match.tag) { this.tell(i, { k: 'snap', tag: this.match.tag, snap: this.match.snapshot() }); this.match.acknowledge(i); } return;
       default: return;
     }
-    this.broadcast();
+    this.tidy(); this.broadcast();
   }
 
   private start(now: number): void {
@@ -170,7 +191,7 @@ export class Room {
     for (const i of [0, 1] as const) { if (this.players[i]!.member) this.sendMatch(i, this.match); else this.match.detach(i, now); }
   }
   private sendMatch(i: 0 | 1, m: MatchHost): void {
-    this.tell(i, { k: 'match', id: `${this.code}-${this.matchCount}`, tag: m.tag, you: i, config: m.config, snap: m.snapshot() });
+    this.tell(i, { k: 'match', id: `${this.code}-${this.matchCount}`, tag: m.tag, you: i, config: m.config, snap: m.snapshot(), customs: m.config.fighters.map((f) => ROSTER[f]?.code ?? null) as [string | null, string | null] });
   }
   private finish(s: MatchState, now: number): void {
     // Hitting the safety limit without a result is a draw.
@@ -200,7 +221,7 @@ export class Room {
   onAlive(m: Member, now: number): void { const i = this.indexOf(m); if (i !== null) this.match?.onAlive(i, now); }
   private tell(i: 0 | 1, m: S2C): void { this.players[i]?.member?.send(m); }
   view(you: 0 | 1): WireView {
-    const p = (x: Player | null): LobbyPlayer | null => x && { name: x.name, connected: !!x.member, fighter: x.fighter, ready: x.ready, rematch: x.rematch, ping: Math.round(x.member?.ping ?? 0) };
+    const p = (x: Player | null): LobbyPlayer | null => x && { name: x.name, connected: !!x.member, fighter: x.fighter, ready: x.ready, rematch: x.rematch, ping: Math.round(x.member?.ping ?? 0), ...(x.fighter >= PROS ? { custom: ROSTER[x.fighter].code } : {}) };
     return { code: this.code, you, players: [p(this.players[0]), p(this.players[1])], weightClass: this.weightClass, rounds: this.rounds, roundSeconds: this.roundSeconds, stage: this.stage, score: this.score, lastResult: this.lastResult };
   }
   broadcast(): void { for (const i of [0, 1] as const) if (this.players[i]?.member) this.tell(i, { k: 'view', view: this.view(i) }); }

@@ -155,7 +155,7 @@ export class GameServer {
       if (c.room) this.exit(c, now);
       const mine = [...this.rooms.values()].filter((r) => r.ownerIp === c.conn.ip);
       // A room somebody walked away from by closing the tab must not stand in the way of their next one.
-      if (mine.length >= this.o.maxRoomsPerIp) { const old = mine.filter((r) => r.deserted).sort((a, b) => a.desertedAt - b.desertedAt)[0]; if (old) { this.rooms.delete(old.code); mine.splice(mine.indexOf(old), 1); } }
+      if (mine.length >= this.o.maxRoomsPerIp) { const old = mine.filter((r) => r.deserted).sort((a, b) => a.desertedAt - b.desertedAt)[0]; if (old) { this.close(old); mine.splice(mine.indexOf(old), 1); } }
       if (this.rooms.size >= this.o.maxRooms || mine.length >= this.o.maxRoomsPerIp) { c.send({ k: 'error', code: 'server-full' }); return; }
       const room = this.open(this.newCode(), c, now); this.enter(c, room, cleanName(m.name), undefined, false, now);
     } else if (m.k === 'join') {
@@ -164,7 +164,7 @@ export class GameServer {
       // Codes are guessable by brute force only if guessing is free.
       if (!this.limit(c.conn.ip).join.take(now)) { c.send({ k: 'error', code: 'room-not-found' }); return; }
       let room = isRoomCode(code) ? this.rooms.get(code) : undefined;
-      if (this.o.house && code === this.o.house && (!room || room.closed)) room = this.open(code, c, now);
+      if (this.o.house && code === this.o.house && (!room || room.closed)) { room?.dispose(); room = this.open(code, c, now); }
       if (!room || room.closed) { c.send({ k: 'error', code: 'room-not-found' }); return; }
       if (c.room && c.room !== room) this.exit(c, now);
       this.enter(c, room, cleanName(m.name), typeof m.token === 'string' ? m.token : undefined, m.soft === true, now);
@@ -188,13 +188,14 @@ export class GameServer {
     c.send({ k: 'joined', token: r.token, origin: this.o.inviteOrigin(c.conn.host) });
     room.welcome(c, now);
   }
-  private exit(c: Client, now: number): void { const r = c.room; c.room = null; r?.leave(c, now); if (r?.closed) this.rooms.delete(r.code); }
+  private exit(c: Client, now: number): void { const r = c.room; c.room = null; r?.leave(c, now); if (r?.closed) this.close(r); }
+  private close(r: Room): void { r.dispose(); if (this.rooms.get(r.code) === r) this.rooms.delete(r.code); }
 
   update(now: number): void {
     for (const [code, r] of this.rooms) {
       // One broken fight must not take the others with it.
       try { r.update(now); } catch (e) { this.o.onError(`room ${code}: ${e instanceof Error ? e.stack : String(e)}`); r.abort(); }
-      if (r.closed) this.rooms.delete(code);
+      if (r.closed) this.close(r);
     }
     if (now - this.sweepAt > 5000) {
       this.sweepAt = now;

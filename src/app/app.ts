@@ -40,6 +40,7 @@ const LOBBY_TEXT: Record<LobbyError, string> = {
   'version-mismatch': 'A newer version of the game is out. Reload the page to get it.',
   'kicked-idle': 'The room closed because nothing happened for a while.',
   'opponent-left': 'Your friend left the room.',
+  'bad-fighter': 'Your friend’s game sent a fighter that is not allowed. One of you may have an older or a changed version: both reload the page.',
   'path-blocked': 'You found each other, but your two networks do not let a direct connection through. It usually works when one of you switches to another network, for example a phone hotspot, or turns a VPN off.',
   'server-full': 'Every room is taken right now. Try again in a few minutes.',
   replaced: 'You opened this room in another tab, so this one was closed.',

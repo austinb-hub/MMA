@@ -63,7 +63,7 @@ export function repertoire(f: FighterDef, maxBeats: number): Combo[] {
   const out: Combo[] = [], add = (list: readonly Beat[][], k: number): void => {
     for (const beats of list) { const cut = beats.slice(0, maxBeats); let sum = 0; for (const b of cut) sum += fit(f, b); const last = cut[cut.length - 1]; out.push({ beats: cut, weight: (isEntry(last) ? fit(f, last) : sum / cut.length) * k }); }
   };
-  add(COMMON, 0.55); add(SIGNATURE[f.id] ?? [], 1.9);
+  add(COMMON, 0.55); add(SIGNATURE[f.moves ?? f.id] ?? [], 1.9);
   return out;
 }
 export const firstReach = (b: Beat): number => (isEntry(b) ? (b === Entry.Double || b === Entry.Single ? 1.42 : b === Entry.Plum ? 0.95 : 1.02) : STRIKES[b].maxRange);

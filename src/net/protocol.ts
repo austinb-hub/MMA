@@ -4,12 +4,13 @@
  *  - BINARY packets over the WebRTC data channel, or the WebSocket when WebRTC is unavailable: the fight.
  *    Every binary packet is self-contained and cumulative, so losing, duplicating or reordering one costs nothing.
  */
+import type { CustomError } from '../shared/custom';
 import type { InputFrame } from '../shared/input';
 import type { LobbyError, LobbyView } from '../shared/lobby';
 import type { MatchConfig } from '../sim';
 import { BadPacket, ByteReader, ByteWriter } from './bytes';
 
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 export const TICK_MS = 1000 / 60;
 /** Room codes avoid every pair people confuse: 0/O, 1/I/L, 2/Z, 5/S, 8/B. */
 export const CODE_ALPHABET = 'ACDEFGHJKMNPQRTUVWXY34679';
@@ -32,7 +33,8 @@ export type C2S =
   | { k: 'join'; code: string; name: string; token?: string; /** Only take the seat back if nobody is in it. */ soft?: boolean }
   | { k: 'configure'; weightClass?: number; rounds?: number; roundSeconds?: number }
   | { k: 'rename'; name: string }
-  | { k: 'pick'; fighter: number }
+  /** `custom`: the code of a fighter somebody made; `fighter` is then ignored. */
+  | { k: 'pick'; fighter: number; custom?: string }
   | { k: 'ready'; on: boolean }
   | { k: 'rematch' } | { k: 'select' } | { k: 'forfeit' } | { k: 'leave' }
   /** The client's confirmed state disagreed with the server's hash, or it fell too far behind. */
@@ -47,7 +49,9 @@ export type S2C =
   | { k: 'joined'; token: string; origin: string | null }
   | { k: 'view'; view: WireView }
   /** A fight starts, or continues after a reconnect. `snap` is an encoded snapshot of the server's state. */
-  | { k: 'match'; id: string; tag: number; you: 0 | 1; config: MatchConfig; snap: string }
+  | { k: 'match'; id: string; tag: number; you: 0 | 1; config: MatchConfig; snap: string; /** Codes of fighters somebody made, by corner. The numbers in `config.fighters` are theirs until the room says otherwise. */ customs?: [string | null, string | null] }
+  /** The fighter asked for is not allowed, and why. */
+  | { k: 'refused'; why: CustomError }
   | { k: 'snap'; tag: number; snap: string }
   | { k: 'error'; code: LobbyError }
   | { k: 'rtc-offer'; sdp: string } | { k: 'rtc-ice'; candidate: string; mid: string };
