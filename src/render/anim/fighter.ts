@@ -28,7 +28,7 @@ import { BodySolver, CapsuleSet, Pose } from './solver';
 import { HeldLimb } from './grapple/seam';
 import { Inertia, LimbSeam } from './inertia';
 import { Fall } from './fall';
-import { CURLED, DOWN, FLAT, KNEEL, RISE, SIT, STOOL } from './solo';
+import { CURLED, DOWN, FLAT, KNEEL, LOCK, RISE, SIT, STOOL } from './solo';
 import type { BodyPose } from './grapple/poseSpec';
 import type { Act } from './stage';
 import { CONTACT, PAIR_SPECS, SPECS, type StrikeSpec } from './strikeSpecs';
@@ -180,7 +180,7 @@ export class FighterAnim {
     const s = v.s, r = s.react; let f = s.fall; // situations set up by hand (the gym, tests) have no record: they get one made from the state the moment it is first seen
     if (f.n === 0) { if (this.fell && this.fellBy === 'made') return this.fell; f = { n: 0, x: v.x, z: v.z, yaw: v.yaw, vx: v.vx, vz: v.vz, hx: 0, hy: 0, hz: 0, stance: s.stance, region: r.region, mag: r.mag, dx: r.dx, dy: r.dy, dz: r.dz, out: s.mode === Mode.KnockedDown ? 0 : 1, ox: v.x + Math.sin(v.yaw) * 1.1, oz: v.z + Math.cos(v.yaw) * 1.1, oyaw: v.yaw + Math.PI, rx: 9, rz: 9, seed: 0.37 }; }
     const key = f.n ? `${f.n}:${f.x}:${f.z}:${f.seed}:${f.out}` : 'made'; if (this.fell && this.fellBy === key) return this.fell;
-    const at = { x: f.x, z: f.z, yaw: f.yaw } as FView, pose = (b: BodyPose): Pose => { this.aimPose.forget(); this.pose1(b, at, this.aimPose); const p = new Pose(this.rig); p.copy(this.aimPose.pose); return p; }; this.fellBy = key; return (this.fell = new Fall(this.rig, { ...f }, this.foe, { start: this.standing(f), down: pose(DOWN), curled: pose(CURLED), flat: pose(FLAT) }));
+    const at = { x: f.x, z: f.z, yaw: f.yaw } as FView, pose = (b: BodyPose): Pose => { this.aimPose.forget(); this.pose1(b, at, this.aimPose); const p = new Pose(this.rig); p.copy(this.aimPose.pose); return p; }; this.fellBy = key; return (this.fell = new Fall(this.rig, { ...f }, this.foe, { start: this.standing(f), down: pose(DOWN), curled: pose(CURLED), flat: pose(FLAT), lock: pose(LOCK) }));
   }
   /** Going down and staying down. Everything here is a function of the record and of `modeT`. */
   private fall(v: FView, dt: number, opp: CapsuleSet | undefined): void {

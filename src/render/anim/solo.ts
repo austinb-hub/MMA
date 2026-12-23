@@ -12,6 +12,12 @@ export const FLAT: BodyPose = {
   handL: { at: [0.62, 0.05, -0.32], pole: [0.2, 0, 1], grip: 'cup', dir: [0, 1, 0.2] }, handR: { at: [-0.5, 0.05, -0.72], pole: [-1, 0.05, -0.1], grip: 'open', dir: [0, 1, 0] },
   footL: { at: [0.34, 0.06, 0.78], pole: [0.7, 0.8, 0], dir: [0.9, 0.55, 0.4] }, footR: { at: [-0.2, 0.12, 0.62], pole: [-0.85, 0.6, 0.1], dir: [-0.9, 0.3, 0.5] },
 };
+/** Locked up by the blow, still on his feet: legs straight, back straight, the arms stuck in front of him. */
+export const LOCK: BodyPose = {
+  pelvis: { at: [0, 0.93, 0], fwd: [-0.12, 0, 1], up: [0, 1, 0.03] }, chest: { fwd: [-0.2, 0.05, 1], up: [0, 1, -0.03] }, head: { look: [-0.1, 0.12, 1] },
+  handL: { at: [0.16, 1.36, 0.47], pole: [0.9, -0.6, 0], grip: 'cup' }, handR: { at: [-0.1, 1.24, 0.3], pole: [-1, -0.7, 0], grip: 'cup' },
+  footL: { at: [0.15, 0.08, 0.14], pole: [0.15, 0, 1], dir: [0.1, 0, 1] }, footR: { at: [-0.15, 0.08, -0.12], pole: [-0.3, 0, 1], dir: [-0.5, 0, 1] },
+};
 /** Up on one hand and the seat, free hand guarding, first beat of a technical stand-up. */
 export const SIT: BodyPose = {
   pelvis: { at: [0, 0.14, -0.02], fwd: [0.1, 0.45, 1], up: [0, 1, -0.45] }, chest: { fwd: [0.25, 0.05, 1], up: [0.12, 1, -0.12] }, head: { look: [0, 0, 1] },
