@@ -41,6 +41,7 @@ export function selectScreen(first: SelectModel, act: SelectActions, preview: Pr
   const buildTiles = (): void => {
     tiles.clear();
     const own = model.own ?? [], tag = new Map(own.map((o) => [o.index, o.tag])), out = new Map(own.filter((o) => o.wrong !== null || o.def.weightClass !== model.weightClass).map((o) => [o.index, o.wrong ? 'Has to be changed first' : `Fights at ${WEIGHT_CLASSES[o.def.weightClass].name.toLowerCase()}`])), /* his own come first: behind the four of the game they would be off the screen */ men = [...own.filter((o) => !out.has(o.index)).map((o) => o.index), ...fightersIn(model.weightClass), ...out.keys()];
+    const alike = (f: { last: string }): boolean => men.filter((i) => ROSTER[i].last === f.last).length > 1; // brothers: with the first letter of the other name
     bar.classList.toggle('many', men.length > 4); bar.scrollLeft = 0; bar.replaceChildren(...men.map((i) => {
       const f = ROSTER[i], no = out.get(i);
       const t = h('button', { type: 'button', class: `tile ${no ? 'out' : ''}`, disabled: !!no, title: no ? `${no}. This is ${WEIGHT_CLASSES[model.weightClass].name.toLowerCase()}.` : undefined, style: `--main:${f.look.shorts.main};--trim:${f.look.shorts.trim}`, 'aria-label': `${f.first} ${f.last}${tag.get(i) ?? ''}, ${no ?? f.style.archetype}`,
@@ -49,7 +50,7 @@ export function selectScreen(first: SelectModel, act: SelectActions, preview: Pr
           click: (e) => { if (model.active === null) return; if (model.picks[model.active] !== i) act.choose(i); else if (e.detail === 0) act.confirm(); },
           focus: () => { if (model.active !== null && model.picks[model.active] !== i) act.choose(i); },
         } },
-        h('span', { class: 'trunks' }), h('span', { class: 'body' }, h('strong', {}, f.last, tag.get(i)), h('span', {}, no ?? f.style.archetype)), h('span', { class: 'marks' }));
+        h('span', { class: 'trunks' }), h('span', { class: 'body' }, h('strong', {}, alike(f) && f.first ? `${[...f.first][0]}. ` : '', f.last, tag.get(i)), h('span', {}, no ?? f.style.archetype)), h('span', { class: 'marks' }));
       if (!no) tiles.set(i, t); return t;
     }));
     builtFor = roll(); requestAnimationFrame(edges);

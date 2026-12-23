@@ -40,7 +40,7 @@ export class Stable {
     const names = new Map<string, number>();
     for (const { n, c, r } of this.kept) {
       const spec = decodeCustom(c); if (typeof spec === 'string') continue; const why = checkCustom(spec), def = { ...buildDef(spec), record: tally(r).join('-') }, index = OWN_FROM + n, name = `${spec.first} ${spec.last}`.toLowerCase(), k = (names.get(name) ?? 0) + 1; names.set(name, k);
-      putFighter(index, def); this.men.push({ n, index, code: encodeCustom(spec), spec, def, wrong: why && (why === 'over-budget' ? `He has ${spentOf(spec) - budgetOf(spec)} skill points too many since prices changed.` : CUSTOM_TEXT[why]), tag: k > 1 ? ` (${k})` : '' });
+      putFighter(index, def); this.men.push({ n, index, code: encodeCustom(spec), spec, def, wrong: why && (why === 'over-budget' ? `He has ${spentOf(spec) - budgetOf(spec)} skill points too many since skills got new prices.` : CUSTOM_TEXT[why]), tag: k > 1 ? ` (${k})` : '' });
     }
   }
   private write(): boolean { this.muster(); if (!this.store) return false; try { this.store.setItem(STABLE_KEY, JSON.stringify({ v: FORMAT, list: this.kept })); return true; } catch { return false; } }

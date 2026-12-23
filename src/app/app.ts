@@ -170,7 +170,7 @@ export class App {
 
   // ------------------------------------------------------------------------------------ plumbing
   private show(s: Screen, keepStage = false, keepBench = false): void {
-    this.trip++;
+    this.trip++; if (performance.now() - this.saidAt > 1200) this.toast.hidden = true; // it was about the last screen
     this.pauseEl = null; this.input.capture = null; this.input.setFighting(false);
     this.screen?.dispose?.();
     if (!keepStage) this.dropStage(); if (!keepBench) this.closeBench();
@@ -197,7 +197,8 @@ export class App {
     // Chosen by hand, which also means: forget what went wrong before.
     if (p.picture && !quietly) { this.graphics.forget(); this.previewsLost = 0; if (p.picture !== 'auto') this.stage?.renderer.setQuality(p.picture); }
   }
-  private say(text: string): void { this.toast.textContent = text; this.toast.hidden = false; clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => { this.toast.hidden = true; }, 6000); }
+  private saidAt = 0;
+  private say(text: string): void { this.saidAt = performance.now(); this.toast.textContent = text; this.toast.hidden = false; clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => { this.toast.hidden = true; }, 6000); }
 
   private nav(n: NavIntent, repeat: boolean): boolean {
     const page = this.pauseEl ?? this.screen?.el;
@@ -247,7 +248,7 @@ export class App {
   }
   private closeBench(): void { const b = this.bench; this.bench = null; if (b) void b.view.then((v) => v.dispose(), () => {}); }
   private async workshop(notice = ''): Promise<void> {
-    const trip = this.trip, [{ stableScreen }, st] = await Promise.all([import('../ui/screens/stable'), this.mine()]); if (trip !== this.trip) return; st.read();
+    const trip = this.trip, [{ stableScreen }, st] = await Promise.all([import('../ui/screens/stable'), this.mine()]); if (trip !== this.trip) return; if (st.saved) st.read(); /* else the only copy is the one in here */
     this.show(stableScreen(st, { units: this.settings.units, edit: (s, n) => void this.make(s, n), fight: (o) => { this.remember({ fighter: o.index }); this.cpuSetup(); }, back: () => this.title() }, notice), false, true);
     // On a card nobody has seen draw a fight yet, a second picture is not opened on the quiet.
     if (this.bench) return; if ((this.graphics.unproven && !this.debug.gfx) || this.graphics.weary) { warmStudio(); return; }
