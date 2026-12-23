@@ -168,11 +168,13 @@ export class Standing {
   private begin(beats: readonly Beat[], now: number): void { this.plan = this.air < 0.85 ? beats.slice(0, this.air < 0.5 ? 1 : 2) : beats.slice(); if (this.q > 0.35) this.plan.length = Math.min(this.plan.length, Math.max(1, Math.floor(this.opp.breather(now) / 24))); // in and out before he goes again
     this.planT = now; this.planAt = now; this.sent = false; }
   private choose(s: MatchState, list: readonly (readonly Beat[])[], dist: number): readonly Beat[] {
-    const st = this.def.style, w = list.map((c) => { const id = c[0]; if (isEntry(id)) return this.entryWait > 0 ? 0 : st.takedownBias * this.def.attr.takedowns * 0.012 * this.opp.worth(Kind.Shot); const leg = isLegStrike(STRIKES[id]), sc = dist / (leg ? this.legS : this.armS); return (sc < STRIKES[id].maxRange + 0.35 && sc > STRIKES[id].minRange * 0.9 ? 1 : 0.05) * (leg ? 0.2 + st.kickBias : 1) * this.opening(c, s); });
+    const st = this.def.style, w = list.map((c) => { const id = c[0]; if (isEntry(id)) return this.entryWait > 0 ? 0 : st.takedownBias * this.def.attr.takedowns * 0.012 * this.opp.worth(Kind.Shot); const leg = isLegStrike(STRIKES[id]), sc = dist / (leg ? this.legS : this.armS); return (sc < STRIKES[id].maxRange + 0.35 && sc > STRIKES[id].minRange * 0.9 ? 1 : 0.05) * (leg ? 0.2 + st.kickBias : 1) * this.gentle(c, 1 - this.k.heavy) * this.opening(c, s); });
     return list[this.dice.pick(w)].slice(0, Math.max(1, this.k.combo));
   }
+  /** 1 for anything when `k` is 0; towards 1, less and less for what commits him. */
+  private gentle(beats: readonly Beat[], k: number): number { let v = 1; if (k > 0) for (const b of beats) if (!isEntry(b)) v *= 1 - k * clamp01(STRIKES[b].commit * 1.5 - 0.12); return v; }
   private interval(s: MatchState, tired: number, swarm: boolean): number {
-    if (swarm) return this.dice.range(8, 26) / this.k.pace;
+    if (swarm) return (this.dice.range(8, 26) + 45 * (1 - this.k.heavy)) / this.k.pace;
     const st = this.def.style;
     let base = this.dice.range(330, 1350) * (1.17 - 0.34 * st.aggression) / this.k.pace;
     const keep = this.keep, have = s.fighters[this.who].stamina, lead = this.k.reads > 0.2 ? effective(s, this.who) - effective(s, 1 - this.who) : 0;
@@ -187,7 +189,7 @@ export class Standing {
     return base;
   }
   private pickCombo(s: MatchState, seen: Sight, dist: number, tired: number): readonly Beat[] {
-    const light = seen.hurt ? 0 : 0.85 * this.idle * (1.15 - 0.45 * this.k.reads); // the better he is, the more of it he means
+    const light = seen.hurt ? 0 : clamp01(0.85 * this.idle * (1.15 - 0.45 * this.k.reads) + 0.7 * (1 - this.k.heavy)); // the better he is, the more of it he means
     const w = this.combos.map((c) => {
       let v = c.weight; const first = c.beats[0], last = c.beats[c.beats.length - 1];
       const leg = !isEntry(first) && isLegStrike(STRIKES[first]), sc = dist / (leg ? this.legS : this.armS);
@@ -208,7 +210,7 @@ export class Standing {
         v *= 1 + 7 * Math.max(0, this.def.style.subBias - 0.5) * this.k.reads;
       }
       // Nothing has opened up, he is only going because it is time: then it is hands and feet that keep a man busy, not the ones that end fights.
-      if (light > 0) for (const b of c.beats) if (!isEntry(b)) { const q = STRIKES[b]; v *= 1 - light * clamp01(q.commit * 1.5 - 0.12); }
+      v *= this.gentle(c.beats, light);
       return v * this.opening(c.beats, s);
     });
     return this.combos[this.dice.pick(w)].beats;
@@ -268,7 +270,7 @@ export class Standing {
       if ((me.prevButtons & (Btn.Grapple | Btn.Sub)) !== 0) return out;
       out.b = ENTRY_BITS[beat]; out.mx = beat === Entry.TieUp ? 0 : 100; this.plan.shift(); this.planAt = now; return out;
     }
-    const load = this.easy ? false : !seen.hurt ? this.dice.chance(0.16) && me.stamina > 0.55 : this.dice.chance(0.5);
+    const load = this.easy ? false : !seen.hurt ? this.dice.chance(0.16 * this.k.heavy) && me.stamina > 0.55 : this.dice.chance(0.5 * this.k.heavy);
     const bits = pressFor(beat, sc, load), button = bits & (Btn.LeadPunch | Btn.RearPunch | Btn.LeadKick | Btn.RearKick);
     if (!bits) { this.drop(); return out; }
     if ((me.prevButtons & button) !== 0) return out; // let go before pressing again

@@ -30,6 +30,8 @@ export interface Skill {
   busy: number;
   /** Error when judging distance, metres. */
   range: number;
+  /** 0..1 how readily he puts everything into one, starting or answering, and how hard he goes after a hurt man. */
+  heavy: number;
   feint: number; punish: number;
   /** 0..1 quality of grappling decisions. */
   grapple: number;
@@ -43,10 +45,10 @@ export interface Skill {
   best: number;
 }
 export const SKILLS: readonly Skill[] = [
-  { delay: 24, defend: 0.08, timing: 0, combo: 2, pace: 0.27, busy: 27, range: 0.16, feint: 0, punish: 0.08, grapple: 0.08, reads: 0, learn: 0.12, fooled: 0.5, best: 0.4 },
-  { delay: 20, defend: 0.26, timing: 0.2, combo: 2, pace: 0.63, busy: 35, range: 0.09, feint: 0.03, punish: 0.3, grapple: 0.35, reads: 0.3, learn: 0.8, fooled: 0.8, best: 0.77 },
-  { delay: 14, defend: 0.64, timing: 0.5, combo: 3, pace: 0.9, busy: 34, range: 0.05, feint: 0.06, punish: 0.68, grapple: 0.7, reads: 0.65, learn: 0.85, fooled: 0.9, best: 0.87 },
-  { delay: 12, defend: 0.78, timing: 0.8, combo: 4, pace: 0.93, busy: 36, range: 0.02, feint: 0.1, punish: 0.8, grapple: 0.95, reads: 1, learn: 1, fooled: 0.85, best: 0.92 },
+  { delay: 24, defend: 0.08, timing: 0, combo: 2, pace: 0.27, busy: 27, heavy: 0, range: 0.16, feint: 0, punish: 0.08, grapple: 0.08, reads: 0, learn: 0.12, fooled: 0.5, best: 0.4 },
+  { delay: 20, defend: 0.26, timing: 0.2, combo: 2, pace: 0.63, busy: 35, heavy: 0.25, range: 0.09, feint: 0.03, punish: 0.3, grapple: 0.35, reads: 0.3, learn: 0.8, fooled: 0.8, best: 0.77 },
+  { delay: 14, defend: 0.64, timing: 0.5, combo: 3, pace: 0.9, busy: 34, heavy: 0.6, range: 0.05, feint: 0.06, punish: 0.68, grapple: 0.7, reads: 0.65, learn: 0.85, fooled: 0.9, best: 0.87 },
+  { delay: 12, defend: 0.78, timing: 0.8, combo: 4, pace: 0.93, busy: 36, heavy: 1, range: 0.02, feint: 0.1, punish: 0.8, grapple: 0.95, reads: 1, learn: 1, fooled: 0.85, best: 0.92 },
 ];
 export interface Cpu {
   think(s: MatchState): InputFrame;

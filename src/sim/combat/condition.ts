@@ -15,12 +15,12 @@ import { limbSide, strikePoint, vec3 } from './body';
 /** Every global dial in one place. tools/balance.ts sweeps these; nothing else writes them. */
 export const TUNE = {
   /** Head impact (after chin, trauma, fatigue) needed to buzz / rock / take the legs without dropping him / drop / switch off. */
-  buzz: 0.92, rock: 1.45, wobble: 1.85, drop: 2.35, ko: 2.85,
+  buzz: 0.92, rock: 1.45, wobble: 1.85, drop: 2.45, ko: 3.05,
   /** Seeded spread on head impact, +-. */
   noise: 0.13,
   /** What finding the button is worth. */
   flush: 1.6,
-  trauma: 0.017, head: 0.018, body: 0.034, leg: 0.06, arm: 0.014,
+  trauma: 0.01, head: 0.012, body: 0.024, leg: 0.042, arm: 0.014,
   /** Chin: resistance = chinBase + attr * chinSlope. */
   chinBase: 0.46, chinSlope: 0.0075,
   /** A liver or solar shot this hard folds a man after a beat. */
