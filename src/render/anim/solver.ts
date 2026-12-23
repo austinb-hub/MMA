@@ -279,6 +279,8 @@ export class BodySolver {
       if (w > 0) { V1[0] += (this.lay[limb][b === M ? 0 : 1][0] - V1[0]) * w; V1[2] += (this.lay[limb][b === M ? 0 : 1][2] - V1[2]) * w; } const f = flat / (Math.hypot(V1[0], V1[2]) || 1e-6); vset(b, a[0] + V1[0] * f, a[1] + dy, a[2] + V1[2] * f); };
     vsub(V2, E, M); raise(S, M, l.a, r); vadd(E, M, V2); raise(M, E, l.b, low); this.orient(l, C5); if (leg) this.dressLeg(DUMMY, s); else { qmul(this.handQ[s], P.W[l.mid], QD); this.dressArm(this.lastG, s); }
   }
+  /** A man who lies rests on his shoulders as much as on his back: neither goes deeper into the canvas than flesh gives. The whole of him is raised by what is missing. */
+  onShoulders(): void { let up = 0; const P = this.pose.P; for (let s = 0; s < 2; s++) { const y = this.caps.by[s ? 'uarmR' : 'uarmL'].r - 0.03 - P[this.rig.arm[s].root][1]; if (y > up) up = y; } if (up > 0) for (const p of P) p[1] += up; }
   /** Last resort after a seam: lift the body off the canvas and re-hang any limb that is still under it. */
   aboveCanvas(/** limbs come from masses that rest on it already */ laid = false): void {
     this.caps.update(); let up = 0; for (const c of this.caps.torso) { const y = c.r * 0.9 - 0.012 - Math.min(c.a[1], c.b[1]); if (y > up) up = y; } if (up > 0) for (const p of this.pose.P) p[1] += up;
