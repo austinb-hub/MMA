@@ -317,7 +317,7 @@ export class Standing {
   }
   /** That was the last of his combination, as always. Now it is his turn to be hit. */
   private myTurn(s: MatchState, dist: number): boolean {
-    const o = this.opp, me = s.fighters[this.who]; if (this.turned === o.began || !o.over || s.tick < o.lands || this.react || this.then || this.plan.length || dist > 1.65 * this.armS) return false;
+    const o = this.opp, me = s.fighters[this.who]; if (this.turned === o.began || !o.over || o.lastKind < 0 || s.tick < o.lands || this.react || this.then || this.plan.length || dist > 1.65 * this.armS) return false;
     if (me.action.kind !== ActionKind.None && me.action.kind !== ActionKind.Parry) return false;
     this.turned = o.began;
     if (!this.dice.chance((0.3 + 0.42 * this.def.style.counter) * this.k.punish * this.air)) return false;
