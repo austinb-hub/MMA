@@ -7,6 +7,7 @@ import mh
 from shapes import SHAPES
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'))
 OUT = f'{ROOT}/public/assets/bodies'
+TMP = os.environ.get('HEADKICKED_TMP', '/tmp')  # scratch files that skins.py and kit.py read
 NB = 13380  # body vertices come first in the base mesh
 
 # ---------------------------------------------------------------- runtime rig: name, parent, MakeHuman joint it pivots on
@@ -77,6 +78,16 @@ def even(W, v, quads, it=26, wide=.20):
         sh, el = mh.joint(v, f'upperarm01.{s}'), mh.joint(v, f'lowerarm01.{s}'); d = el - sh; t = np.clip((b - sh) @ d / (d @ d), 0, 1); r = np.linalg.norm(b - sh - t[:, None] * d, axis=1) / size; low = np.clip((sh[1] - b[:, 1]) / size / .06, 0, 1); q = np.clip((r - .070) / .035, 0, 1); q = q * q * (3 - 2 * q) * low
         arm = [ID[x + s] for x in ('uarm', 'uarmT', 'delt')]; gone = (X[:, arm] * q[:, None]).sum(1); X[:, arm] *= 1 - q[:, None]; core = [ID[x] for x in ('chest', 'upper')]; k = X[:, core] + 1e-3; X[:, core] += gone[:, None] * k / k.sum(1, keepdims=True)
     for _ in range(it): a = np.zeros_like(X); np.add.at(a, e[:, 0], X[e[:, 1]]); X = X * (1 - .6 * m[:, None]) + (a / np.maximum(n, 1)[:, None]) * .6 * m[:, None]
+    o[:NB] = X / X.sum(1, keepdims=True); return o
+
+def ease(W, v, quads):
+    """The hinges. MakeHuman hands a limb over from one bone to the next within two or three centimetres, so a folded elbow or knee shows a step in front and a nick behind, and a raised thigh a hard fold in the
+    groin. Spread each hand-over along the limb to about the length that skin and tendons take. Trunk, hands and feet keep their weights; (joint, reach in metres, passes)."""
+    q = quads[:, :, 0]; e = np.concatenate([q[:, [i, (i + 1) % 4]] for i in range(4)]); e = np.unique(np.sort(e, 1), axis=0); e = np.concatenate([e, e[:, ::-1]]); n = np.maximum(np.bincount(e[:, 0], minlength=NB), 1); b = v[:NB]; size = np.ptp(b[:, 1]) / 1.8; o = W.copy(); X = W[:NB].copy()
+    for name, reach, it in (('lowerarm01', .085, 9), ('lowerleg01', .125, 14), ('upperleg01', .15, 9), ('foot', .07, 4)):
+        m = np.zeros(NB)
+        for s in 'LR': r = np.linalg.norm(b - mh.joint(v, f'{name}.{s}'), axis=1) / size; t = np.clip((reach - r) / (.45 * reach), 0, 1); m = np.maximum(m, t * t * (3 - 2 * t))
+        for _ in range(it): a = np.zeros_like(X); np.add.at(a, e[:, 0], X[e[:, 1]]); X = X * (1 - .6 * m[:, None]) + (a / n[:, None]) * .6 * m[:, None]
     o[:NB] = X / X.sum(1, keepdims=True); return o
 
 def top4(W):
@@ -190,6 +201,17 @@ def traps(v, k):
     for e in (1, -1):
         c = np.array([e * sh[0] * .40, nk[1] * .42 + sh[1] * .58 + .035, nk[2] - .03]); d = (b - c) / [.062, .042, .045]; v[:NB] = b = b + n * (k * np.exp(-(d ** 2).sum(1)))[:, None]
     return v
+
+def delts(v, k=.55, out=.009):
+    """The cap of the shoulder. MakeHuman's skin runs level from the neck to the tip of the shoulder blade, turns a corner there and drops straight down the arm: two flats and an edge. Smooth that corner and
+    the notch behind it, and give the outer deltoid the curve it has on a trained man."""
+    b = v[:NB].copy(); M, inv = neighbours()
+    for s, e in (('L', 1), ('R', -1)):
+        sh, el = mh.joint(v, f'upperarm01.{s}'), mh.joint(v, f'lowerarm01.{s}'); u = (el - sh) / np.linalg.norm(el - sh); r = b - sh; top = np.exp(-((b - sh - np.array([0, .045, 0])) / [.075, .06, .085]) ** 2 @ np.ones(3)); m = (k * np.clip(1.6 * top - .08, 0, 1))[:, None]; s0 = b.copy()
+        for _ in range(18): b = b * (1 - m) + (M @ b) * inv[:, None] * m
+        n = mh.vnormals(b, mh.base()[2]['body'][:, :, 0]); a = r @ u; side = n @ np.array([e * .8, .35, 0]) / .873; w = np.exp(-((a - .055) / .055) ** 2) * np.clip(side + .35, 0, 1) * np.exp(-(np.linalg.norm(r - a[:, None] * u, axis=1) / .10) ** 4)
+        b += n * (out * w + .55 * np.clip(np.einsum('ij,ij->i', s0 - b, n), 0, .006) * (top > .2))[:, None]
+    d = b - v[:NB]; l = np.linalg.norm(d, axis=1); v[:NB] += d * np.minimum(1, .016 / np.maximum(l, 1e-9))[:, None]; return v
 
 def cauliflower(v, k, seed):
     """Swollen, blurred ear: pull the outer ear toward its own low-frequency shape and push it outward in lumps."""
@@ -331,25 +353,26 @@ def main():
     # one render vertex per (position, uv) pair
     key, inv = np.unique(quads.reshape(-1, 2), axis=0, return_inverse=True); inv = inv.reshape(-1, 4)
     pos_of = key[:, 0]; uv = vt[key[:, 1]].copy(); uv[:, 1] = 1 - uv[:, 1]
-    W = even(WEIGHTS, mh.base()[0], quads); wi, ww = top4(W)
+    W0 = even(WEIGHTS, mh.base()[0], quads); W = ease(W0, mh.base()[0], quads); wi, ww = top4(W)
     R = roster(); index = np.concatenate([inv[:, [0, 1, 2]], inv[:, [0, 2, 3]]], 1).reshape(-1, 3)
     meta = dict(bones=[dict(name=n, parent=-1 if p is None else ID[p]) for n, p, _ in RIG], verts=len(key), tris=len(index), positions=NB,
                 bodies={})
     with open(f'{OUT}/shared.bin', 'wb') as fh:
         fh.write(index.astype(np.uint16).tobytes()); fh.write(pos_of.astype(np.uint16).tobytes())
         fh.write((uv * 65535).round().astype(np.uint16).tobytes()); fh.write(wi[pos_of].tobytes()); fh.write(ww[pos_of].tobytes())
-    np.savez('/tmp/headkicked_shared.npz', quads=quads, inv=inv, pos_of=pos_of, uv=uv, W=W)
+    np.savez(f'{TMP}/headkicked_shared.npz', quads=quads, inv=inv, pos_of=pos_of, uv=uv, W=W)
     for sid, S in SHAPES.items():
         f = R.get(sid); v = fit(sid, S, f); v = head_size(v, v[:NB, 1].max(), S.get('head', 1.)); v = traps(vault(v, S), S.get('traps', .010 + .010 * max(0, S['neck']))); v = define(v, S.get('define', .95) * (1.25 - (f['p']['fat'] if f else .5) * 1.6))
         if f: v = cauliflower(v, f['l']['cauliflowerEars'], sum(map(ord, sid)))
         print(f'            mass {mass(v):.0f} kg, roster {f["p"]["massKg"] if f else 0}')
-        J = joints(v); b = v[:NB]; lo, hi = b.min(0), b.max(0)
+        v0 = v.copy(); v = delts(v)  # anchors, collision volumes and damage spots are read before the last shaping, from the unspread weights: what touches what does not depend on how the skin is smoothed
+        J = joints(v0); b = v[:NB]; lo, hi = b.min(0), b.max(0)
         with open(f'{OUT}/{sid}.bin', 'wb') as fh:
             fh.write(((b - lo) / (hi - lo) * 65535).round().astype(np.uint16).tobytes())
             fh.write(expressions((b[:, 1].max() - b[:, 1].min()) / 17.4).transpose(1, 0, 2).tobytes()); up_, un_ = lifted(v, J, W); fh.write(np.clip(up_ / LIFT * 127, -127, 127).round().astype(np.int8).tobytes()); fh.write(np.clip(un_ / 2 * 127, -127, 127).round().astype(np.int8).tobytes())
         eye = {s: dict(c=mh.joint(v, f'eye.{s}').round(5).tolist(), r=round(float(np.ptp(v[np.unique(F[f'helper-{s.lower()}-eye'][:, :, 0]), 0]) / 2), 5)) for s in 'LR'}
-        meta['bodies'][sid] = dict(lo=lo.round(6).tolist(), hi=hi.round(6).tolist(), joints=J.round(5).tolist(), eye=eye, anchors=anchors(v, J, W), spots=spots(v, J, eye, quads[:, :, 0], inv, uv), capsules=capsules(v, J, W),
+        meta['bodies'][sid] = dict(lo=lo.round(6).tolist(), hi=hi.round(6).tolist(), joints=J.round(5).tolist(), eye=eye, anchors=anchors(v0, J, W0), spots=spots(v0, J, eye, quads[:, :, 0], inv, uv), capsules=capsules(v0, J, W0),
                                    tip={s: mh.joint(v, f'finger3-3.{s}', 'tail').round(5).tolist() for s in 'LR'}, toeTip={s: mh.joint(v, f'toe1-2.{s}', 'tail').round(5).tolist() for s in 'LR'})
-        np.save(f'/tmp/headkicked_{sid}.npy', v)
+        np.save(f'{TMP}/headkicked_{sid}.npy', v)
     json.dump(meta, open(f'{OUT}/bodies.json', 'w'), separators=(',', ':'))
 if __name__ == '__main__': main()
