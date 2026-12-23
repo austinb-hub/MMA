@@ -46,4 +46,7 @@ export interface FighterDef {
   bio: string;
   strengths: string[]; weaknesses: string[];
   physique: Physique; attr: Attributes; style: StyleDef; look: Appearance;
+  /** Only on fighters somebody made (shared/custom.ts): the code he was built from. */ code?: string;
+  /** Whose combinations the computer borrows for him (a roster id), whose habits between blows and whose entrance (roster numbers). Without: his own. */
+  moves?: string; manner?: number; stage?: number;
 }

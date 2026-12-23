@@ -12,7 +12,8 @@ import { type Vec, v3, vlerp } from '../core/q';
 import { Arena, type ArenaLevel } from './arena';
 import { grade } from './grade';
 import { loadPeople } from './people';
-import { REFEREE, loadFighter, loadShared, rosterId } from './assets';
+import { REFEREE, loadFighter, loadMan, loadShared } from './assets';
+import { dressed } from './dress';
 import { RefAnim } from '../anim/referee';
 import { FALL_TIME } from '../../sim/combat/weight';
 import { Operator, type Subject, outline, subject } from './camera';
@@ -61,7 +62,7 @@ class Renderer implements MatchRenderer {
     let from = 0, span = 0.25; const off = watchDownloads((v) => onProgress?.(from + v * span)); let S: Awaited<ReturnType<typeof loadShared>>, crowd: Awaited<ReturnType<typeof loadPeople>>, A: Awaited<ReturnType<typeof loadFighter>>[], refA: Awaited<ReturnType<typeof loadFighter>>;
     // Boards and canvas are lettered once. Without the typeface they would stay in whatever the browser has instead, on one screen and not on the other.
     const face = Promise.race([document.fonts?.load('800 100px Archivo') ?? null, new Promise((ok) => setTimeout(ok, 4000))]).catch(() => null);
-    try { await face; S = await loadShared(); from = 0.25; span = 0.65; [crowd, [refA, ...A]] = await Promise.all([loadPeople(), Promise.all([REFEREE, ...f.map(rosterId)].map(loadFighter))]); } finally { off(); } if (this.dead) return;
+    try { await face; S = await loadShared(); from = 0.25; span = 0.65; [crowd, [refA, ...A]] = await Promise.all([loadPeople(), Promise.all([loadFighter(REFEREE), ...f.map(loadMan)])]); } finally { off(); } if (this.dead) return; A = await Promise.all(A.map((a) => dressed(this.gl, a))); if (this.dead) return;
     this.arena ??= new Arena(this.gl, this.scene, crowd); this.arena.setBlood(this.gore); this.pair = f; this.bill(3); this.own = null; this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
     this.pair = f; this.clips = S.clips; this.again = null; this.tape = new Tape(); this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); m.blood = this.gore; return m; });
     for (const m of this.meshes) m.group.userData[MAN] = true;

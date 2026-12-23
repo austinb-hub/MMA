@@ -2,6 +2,7 @@
 import type { MatchState } from '../../shared/state';
 import { DT } from '../../shared/constants';
 import { cloneState } from '../../shared/stateCodec';
+import { likeOf } from '../../data/roster';
 import { STRIKES } from '../../sim/combat/strikes';
 import { ActionKind, Limb, MatchPhase, Mode } from '../../shared/ids';
 import { BREAK, DECISION, INTRO, STOPPED_TICKS } from '../../sim/match/timing';
@@ -43,7 +44,7 @@ export class MatchAnim {
   private stage(s: MatchState): void {
     const t = s.phaseT, A = s.fighters[0], B = s.fighters[1]; this.liftBy = -1;
     for (let i = 0; i < 2; i++) {
-      const m = this.f[i].mood, f = s.fighters[i], up = f.mode === Mode.Standing || f.mode === Mode.Walkout, who = f.def, do_ = (q: [number, unknown][], from: number): void => { m.act = play(q as Parameters<typeof play>[0], (t - from) / 60, this.acts[i]); }; m.ease = 0; m.act = null; m.sit = 0; m.touch = 0; m.lifted = -1; m.stare = 0;
+      const m = this.f[i].mood, f = s.fighters[i], up = f.mode === Mode.Standing || f.mode === Mode.Walkout, who = likeOf(f.def, 'stage'), do_ = (q: [number, unknown][], from: number): void => { m.act = play(q as Parameters<typeof play>[0], (t - from) / 60, this.acts[i]); }; m.ease = 0; m.act = null; m.sit = 0; m.touch = 0; m.lifted = -1; m.stare = 0;
       if (s.phase === MatchPhase.Intro) {
         m.touch = smooth(INTRO.touch - 6, INTRO.touch + 14, t) * (1 - smooth(INTRO.touch + 26, INTRO.touch + 46, t)); m.stare = smooth(INTRO.centre + 60, INTRO.centre + 110, t);
         if (t < INTRO.centre) do_(i === 0 ? (t < INTRO.red ? INTROS[who] : WAITING) : t < INTRO.red ? WAITING : INTROS[who], (i === 0) === t < INTRO.red ? (i === 0 ? INTRO.blue + 20 : INTRO.red + 20) : i === 0 ? INTRO.red : 0); else if (t > INTRO.touch + 50) do_(READY, INTRO.touch + 50);

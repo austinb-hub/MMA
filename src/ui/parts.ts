@@ -29,8 +29,8 @@ export function cornerPanel(side: 'blue' | 'red', index: number | null, waiting:
   const f = ROSTER[index];
   return h('section', { class: `corner ${side}` },
     h('div', { class: 'flag' }),
-    h('h2', {}, h('small', {}, `${f.first} “${f.nickname}”`), f.last),
-    h('p', {}, h('span', { class: 'who' }, `${f.style.archetype}, ${f.stance === Stance.Southpaw ? 'southpaw' : 'orthodox'}`), h('br'), `${f.from}, ${f.record.replace(/-/g, '–')}`),
+    h('h2', {}, h('small', {}, f.nickname ? `${f.first} “${f.nickname}”` : f.first), f.last),
+    h('p', {}, h('span', { class: 'who' }, `${f.style.archetype}, ${f.stance === Stance.Southpaw ? 'southpaw' : 'orthodox'}`), h('br'), [f.from, f.record.replace(/-/g, '–')].filter(Boolean).join(', ')),
     rulers(index), proscons(index));
 }
 export function pick<T extends string | number>(name: string, options: readonly (readonly [T, string])[], value: T, change: (v: T) => void, disabled = false): HTMLElement {

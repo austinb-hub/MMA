@@ -127,7 +127,7 @@ export class Hud {
       const d = s.fighters[i].def, f = ROSTER[d], p = f.physique;
       return this.setThird(`intro${i}`, i ? 'red' : 'blue', () => [
         h('p', { class: 'kicker' }, `${i ? 'Red' : 'Blue'} corner${this.o.tags ? `, fought by ${this.o.tags[i]}` : ''}`), h('h2', {}, h('small', {}, f.first), f.last),
-        h('p', {}, `“${f.nickname}”, from ${f.from}`), h('p', { class: 'num' }, `${f.record.replace(/-/g, '–')}   ${lengthText(p.heightM, u)}   ${weightText(p.massKg, u)}   ${reachText(p.reachM, u)} reach`)]);
+        h('p', {}, [f.nickname && `“${f.nickname}”`, f.from && `from ${f.from}`].filter(Boolean).join(', ')), h('p', { class: 'num' }, `${f.record.replace(/-/g, '–')}   ${lengthText(p.heightM, u)}   ${weightText(p.massKg, u)}   ${reachText(p.reachM, u)} reach`)]);
     }
     if (s.phase === MatchPhase.Stopped && s.phaseT > secs(2)) {
       const side = s.winner === 0 ? 'blue' : s.winner === 1 ? 'red' : 'wide', a = announce(s);

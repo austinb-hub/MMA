@@ -1,6 +1,8 @@
 import type { Screen } from '../../app/screen';
 import { ROSTER, WEIGHT_CLASSES, fightersIn } from '../../data/roster';
-import { WeightClass } from '../../shared/ids';
+import type { Own } from '../../app/stable';
+import { CLASS_ORDER } from '../../shared/custom';
+import type { WeightClass } from '../../shared/ids';
 import { button, h, redrawer } from '../dom';
 import { cornerPanel, mat, pick } from '../parts';
 import type { PreviewHost } from '../previewHost';
@@ -17,6 +19,8 @@ export interface SelectModel {
   empty: [string, string];
   heading: string;
   canChangeWeight: boolean;
+  /** Fighters made in this browser. Whoever does not make this weight is shown all the same, with the reason. */
+  own?: readonly Own[];
   /** Label of the confirm button; null disables it. */
   confirm: string | null;
   status?: string;
@@ -30,24 +34,25 @@ export function selectScreen(first: SelectModel, act: SelectActions, preview: Pr
   let model = { ...first };
   const stage = h('div', { class: 'stage' }), root = h('main', { class: 'screen select' });
   const tiles = new Map<number, HTMLButtonElement>();
-  let builtFor: WeightClass | null = null;
+  let builtFor = ''; const roll = (): string => JSON.stringify([model.weightClass, model.own?.map((o) => o.code)]);
   const top = h('div', { class: 'top' }), corners = h('div'), bar = h('div', { class: 'tiles', role: 'group', 'aria-label': 'Fighters' }), foot = h('div', { class: 'foot2 row' });
   root.append(mat(), stage, top, corners, h('div', { style: 'grid-row:3;z-index:2' }, bar, h('div', { class: 'under' }, more, foot)));
 
   const buildTiles = (): void => {
     tiles.clear();
-    bar.replaceChildren(...fightersIn(model.weightClass).map((i) => {
-      const f = ROSTER[i];
-      const t = h('button', { type: 'button', class: 'tile', style: `--main:${f.look.shorts.main};--trim:${f.look.shorts.trim}`, 'aria-label': `${f.first} ${f.last}, ${f.style.archetype}`,
+    const own = model.own ?? [], out = new Map(own.filter((o) => o.wrong !== null || o.def.weightClass !== model.weightClass).map((o) => [o.index, o.wrong ? 'Has to be changed first' : `Fights at ${WEIGHT_CLASSES[o.def.weightClass].name.toLowerCase()}`])), men = [...fightersIn(model.weightClass), ...own.filter((o) => !out.has(o.index)).map((o) => o.index), ...out.keys()];
+    bar.classList.toggle('many', men.length > 4); bar.replaceChildren(...men.map((i) => {
+      const f = ROSTER[i], no = out.get(i);
+      const t = h('button', { type: 'button', class: `tile ${no ? 'out' : ''}`, disabled: !!no, title: no ? `${no}. This is ${WEIGHT_CLASSES[model.weightClass].name.toLowerCase()}.` : undefined, style: `--main:${f.look.shorts.main};--trim:${f.look.shorts.trim}`, 'aria-label': `${f.first} ${f.last}, ${f.style.archetype}`,
         on: {
           // Focus alone previews a fighter. Enter on him confirms; a mouse has the button for that, and people click twice.
           click: (e) => { if (model.active === null) return; if (model.picks[model.active] !== i) act.choose(i); else if (e.detail === 0) act.confirm(); },
           focus: () => { if (model.active !== null && model.picks[model.active] !== i) act.choose(i); },
         } },
-        h('span', { class: 'trunks' }), h('span', { class: 'body' }, h('strong', {}, f.last), h('span', {}, f.style.archetype)), h('span', { class: 'marks' }));
-      tiles.set(i, t); return t;
+        h('span', { class: 'trunks' }), h('span', { class: 'body' }, h('strong', {}, f.last), h('span', {}, no ?? f.style.archetype)), h('span', { class: 'marks' }));
+      if (!no) tiles.set(i, t); return t;
     }));
-    builtFor = model.weightClass;
+    builtFor = roll();
   };
   const onTop = redrawer(), onCorners = redrawer(), onTiles = redrawer(), onFoot = redrawer();
   const draw = (): void => {
@@ -55,12 +60,12 @@ export function selectScreen(first: SelectModel, act: SelectActions, preview: Pr
       const wc = WEIGHT_CLASSES[model.weightClass];
       top.replaceChildren(h('div', { class: 'row', style: 'gap:1.5rem;align-items:baseline' }, button(model.back, act.back, { class: 'plain', data: { back: 1 } }), h('h1', {}, model.heading)),
         model.canChangeWeight
-          ? pick('Weight class', WEIGHT_CLASSES.map((w) => [w.id, `${w.name}, ${w.limit}`] as const), model.weightClass, act.weight)
+          ? pick('Weight class', CLASS_ORDER.map((c) => [c, WEIGHT_CLASSES[c].name] as const), model.weightClass, act.weight)
           : h('p', { style: 'font-weight:620' }, `${wc.name}, ${wc.limit}`));
     });
     onCorners(JSON.stringify([model.picks, model.empty]), () => corners.replaceChildren(cornerPanel('blue', model.picks[0], model.empty[0]), cornerPanel('red', model.picks[1], model.empty[1])));
-    if (builtFor !== model.weightClass) buildTiles();
-    onTiles(JSON.stringify([model.weightClass, model.picks, model.active, model.who]), () => {
+    if (builtFor !== roll()) buildTiles();
+    onTiles(JSON.stringify([builtFor, model.picks, model.active, model.who]), () => {
       for (const [i, t] of tiles) {
         t.querySelector('.marks')!.replaceChildren(...([0, 1] as const).filter((c) => model.picks[c] === i).map((c) => h('em', { class: c ? 'red' : 'blue' }, model.who[c])));
         t.setAttribute('aria-pressed', String(model.active !== null && model.picks[model.active] === i));
@@ -84,7 +89,7 @@ export function selectScreen(first: SelectModel, act: SelectActions, preview: Pr
     },
     nav(n) {
       if (n !== 'tabPrev' && n !== 'tabNext') return false;
-      if (model.canChangeWeight) act.weight(model.weightClass === WeightClass.Lightweight ? WeightClass.Heavyweight : WeightClass.Lightweight);
+      if (model.canChangeWeight) act.weight(CLASS_ORDER[(CLASS_ORDER.indexOf(model.weightClass) + (n === 'tabNext' ? 1 : CLASS_ORDER.length - 1)) % CLASS_ORDER.length]);
       return true;
     },
     frame: (_n, dt) => preview.frame(dt),

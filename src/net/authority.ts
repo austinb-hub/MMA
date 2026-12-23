@@ -1,5 +1,7 @@
 /** What server and clients must do identically around stepMatch. */
 import { Btn, type InputFrame } from '../shared/input';
+import { freshSpec } from '../shared/custom';
+import { buildDef } from '../shared/customBuild';
 import { Finish } from '../shared/ids';
 import type { Emit, MatchState, SimEvent } from '../shared/state';
 import { hashState } from '../shared/stateCodec';
@@ -59,5 +61,7 @@ export function simFingerprint(): number {
     h = Math.imul(h ^ hashState(s), 0x01000193) >>> 0;
     for (const b of night.encode()) h = Math.imul(h ^ b, 0x01000193) >>> 0;
   }
+  // The same for fighters somebody made: both sides build them from a code, so both must build the same man.
+  for (const more of [{}, { weight: 1066, height: 190, fat: 14, tone: 71, arch: 7 }]) { const d = JSON.stringify(buildDef({ ...freshSpec(), ...more })); for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d.charCodeAt(i), 0x01000193) >>> 0; }
   return h;
 }

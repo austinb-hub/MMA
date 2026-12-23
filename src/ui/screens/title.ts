@@ -4,7 +4,7 @@ import { button, fitType, h } from '../dom';
 import { mat } from '../parts';
 import type { PreviewHost } from '../previewHost';
 
-export interface TitleActions { /** Straight into a fight. */ now(): void; friend(): void; /** Choose both fighters first. */ cpu(): void; code(): void; lessons(): void; practice(): void; controls(): void; settings(): void }
+export interface TitleActions { /** Straight into a fight. */ now(): void; friend(): void; /** Fighters of one's own. */ make(): void; /** Choose both fighters first. */ cpu(): void; code(): void; lessons(): void; practice(): void; controls(): void; settings(): void }
 
 /** The door. Two men from one division are already standing there. */
 export function titleScreen(go: TitleActions, preview: PreviewHost, pair: [number, number], notice?: string, newcomer = false): Screen {
@@ -17,6 +17,7 @@ export function titleScreen(go: TitleActions, preview: PreviewHost, pair: [numbe
         notice && h('p', { class: 'alert', role: 'alert' }, notice),
         button(['Fight now', h('small', {}, 'Against the computer')], go.now, { class: 'main', data: { first: 1 } }),
         button(['Play a friend', h('small', {}, 'Get a link to send')], go.friend, { class: 'main second' }),
+        button(['Make your own fighter', h('small', {}, 'Then fight with him, online too')], go.make),
         button(newcomer ? ['Learn to fight', h('small', {}, 'New here? Start with this')] : 'Learn to fight', go.lessons),
         h('div', { class: 'row more' }, button('Choose fighters', go.cpu, { class: 'plain' }), button('Enter a code', go.code, { class: 'plain' }), button('Open gym', go.practice, { class: 'plain' }), button('Controls', go.controls, { class: 'plain' }), button('Settings', go.settings, { class: 'plain' })))));
   return {

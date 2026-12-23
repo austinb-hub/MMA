@@ -65,7 +65,7 @@ const setVol = (k: number, ax: number, ay: number, az: number, bx: number, by: n
 };
 /** Fill the scratch volumes for a fighter. */
 export function buildVolumes(f: FighterState): void {
-  const d = ROSTER[f.def], H = d.physique.heightM, bulk = d.physique.massKg > 90 ? 1.14 : 1;
+  const d = ROSTER[f.def], H = d.physique.heightM, bulk = 1 + 0.14 * Math.max(0, Math.min(1, (d.physique.massKg - 75) / 27));
   const fx = dsin(f.yaw), fz = dcos(f.yaw), rx = -fz, rz = fx;
   if (isDown(f)) {
     setVol(Vol.Head, f.x - fx * 0.62, 0.17, f.z - fz * 0.62, f.x - fx * 0.62, 0.17, f.z - fz * 0.62, HEAD_R * bulk);

@@ -1,7 +1,8 @@
 import type { FighterDef, Attributes } from '../shared/fighter';
 import { Stance, WeightClass } from '../shared/ids';
+import { houseDefs } from './house';
 
-/** Eight original, fictional fighters. Attribute order is spelled out so balance passes diff cleanly. */
+/** Original, fictional fighters: eight here, twelve more in house.ts. Attribute order is spelled out so balance passes diff cleanly. */
 const attr = (a: Attributes): Attributes => a;
 
 export const ROSTER: readonly FighterDef[] = [
@@ -110,4 +111,20 @@ export const WEIGHT_CLASSES: readonly WeightClassDef[] = [
   { id: WeightClass.Lightweight, name: 'Lightweight', limit: '155 lb', moveSpeed: 1.6, accel: 7, strikeTime: 1.28, power: 1.04, staminaCost: 1, grappleTime: 1, scramble: 1, getUp: 1, chin: 1.03, trunk: 1, legs: 1, shove: 1, turn: 1, weight: 1 },
   { id: WeightClass.Heavyweight, name: 'Heavyweight', limit: '265 lb', moveSpeed: 1.28, accel: 5.4, strikeTime: 1.44, power: 1.47, staminaCost: 1.35, grappleTime: 1.22, scramble: 0.6, getUp: 0.75, chin: 1.25, trunk: 1.38, legs: 1.42, shove: 0.62, turn: 0.8, weight: 1.25 },
 ];
-export const fightersIn = (w: WeightClass): number[] => ROSTER.map((f, i) => (f.weightClass === w ? i : -1)).filter((i) => i >= 0);
+/**
+ * The classes between them: everything that makes a heavyweight different comes in with the kilos, so each number lies as far
+ * between the two rows above as the men do. 112 kg is what heavyweights usually weigh.
+ */
+const between = (id: WeightClass, name: string, limit: string, kg: number): WeightClassDef => {
+  const [a, b] = WEIGHT_CLASSES as unknown as Record<string, number>[], t = (kg - 70.3) / (112 - 70.3), o: Record<string, number> = {}; for (const k in a) if (typeof a[k] === 'number') o[k] = Math.round((a[k] + (b[k] - a[k]) * t) * 1000) / 1000;
+  return { ...(o as unknown as WeightClassDef), id, name, limit };
+};
+(WEIGHT_CLASSES as WeightClassDef[]).push(between(WeightClass.Welterweight, 'Welterweight', '170 lb', 77.1), between(WeightClass.Middleweight, 'Middleweight', '185 lb', 83.9), between(WeightClass.LightHeavyweight, 'Light heavyweight', '205 lb', 93));
+/** The eight with bodies of their own, first in ROSTER. */
+export const EIGHT = ROSTER.length;
+(ROSTER as FighterDef[]).push(...houseDefs());
+/** Everybody the game comes with. Fighters somebody made stand behind them in ROSTER while they are needed: `registry.ts`. */
+export const PROS = ROSTER.length;
+export const fightersIn = (w: WeightClass): number[] => ROSTER.slice(0, PROS).map((f, i) => (f.weightClass === w ? i : -1)).filter((i) => i >= 0);
+/** Whose habits (`manner`) or entrance (`stage`) a man uses: those of the eight are kept by number. */
+export const likeOf = (i: number, what: 'manner' | 'stage'): number => ROSTER[i]?.[what] ?? i % EIGHT;

@@ -1,7 +1,8 @@
 /** Every enum in the game. Numeric so state stays flat and serialisable. APPEND ONLY: never renumber. */
 export enum Stance { Orthodox = 0, Southpaw = 1 }
 export enum Side { Lead = 0, Rear = 1 }
-export enum WeightClass { Lightweight = 0, Heavyweight = 1 }
+/** In the order they came into the game, not by weight: CLASS_ORDER in custom.ts has them by weight. */
+export enum WeightClass { Lightweight = 0, Heavyweight = 1, Welterweight = 2, Middleweight = 3, LightHeavyweight = 4 }
 
 export enum Mode {
   Standing = 0,     // free movement and striking

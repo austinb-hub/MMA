@@ -3,6 +3,7 @@
  * same and nothing loops: slow drifts (weight from foot to foot, shoulders, hands, how lively his bounce is just now), and small habits
  * (a feint, a paw at the distance, a roll of the shoulders) drawn one at a time with odds that are his alone. Tired men do less of it; a man who has the other hurt does more; a hurt man does none.
  */
+import { likeOf } from '../../data/roster';
 import { type Vec, mix, sat, smooth, v3, vset } from '../core/q';
 
 /** Seeded number 0..1 for a whole number. */
@@ -39,7 +40,7 @@ export class Idle {
   /** radians: shoulders, hips, lean forward, lean sideways */ turn = 0; hips = 0; pitch = 0; roll = 0; /** metres down */ sink = 0;
   /** metres in the frame of the guard (outward, up, forward) for the lead and the rear hand */ readonly hand = [v3(), v3()]; /** how far a hand is open */ readonly open = [0, 0]; /** shoulder up */ readonly shrug = [0, 0]; /** rear heel */ heel = 0;
   private readonly m: Manner; private readonly s: number; private readonly sum: number;
-  constructor(roster: number) { this.m = MANNERS[roster % MANNERS.length]; this.s = 101 * (roster + 1); this.sum = this.m.odds.reduce((a, b) => a + b, 0); }
+  constructor(roster: number) { this.m = MANNERS[likeOf(roster, 'manner')]; this.s = 101 * (roster + 1); this.sum = this.m.odds.reduce((a, b) => a + b, 0); }
   /** Tempo never depends on how he feels: the clock is large, and the smallest change of tempo would make everything jump. How much and how often may.
    * `time` seconds of fight, `tired` 0..1, `keen` 0..1: he has the other man hurt, `quiet` 0..1: free to do as he likes, `near` 0..1: close enough to measure. */
   at(time: number, k: number, tired: number, keen: number, quiet: number, near: number, moving: number): void {

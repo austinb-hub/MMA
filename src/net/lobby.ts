@@ -1,4 +1,8 @@
 /** Lobby client: one connection, one seat, automatic recovery. Transport, time and storage are injected. */
+import { isRoomSlot, putFighter } from '../data/registry';
+import { PROS, ROSTER } from '../data/roster';
+import type { CustomError } from '../shared/custom';
+import { readCustom } from '../shared/customBuild';
 import type { WeightClass } from '../shared/ids';
 import type { LobbyClient, LobbyError, LobbyView } from '../shared/lobby';
 import type { MatchSession } from '../shared/session';
@@ -44,7 +48,7 @@ const PING_MS = 1000;
 /** The socket claims to be open but nothing arrives: treat it as dead rather than wait for TCP to notice. */
 const DEAD_FIGHT_MS = 2500, DEAD_LOBBY_MS = 7000;
 
-type Listeners = { view: Set<(v: LobbyView) => void>; match: Set<(s: MatchSession) => void>; error: Set<(e: LobbyError) => void>; waking: Set<() => void> };
+type Listeners = { view: Set<(v: LobbyView) => void>; match: Set<(s: MatchSession) => void>; error: Set<(e: LobbyError) => void>; waking: Set<() => void>; refused: Set<(e: CustomError) => void> };
 
 export class NetLobby implements LobbyClient {
   readonly peer: boolean = false;
@@ -62,7 +66,7 @@ export class NetLobby implements LobbyClient {
   private boot = ''; private restarted = false;
   private w = new ByteWriter();
   private stop: (() => void) | null = null;
-  private listeners: Listeners = { view: new Set(), match: new Set(), error: new Set(), waking: new Set() };
+  private listeners: Listeners = { view: new Set(), match: new Set(), error: new Set(), waking: new Set(), refused: new Set() };
 
   constructor(private env: LobbyEnv) { this.origin = env.origin; }
 
@@ -76,6 +80,7 @@ export class NetLobby implements LobbyClient {
   configure(o: { weightClass?: WeightClass; rounds?: 1 | 3 | 5; roundSeconds?: number }): void { this.say({ k: 'configure', ...o }); }
   rename(name: string): void { this.name = name; this.say({ k: 'rename', name }); }
   pickFighter(fighter: number): void { this.say({ k: 'pick', fighter }); }
+  pickCustom(custom: string): void { this.say({ k: 'pick', fighter: -1, custom }); }
   setReady(on: boolean): void { this.say({ k: 'ready', on }); }
   requestRematch(): void { this.say({ k: 'rematch' }); }
   backToSelect(): void { this.say({ k: 'select' }); }
@@ -90,6 +95,7 @@ export class NetLobby implements LobbyClient {
   on(ev: 'match', f: (s: MatchSession) => void): () => void;
   on(ev: 'error', f: (e: LobbyError) => void): () => void;
   on(ev: 'waking', f: () => void): () => void;
+  on(ev: 'refused', f: (e: CustomError) => void): () => void;
   on(ev: keyof Listeners, f: (x: never) => void): () => void { const s = this.listeners[ev] as Set<unknown>; s.add(f); return () => { s.delete(f); }; }
 
   // ------------------------------------------------------------ internals
@@ -97,6 +103,7 @@ export class NetLobby implements LobbyClient {
   protected emit(ev: 'view', x: LobbyView): void;
   protected emit(ev: 'match', x: MatchSession): void;
   protected emit(ev: 'waking'): void;
+  protected emit(ev: 'refused', x: CustomError): void;
   protected emit(ev: keyof Listeners, x?: unknown): void { for (const f of [...this.listeners[ev]]) (f as (y: unknown) => void)(x); }
 
   private say(m: C2S): void { if (this.link && this.linkUp) this.link.sendText(JSON.stringify(m)); }
@@ -141,6 +148,15 @@ export class NetLobby implements LobbyClient {
     this.rest();
   }
 
+  /**
+   * Puts the other man's fighter, and one's own, where the simulation looks for them. The authority has checked them, but it may be
+   * the other player's browser: here they are checked again, and what they can do is worked out from the code, never taken on trust.
+   */
+  private meet(at: readonly (number | undefined)[], codes: readonly (string | null | undefined)[], room: WeightClass): boolean {
+    for (const i of [0, 1]) { const n = at[i], code = codes[i]; if (n === undefined || n < 0) continue; if (n < PROS && !code) continue; if (code && ROSTER[n]?.code === code) continue; const d = readCustom(code, room); if (typeof d === 'string' || !isRoomSlot(n)) { this.forget(); this.drop(); this.fail('bad-fighter'); return false; } putFighter(n, d); }
+    return true;
+  }
+
   private onControl(m: S2C): void {
     switch (m.k) {
       case 'hello':
@@ -157,6 +173,7 @@ export class NetLobby implements LobbyClient {
         break;
       }
       case 'view': {
+        if (!this.meet(m.view.players.map((p) => p?.fighter), m.view.players.map((p) => p?.custom), m.view.weightClass)) break;
         this.view = { ...m.view, inviteUrl: `${this.origin}/?room=${m.view.code}` };
         if (this.seat && this.seat.code !== m.view.code || this.pending) { this.seat = { code: m.view.code, token: this.seat?.token ?? '' }; this.env.saveSeat(this.seat); }
         if (m.view.stage !== 'fighting' && this.session) { this.session.finish(); this.session = null; this.sessionId = ''; }
@@ -166,6 +183,7 @@ export class NetLobby implements LobbyClient {
       }
       case 'match':
         if (this.session && this.sessionId === m.id && !this.session.disposed) { this.session.setSelf('ok'); this.session.onSnapshot(m.snap); break; }
+        if (!this.meet(m.config.fighters, m.customs ?? [], m.config.weightClass)) break;
         this.sessionId = m.id;
         this.session = new OnlineSession(m.config, m.you, m.tag, m.snap, {
           now: () => this.env.now(),
@@ -175,6 +193,7 @@ export class NetLobby implements LobbyClient {
         });
         this.emit('match', this.session);
         break;
+      case 'refused': this.emit('refused', m.why); break;
       case 'snap': if (this.session?.tag === m.tag) this.session.onSnapshot(m.snap); break;
       case 'error':
         if (m.code === 'opponent-left') { this.emit('error', m.code); break; }

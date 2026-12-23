@@ -51,7 +51,7 @@ describe('foundation', () => {
     const again = unflatten(flat, createMatch(DEFAULT_CONFIG)); run(again, 300, 60); expect(hashState(again)).toBe(want);
   });
   it('has eight distinct fighters, four per class', () => {
-    expect(ROSTER.length).toBe(8); expect(fightersIn(0).length).toBe(4); expect(fightersIn(1).length).toBe(4);
-    expect(new Set(ROSTER.map((f) => f.style.archetype)).size).toBe(8);
+    expect(ROSTER.length).toBe(20); for (let w = 0; w < 5; w++) expect(fightersIn(w).length).toBe(4);
+    expect(new Set(ROSTER.slice(0, 8).map((f) => f.style.archetype)).size).toBe(8);
   });
 });
