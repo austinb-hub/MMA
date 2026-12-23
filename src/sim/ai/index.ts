@@ -11,6 +11,8 @@ import { ROSTER } from '../../data/roster';
 import { Dice, Senses } from './senses';
 import { Standing } from './standing';
 import { Ground } from './ground';
+import { Opponent, type Learned } from './model';
+export type { Learned } from './model';
 
 /** 0 sparring, 1 regional, 2 contender, 3 champion. */
 export type Level = 0 | 1 | 2 | 3;
@@ -29,25 +31,37 @@ export interface Skill {
   feint: number; punish: number;
   /** 0..1 quality of grappling decisions. */
   grapple: number;
-  /** 0..1 reading habits, damage, the clock and the stance match-up. */
+  /** 0..1 reading damage, the clock and the stance match-up. */
   reads: number;
+  /** 0..1 how fast he works out what the other man likes to do, and how far he trusts it. */
+  learn: number;
+  /** Chance of seeing the favourite when something that starts like it comes. The price of expecting things. */
+  fooled: number;
+  /** Chance of the right answer to something he was sure would come. Never all of them. */
+  best: number;
 }
 export const SKILLS: readonly Skill[] = [
-  { delay: 24, defend: 0.12, timing: 0, combo: 2, pace: 0.36, range: 0.16, feint: 0, punish: 0.08, grapple: 0.08, reads: 0 },
-  { delay: 20, defend: 0.4, timing: 0.2, combo: 2, pace: 0.6, range: 0.09, feint: 0.02, punish: 0.2, grapple: 0.35, reads: 0.3 },
-  { delay: 14, defend: 0.75, timing: 0.5, combo: 3, pace: 0.92, range: 0.05, feint: 0.06, punish: 0.62, grapple: 0.7, reads: 0.65 },
-  { delay: 12, defend: 0.95, timing: 0.8, combo: 4, pace: 1.12, range: 0.02, feint: 0.1, punish: 1, grapple: 0.95, reads: 1 },
+  { delay: 24, defend: 0.12, timing: 0, combo: 2, pace: 0.36, range: 0.16, feint: 0, punish: 0.08, grapple: 0.08, reads: 0, learn: 0.12, fooled: 0.5, best: 0.4 },
+  { delay: 20, defend: 0.4, timing: 0.2, combo: 2, pace: 0.6, range: 0.09, feint: 0.02, punish: 0.2, grapple: 0.35, reads: 0.3, learn: 0.45, fooled: 0.8, best: 0.65 },
+  { delay: 14, defend: 0.75, timing: 0.5, combo: 3, pace: 0.86, range: 0.05, feint: 0.06, punish: 0.62, grapple: 0.7, reads: 0.65, learn: 0.8, fooled: 0.9, best: 0.84 },
+  { delay: 12, defend: 0.95, timing: 0.8, combo: 4, pace: 1, range: 0.02, feint: 0.1, punish: 0.88, grapple: 0.95, reads: 1, learn: 1, fooled: 0.85, best: 0.92 },
 ];
-export interface Cpu { think(s: MatchState): InputFrame }
+export interface Cpu {
+  think(s: MatchState): InputFrame;
+  /** What it knows about the other man by now, as plain numbers. Give it to the next `createCpu` for a rematch against the same person. */
+  remember(): Learned;
+}
 
-export function createCpu(who: 0 | 1, level: Level, seed: number): Cpu {
-  const k = SKILLS[level], dice = new Dice(seed ^ Math.imul(who + 1, 0x9e3779b1)), senses = new Senses(who, k.delay);
-  let standing: Standing | null = null, ground: Ground | null = null, mode = -1;
+export function createCpu(who: 0 | 1, level: Level, seed: number, learned?: Learned | null): Cpu {
+  const k = SKILLS[level], dice = new Dice(seed ^ Math.imul(who + 1, 0x9e3779b1)), senses = new Senses(who, k.delay), opp = new Opponent(who, k.learn, learned);
+  let standing: Standing | null = null, ground: Ground | null = null, mode = -1, phase = -1;
   const out = (b: number, mx = 0, mz = 0): InputFrame => ({ b, mx, mz });
   return {
+    remember: () => opp.remember(),
     think(s) {
       const me = s.fighters[who], seen = senses.look(s);
-      standing ??= new Standing(who, me.def, k, dice); ground ??= new Ground(who, me.def, k, dice);
+      standing ??= new Standing(who, me.def, s.fighters[1 - who].def, k, dice, opp); ground ??= new Ground(who, me.def, k, dice, opp);
+      if (s.phase === MatchPhase.RoundBreak && phase !== s.phase) opp.corner(); phase = s.phase;
       if (s.phase !== MatchPhase.Fighting) {
         mode = -1;
         // Its corner will not send it out to be hurt.
@@ -55,11 +69,12 @@ export function createCpu(who: 0 | 1, level: Level, seed: number): Cpu {
         // Always happy to get on with it.
         return out(s.phaseT > 100 && s.phaseT % 30 === 0 ? Btn.LeadPunch : 0);
       }
+      const news = opp.observe(s, seen);
       if (me.mode !== mode) { standing.reset(mode === Mode.Grappling); ground.reset(); mode = me.mode; }
       if (me.mode === Mode.Grappling) return ground.step(s, seen);
       if (me.mode === Mode.KnockedDown) return down(s);
       if (me.mode !== Mode.Standing) return out(0);
-      return standing.think(s, seen);
+      return standing.think(s, seen, news);
     },
   };
   /** On the canvas with him still standing: cover, kick him off, get up when the legs come back. */

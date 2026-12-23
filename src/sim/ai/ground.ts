@@ -5,10 +5,11 @@ import type { MatchState } from '../../shared/state';
 import { Move, Pos, Sub, SubStage, Zone } from '../../shared/ids';
 import { clamp, hypot2 } from '../../shared/math';
 import { ROSTER } from '../../data/roster';
-import { EDGES, MOVE_DEFS, POSITIONS, availableMoves, isGuard, isRear, type AvailableMove } from '../grapple';
+import { Dir, EDGES, MOVE_DEFS, POSITIONS, availableMoves, isGuard, isRear, type AvailableMove } from '../grapple';
 import { STRIKES } from '../combat/strikes';
 import { fatigueOf } from '../combat/condition';
 import type { Dice, Sight } from './senses';
+import type { Opponent } from './model';
 import type { Skill } from './index';
 
 /** Where each (position, option) leads, so the CPU can want a position and not just a button. */
@@ -28,6 +29,9 @@ export class Ground {
   /** Ticks before he goes looking for another submission: a defended neck gets protected for a while. */
   private subWait = 0; private hadSub = false;
 
+  /** His move has begun and this is the brace that was ready for it, before there was anything to see. */
+  private guess: { move: number; answer: InputFrame } | null = null; private felt = 0; private late = 0; private know = 0;
+
   /** What each position is worth to him with what it leads to, [pos * 2 + (0 on top, 1 underneath)]. */
   private readonly worth: readonly number[];
   /** What he has been working on in the gym: some submissions come to mind sooner than others tonight. */
@@ -35,9 +39,9 @@ export class Ground {
   /** His last few choices: the other man has seen them, and nobody good is that predictable. */
   private readonly seenBefore: number[] = [];
 
-  constructor(private readonly who: 0 | 1, def: number, private readonly k: Skill, private readonly dice: Dice) { this.def = ROSTER[def]; this.worth = this.look(); this.taste = Array.from({ length: Sub.COUNT }, () => dice.range(0.35, 1.65)); }
+  constructor(private readonly who: 0 | 1, def: number, private readonly k: Skill, private readonly dice: Dice, private readonly opp: Opponent) { this.def = ROSTER[def]; this.worth = this.look(); this.taste = Array.from({ length: Sub.COUNT }, () => dice.range(0.35, 1.65)); }
   /** A submission is an opening, not a habit: nobody dives on the first arm he sees. */
-  reset(): void { this.subWait = Math.max(this.subWait, Math.round(this.dice.range(90, 900) * (1.5 - 1.4 * this.def.style.subBias))); this.think = Math.round(this.dice.range(6, 16)); this.answered = 0; this.answer = null; this.gripT = 0; this.held = { b: 0, mx: 0, mz: 0 }; }
+  reset(): void { this.subWait = Math.max(this.subWait, Math.round(this.dice.range(90, 900) * (1.5 - 1.4 * this.def.style.subBias))); this.think = Math.round(this.dice.range(6, 16)); this.answered = 0; this.answer = null; this.guess = null; this.felt = 0; this.gripT = 0; this.held = { b: 0, mx: 0, mz: 0 }; }
 
   step(s: MatchState, seen: Sight): InputFrame {
     const g = s.grapple, u = g.sub, out: InputFrame = { b: 0, mx: 0, mz: 0 };
@@ -45,7 +49,7 @@ export class Ground {
     if (u.id === Sub.None && this.hadSub) { this.hadSub = false; this.subWait = Math.round(this.dice.range(6500, 14000) * (1.45 - 0.95 * this.def.style.subBias)); }
     if (u.id !== Sub.None) { this.hadSub = u.attacker === this.who; return u.attacker === this.who ? this.attack(s, seen, out) : this.escape(s, seen, out); }
     if (g.move !== Move.None) return g.mover === this.who ? { b: 0, mx: this.held.mx, mz: this.held.mz } : this.counter(s, seen, out);
-    this.answered = 0; this.answer = null;
+    this.answered = 0; this.answer = null; this.guess = null; this.felt = 0;
     // One tick of nothing between presses, so every press is a press.
     const hurt = seen.hurt === 1;
     if (this.pressNext) { this.pressNext = 0; return this.settle(s, out, hurt); }
@@ -137,7 +141,7 @@ export class Ground {
       // Pinned, a poor chance is worth taking, but a hopeless one only feeds him: frame and wait for a better one.
       // Too tired to try is only true of poor chances: waiting for a second wind with a man on top is how rounds are lost.
       const v = pinned ? (m.chance < 0.17 * k.grapple || me.stamina < 0.2 * k.grapple && m.chance < 0.5 - 0.25 * stale ? 0 : gain * (0.1 + chance) - m.cost * 2) : gain * chance - (1 - chance) * 0.3 * (m.danger ?? 0) * k.grapple - m.cost * (2 + 6 * tired);
-      return Math.max(0, v) * 1.5 * again(m.id);
+      return Math.max(0, v) * 1.5 * again(m.id) * this.opp.moveWorth(m.id);
     });
     // The settled strikers' instinct: if nothing is better than here, stay and work.
     let best = 0; for (const v of w) if (v > best) best = v;
@@ -182,13 +186,23 @@ export class Ground {
   private counter(s: MatchState, seen: Sight, out: InputFrame): InputFrame {
     const g = s.grapple;
     // He has to have felt it start.
-    if (seen.move !== g.move || seen.mover !== g.mover) { out.b = this.k.defend > 0.5 ? Btn.Guard : 0; return out; }
+    if (seen.move !== g.move || seen.mover !== g.mover) {
+      // A body moves against his and he has a good idea what it is, because it always is. Right, he is in its way at once; wrong, he is leaning into it.
+      if (!this.felt) {
+        this.felt = 1; const mine = g.top === this.who, role = g.top === g.mover ? 0 : 1, can = EDGES.filter((e) => e.from === g.pos && (e.by === 2 || e.by === role)), x = this.opp.expectMove(mine, can.map((e) => e.move)), e = can.find((q) => q.move === x.move);
+        this.know = x.sure; this.late = 0; this.guess = e && this.dice.chance(x.sure * this.k.best) ? { move: x.move, answer: { b: Btn.Guard, mx: e.stop === Dir.Toward ? 127 : e.stop === Dir.Away ? -127 : 0, mz: e.stop === Dir.Side ? 127 : 0 } } : null;
+      }
+      if (this.guess) return this.guess.answer;
+      out.b = this.k.defend > 0.5 ? Btn.Guard : 0; return out;
+    }
+    if (this.guess && this.guess.move !== g.move && this.answered !== g.move && ++this.late < 14) return this.guess.answer; // the wrong way, and it takes a moment to turn round
     if (this.answered !== g.move) {
-      this.answered = g.move;
+      this.answered = g.move; if (this.guess?.move === g.move) { this.answer = this.guess.answer; this.pressNext = 0; return this.answer; }
+      const known = this.guess ? 0 : this.know * (this.opp.expectMove(g.top === this.who, [g.move]).sure > 0 ? 1 : 0);
       const list = availableMoves(s, this.who), stop = list.find((m) => m.kind === 'defend'), other = list.filter((m) => m.kind === 'move' && !m.wait && (m.id !== Move.GuillotinePull || this.subWait <= 0 && this.dice.chance(this.def.style.subBias)));
       // Feeling which way a man underneath you is going is harder than seeing a shot come.
-      const over = !POSITIONS[g.pos].standing && g.top === this.who;
-      const d = this.dice, up = POSITIONS[g.pos].standing, good = over ? (0.25 + 0.72 * this.k.grapple) * HOLDING : up ? 0.35 + 0.63 * this.k.grapple : 0.25 + 0.72 * this.k.grapple;
+      const over = !POSITIONS[g.pos].standing && g.top === this.who, hold = HOLDING + (1 - HOLDING) * known;
+      const d = this.dice, up = POSITIONS[g.pos].standing, good = over ? (0.25 + 0.72 * this.k.grapple) * hold : up ? 0.35 + 0.63 * this.k.grapple : 0.25 + 0.72 * this.k.grapple;
       this.pressNext = 0;
       if (other.length && d.chance(0.5 * this.k.grapple)) {
         const c = other[d.pick(other.map((m) => m.chance * m.chance * (m.id === Move.SprawlDefend ? 2.5 : 1)))];
@@ -196,7 +210,7 @@ export class Ground {
       } else if (stop) {
         // Right idea or wrong one: a novice braces the wrong way.
         const right = d.chance(good), dirs = [[1, 0], [-1, 0], [0, 1]], w = right ? [stop.mx, stop.mz] : dirs[Math.floor(d.next() * 3)];
-        this.answer = d.chance(over ? (0.4 + 0.6 * this.k.defend) * HOLDING : 0.4 + 0.65 * this.k.defend) ? { b: Btn.Guard, mx: w[0] * 127, mz: w[1] * 127 } : null;
+        this.answer = d.chance(over ? (0.4 + 0.6 * this.k.defend) * hold : 0.4 + 0.65 * this.k.defend) ? { b: Btn.Guard, mx: w[0] * 127, mz: w[1] * 127 } : null;
       } else this.answer = null;
     }
     if (!this.answer) return out;
@@ -231,9 +245,10 @@ export class Ground {
   private escape(s: MatchState, seen: Sight, out: InputFrame): InputFrame {
     const u = s.grapple.sub, k = this.k, d = this.dice, me = s.fighters[this.who];
     if (u.stage === SubStage.Setup) {
-      this.px = 0; this.py = 0; this.pT = 0; this.sure = 0; if (seen.sub === Sub.None) return out;
-      out.b = d.chance(0.4 + 0.6 * k.defend) ? Btn.Guard : 0;
-      if (u.cdD === 0 && u.progress < 0.45 && d.chance(0.03 + 0.1 * k.grapple) && (me.prevButtons & Btn.Burst) === 0) out.b |= Btn.Burst;
+      const known = this.opp.expectSub(u.id); // the same one again: the hands are there first
+      this.px = 0; this.py = 0; this.pT = 0; this.sure = 0; if (seen.sub === Sub.None) { if (d.chance(known)) out.b = Btn.Guard; return out; }
+      out.b = d.chance(0.4 + 0.6 * k.defend + 0.5 * known) ? Btn.Guard : 0;
+      if (u.cdD === 0 && u.progress < 0.45 && d.chance(0.03 + 0.1 * k.grapple + 0.12 * known) && (me.prevButtons & Btn.Burst) === 0) out.b |= Btn.Burst;
       return out;
     }
     // Follow his grip, as he had it a moment ago. A thumb points somewhere and stays until it is plainly wrong, and being sure of
