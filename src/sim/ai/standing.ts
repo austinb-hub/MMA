@@ -150,7 +150,7 @@ export class Standing {
   private begin(beats: readonly Beat[], now: number): void { this.plan = this.air < 0.85 ? beats.slice(0, this.air < 0.5 ? 1 : 2) : beats.slice(); if (this.q > 0.35) this.plan.length = Math.min(this.plan.length, Math.max(1, Math.floor(this.opp.breather(now) / 24))); // in and out before he goes again
     this.planT = now; this.planAt = now; this.sent = false; }
   private choose(s: MatchState, list: readonly (readonly Beat[])[], dist: number): readonly Beat[] {
-    const st = this.def.style, w = list.map((c) => { const id = c[0]; if (isEntry(id)) return this.entryWait > 0 ? 0 : st.takedownBias * this.def.attr.takedowns * 0.005 * this.opp.worth(Kind.Shot); const leg = isLegStrike(STRIKES[id]), sc = dist / (leg ? this.legS : this.armS); return (sc < STRIKES[id].maxRange + 0.35 && sc > STRIKES[id].minRange * 0.9 ? 1 : 0.05) * (leg ? 0.2 + st.kickBias : 1) * this.opening(c, s); });
+    const st = this.def.style, w = list.map((c) => { const id = c[0]; if (isEntry(id)) return this.entryWait > 0 ? 0 : st.takedownBias * this.def.attr.takedowns * 0.012 * this.opp.worth(Kind.Shot); const leg = isLegStrike(STRIKES[id]), sc = dist / (leg ? this.legS : this.armS); return (sc < STRIKES[id].maxRange + 0.35 && sc > STRIKES[id].minRange * 0.9 ? 1 : 0.05) * (leg ? 0.2 + st.kickBias : 1) * this.opening(c, s); });
     return list[this.dice.pick(w)].slice(0, Math.max(1, this.k.combo));
   }
   private interval(s: MatchState, tired: number, swarm: boolean): number {
@@ -200,7 +200,7 @@ export class Standing {
     for (const b of beats) {
       const k = kindOf(b); let m = o.worth(k);
       if (k === Kind.BodyPunch || k === Kind.BodyKick || k === Kind.Low || k === Kind.Teep || k === Kind.Knee) m *= (1 + 2.2 * high) * (k === Kind.Low ? 1 + 0.6 * low : 1 - 0.5 * low);
-      else if (k === Kind.Shot || k === Kind.Clinch) m *= (1 + 0.6 * high) * (1 - 0.3 * low) * (1 + 0.8 * press * clamp01(0.5 + (k === Kind.Shot ? this.def.attr.takedowns - this.his.attr.takedownDefense : this.def.attr.clinch - this.his.attr.clinch) * 0.02)); // he walks onto it
+      else if (k === Kind.Shot || k === Kind.Clinch) m *= (0.7 + 0.65 * (k === Kind.Shot ? this.shoots : this.holds)) * (1 + 0.6 * high) * (1 - 0.3 * low) * (1 + 0.8 * press * clamp01(0.5 + (k === Kind.Shot ? this.def.attr.takedowns - this.his.attr.takedownDefense : this.def.attr.clinch - this.his.attr.clinch) * 0.02)); // he walks onto it
       else if (k === Kind.Upper) m *= (1 + 1.2 * high) * (1 + 1.6 * duck);
       else m *= (1 - 0.62 * high) * (1 + 0.7 * low) * (1 - 0.35 * duck);
       if (k === Kind.Knee || k === Kind.HeadKick) m *= 1 + 0.8 * duck; if (k === Kind.Teep || k === Kind.Knee || k === Kind.Upper) m *= 1 + press;
@@ -235,7 +235,7 @@ export class Standing {
     // Attributes and level decide how well he judges the last few centimetres.
     const reach = firstReach(beat) - 0.06 + this.k.range * this.dice.range(-1, 1);
     out.mz = Math.trunc(out.mz * 0.3);
-    if (sc > reach) { out.mx = 127; if (sc > reach + 0.4 && first && me.stamina > 0.6 && this.dice.chance(0.035 * clamp01((this.def.attr.explosiveness - 64) / 20) * clamp01(0.4 + st.aggression + st.clinchBias - st.counter))) out.b = Btn.Burst; return out; }
+    if (sc > reach) { out.mx = 127; if (sc > reach + 0.4 && first && me.stamina > 0.6 && this.dice.chance(0.075 * clamp01((this.def.attr.explosiveness - 60) / 20) * clamp01(0.4 + st.aggression + st.clinchBias - st.counter))) out.b = Btn.Burst; return out; }
     if (sc < minReach(beat) * 0.85) { out.mx = -110; return out; }
     out.mx = 60;
     if (this.feint === 2) { this.feint = 0; out.b = Btn.Burst; out.mx = 0; out.mz = 0; this.planAt = now; this.opp.feint(now); return out; }
@@ -295,7 +295,7 @@ export class Standing {
     const o = this.opp, me = s.fighters[this.who]; if (this.turned === o.began || !o.over || s.tick < o.lands || this.react || this.then || this.plan.length || dist > 1.65 * this.armS) return false;
     if (me.action.kind !== ActionKind.None && me.action.kind !== ActionKind.Parry) return false;
     this.turned = o.began;
-    if (!this.dice.chance((0.38 + 0.42 * this.def.style.counter) * this.k.punish * this.air)) return false;
+    if (!this.dice.chance((0.3 + 0.42 * this.def.style.counter) * this.k.punish * this.air)) return false;
     this.begin(this.choose(s, REPLY[o.lastKind].filter((c) => !isEntry(c[0])), dist), s.tick); return true;
   }
   /** Nothing has started yet, but he knows this man by now: be ready, guess, or get there first. */
