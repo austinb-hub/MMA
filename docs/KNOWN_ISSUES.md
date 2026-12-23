@@ -148,6 +148,12 @@ Tables: `docs/AI.md`. All people are scripts; nobody has played it.
 - Mixing does not beat every single habit yet. Contender: the plain one-two wins 64% against 56% for the mixer, walking in swinging 46%. Regional learns slowly, and walking in (90%), circling (94%) and the one-two (81%) do as well as mixing (88%). Champion: mixing (43%) is ahead of everything, walking in (36%) is within the error.
 - Walking in swinging still lands more in minute three (48 to 52%) than in minute one: guards and lungs give out before he does. He wins far less with it than before (79 to 46%, 76 to 36%).
 - Low kicks: he is checked more but lands about the same share per minute from the first minute on, because most of the learning is over within ten kicks.
-- Fighter balance moved: Kobakhia 34%, Obiora-Lund 63%. Fewer knockouts between computers.
 - A normal person at champion is stopped in 35 of 48 fights, after 3.3 of 6 minutes on average.
-- It still never switches stance by choice.
+
+## Stamina, guard bar and classes (23 December 2026)
+All people are scripts; measured with `tools/probe/ground.ts`, `habits.ts`, `rates.ts`.
+- Champion: walking in swinging wins as often as mixing (34 and 33% of 100 fights each). Before the guard and stamina rules mixing was ahead, 43 to 31. More punishing and less reckless settings looked better on one seed (39 to 31) and not on the next (33 to 33), so they were not taken.
+- The CPU's takedowns on an ordinary hand still work 90 to 100% of the time.
+- A person who only covers under the CPU breaks his guard rarely, because the CPU punches in short bursts.
+- Classes are within 45 to 57% at contender, but single pairings are not even: up to 78 to 22. At the other levels the classes were not measured on this roster.
+- Creator prices were measured before the CPU's pace, the stamina rules and the guard bar. The prices have not been measured again. A first look at the creator's twelve styles against the four of each division (24 fights each, +-10) gave 29 to 92% won; before it was 39 to 72. Strongest: pressure boxer and Muay Thai specialist at middleweight (92 each), Muay Thai specialist at heavyweight (83), jiu-jitsu specialist at light heavyweight (79). Weakest: explosive counter striker (29 at middleweight and light heavyweight).
