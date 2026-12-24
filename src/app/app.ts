@@ -267,9 +267,9 @@ export class App {
 
   /** Both fighters on one screen. Somebody is already standing in each corner, so there is nothing that has to be chosen. */
   private pickBoth(back: () => void, other: string, go: string, done: (f: [number, number]) => void, settings: () => Setting[] = () => []): () => void {
-    const picks = this.two(), model = (): SelectModel => ({ weightClass: ROSTER[picks[0]].weightClass, weights: true, sides: [{ who: 'You', pick: picks[0], mine: true }, { who: other, pick: picks[1], mine: true }], own: this.own, settings: settings(), go: { text: go, colour: 'red' } });
+    const picks = this.two(), model = (): SelectModel => ({ weightClass: ROSTER[picks[0]].weightClass, weights: true, follows: true, sides: [{ who: 'You', pick: picks[0], mine: true }, { who: other, pick: picks[1], mine: true }], own: this.own, settings: settings(), go: { text: go, colour: 'red' } });
     const draw = (): void => { this.cage.put(0, picks[0]); this.cage.put(1, picks[1]); s.update(model()); }, s = selectScreen(model(), {
-      weight: (w) => { picks[0] = fightersIn(w)[0]; picks[1] = this.rival = this.other(picks[0]); this.remember({ fighter: picks[0] }); draw(); }, choose: (slot, i) => { picks[slot] = i; if (slot) this.rival = i; else this.remember({ fighter: i }); draw(); },
+      weight: (w) => { picks[0] = fightersIn(w)[0]; picks[1] = this.rival = this.other(picks[0]); this.remember({ fighter: picks[0] }); draw(); }, choose: (slot, i) => { picks[slot] = i; if (ROSTER[picks[1 - slot]].weightClass !== ROSTER[i].weightClass) picks[1 - slot] = this.other(i); this.rival = picks[1]; this.remember({ fighter: picks[0] }); draw(); },
       go: () => done([picks[0], picks[1]]), back, make: () => void this.workshop(),
     }); this.show(s); return draw;
   }

@@ -38,13 +38,13 @@ export class Cage {
   /** Fades out of the picture as it is now. */
   fade(ms = 260): void { const r = this.stage?.renderer; if (!r || document.documentElement.classList.contains('calm')) return; r.still(this.ghost); this.ghost.getAnimations().forEach((a) => a.cancel()); this.ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' }); }
   private follow(slot: 0 | 1): void {
-    const s = this.stage; if (!s || this.held) return; const i = this.want[slot], p = s.renderer.put(slot, i, () => this.fade()); this.moving[slot] = p; p.catch((e: unknown) => { console.warn('this fighter did not arrive', e); this.trouble = e; });
+    const s = this.stage; if (!s || this.held) return; const i = this.want[slot]; if (i !== null && !ROSTER[i]) return; const p = s.renderer.put(slot, i, () => this.fade()); this.moving[slot] = p; p.catch((e: unknown) => { console.warn('this fighter did not arrive', e); this.trouble = e; });
   }
   /** Starts the picture if there is none. */
   open(): Promise<Got> { return this.stage ? Promise.resolve('ok' as const) : (this.opening ??= this.begin().finally(() => { this.opening = null; })); }
   private async begin(): Promise<Got> {
     while (!this.stage) {
-      if (!this.d.allowed()) return 'card'; if (this.parked) return 'left'; const q = this.d.quality(), some = this.want.map((w, i) => w ?? this.want[1 - i] ?? i);
+      if (!this.d.allowed()) return 'card'; if (this.parked) return 'left'; const q = this.d.quality(), some = this.want.map((w, i) => w ?? this.want[1 - i] ?? i).map((w, i) => (ROSTER[w] ? w : i));
       try { const s = await this.d.build([some[0], some[1]], this.el, () => this.parked, q); if (!s) return 'left'; this.take(s); } catch (e) {
         if (!this.d.cards(e)) { console.error(e); return 'files'; } console.warn(`picture "${q}" did not work:`, e); const next = this.d.demote(q);
         // The browser refuses a new picture for a moment after a driver has gone down.

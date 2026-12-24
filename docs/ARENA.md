@@ -42,7 +42,7 @@ One key from straight above, fixed in the world, with the only shadow map; its p
 - Rebake: see Bodies in `docs/ANIMATION.md`.
 
 ## Running order
-Introductions: roof to cage (1.7 s), blue; the crowd (1.1 s), red; wide for the walk; close on the gloves. Break (order in `BREAK_ORDER`, `camera.ts`): the house from above while they walk, own corner, the other corner, own corner close, crowd (they stand up and the stools go), the other man on his feet, own man on his feet, the referee asking both; then the fight's camera, which stays. Stoppage: 2 s live and closing in, two takes of the finish (0.6 and 0.28 speed), the winner. Decision: the three men from the front, then in on the raised hand.
+Introductions: one move without a cut, from wherever the menu's camera is: round to blue, across to red, in to the three of them for the rules, back for the bell (`MOVE`, `Operator.move`). Only a page that opens in the middle of a fight starts at the roof. Break (order in `BREAK_ORDER`, `camera.ts`): the house from above while they walk, own corner, the other corner, own corner close, crowd (they stand up and the stools go), the other man on his feet, own man on his feet, the referee asking both; then the fight's camera, which stays. Stoppage: 2 s live and closing in, two takes of the finish (0.6 and 0.28 speed), the winner. Decision: the three men from the front, then in on the raised hand.
 
 ## Quality
 | | low | medium | high |

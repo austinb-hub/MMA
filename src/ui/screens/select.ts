@@ -9,7 +9,7 @@ import { button, h, redrawer } from '../dom';
 export interface Side { /** Over the list. */ who: string; pick: number | null; /** This player chooses here. */ mine: boolean; /** Has said that he is ready. */ ready?: boolean }
 export interface Setting { label: string; options: readonly (readonly [number, string])[]; value: number; /** Width of one field. */ wide: number; change(v: number): void }
 export interface SelectModel {
-  weightClass: WeightClass; /** May be changed by this player. */ weights: boolean;
+  weightClass: WeightClass; /** May be changed by this player. */ weights: boolean; /** Choosing somebody of one's own from another class changes it. */ follows?: boolean;
   /** Blue, red. Null: nobody is there yet, and the room's code is. */ sides: [Side | null, Side | null];
   own: readonly Own[]; settings: Setting[]; /** The settings are somebody else's to change. */ fixed?: boolean;
   /** What is written in the middle. Null: nothing to do there. */ go: { text: string; colour: 'red' | 'blue' | 'ink'; off?: boolean } | null;
@@ -25,14 +25,14 @@ function roll(slot: 0 | 1, act: SelectActions): { el: HTMLElement; draw(s: Side,
     head.textContent = s.who; men.setAttribute('aria-label', s.who); const own = new Map(m.own.map((o) => [o.index, o])); if (first && s.mine && s.pick !== null) { mine = own.has(s.pick); first = false; }
     if (key !== '' && key !== String(m.weightClass) && s.pick !== null) mine = own.has(s.pick); key = String(m.weightClass);
     const fits = (o: Own): boolean => !o.wrong && o.def.weightClass === m.weightClass, all = !s.mine ? (s.pick === null ? [] : [s.pick]) : mine ? [...m.own.filter(fits), ...m.own.filter((o) => !fits(o))].map((o) => o.index) : fightersIn(m.weightClass);
-    listed(JSON.stringify([s.mine, mine, m.weightClass, all.map((i) => ROSTER[i].id), m.own.map((o) => o.code)]), () => {
+    listed(JSON.stringify([s.mine, m.follows, mine, m.weightClass, all.map((i) => ROSTER[i].id), m.own.map((o) => o.code)]), () => {
       const had = men.contains(document.activeElement); rows = new Map(all.map((i) => {
-        const f = ROSTER[i], o = own.get(i), no = s.mine && o && !fits(o), name = `${f.last || f.first}${o?.tag ?? ''}`, under = no ? (o.wrong ? 'Needs editing' : WEIGHT_CLASSES[f.weightClass].name) : f.style.archetype;
-        const inner = [h('span', { class: name.length > 11 ? 'long' : '' }, name), h('small', {}, under)]; return [i, s.mine ? h('button', { type: 'button', class: `man ${no ? 'no' : ''}`, disabled: no, 'aria-label': `${name}, ${under}`, on: { click: () => act.choose(slot, i) } }, inner) : h('div', { class: 'man' }, inner)];
+        const f = ROSTER[i], o = own.get(i), other = s.mine && o && !fits(o), no = other && (!!o.wrong || !m.follows), name = `${f.last || f.first}${o?.tag ?? ''}`, under = other ? (o.wrong ? 'Needs editing' : WEIGHT_CLASSES[f.weightClass].name) : f.style.archetype;
+        const inner = [h('span', { class: name.length > 11 ? 'long' : '' }, name), h('small', {}, under)]; return [i, s.mine ? h('button', { type: 'button', class: `man ${other ? 'no' : ''}`, disabled: no, data: { out: no ? 1 : 0 }, 'aria-label': `${name}, ${under}`, on: { click: () => act.choose(slot, i) } }, inner) : h('div', { class: 'man' }, inner)];
       })); men.replaceChildren(...rows.values()); if (had) men.querySelector<HTMLElement>('button')?.focus();
       more.replaceChildren(...(!s.mine ? [] : mine ? [button('All fighters', () => { mine = false; draw(s, last); men.querySelector<HTMLElement>('button')?.focus(); }, { class: 'man turn' })] : m.own.length ? [button('My fighters', () => { mine = true; draw(s, last); men.querySelector<HTMLElement>('button:not([disabled])')?.focus(); }, { class: 'man turn' })] : act.make ? [button('Create fighter', act.make, { class: 'man turn' })] : []));
     });
-    last = m; for (const [i, e] of rows) { const on = i === s.pick; e.classList.toggle('on', on); if (s.mine) { e.setAttribute('aria-pressed', String(on)); (e as HTMLButtonElement).disabled = !!s.ready && !on || e.classList.contains('no'); } }
+    last = m; for (const [i, e] of rows) { const on = i === s.pick; e.classList.toggle('on', on); if (s.mine) { e.setAttribute('aria-pressed', String(on)); (e as HTMLButtonElement).disabled = !!s.ready && !on || e.dataset.out === '1'; } }
     el.classList.toggle('ready', !!s.ready);
   };
   let last: SelectModel; return { el, draw: (s, m) => { last = m; draw(s, m); } };
@@ -61,6 +61,7 @@ export function selectScreen(first: SelectModel, act: SelectActions): SelectScre
   draw();
   return { shot: 'face', update(n) { m = n; draw(); },
     // Enter on whoever is chosen already means: him.
-    nav(n, repeat) { const e = document.activeElement; if (n === 'confirm' && !repeat && e instanceof HTMLElement && e.matches('.man.on')) { act.go(); return true; } return false; },
+    nav(n, repeat) { const e = document.activeElement; if (n === 'confirm' && !repeat && e instanceof HTMLElement && e.matches('.man.on')) { act.go(); return true; }
+      if (n !== 'tabPrev' && n !== 'tabNext') return false; if (m.weights && !(e instanceof HTMLInputElement)) { const k = CLASS_ORDER.length, i = CLASS_ORDER.indexOf(m.weightClass); act.weight(CLASS_ORDER[(i + (n === 'tabNext' ? 1 : -1) + k) % k]); } return true; },
     el: h('main', { class: 'screen select' }, h('header', { class: 'bar' }, button('Back', act.back, { class: 'back', data: { back: 1 } }), classes, act.name && name), h('div', { class: 'floor' }, places, mid, row)) };
 }

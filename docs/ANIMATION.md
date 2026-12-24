@@ -1,6 +1,6 @@
 # Animation, bodies and picture
 
-Owner: Agent 3. Code in `src/render`, asset pipeline in `tools/assets`, output in `public/assets`. Public surface: `src/render/index.ts` (`createRenderer`, `createPreview`).
+Owner: Agent 3. Code in `src/render`, asset pipeline in `tools/assets`, output in `public/assets`. Public surface: `src/render/index.ts` (`createRenderer`, `createStudio`; `gfx/preview.ts` is for the tools).
 
 ## Principles
 1. **The state is the clock.** Everything important is a function of `MatchState`: `action.t/startup`, `react.t`, `grapple.mt/mdur`, `sub.stage/progress`. The renderer keeps memory only for cosmetic things: which spot each foot is standing on, falling bodies, smoothing.

@@ -120,7 +120,7 @@ class Renderer implements MatchRenderer {
   idle(dt: number): void {
     const m = this.menu; if (!m || !this.anim) return; m.owed = Math.min(10, m.owed + dt * 60); this.pic = false;
     while (m.owed >= 1) { m.owed--; m.a.tick = m.b.tick; m.b.tick += m.up; if (m.b.tick >= 600 || m.b.tick <= 0) m.up = -m.up; m.t++; for (const i of [0, 1]) { m.a.fighters[i].breath = m.b.fighters[i].breath; m.b.fighters[i].breath = ((m.t + i * 97) * 0.0045) % 1; } }
-    for (const i of [0, 1] as const) m.a.fighters[i].def = m.b.fighters[i].def = this.pair![i]; this.anim.menu = true; this.frame({ prev: m.a, curr: m.b, alpha: m.owed }, [], dt, 0);
+    for (const i of [0, 1] as const) m.a.fighters[i].def = m.b.fighters[i].def = ROSTER[this.pair![i]] ? this.pair![i] : i; /* somebody who was deleted while he stood here goes on standing here until another is asked for */ this.anim.menu = true; this.frame({ prev: m.a, curr: m.b, alpha: m.owed }, [], dt, 0);
   }
   /** Leaves the menus for a fight that has just begun. */
   private enter(s: MatchState): void { this.pic = true; if (s !== this.last?.b) { this.last = null; this.op.aside = 0; } if (this.menu) { this.menu = null; this.op.show(null); this.anim!.begin(s.tick); this.tape = new Tape(); this.own = null; } else if (s.tick < this.lastTick - 120) { this.anim = this.anew(); this.anim.menu = false; this.tape = new Tape(); this.sweat.fill(0); this.own = null; } this.lastTick = s.tick; }
@@ -174,7 +174,7 @@ class Renderer implements MatchRenderer {
     this.governor(dt); /* before drawing: a change of resolution wipes the canvas, and wiping it afterwards showed an empty picture */ if (this.skipDraw) return; A.before(op.cam, menu ? [0, 1].filter((i) => !this.empty[i]).map((i) => an.f[i].solver.caps) : [an.f[0].solver.caps, an.f[1].solver.caps, this.ref!.solver.caps], mx, mz, op.open); this.gl.render(this.scene, op.cam);
   }
   private billed = 0;
-  private bill(rounds: number): void { const [a, b] = this.pair!.map((i) => ROSTER[i]); this.billed = rounds; this.arena!.bill({ names: [a.last, b.last], records: [a.record, b.record], weight: WEIGHT_CLASSES[a.weightClass].name, rounds }); }
+  private bill(rounds: number): void { const [a, b] = this.pair!.map((i, k) => ROSTER[i] ?? this.meshes[k]?.def ?? ROSTER[k]); this.billed = rounds; this.arena!.bill({ names: [a.last, b.last], records: [a.record, b.record], weight: WEIGHT_CLASSES[a.weightClass].name, rounds }); }
   /** Where the man whose blood lands at x, z is bleeding from: the worst wound of whoever has his head above it. */
   private wound(an: MatchAnim, s: MatchState, x: number, z: number): THREE.Vector3 | null {
     const far = (i: number): number => { const h = an.head[i]; return Math.hypot(h[0] - x, h[2] - z); }, i = far(0) < far(1) ? 0 : 1; if (far(i) > 0.9) return null;

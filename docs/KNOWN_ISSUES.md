@@ -60,7 +60,7 @@ Brought up to date by animation QA (phase 3). Numbers: `tools/assets/check.ts`, 
 - **Nobody has listened to it.** All sound was made and balanced by measurement (loudness, spectra, envelopes). The voices of the corners and the referee are the likeliest to sound artificial.
 - Making the sounds takes about 13 s of one slow core after the first click. Whoever starts a fight sooner hears the hall fill up.
 - Corner teams move and reach live, but they do not walk in, and the cutman works on the same spot whatever is cut. Seven people take turns. No doctor and no ring announcer.
-- Nobody walks down the ramp: the fighters are introduced in their corners.
+- Nobody walks down the ramp: the fighters are introduced where the menu shows them, in the middle.
 - People in the crowd change between four still pictures; in the crowd shots it shows that they are cards.
 - Prints and smears follow the simulation's idea of feet and backs, not the drawn ones: a print can lie a few centimetres beside the sole that made it. Blood that reaches the fence stays on the canvas in front of it.
 - Creases after falls are hard to see from the broadcast camera. Fence flex was seen in stills only.
