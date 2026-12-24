@@ -26,6 +26,7 @@ const KINDS: [name: string, homes: RegExp, bone: string, limb: number, low: numb
 /** The pieces round the joints: bone below, bone above, how far they reach (metres on a 1.80 m man), limb, below the hinge. */
 const JOINTS: [name: string, bone: string, above: string, reach: number, limb: number, low: number, gap: number, dress: number][] = (['L', 'R'] as const).flatMap((s, i): typeof JOINTS => [['hip' + s, 'thigh' + s, 'hips', 0.125, 2 + i, 0, 0.034, 0.003], ['shoulder' + s, 'uarm' + s, 'upper', 0.095, i, 0, 0.026, 0], ['elbow' + s, 'farm' + s, 'uarm' + s, 0.055, i, 1, 0.022, 0], ['knee' + s, 'shin' + s, 'thigh' + s, 0.072, 2 + i, 1, 0.026, 0]]);
 export const PARTS = [...KINDS.map((k) => k[0]), ...JOINTS.map((k) => k[0])];
+/** How fast a part ends where it goes on as the next one. */ const END = 8;
 /** Thirteen neighbours that a sweep has already been to. */ const WAY = [1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, -1, 1, 0, 1, 0, 1, -1, 0, 1, 0, 1, 1, 0, -1, 1, 1, 1, 1, -1, 1, 1, 1, -1, 1, -1, -1, 1];
 /** Whose skin may bound a part besides its own: beyond that it is not him any more, it is his neighbour in another pose. */
 const NEXT: Record<string, string[]> = { pelvis: ['belly', 'thighL', 'thighR'], belly: ['pelvis', 'chest'], chest: ['belly', 'upper'], upper: ['chest', 'neck', 'uarmL', 'uarmR'], neck: ['upper', 'head'], head: ['neck'], uarm: ['chest', 'upper', 'farm'], farm: ['uarm', 'hand'], hand: ['farm', 'near', 'thumb'], near: ['hand', 'tips'], tips: ['near'], thumb: ['hand'], thigh: ['pelvis', 'shin'], shin: ['thigh', 'foot'], foot: ['shin'] };
@@ -63,7 +64,8 @@ export function makeSolid(rig: Rig, s: SkinIn): Solid {
     for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, w++) {
       const px = lo[0] + x * cell, py = lo[1] + y * cell, pz = lo[2] + z * cell, at = near[w]; let g = 0.12;
       if (at >= 0) { const q = at * 3, f = (px - P[q]) * nr[q] + (py - P[q + 1]) * nr[q + 1] + (pz - P[q + 2]) * nr[q + 2], h = Math.sqrt(far[w]), flat = h < 0.012 ? 1 : Math.max(0, 1 - (h - 0.012) / 0.012); g = (f < 0 ? -1 : 1) * (h + (Math.abs(f) - h) * flat); if (!may[of[at]]) g = Math.max(0.01, Math.abs(g)); }
-      for (const q of cuts) g = Math.max(g, (px - q.p[0]) * q.n[0] + (py - q.p[1]) * q.n[1] + (pz - q.p[2]) * q.n[2]); if (ball) g = Math.max(g, Math.hypot(px - ball.p[0], py - ball.p[1], pz - ball.p[2]) - ball.r); d[w] = g - dress;
+      // where a part ends inside the man is not a way out of him: it stays as deep as he is there until just before the end, and his next part goes on from there
+      for (const q of cuts) g = Math.max(g, END * ((px - q.p[0]) * q.n[0] + (py - q.p[1]) * q.n[1] + (pz - q.p[2]) * q.n[2])); if (ball) g = Math.max(g, END * (Math.hypot(px - ball.p[0], py - ball.p[1], pz - ball.p[2]) - ball.r)); d[w] = Math.min(0.12, g - dress);
     }
     // points of the skin, no two closer than `gap`
     const pick: number[] = [], seen = new Map<string, number[]>(); for (const v of own) { const kx = Math.floor(P[v * 3] / gap), ky = Math.floor(P[v * 3 + 1] / gap), kz = Math.floor(P[v * 3 + 2] / gap); let ok = true; for (let i = -1; i < 2 && ok; i++) for (let j = -1; j < 2 && ok; j++) for (let k = -1; k < 2 && ok; k++) for (const u of seen.get(`${kx + i},${ky + j},${kz + k}`) ?? []) if ((P[v * 3] - P[u * 3]) ** 2 + (P[v * 3 + 1] - P[u * 3 + 1]) ** 2 + (P[v * 3 + 2] - P[u * 3 + 2]) ** 2 < gap * gap) { ok = false; break; } if (!ok) continue; pick.push(v); const q = `${kx},${ky},${kz}`; (seen.get(q) ?? seen.set(q, []).get(q)!).push(v); }

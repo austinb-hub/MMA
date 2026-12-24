@@ -27,6 +27,6 @@ export function giveWay(x: Vec, n: Vec, hard: number, soft: number, first: boole
   const d0 = deepest(x[0], x[1], x[2], hard, first, other, true); if (d0 >= clear) return 0; const c = -(n[0] * N[0] + n[1] * N[1] + n[2] * N[2]), gx = N[0], gy = N[1], gz = N[2]; let s = 0, d = d0;
   // in along his own normal, as flesh gives, if that is not much further than the shortest way out; else the shortest
   if (c > -0.2) { const room = Math.min(soft, (clear - d0) * 2.2 + 0.01); for (let i = 0; i < STEPS && d < clear && s < room; i++) { s = Math.min(room, s + Math.max(0.003, clear - d)); d = deepest(x[0] - n[0] * s, x[1] - n[1] * s, x[2] - n[2] * s, hard, first, other, false); } if (d >= clear * 0.5) { for (let k = 0; k < 3; k++) x[k] -= n[k] * s; return s; } }
-  s = 0; d = d0; for (let i = 0; i < STEPS && d < clear && s < soft; i++) { s = Math.min(soft, s + Math.max(0.003, clear - d)); d = deepest(x[0] + gx * s, x[1] + gy * s, x[2] + gz * s, hard, first, other, false); } x[0] += gx * s; x[1] += gy * s; x[2] += gz * s; return s;
+  s = 0; d = d0; let bs = 0, bd = d0; for (let i = 0; i < STEPS && d < clear && s < soft; i++) { s = Math.min(soft, s + Math.max(0.003, clear - d)); d = deepest(x[0] + gx * s, x[1] + gy * s, x[2] + gz * s, hard, first, other, false); if (d > bd) { bd = d; bs = s; } } x[0] += gx * bs; x[1] += gy * bs; x[2] += gz * bs; return bs; // never deeper than he was
 }
 export { PARTS };
