@@ -40,13 +40,14 @@ export const stepBeat = (c: Cadence, tick: number): number => {
  */
 const STRIDE = { base: 0.17, per: 0.235, most: 0.62, strollBase: 0.46, strollPer: 0.4, strollMost: 1.15 };
 /** Above this speed (m/s) he walks; below, he shifts a foot now and then. */ const WALKS = 0.22;
+/** Seconds for the weight to go over before a foot is lifted from standing. */ const SHIFT = 0.1;
 /** Share of a stride with both feet down, slow and fast. */ const BOTH = 0.3, BOTH_FAST = 0.1;
 /** How far in front of where he is now a foot is sent (m): as far as he will be, but nobody keeps up a dash, and no leg reaches further. */ const reachOf = (far: number, k: number, stroll: number): number => { const c = (0.33 + 0.3 * stroll) * k; return far <= c ? far : c + 0.13 * k * Math.tanh((far - c) / (0.13 * k)); };
 export class Feet {
   readonly f: [Foot, Foot]; private hurry = 0;
   /** Whose turn it is to step, -1 while he is not walking; which foot is on the side he travels to; how long both have been standing; for how long the foot in the air was sent. */ private next = -1; private first = 0; private wait = 0; private sent = 0; private readonly way = [0, 0];
   /** Somebody else places both feet (a sprawl): no walking. */ stays = false; /** He is walking: whoever wants a foot somewhere asks, and gets it when it is that foot's turn. */ get walking(): boolean { return this.next >= 0; }
-  /** For the body above: 0..1 how much he walks, which foot carries him (-1 right .. 1 left), length of a step in metres. */ walk = 0; side = 0; reach = 0;
+  /** For the body above: 0..1 how much he walks, which foot carries him (-1 right .. 1 left), length of a step in metres. */ walk = 0; side = 0; reach = 0; /** -1 right .. 1 left: the foot his weight has gone onto, or is going onto because the other one is about to be lifted. Standing, not walking. */ shift = 0; private due = -1; private dueT = 0;
   /** 0..1 how much weight can sit on each foot, for the pelvis. */
   constructor(private readonly rig: Rig) {
     const mk = (): Foot => ({ x: 0, z: 0, yaw: 0, y: 0, down: true, t: 0, dur: 0.2, fx: 0, fz: 0, fyaw: 0, gx: 0, gz: 0, gyaw: 0, lift: 0.05, heel: 0, held: false, dropped: false, over: 0, set: false, ankle: v3(), q: q4(), rest: 0, since: 9, from: q4(), free: false, pitch: 0, crisp: 0, vx: 0, vy: 0, vz: 0 }); this.f = [mk(), mk()];
@@ -110,7 +111,7 @@ export class Feet {
       const i = this.next, f = this.f[i], o = this.f[1 - i], on = Math.min((per - air) / 2 - 0.008, (0.2 * k) / sp + 0.3 * stroll); if (o.down && f.down) this.wait += dt; let late = 0; if (clock === clock) { late = ((clock / 60 / per) % 1) - (i === this.first ? 0 : 0.5); late -= Math.round(late); } // two screens that were half a stride apart: the one is a little quicker for a while, the other slower
       if (f.down && (o.down ? this.wait > Math.max(dt * 0.5 /* it has to be down for good */, per / 2 - air - dt) * (1 - Math.max(-0.6, Math.min(0.6, late * 4))) : false)) { { const to = reachOf(sp * (air + on), k, stroll) / sp; this.home(i, x + vx * to, z + vz * to, yaw, s, OFF); }
         if (Math.hypot(OFF[0] - f.x, OFF[2] - f.z) > 0.045 * k) { this.sent = air; const far = Math.hypot(OFF[0] - f.x, OFF[2] - f.z) / k; this.lift(i, Math.max(0.11, air, stroll * Math.min(0.46, 0.13 + 0.24 * far) /* a long first stride, as after turning round, takes the time a leg needs for it */) * (1 + 0.2 * lame[i]) * (1 - 0.08 * Math.max(-1, Math.min(1, late * 4))), (0.028 + 0.03 * Math.min(1.6, sp)) * k * (1 - 0.5 * heavy) * (1 - 0.4 * lame[i])); } this.next = 1 - i; this.wait = 0; }
-    } else if (!locked) {
+    } else if (locked) this.due = -1; else {
       let best = -1, score = 0, way = 0;
       for (let i = 0; i < 2; i++) {
         const f = this.f[i], o = this.f[1 - i]; if (!f.down || f.held || o.held) continue;
@@ -123,11 +124,14 @@ export class Feet {
         const need = beat === -2 ? Math.min(f.since > 0.45 && sp < 0.12 ? 0.055 * k : 1e9, full) : turn ? Math.max(0.03 * k, full * 0.15) : full * 1.8;
         const sc = Math.max(err, along) / need + ye / 0.55 + lead * 6; if ((err > need || ye > 0.5) && sc > score) { score = sc; best = i; way = Math.max(err, along); }
       }
+      // nobody lifts a foot he is standing on: the weight goes over to the other one first
+      const calm = beat !== -2 && sp < 0.2 && hurry < 0.3 && stroll < 0.5 && !this.over && !(best >= 0 && way > 0.11 * k) /* that far off he has no time for it */; if (calm && this.due >= 0 && (this.f[this.due].held || !this.f[this.due].down || !this.f[1 - this.due].down)) this.due = -1; if (!calm) this.due = -1; if (this.due >= 0) best = this.due; if (best >= 0 && calm) { if (this.due !== best) { this.due = best; this.dueT = 0; } this.dueT += dt; if (this.dueT < SHIFT) best = -1; else { this.due = -1; const gy = this.home(best, x, z, yaw, s, OFF), f = this.f[best]; way = Math.hypot(OFF[0] - f.x, OFF[2] - f.z); if (way < 0.012 * k && Math.abs(wrap(gy - f.yaw)) < 0.1) best = -1; } }
       if (best >= 0) {
         this.lift(best, (Math.max(0.19, 0.33 - 0.04 * Math.min(2, sp) - 0.2 * Math.min(0.7, hurry) + 0.05 * heavy) + 0.2 * stroll * Math.min(1, sp * 1.5)) * (1 + 0.25 * lame[best]) * (0.92 + 0.08 * k) + (sp < 0.12 ? 0.03 : 0) + 0.5 * (Math.min(0.5, way) - 0.2) * (1 - Math.min(1, 1.7 * hurry)), (0.03 + 0.016 * Math.min(1.5, sp)) * k * (1 - 0.55 * heavy) * (1 - 0.4 * lame[best]));
       }
     }
     { const w = (i: number): number => (this.f[i].down ? 1 : 0); this.side += (w(0) - w(1) - this.side) * (1 - Math.exp(-dt * 14)); }
+    { const on = this.due >= 0 ? (this.due === 0 ? -1 : 1) : !this.f[0].down && this.f[1].down ? -1 : !this.f[1].down && this.f[0].down ? 1 : 0; this.shift += (on * (1 - this.walk) - this.shift) * (1 - Math.exp(-dt * (on ? 13 : 7))); }
     for (let i = 0; i < 2; i++) { const f = this.f[i], want = f.held ? 0.3 : f.down ? heel[i] : heel[i] * (0.55 + 0.25 * f.crisp); f.heel += (want - f.heel) * (1 - Math.exp(-dt * 22)); this.place(i); }
   }
   /** The hip above this foot has no more room behind it: the foot cannot stay, whatever he is doing. */

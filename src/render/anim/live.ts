@@ -61,6 +61,8 @@ export class Live {
     const spin = (w: number): void => { for (const [i, e] of [[M.SL, 1], [M.SR, -1]] as const) { V[i][0] += fwd[0] * w * e * m; V[i][2] += fwd[1] * w * e * m; } };
     if (b.region === Region.Head) {
       push(M.HD, 4.2); push(M.UP, 1.9); push(M.SL, 1.75); push(M.SR, 1.75); push(M.SP, 1.05); push(M.HL, 0.6); push(M.HR, 0.6); spin(-side * 2 + (b.spot === Spot.LeftCheek || b.spot === Spot.LeftEye || b.spot === Spot.LeftEar ? on * 0.5 : b.spot === Spot.RightCheek || b.spot === Spot.RightEye || b.spot === Spot.RightEar ? -on * 0.5 : 0));
+      // the arms go with the shoulders they hang on, and what holds them up is gone for a moment: they are carried back and drop, they do not stay where the head was
+      for (let i = 0; i < 2; i++) { const s = V[M.SL + i], drop = smooth(0.25, 0.9, m); for (const [q, part, down] of [[M.EL + i, 0.8, 0.7], [M.WL + i, 0.72, 1.7]] as const) { V[q][0] += s[0] * part; V[q][2] += s[2] * part; V[q][1] -= down * m * drop * (i === 0 ? 1 : 0.8); } }
       this.slack = Math.min(1, Math.max(this.slack, 0.72 * m));
     } else if (b.region === Region.Body) { // the middle goes, head, shoulders and hands are left where they were
       push(M.SP, 3.1); push(M.HL, 1.7); push(M.HR, 1.7); push(M.UP, 0.7); push(M.HD, -0.7); push(M.WL, -0.8); push(M.WR, -0.8); if (flat > 0.2) spin(-side * 0.7); this.slack = Math.min(1, Math.max(this.slack, 0.5 * m));
