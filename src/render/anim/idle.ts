@@ -53,10 +53,10 @@ export class Idle {
     this.s = 101 * (roster + 1); this.sum = this.m.odds.reduce((a, b) => a + b, 0); }
   /** Tempo never depends on how he feels: the clock is large, and the smallest change of tempo would make everything jump. How much and how often may.
    * `time` seconds of fight, `tired` 0..1, `keen` 0..1: he has the other man hurt, `quiet` 0..1: free to do as he likes, `near` 0..1: close enough to measure. */
-  at(time: number, k: number, tired: number, keen: number, quiet: number, near: number, moving: number): void {
+  at(time: number, k: number, tired: number, keen: number, quiet: number, near: number, moving: number, settled = quiet): void {
     const m = this.m, s = this.s, live = 0.55 + 0.45 * drift(time * 0.22, s + 1); for (const h of this.hand) vset(h, 0, 0, 0); this.open.fill(0); this.shrug.fill(0); this.heel = this.sink = this.hips = 0;
-    const ph = 6.2832 * m.hz * time + 1.1 * drift(time * 0.6, s + 2); this.bounce = m.lift * (0.35 + 0.65 * live) * (1 - 0.75 * tired) * (1 - 0.6 * moving) * (0.35 + 0.65 * quiet); this.beat = m.both * Math.sin(ph) + (1 - m.both) * Math.abs(Math.sin(ph / 2)) * 1.4 - (1 - m.both) * 0.7; this.step = (1 - m.both) * Math.sin(ph / 2); this.rock = this.who.rock * Math.sin(ph / 2 + 0.6) * (0.4 + 0.6 * live) * (1 - 0.6 * tired) * (1 - moving) * quiet;
-    const w = time / m.sway; this.sway = m.reach * (0.65 * Math.sin(3.1416 * w + 0.9 * drift(w * 0.5, s + 3)) + 0.6 * drift(w * 0.45, s + 4)) * (1 - 0.6 * moving) * quiet + m.reach * 0.7 * this.step * this.bounce;
+    const ph = 6.2832 * m.hz * time + 1.1 * drift(time * 0.6, s + 2); this.bounce = m.lift * (0.35 + 0.65 * live) * (1 - 0.75 * tired) * (1 - 0.6 * moving) * (0.35 + 0.65 * quiet); this.beat = m.both * Math.sin(ph) + (1 - m.both) * Math.abs(Math.sin(ph / 2)) * 1.4 - (1 - m.both) * 0.7; this.step = (1 - m.both) * Math.sin(ph / 2); this.rock = this.who.rock * Math.sin(ph / 2 + 0.6) * (0.4 + 0.6 * live) * (1 - 0.6 * tired) * (1 - moving) * settled;
+    const w = time / m.sway; this.sway = m.reach * (0.65 * Math.sin(3.1416 * w + 0.9 * drift(w * 0.5, s + 3)) + 0.6 * drift(w * 0.45, s + 4)) * (1 - 0.6 * moving) * settled + m.reach * 0.7 * this.step * this.bounce;
     this.turn = 0.055 * m.turn * (0.7 * drift(time * 1.1, s + 5) + 0.5 * drift(time * 2.6, s + 6)); this.pitch = 0.025 * drift(time * 0.8, s + 7); this.roll = 0.035 * m.turn * drift(time * 0.9, s + 8);
     for (let i = 0; i < 2; i++) { const a = 0.026 * m.hands * k * (0.4 + 0.6 * quiet); vset(this.hand[i], a * drift(time * 1.5, s + 11 + i), a * 1.2 * drift(time * 1.9, s + 13 + i), a * 1.4 * (i ? 0.6 : 1) * drift(time * 1.3, s + 15 + i)); }
     // one habit at a time: his minute is cut into as many places as he has habits, and each is taken or left
