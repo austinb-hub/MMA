@@ -10,7 +10,7 @@ import type { Pose } from './solver';
 const A = v3(), Q = q4(), QE = q4();
 export class Face {
   /** 0..1 each. lidL/lidR closed, brow down, lips back over the guard, pain, brows up, blowing out, jaw open. */
-  lidL = 0.15; lidR = 0.15; brow = 0; lips = 0; pain = 0; raise = 0; blow = 0; jaw = 0;
+  lidL = 0.15; lidR = 0.15; brow = 0; lips = 0; pain = 0; raise = 0; blow = 0; jaw = 0; /** how far the mouth is open in the picture, with what a blow adds: the shape of the face opens it, the bone only swings it to the side */ gape = 0;
   private dx = 0; private dy = 0; private gx = 0; private gy = 0; private low = 0; private clock = 0;
   constructor(private readonly seed: number) {}
   /** The n-th number of a row that belongs to this man. Which one is due follows from the fight's clock, so he blinks and glances at the same moment on both screens. */
@@ -47,6 +47,6 @@ export class Face {
     if (dazed > 0) { const t = this.clock; x = x * (1 - 0.6 * dazed) + dazed * 0.22 * Math.sin(t * 1.7 + this.seed); y = y * (1 - 0.5 * dazed) + dazed * 0.1 * Math.sin(t * 1.1); } if (out) y = -0.3;
     const quick = 1 - Math.exp(-dt * (dazed > 0.3 ? 7 : 38)); this.gx += (x - this.gx) * quick; this.gy += (y - this.gy) * quick; qeuler(QE, clampN(this.gx, -0.55, 0.55), clampN(this.gy, -0.42, 0.34), 0); qmul(W[id.eyeL], head, QE); qmul(W[id.eyeR], head, QE);
     // the upper lid rides on the eyeball: it lifts when he looks up and drops when he looks down
-    const lid = this.low + this.gy * 0.42; this.lidL = Math.max(shut, clampN(lid, 0.02, 1)); this.lidR = Math.max(shut, clampN(lid + 0.03 * dazed, 0.02, 1)); qaxis(Q, 1, 0, 0, Math.min(1, this.jaw + knock) * 0.42); qmul(W[id.jaw], head, Q); if (swing) { qaxis(Q, 0, 1, 0, swing); qmul(W[id.jaw], W[id.jaw], Q); }
+    const lid = this.low + this.gy * 0.42; this.lidL = Math.max(shut, clampN(lid, 0.02, 1)); this.lidR = Math.max(shut, clampN(lid + 0.03 * dazed, 0.02, 1)); this.gape = Math.min(1, this.jaw + knock); qaxis(Q, 0, 1, 0, swing); qmul(W[id.jaw], head, Q);
   }
 }
