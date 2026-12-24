@@ -25,7 +25,7 @@ const b = [await launch(), await launch()];
 for (const [who, hostOld] of [['the host', true], ['the friend', false]]) {
   const [A, B] = [await openPage(b[0], 'host', [], { width: 1000, height: 600 }), await openPage(b[1], 'guest', [], { width: 1000, height: 600 })]; for (const p of [A, B]) await p.addInitScript((u) => sessionStorage.setItem('headkicked.boards', u), `ws://127.0.0.1:${board.address().port}`);
   try {
-    live = hostOld ? 'old' : 'new'; await A.goto(`${base}?${soft}`); await button(A, 'Play a friend').click(); await A.waitForSelector('.roomcode', { timeout: 30000 }); const link = await A.getByLabel('Invite link').inputValue(), code = await A.locator('.roomcode').innerText();
+    live = hostOld ? 'old' : 'new'; await A.goto(`${base}?${soft}`); await button(A, 'Play online').click(); await A.waitForSelector('.roomcode:not(.busy)', { timeout: 30000 }); const link = await A.locator('.roomcode').getAttribute('data-url'), code = await A.locator('.roomcode').innerText();
     // the friend's page: new, or an old one out of his browser's own store
     live = 'new'; if (!hostOld) await B.context().addCookies([{ name: 'aged', value: '1', url: base }]); const t = Date.now(); await B.goto(`${link}&${soft}`);
     await Promise.all([A, B].map((p) => p.waitForSelector('.select', { timeout: 90000 }))); ok(true, `${who} had the old page: both are in the room after ${((Date.now() - t) / 1000).toFixed(0)} s`);

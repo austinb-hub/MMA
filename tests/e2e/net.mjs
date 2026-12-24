@@ -32,11 +32,11 @@ async function fight(nameB = 'Jonas') {
 
 await step('sleeping server', async () => {
   const A = await openPage(b, 'sleeper', errors, size, ctx); await A.goto(`${PA.url}/?${res}`); await A.waitForTimeout(1500);
-  PA.state = 'asleep'; await button(A, 'Play a friend').click(); await A.waitForFunction(() => /Waking the server/.test(document.body.innerText), null, { timeout: 8000 }); check(true, 'says that the server is waking'); await shot(A, 'waking');
-  await A.waitForTimeout(15000); check(/Waking the server/.test(await A.locator('body').innerText()), 'still waiting after 15 s, no error'); PA.wake();
-  await A.waitForSelector('.roomcode', { timeout: 30000 }); check(true, 'the room opens once it is awake');
+  PA.state = 'asleep'; await button(A, 'Play online').click(); await A.waitForFunction(() => /Starting the server/.test(document.body.innerText), null, { timeout: 8000 }); check(true, 'says that the server is waking'); await shot(A, 'waking');
+  await A.waitForTimeout(15000); check(/Starting the server/.test(await A.locator('body').innerText()), 'still waiting after 15 s, no error'); PA.wake();
+  await A.waitForSelector('.roomcode:not(.busy)', { timeout: 30000 }); check(true, 'the room opens once it is awake');
   // Leaving and opening again, more often than one address may hold connections.
-  for (let i = 0; i < 40; i++) { await A.locator('[data-back]').first().click(); await button(A, 'Play a friend').click(); await A.waitForSelector('.roomcode', { timeout: 15000 }); await A.waitForTimeout(900); }
+  for (let i = 0; i < 40; i++) { await A.locator('[data-back]').first().click(); await button(A, 'Play online').click(); await A.waitForSelector('.roomcode:not(.busy)', { timeout: 15000 }); await A.waitForTimeout(900); }
   const h = await (await fetch(`${game}/healthz`)).json(); check(h.players === 1 && h.rooms === 1, `40 rooms opened and left: ${h.players} connection and ${h.rooms} room on the server`); await A.context().close();
 });
 
@@ -68,7 +68,7 @@ await step('fight over HTTPS and WSS', async () => {
 await step('restarted server', async () => {
   const { A, B, close } = await fight(); process.kill(serve.child.pid, 'SIGTERM'); await new Promise((r) => serve.child.once('exit', r)); await linkSays(A, /Your connection dropped/, 10000); await A.waitForTimeout(1500); await serve({ HEADKICKED_DEV: '0', PORT: new URL(game).port, HEADKICKED_SERVER_PORT: new URL(game).port });
   for (const [n, p] of [['host', A], ['guest', B]]) { await p.waitForFunction(() => /server was restarted/.test(document.body.innerText), null, { timeout: 20000 }); check(true, `the ${n} is told that the server was restarted`); } await shot(A, 'restarted');
-  await button(A, 'Open a new room').click(); await A.waitForSelector('.roomcode', { timeout: 15000 }); check(true, 'and can open a new room at once'); await button(A, 'Leave room').click(); await button(A, 'Play a friend').click(); await A.waitForSelector('.roomcode', { timeout: 15000 }); check(true, 'from the menu as well'); await close();
+  await button(A, 'Open a new room').click(); await A.waitForSelector('.roomcode:not(.busy)', { timeout: 15000 }); check(true, 'and can open a new room at once'); await button(A, 'Back').click(); await button(A, 'Play online').click(); await A.waitForSelector('.roomcode:not(.busy)', { timeout: 15000 }); check(true, 'from the menu as well'); await close();
 });
 
 await step('outdated page', async () => {

@@ -148,7 +148,8 @@ export class App {
     };
     const touchOnly = matchMedia('(hover: none) and (pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
     if (touchOnly && !navigator.getGamepads?.().some(Boolean)) this.show(touchScreen(enter)); else enter();
-    void this.cage.open();
+    // Somebody on his way into a room is told in a moment who has to stand there: loading two others first would only cost him time.
+    if (room || this.debug.fight) setTimeout(() => void this.cage.open(), 4000); else void this.cage.open();
   }
 
   // ------------------------------------------------------------------------------------ plumbing
@@ -521,7 +522,7 @@ export class App {
       case 'waiting': case 'select': {
         // Somebody is always standing there: on arrival, after the host changes the weight class, in a room that was opened again.
         if (v.players[v.you]?.fighter === -1) { const last = this.stable?.at(this.me), pro = this.me >= 0 && !last && ROSTER[this.me].weightClass === v.weightClass ? this.me : -1; if (last && last.def.weightClass === v.weightClass) this.lobby.pickCustom(last.code); else this.lobby.pickFighter(pro >= 0 ? pro : fightersIn(v.weightClass)[v.you]); }
-        this.meet(v); if (cur?.kind === 'select') { this.wait(false); cur.s.update(this.selectModel(v)); return; }
+        this.meet(v); void this.cage.open(); if (cur?.kind === 'select') { this.wait(false); cur.s.update(this.selectModel(v)); return; }
         const s = this.lobbyScreen(); this.online = { kind: 'select', s }; this.show(s); return;
       }
       // Both have said that they are ready. The server asks once more, because it may be talking to older pages; there is nothing left to ask the player.

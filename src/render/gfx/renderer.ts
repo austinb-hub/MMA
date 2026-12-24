@@ -133,7 +133,7 @@ class Renderer implements MatchRenderer {
   private last: { a: MatchState; b: MatchState; of: MatchState; owed: number; t: number } | null = null;
   /** After the end: the two of them where it left them, breathing, beside what there is to read. */
   linger(s: MatchState, dt: number, local: 0 | 1): void {
-    const l = (this.last = this.last?.of === s ? this.last : { a: cloneState(s), b: cloneState(s), of: s, owed: 0, t: 0 }); this.op.aside = 1; l.owed = Math.min(10, l.owed + dt * 60);
+    const l = (this.last = this.last?.of === s ? this.last : { a: cloneState(s), b: cloneState(s), of: s, owed: 0, t: 0 }); this.op.aside = 1; if (s.winner >= 0) this.op.set('winner'); l.owed = Math.min(10, l.owed + dt * 60);
     while (l.owed >= 1) { l.owed--; l.t++; l.a.tick = l.b.tick; l.b.tick++; for (const i of [0, 1]) { l.a.fighters[i].breath = l.b.fighters[i].breath; if (l.b.fighters[i].mode !== Mode.Unconscious) l.b.fighters[i].breath = (l.b.fighters[i].breath + 0.006) % 1; } } this.frame({ prev: l.a, curr: l.b, alpha: l.owed }, [], dt, local);
   }
   private readonly V4 = new THREE.Matrix4();

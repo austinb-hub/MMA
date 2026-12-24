@@ -12,7 +12,7 @@ const size = { width: 900, height: 540 };
 await section('touch', async () => {
   const p = await openPage(b, 'touch', errors, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
   await p.goto(base); await p.waitForTimeout(600);
-  ok((await p.innerText('body')).includes('You need a keyboard or a gamepad'), 'a phone is told plainly that it needs a keyboard or gamepad'); await shot(p, 'touch'); await p.context().close();
+  ok((await p.innerText('body')).includes('Connect a keyboard or gamepad'), 'a phone is told plainly that it needs a keyboard or gamepad'); await shot(p, 'touch'); await p.context().close();
 });
 await section('keyboard', async () => {
   const p = await openPage(b, 'keyboard', errors, size);
@@ -42,11 +42,11 @@ await section('keyboard', async () => {
 });
 await section('rebinding', async () => {
   const p = await openPage(b, 'rebinding', errors, size);
-  await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Controls' }).click(); await p.getByRole('button', { name: 'Change keys' }).click();
+  await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Controls' }).click(); await p.getByRole('button', { name: 'Keys' }).click();
   await p.locator('[data-action="leadPunch"]').click(); await p.keyboard.press('KeyK'); await p.waitForTimeout(150);
-  ok((await p.innerText('[role=status]')).includes('Rear punch needs a new key'), 'taking a key from another action says so');
-  await p.locator('[data-action="rearPunch"]').click(); await p.keyboard.press('Tab'); ok((await p.innerText('[role=status]')).includes('used by the browser'), 'reserved keys are refused with a reason'); await p.keyboard.press('KeyN'); await p.waitForTimeout(100);
-  await p.reload(); await p.getByRole('button', { name: 'Controls' }).click(); await p.getByRole('button', { name: 'Change keys' }).click();
+  ok((await p.innerText('[role=status]')).includes('Rear punch is not set'), 'taking a key from another action says so');
+  await p.locator('[data-action="rearPunch"]').click(); await p.keyboard.press('Tab'); ok((await p.innerText('[role=status]')).includes('is taken'), 'reserved keys are refused with a reason'); await p.keyboard.press('KeyN'); await p.waitForTimeout(100);
+  await p.reload(); await p.getByRole('button', { name: 'Controls' }).click(); await p.getByRole('button', { name: 'Keys' }).click();
   ok((await p.innerText('[data-action="leadPunch"]')).includes('K') && (await p.innerText('[data-action="rearPunch"]')).includes('N'), 'bindings survive a reload'); await p.context().close();
 });
 await section('gamepad', async () => {
@@ -71,7 +71,7 @@ await section('lesson', async () => {
 });
 await section('open gym', async () => {
   const p = await openPage(b, 'gym', errors, size);
-  await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Open gym' }).click(); await p.getByRole('button', { name: 'Fight', exact: true }).click(); await p.waitForSelector('.gymbox', { timeout: 90000 });
+  await p.goto(`${base}/?${soft}`); await p.getByRole('button', { name: 'Practice' }).click(); await p.getByRole('button', { name: 'Fight', exact: true }).click(); await p.waitForSelector('.gymbox', { timeout: 90000 });
   await p.keyboard.press('Escape'); await p.waitForTimeout(300); await shot(p, 'gym-menu'); await p.getByRole('button', { name: 'Half guard' }).click(); await p.getByRole('button', { name: 'Resume' }).click();
   await p.waitForSelector('.hint', { timeout: 10000 }); ok((await p.locator('.hint').count()) >= 3, 'the gym starts from a chosen position and shows what can be done there'); await p.waitForTimeout(2000); await shot(p, 'gym-half-guard');
   await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Leave the gym' }).click(); await p.waitForTimeout(300); ok(await p.locator('.title').count() === 1, 'leaving the gym goes to the main menu'); await p.context().close();
