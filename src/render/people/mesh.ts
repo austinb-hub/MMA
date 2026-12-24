@@ -131,6 +131,8 @@ export class FighterMesh {
     for (const q of this.solid) { q.m.colorWrite = v > 0; q.m.depthWrite = v > 0 && q.write; q.o.renderOrder = q.order + (part ? 4 : 1); }
     for (const g of this.ghost) { g.visible = part; g.renderOrder = 3; } // in front of everything while he fades, because that is the only reason he does
   }
+  /** He stands on a page and not in a hall: hair has to cover what is behind the canvas as well. */
+  overPage(): this { for (const h of this.group.children as THREE.Mesh[]) { const m = h.material as THREE.Material; if (m.alphaToCoverage) { m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneFactor; } } return this; }
   setLayers(level: number): void { this.share = level >= 16 ? 1 : level >= 10 ? 0.55 : isLite() ? 0.12 : 0.3; }
   /** How far the lens is: decides how many ribbons are worth drawing. They are in no order, so any share of them is a thinner head of the same hair, each a little wider. */
   lens(distance: number, fov: number): void {

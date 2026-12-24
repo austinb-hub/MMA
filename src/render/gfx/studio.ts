@@ -71,7 +71,7 @@ class Studio implements StudioView {
     if (!this.S) { const off = watchDownloads((v) => { this.progress = Math.max(this.progress, 0.05 + v * 0.45); }); try { [this.S] = await Promise.all([loadShared(), loadStudio()]); } finally { off(); } if (this.dead) return; }
     const def = buildDef(s); putFighter(DRAFT, def); const first = !this.mesh;
     if (!diff || diff.some((k) => !UNSEEN.has(k))) {
-      const a = await dressed(this.gl, await makeFighter(s, 'draft')); if (this.dead) { a.release?.(); a.person.dispose(); return; } const was = this.mesh; this.a = a; this.mesh = new FighterMesh(a, def, 0, this.S.detail, LEVELS[this.o.quality].layers); this.scene.add(this.mesh.group); if (was) { this.scene.remove(was.group); was.dispose(); }
+      const a = await dressed(this.gl, await makeFighter(s, 'draft')); if (this.dead) { a.release?.(); a.person.dispose(); return; } const was = this.mesh; this.a = a; this.mesh = new FighterMesh(a, def, 0, this.S.detail, LEVELS[this.o.quality].layers).overPage(); this.scene.add(this.mesh.group); if (was) { this.scene.remove(was.group); was.dispose(); }
     } this.has = s; this.start(def.weightClass, !!diff && !diff.some((k) => ['stance', 'width', 'crouch', 'bounce', 'guardh', 'lead', 'blade', 'rhythm', 'manner'].includes(k)));
     if (first) {
       // Everything the card has to be taught, side by side and while the page goes on; then one picture the size of a stamp for what only a picture brings about, shadows above all.

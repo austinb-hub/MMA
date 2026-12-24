@@ -72,12 +72,12 @@ const lightsOf = (kind: Kind): string => {
 };
 /** How his numbers for a surface become ours. Runs after `own_fragment`; may change ALBEDO and facing, and sets `rough`, `occ`. */
 const SURFACE: Record<Kind, string> = {
-  skin: 'float thin_ = head ? .55 : 1.; vec3 aoT = mix(vec3(occ), vec3(1.), vec3(.26, .11, .09) * occ); rough = mix(.62, .46, oil.x); rough = mix(rough, .36, oil.y * .8); greasy_ = mix(.55, 1.15, oil.x); filmK = .10 * oil.x + 1.05 * oil.y; filmRough = mix(.34, .20, clamp(oil.y, 0., 1.)); slickN = normalize(slick); bareN = normalize(NORMAL); rough = mix(rough, .22, wet * .8); filmK += wet * .5;',
+  skin: 'float thin_ = head ? .55 : 1.; vec3 aoT = mix(vec3(occ), vec3(1.), (head ? vec3(.26, .11, .09) : vec3(.24, .16, .14)) * occ); rough = mix(.62, .46, oil.x); rough = mix(rough, .36, oil.y * .8); greasy_ = mix(.55, 1.15, oil.x); filmK = .10 * oil.x + 1.05 * oil.y; filmRough = mix(.34, .20, clamp(oil.y, 0., 1.)); slickN = normalize(slick); bareN = normalize(NORMAL); rough = mix(rough, .22, wet * .8); filmK += wet * .5;',
   cloth: 'rough = .82;', eyes: 'rough = .07; facing = normalize(NORMAL); EMISSION *= .30;', gloves: 'ALBEDO *= .55; rough = mix(.72, .42, clamp(shine.y, 0., 1.)); specK = .5 + .7 * shine.x;', latex: 'rough = .36;', lashes: 'rough = .9; specK = 0.;', teeth: 'rough = .30; specK = apartK;', hair: 'rough = .62;', strands: 'rough = .6;',
 };
 /** What he put into his colours so that they came out right under his own lamps is taken back: light is ours. */
 const PIGMENT = 'vec3 skin_ink(vec3 c) { float l = dot(c, vec3(.35, .5, .15)); return mix(vec3(l), c, 1.16) * vec3(1., .985, .95) * mix(1.04, .52, smoothstep(.10, .60, l)); }'; // real pale skin throws back about half the light, not three quarters
-const HAIRTONE = 'vec3 hair_ink(vec3 hair) { return hair * mix(1.0, .74, smoothstep(.05, .35, dot(hair, vec3(.33)))) + 0.004; }';
+const HAIRTONE = 'vec3 hair_ink(vec3 hair) { return hair * mix(1.0, .50, smoothstep(.05, .35, dot(hair, vec3(.33)))) + 0.004; }';
 
 export interface Extra { /** text put before main, and lines run after the surface is known */ pars?: string; surface?: string }
 export function fragmentOf(src: string, kind: Kind, x: Extra = {}): string {
@@ -90,7 +90,7 @@ export function fragmentOf(src: string, kind: Kind, x: Extra = {}): string {
     s = must(s, 'facing = normalize(mix(VIEW, facing, COLOR.a));', 'occ *= COLOR.a;', 'inside of the mouth'); s = must(s, 'uniform float shut;', '#define shut (rp.x > 0. ? uLids.x : uLids.y)', 'lids of the skin'); s = must(s, 'uniform float definition;', 'uniform float definition; varying float vTense;\n#define defined_ (definition * (head ? 1. : .80 + .55 * vTense))', 'how cut he is'); { const a = s.indexOf('void own_fragment()'); s = s.slice(0, a) + s.slice(a).replace(/\bdefinition\b/g, 'defined_'); }
   }
   if (kind === 'skin') { s = must(s, 'spots(rp, 0.0075, 0.0011, 0.35)', 'spots(rp, 0.0075, 0.0011, uSpots.x)', 'freckles'); s = must(s, 'spots(rp + 0.3, 0.045, 0.0017, 0.34)', 'spots(rp + 0.3, 0.045, 0.0017, uSpots.y)', 'moles'); s = must(s, 'uniform float body_hair;', 'uniform float body_hair; uniform vec2 uSpots;', 'body hair'); }
-  if (kind === 'skin') s = must(s, 'vec3(0.66, 0.45, 0.43), smoothstep(0.05, 0.95, COLOR.g * defined_)', 'vec3(0.80, 0.68, 0.66), smoothstep(0.05, 0.95, COLOR.g * defined_)', 'red in the hollows between muscles');
+  if (kind === 'skin') s = must(s, 'vec3(0.66, 0.45, 0.43), smoothstep(0.05, 0.95, COLOR.g * defined_)', 'vec3(0.86, 0.785, 0.77), smoothstep(0.05, 0.95, COLOR.g * defined_)', 'red in the hollows between muscles');
   if (kind === 'skin') s = must(s, 'smoothstep(0.30, 0.42, fair)', 'smoothstep(0.06, 0.24, fair)', 'brows of fair hair');
   if (kind === 'cloth') s = must(s, '* vec3(1.75, 1.65, 1.6) + 0.004', '* 1.05 + 0.003', 'colour of cloth');
   if (kind === 'eyes') { s = must(s, 'uniform float shut;', '#define shut (rp.x > 0. ? uLids.x : uLids.y)', 'lids of the eyes'); s = must(s, '+ c * 0.10;', ';', 'eyes that glow'); }
