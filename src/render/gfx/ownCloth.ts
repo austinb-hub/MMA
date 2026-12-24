@@ -91,5 +91,6 @@ export function drawCloth(s: CustomSpec, hem: number, size: number, sewn: Sewn):
   rect(g, 672, 26, 1023, 100, grey(138)); for (let y = 20; y < 98; y += 13) line(g, [[672, y], [1023, y + 9]], grey(108), 1.6); for (let y = 300; y < 392; y += 5) line(g, [[672, y], [1023, y]], grey(116), 1);
   // ---- swatches: sleeves, guard, tied hair, teeth
   const guard = GUARDS[s.guard][1], hair = scale(hex(s.hairc), 1.1), sw = [guard, third, guard, guard, hair, '#24262c', '#34363c', '#cdc8be', '#32353c', '#7a7062']; sw.forEach((c, i) => { const x = 672 + (i % 5) * 64, y = 400 + Math.floor(i / 5) * 56; rect(d, x, y, x + 64, y + 56, c); });
+  { let q = 7; const r = (): number => (q = (Math.imul(q, 1103515245) + 12345) >>> 0) / 4294967296; d.save(); g.save(); for (const c of [d, g]) { c.beginPath(); c.rect(928, 400, 64, 56); c.clip(); } for (let i = 0; i < 260; i++) { const y = 398 + r() * 60, k = r(), e = r() * 6, p: P2 = [0, 1, 2, 3, 4].map((j) => [928 + j * 16, y + 1.6 * Math.sin(j * 1.57 + e)]); line(d, p, scale(hex(s.hairc), 0.45 + 1.6 * k * k), 0.7); line(g, p, grey(Math.round(96 + 80 * k)), 0.7); } d.restore(); g.restore(); } // tied hair: locks side by side
   return { colour, height };
 }

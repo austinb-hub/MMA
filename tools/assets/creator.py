@@ -216,10 +216,11 @@ def layers():
     v, b, n, M, J = base_man(); sm, I, fbm, noise = S.sm, S.interp, S.fbm, S.noise; W = S.W; P = I(b); N = I(n); N /= np.linalg.norm(N, axis=1, keepdims=True); w = lambda *ns: I(sum(W[:, ID[x]] for x in ns)); A = S.landmarks(v, J)
     exe, T = f'{TMP}/ao', f'{TMP}/ao_'; os.path.exists(exe) or subprocess.run(['g++', '-O3', '-o', exe, f'{os.path.dirname(os.path.abspath(__file__))}/ao.cpp'], check=True); b.astype(np.float32).tofile(T + 'v'); n.astype(np.float32).tofile(T + 'n'); S.TRI.astype(np.uint32).tofile(T + 't'); subprocess.run([exe, T + 'v', T + 'n', T + 't', T + 'o', '160', '.35'], check=True); ao = np.fromfile(T + 'o', np.float32)
     seed = 31; head = w('head', 'jaw', 'eyeL', 'eyeR'); body = 1 - head; red = np.zeros(len(P)); val = np.ones(len(P)); hands = w(*[x for x in NAMES if x.startswith('hand') or x[0] == 'f' and x[1].isdigit()]); feet = w('footL', 'footR', 'toeL', 'toeR')
-    val *= 1 + .10 * (fbm(P, 14, 4, seed) - .5) + .05 * (fbm(P, 90, 3, seed + 5) - .5); red += .3 * (fbm(P, 22, 4, seed + 9) - .5) + I(S.CHEEK) * .14 + I(S.NOSE) * .28 + I(S.EAR) * .2 + .35 * hands + .35 * feet; val *= 1 - .05 * I(S.NOSE)
+    val *= 1 + .16 * (fbm(P, 14, 4, seed) - .5) + .09 * (fbm(P, 90, 3, seed + 5) - .5); red += .75 * (fbm(P, 16, 4, seed + 9) - .5) + .35 * (fbm(P, 130, 2, seed + 12) - .5) + S.ruddy(P, J, w) + I(S.CHEEK) * .14 + I(S.NOSE) * .28 + I(S.EAR) * .2 + .28 * hands + .35 * feet; val *= 1 - .05 * I(S.NOSE)
     for j, r, k in [('shinL', .075, .45), ('shinR', .075, .45), ('farmL', .055, .5), ('farmR', .055, .5), ('toeL', .05, .25), ('toeR', .05, .25)]:
         c = J[j] + ([0, 0, .05] if 'shin' in j else [0, 0, -.03] if 'farm' in j else [0, 0, 0]); g = np.exp(-((P - c) ** 2).sum(1) / r ** 2); red += k * g; val *= 1 - .15 * g
-    cav = I(ao); val *= 1 - .10 * (1 - np.clip(cav * 1.25, 0, 1)); red += .16 * (1 - np.clip(cav * 1.2, 0, 1))
+    G, V, L, h, M_ = relief(S, P, N, J, b, n, w, body, 31)
+    cav = I(ao) * (1 - .22 * G); val *= 1 - .10 * (1 - np.clip(cav * 1.25, 0, 1)); red += .16 * (1 - np.clip(cav * 1.2, 0, 1))
     q = Q; e = np.concatenate([q[:, [i, (i + 1) % 4]] for i in range(4)]); e = np.concatenate([e, e[:, ::-1]]); cnt = np.bincount(e[:, 0], minlength=NB); sv = b.copy()
     for _ in range(14): acc = np.zeros_like(sv); np.add.at(acc, e[:, 0], sv[e[:, 1]]); sv = .5 * sv + .5 * acc / cnt[:, None]
     ridge = I(np.clip(((b - sv) * n).sum(1) / .0032, -1, 1)) * body * (1 - S.hands_feet(P))
@@ -236,11 +237,11 @@ def layers():
         o = np.array(M['anchors']['hand' + s][1:]); o /= np.linalg.norm(o)
         for fi in range(1, 6): j3, j2 = J[f'f{fi}3{s}'], J[f'f{fi}2{s}']; ax = (j3 - j2) / np.linalg.norm(j3 - j2); c = j3 + ax * .016 - o * (.0065 if fi > 1 else .007); d = P - c; nail = np.maximum(nail, sm(.0062, .005, np.linalg.norm(np.cross(d, ax), axis=1)) * sm(.0085, .007, np.abs(d @ ax)) * (N @ o < -.25))
     cavity = I(S.inner_mouth(v, b)); cav = cav * (1 - cavity); ey = J['eyeL'][1]
-    oil = np.clip(.40 + .42 * I(S.NOSE) + .36 * head * sm(ey + .02, ey + .05, P[:, 1]) + .10 * I(S.CHEEK) + .20 * w('deltL', 'deltR') + .10 * w('upper') - .25 * palms + .35 * lip + .16 * (fbm(P, 40, 3, 70) - .5), 0, 1)
+    oil = np.clip(.40 + .42 * I(S.NOSE) + .36 * head * sm(ey + .02, ey + .05, P[:, 1]) + .10 * I(S.CHEEK) + .20 * w('deltL', 'deltR') + .10 * w('upper') - .25 * palms + .35 * lip + S.sheen(P), 0, 1)
     chest = np.exp(-(((P - np.array([0, J['uarmL'][1] - .09, J['upper'][2] + .16])) / [.10, .09, .09]) ** 2).sum(1)); low = np.exp(-(((P - np.array([0, J['spine2'][1] - .02, J['spine2'][2] + .16])) / [.022, .10, .06]) ** 2).sum(1)); legs = w('shinL', 'shinR') * .8 + w('thighL', 'thighR') * .35 + w('farmTL', 'farmTR', 'farmL', 'farmR') * .5; fur = np.clip((.35 + .65 * sm(.55, .8, noise(P * [1, .35, 1], 1100, 13))) * (chest + low + legs * .4), 0, 1)
     vein = sm(.055, .0, np.abs(fbm(P * [1, .55, 1], 24, 2, 40 + seed) - .5)) * (w('farmL', 'farmR', 'farmTL', 'farmTR') + .6 * w('uarmTL', 'uarmTR') + .5 * feet + .5 * hands)
     # slopes: relief() of skins.py with everything at full strength and the parts kept separate
-    G, V, L, h = relief(S, P, N, J, b, n, w, body, seed); size, sz = S.image, S.SIZE; hi = gaussian_filter(size(h), 9) * .80 - .0012 * gaussian_filter(size(G), 3.6); extra = .00055 * gaussian_filter(size(V), 1.6) - .00042 * 2 * gaussian_filter(size(L), 1.5); grooves = gaussian_filter(size(G), 2.)
+    size, sz = S.image, S.SIZE; hi = gaussian_filter(size(h), 9) * .60 + gaussian_filter(size(M_), 3.4) * .85; extra = .00075 * gaussian_filter(size(V), 1.6) - .00042 * 2 * gaussian_filter(size(L), 1.5); grooves = gaussian_filter(size(G), 2.)
     A3 = b[S.TRI]; ar3 = np.linalg.norm(np.cross(A3[:, 1] - A3[:, 0], A3[:, 2] - A3[:, 0]), axis=1); U3 = S.UV[S.TUV]; d1, d2 = U3[:, 1] - U3[:, 0], U3[:, 2] - U3[:, 0]; arU = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]); per = np.sqrt(np.maximum(arU, 1e-12) / np.maximum(ar3, 1e-12)); vs = np.zeros(NB); vc = np.zeros(NB); np.add.at(vs, S.TRI.ravel(), np.repeat(per, 3)); np.add.at(vc, S.TRI.ravel(), 1); uvm = gaussian_filter(size(I(vs / np.maximum(vc, 1))), 4)
     m = np.zeros((sz, sz), np.float32); m[S.YS, S.XS] = 1; m = np.clip(gaussian_filter(m, 3) * 2 - 1, 0, 1)
     def slope(x, b_): gx = (np.roll(x, -1, 1) - np.roll(x, 1, 1)) * .5 * sz * uvm; gy = (np.roll(x, -1, 0) - np.roll(x, 1, 0)) * .5 * sz * uvm; return np.stack([np.clip(-gx * m * .8, -.5, .5) + .5, np.clip(-gy * m * .8, -.5, .5) + .5, np.clip(b_, 0, 1)], -1)
@@ -262,7 +263,7 @@ def masks():
 def relief(S, P, N, J, b, n, w, body, seed):
     """The drawing part of relief() in skins.py, for a lean man of any age: grooves between muscles, veins, lines in the face, and the mesh's own ridges."""
     src = open(S.__file__).read(); a = src.index('    lean = np.clip(1.25'); z = src.index("    G = np.clip(G, 0, 1.4) * lean * body"); import textwrap
-    env = dict(vars(S), P=P, N=N, J=J, b=b, n=n, w=w, body=body, sid='x', ph=dict(fat=.114, muscle=.9)); S.AGE['x'] = 40; exec(textwrap.dedent(src[a:z]).replace("sum(map(ord, sid)) % 97", str(seed)), env); return np.clip(env['G'], 0, 1.4) * env['lean'] * body, env['V'], env['F'], env['h']
+    env = dict(vars(S), P=P, N=N, J=J, b=b, n=n, w=w, body=body, sid='x', ph=dict(fat=.114, muscle=.9)); S.AGE['x'] = 40; exec(textwrap.dedent(src[a:z]).replace("sum(map(ord, sid)) % 97", str(seed)), env); return np.clip(env['G'], 0, 1.4) * env['lean'] * body, env['V'], env['F'], env['h'], env['M']
 
 # ------------------------------------------------------------------ tattoos
 def ink():

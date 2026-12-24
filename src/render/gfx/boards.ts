@@ -42,6 +42,6 @@ void main(){
   else if (vK < 2.5) { c = texture2D(uSheet, vec2(vU.x, mix(.1875, .75, vU.y))).rgb; vec2 q = (vU - vec2(.27, .07)) / vec2(.46, .21); if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) c = clock(q) + .012; }
   else if (vK < 3.5) c = clock(vU) * vec3(1., .75, .25) + .01;
   else if (vK < 4.5) c = vT;
-  else { float n = floor(uT * 9.); c = vec3(60., 63., 70.) * step(1. - .006 - uFlash * 14., fract(sin(vT.x * 91.7 + n * 12.9898) * 43758.5453)); if (c.r < 1.) discard; }
+  else { float n = floor(uT * 9.), e = length((vU - .5) * vec2(1.4, 1.)); c = vec3(16., 17., 19.) * step(1. - .006 - uFlash * 14., fract(sin(vT.x * 91.7 + n * 12.9898) * 43758.5453)) * exp(-6. * fract(uT * 9.) - e * e * 16.); if (c.r < .05) discard; }
   gl_FragColor = vec4(c * (vK < 3.5 ? uGain : 1.), 1.);
 }`;

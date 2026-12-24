@@ -98,7 +98,7 @@ export class Shade {
     // Moves in whole texels, or the edges would crawl while the men walk.
     const T = SHADE_SPAN / 320; this.centre.set(Math.round(x / T) * T, Math.round(z / T) * T); let n = 0; const S = this.seg, D = this.dim, put = (ax: number, az: number, bx: number, bz: number, reach: number, core: number, touch: number, lamp: number): void => { const o = n++ * 4; S[o] = ax; S[o + 1] = az; S[o + 2] = bx; S[o + 3] = bz; D[o] = reach; D[o + 1] = core; D[o + 2] = touch; D[o + 3] = lamp; };
     let bodies = 0; for (const c of sets) for (const q of c.all) {
-      if (bodies >= MOST) break; bodies++; const low = Math.max(0, Math.min(q.a[1], q.b[1]) - q.r), mid = (q.a[1] + q.b[1]) / 2; if (low < 0.5) put(q.a[0], q.a[2], q.b[0], q.b[2], q.r * 1.25 + 0.05 + low * 0.7, 0.1, 0.62 * Math.exp(-low * 6.5) + 0.12 * Math.exp(-low * 2), 0);
+      if (bodies >= MOST) break; bodies++; const low = Math.max(0, Math.min(q.a[1], q.b[1]) - q.r), mid = (q.a[1] + q.b[1]) / 2; if (low < 0.5) put(q.a[0], q.a[2], q.b[0], q.b[2], q.r * 1.25 + 0.05 + low * 0.7, 0.1, 0.80 * Math.exp(-low * 8) + 0.14 * Math.exp(-low * 2), 0);
       if (this.lamps && mid < 2) for (const [u, v] of LAMPS) put(q.a[0] + q.a[1] * u, q.a[2] + q.a[1] * v, q.b[0] + q.b[1] * u, q.b[2] + q.b[1] * v, q.r * 1.1 + 0.03 + mid * 0.16, 0.25, 0, 0.17 * (1 - mid * 0.25));
     }
     for (const a of ['seg', 'dim']) (this.geo.attributes[a] as THREE.BufferAttribute).needsUpdate = true; this.geo.instanceCount = n;
