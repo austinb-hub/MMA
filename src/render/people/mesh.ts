@@ -32,7 +32,7 @@ import { SKIN_MARKS } from './skin';
 /** Somebody ready to be drawn. Belongs to one FighterMesh, which gives everything back when it goes. */
 export interface PersonAssets {
   id: string; rig: Rig; /** points of the skin */ points: number; person: Person; fit: Fitted; /** our cloth on him */ kit: THREE.BufferGeometry | null; /** bones and weights of our own skin, as our cloth has them */ ours: { bi: ArrayLike<number>; bw: ArrayLike<number> }; kitMap: THREE.Texture | null; /** waist, hem, fork, metres */ shorts: [number, number, number];
-  spec?: CustomSpec; /** ink and healed skin, painted by ink.ts */ marks?: { head: THREE.Texture | null; body: THREE.Texture | null }; who?: Crew; team?: number; release?(): void;
+  spec?: CustomSpec; /** ink and healed skin, painted by ink.ts */ marks?: { head: THREE.Texture | null; body: THREE.Texture | null; /** our anatomy on his sheet (relief.ts), shared */ relief: THREE.Texture | null }; who?: Crew; team?: number; release?(): void;
 }
 export interface Look { sweat: number; flush: number; /** ticks since the last blow, with the part of a tick this picture is at */ since?: number }
 /** A lid closes late: puffy at half the swelling, a slit near the end, shut only at the worst. */
@@ -55,6 +55,7 @@ const packed = (at: ArrayLike<number>, part: ArrayLike<number>, n: number): Floa
 const attr = (a: ArrayLike<number> & ArrayBufferView, n: number, norm = false): THREE.BufferAttribute => new THREE.BufferAttribute(a as unknown as Float32Array, n, norm);
 const ease = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/** No relief. */ const LEVEL = new THREE.DataTexture(new Uint8Array([128, 128, 0, 255]), 1, 1); LEVEL.needsUpdate = true;
 /** Unmarked skin. */ const NOTHING = new THREE.DataTexture(new Uint8Array(4), 1, 1); NOTHING.needsUpdate = true;
 export class FighterMesh {
   readonly group = new THREE.Group(); readonly bones: BoneTexture; readonly dents: DentTexture; readonly paint: SkinPaint | null = null; private readonly swells: Swell[] = [];
@@ -98,13 +99,15 @@ export class FighterMesh {
         if (skin || face) { const w = new Swell(g, rig); this.swells.push(w); g.setAttribute('aSwell', w.attr); } geos.set(old, g); this.owned.push(g); if (skin) (his === p.head ? heads : rest).push(g); if (his === p.head) faceGeo = g;
       }
       const dmg = { value: null as THREE.Texture | null }, blink = (his.morphTargetDictionary ? old.morphAttributes.position?.findIndex((x) => x.name === 'blink') : -1) ?? -1, x: Extra = skin && this.def ? SKIN_MARKS : name === 'gloves' ? GLOVE_BLOOD : name === 'teeth' ? GUARD_BLOOD : {}; if (skin) skins.push({ u: dmg, face });
-      const m = adopt(hm, { ...this.u, uBlink: { value: blink }, uDmg: dmg, ...(skin && { uInk: { value: (face ? marks?.head : marks?.body) ?? NOTHING } }) }, x), o = this.add(g, m, his.castShadow, his.castShadow ? this.depth(false) : undefined); o.name = name; if (his.morphTargetInfluences) o.morphTargetInfluences = his.morphTargetInfluences; if (skin || name === 'cloth') this.bodies.push(o); if (name === 'lashes') o.renderOrder = 2;
+      const m = adopt(hm, { ...this.u, uBlink: { value: blink }, uDmg: dmg, ...(skin && { uInk: { value: (face ? marks?.head : marks?.body) ?? NOTHING }, uRelief: { value: (face ? null : marks?.relief) ?? LEVEL }, uCut: { value: this.cutOf() } }) }, x), o = this.add(g, m, his.castShadow, his.castShadow ? this.depth(false) : undefined); o.name = name; if (his.morphTargetInfluences) o.morphTargetInfluences = his.morphTargetInfluences; if (skin || name === 'cloth') this.bodies.push(o); if (name === 'lashes') o.renderOrder = 2;
     });
     // hair: ribbons that hang on his head
     p.group.traverse((o) => { const h = o as THREE.Mesh, g = h.geometry as THREE.InstancedBufferGeometry; if (!h.isMesh || (h as THREE.SkinnedMesh).isSkinnedMesh || !g.isInstancedBufferGeometry) return; const hm = h.material as THREE.ShaderMaterial, m = this.add(g, adopt(hm, this.u), false); m.name = 'strands'; m.renderOrder = 1; this.hairs.push({ geo: g, rows: g.instanceCount, wide: hm.uniforms.fuller, full: hm.uniforms.fuller.value as number }); m.onBeforeRender = (_r, _s, cam): void => { const q = this.pose?.P[rig.id.head]; if (q && cam instanceof THREE.PerspectiveCamera) this.lens(Math.hypot(cam.position.x - q[0], cam.position.y - q[1], cam.position.z - q[2]), cam.fov); }; });
     if (this.a.kit && this.a.kitMap) this.add(this.a.kit, kitMaterial(this.a.kitMap, this.u), true, this.depth(true)).name = 'kit';
     if (this.def && !isLite() && faceGeo) { const paint = new SkinPaint(faceGeo, rest, rig, corner * 5 + this.def.id.length + this.def.id.charCodeAt(0), layers >= 16 ? 1 : layers >= 10 ? 0.75 : 0.5); (this as { paint: SkinPaint | null }).paint = paint; for (const s of skins) s.u.value = (s.face ? paint.face : paint.body).texture; const first = this.group.children[0]; first.onBeforeRender = (gl): void => paint.draw(gl); }
   }
+  /** How far his muscles stand out under the skin: lean and trained for it, or smooth. */
+  private cutOf(): number { const s = this.a.spec; if (!s) return 0.25; const fat = Math.max(0, s.fat * 1.8 - 6) / 100; return Math.max(0.12, Math.min(1.35, (1.25 - 2.2 * fat) * (0.55 + (0.9 * s.cut) / 100))); }
   // ------------------------------------------------------------------ the package's own bones, turned like ours
   private puppet(): void {
     const p = this.a.person, id = this.a.rig.id; p.group.updateMatrixWorld(true); const list = Object.keys(p.bones), at = new Map(list.map((n, i) => [p.bones[n], i]));

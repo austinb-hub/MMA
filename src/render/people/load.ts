@@ -20,7 +20,7 @@ import type { PersonAssets } from './mesh';
 
 export const PEOPLE = `${import.meta.env.BASE_URL}people/`;
 /** What everybody is made with. */
-export interface Studio { kit: Kit; fitter: Fitter; rack: Rack; ink: THREE.Texture }
+export interface Studio { kit: Kit; fitter: Fitter; rack: Rack; ink: THREE.Texture; /** our baked anatomy */ relief: THREE.Texture }
 /** The package's own loader, over our line: counted for the loading bar and tried again when it breaks off (gfx/download.ts). What it asks for afterwards comes out of the browser's cache. */
 async function openKit(): Promise<Kit> {
   const get = (f: string): Promise<Uint8Array> => fetchAsset(PEOPLE + f, 'people/' + f); await Promise.all(['people.json', 'shaders.json', 'pictures.json'].map(get)); const k = await Kit.load(PEOPLE), g = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), picture = k.picture.bind(k), cut = k.cut.bind(k);
@@ -32,9 +32,9 @@ let open: Promise<Studio> | null = null;
 export function loadStudio(): Promise<Studio> {
   if (open) return open;
   const p = (open = (async () => {
-    const [kit, raw, shared, points, parts, cloth, ink] = await Promise.all([openKit(), json<Skin['raw']>('bodies/bodies.json'), bin('bodies/shared.bin'), bin('bodies/skin.bin'), json<{ kit: { parts: Record<string, Part> } }>('creator/creator.json'), bin('creator/kit.hkz').then((b) => gunzip(new Uint8Array(b))), texture('creator/ink.webp', false)]);
+    const [kit, raw, shared, points, parts, cloth, ink, relief] = await Promise.all([openKit(), json<Skin['raw']>('bodies/bodies.json'), bin('bodies/shared.bin'), bin('bodies/skin.bin'), json<{ kit: { parts: Record<string, Part> } }>('creator/creator.json'), bin('creator/kit.hkz').then((b) => gunzip(new Uint8Array(b))), texture('creator/ink.webp', false), texture('creator/skin_n.webp', false)]);
     let o = 0; const cut = (n: number): ArrayBuffer => shared.slice(o, (o += n)), S: Skin = { raw, index: new Uint16Array(cut(raw.tris * 6)), of: new Uint16Array(cut(raw.verts * 2)), uv: new Uint16Array(cut(raw.verts * 4)), bi: new Uint8Array(cut(raw.verts * 4)), bw: new Uint8Array(cut(raw.verts * 4)) }, base = new BaseSkin(new Uint16Array(points), S);
-    ink.minFilter = THREE.LinearFilter; ink.generateMipmaps = false; return { kit, fitter: new Fitter(base), rack: new Rack(parts.kit.parts, cloth, base), ink };
+    for (const t of [ink, relief]) { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; } return { kit, fitter: new Fitter(base), rack: new Rack(parts.kit.parts, cloth, base), ink, relief };
   })()); p.catch(() => { if (open === p) open = null; }); return p;
 }
 /** A fighter from his settings. Every call builds one: he belongs to whoever asked and is given back with him. */

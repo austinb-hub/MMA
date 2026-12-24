@@ -5,8 +5,9 @@
 import type { Extra } from './shade';
 export const FLUSH_PARS = /* glsl */`uniform float uFlush; uniform vec3 uTone;`;
 export const SKIN_MARKS: Extra = {
-  pars: /* glsl */`${FLUSH_PARS} uniform sampler2D uDmg, uInk; uniform vec3 uInkC; float dmgH(vec4 d){ return smoothstep(.15, .9, d.b) * .45 - smoothstep(.72, .95, d.g) * .6; }`,
+  pars: /* glsl */`${FLUSH_PARS} uniform sampler2D uDmg, uInk, uRelief; uniform float uCut; uniform vec3 uInkC; float dmgH(vec4 d){ return smoothstep(.15, .9, d.b) * .45 - smoothstep(.72, .95, d.g) * .6; }`,
   surface: /* glsl */`{
+    if (!head) { vec3 rl = texture2D(uRelief, UV).xyz; vec2 k = (rl.xy - .502) * uCut * (1.35 + 1.1 * vTense) * (1. - finger.w); vec3 lean = normalize(TANGENT) * k.x + normalize(BINORMAL) * k.y; facing = normalize(facing + lean); slickN = normalize(slickN + lean); float deep = rl.z * uCut; ALBEDO *= 1. - vec3(.05, .075, .085) * deep; occ *= 1. - .30 * deep; aoT = mix(vec3(occ), vec3(1.), vec3(.26, .11, .09) * occ); }
     vec3 mk = texture2D(uInk, UV).rgb; ALBEDO = mix(ALBEDO, uInkC * uInkC * .5 + ALBEDO * .16, mk.r); ALBEDO = mix(ALBEDO, ALBEDO * vec3(1.10, .92, .90) + vec3(.035, .026, .026), .72 * mk.g); ALBEDO *= 1. - .22 * mk.b * (1. - mk.g); // healed skin is paler, with a dark edge
     ALBEDO *= mix(vec3(1.), vec3(1.02, .83, .80), uFlush * (.45 + .6 * oil.x) * (1. - cover_)); // blood comes to the surface with work
     vec4 dm = texture2D(uDmg, UV); float bruise_ = min(dm.g, .7) / .7, open_ = smoothstep(.76, .92, dm.g), gore = smoothstep(.12, .75, dm.b); vec2 dn = vec2(0.);

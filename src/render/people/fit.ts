@@ -25,7 +25,7 @@ export function four(sum: Map<number, number>, bi: Uint8Array, bw: Uint8Array, i
 /** Whose skin is his skin (and not what he wears, or a second layer of it). */
 const BARE = /^skin/;
 /** One mesh of his, standing in his resting pose at his own size. */
-export interface Layer { mesh: THREE.SkinnedMesh; name: string; pos: Float32Array; nor: Float32Array; /** the three points round each corner, and how much of the first two */ at: Uint16Array; part: Float32Array }
+export interface Layer { mesh: THREE.SkinnedMesh; name: string; pos: Float32Array; nor: Float32Array; /** the three points round each corner, their shares, and the triangle of ours they are the corners of */ at: Uint16Array; part: Float32Array; tri: Uint32Array }
 export interface Fitted { rig: Rig; body: RawBody; /** our points on his skin */ pos: Float32Array; nor: Float32Array; layers: Layer[]; /** from the pose his files stand in to his own size: what every bone does to it */ carry: Record<string, THREE.Matrix4>; kg: number }
 
 /** Finds the nearest place on a set of triangles. */
@@ -58,7 +58,7 @@ class Near {
 }
 
 /** How our skin lies on one of his models. Worked out once for a model. */
-interface Lay { /** corners of his skin (all bare meshes in a row) each point lies between, or -1 */ on: Int32Array; share: Float32Array; /** for the points under his clothes: neighbours to go by */ blind: number[]; /** bones and weights of our points on this model */ bi: Uint8Array; bw: Uint8Array; layers: { at: Uint16Array; part: Float32Array }[]; /** our points about as he stands */ rough: Float32Array }
+interface Lay { /** corners of his skin (all bare meshes in a row) each point lies between, or -1 */ on: Int32Array; share: Float32Array; /** for the points under his clothes: neighbours to go by */ blind: number[]; /** bones and weights of our points on this model */ bi: Uint8Array; bw: Uint8Array; layers: Pick<Layer, 'at' | 'part' | 'tri'>[]; /** our points about as he stands */ rough: Float32Array }
 export class Fitter {
   private readonly tri: Uint32Array; private readonly next: number[][]; private readonly lays = new Map<string, Lay>(); readonly weld: { tri: Uint32Array; bi: Uint8Array; bw: Uint8Array };
   constructor(readonly base: BaseSkin) { this.weld = weldSkin(base.S); this.tri = this.weld.tri; const n = base.np, S = Array.from({ length: n }, () => new Set<number>()); for (let t = 0; t < this.tri.length; t += 3) for (let k = 0; k < 3; k++) { S[this.tri[t + k]].add(this.tri[t + (k + 1) % 3]); S[this.tri[t + k]].add(this.tri[t + (k + 2) % 3]); } this.next = S.map((x) => [...x]); }
@@ -87,12 +87,17 @@ export class Fitter {
   /** Everything the game wants to know about somebody the package has built. */
   fit(p: Person): Fitted {
     p.group.updateMatrixWorld(true); const S = this.base, NJ = S.S.raw.bones.length, carry: Record<string, THREE.Matrix4> = {}; for (const n in p.bones) carry[n] = p.bones[n].matrixWorld.clone().multiply(p.rest[n].clone().invert());
-    const pts = this.pointsOf(p), all = this.meshes(p).map((mesh): Omit<Layer, 'at' | 'part'> => ({ mesh, name: (mesh.material as THREE.Material).name, pos: this.stand(mesh), nor: mesh.geometry.attributes.normal.array as Float32Array })), layers = all.filter((l) => l.name !== 'mane');
+    const pts = this.pointsOf(p), all = this.meshes(p).map((mesh): Omit<Layer, 'at' | 'part' | 'tri'> => ({ mesh, name: (mesh.material as THREE.Material).name, pos: this.stand(mesh), nor: mesh.geometry.attributes.normal.array as Float32Array })), layers = all.filter((l) => l.name !== 'mane');
     { const e = layers.find((l) => l.name === 'eyes'); let r = 0.012; if (e) { let a = 9, b = -9; for (let i = 0; i < e.pos.length; i += 3) if (e.pos[i] > 0) { a = Math.min(a, e.pos[i]); b = Math.max(b, e.pos[i]); } r = (b - a) / 2; } pts[(NJ + 6) * 3] = pts[(NJ + 6) * 3 + 1] = r; }
     const skins = layers.filter((l) => BARE.test(l.name)), key = this.keyOf(p); let lay = this.lays.get(key); if (!lay) this.lays.set(key, (lay = this.lay(layers, skins, pts)));
     // our points on his skin; under his clothes they keep the shape of ours and go with the skin round them
     const pos = this.over(lay, skins, pts), nor = S.normals(pos), body = S.read(pos, pts, nor), rig = new Rig(S.S.raw, body); rig.skin = () => ({ pos, tri: this.tri, bi: lay!.bi, bw: lay!.bw });
     return { rig, body, pos, nor, carry, kg: S.kilos(pos), layers: all.map((l) => { const twin = l.name === 'mane' ? layers.findIndex((x) => x.mesh.geometry === l.mesh.geometry) : layers.indexOf(l); return { ...l, ...lay!.layers[twin] }; }) };
+  }
+  /** Where one of our points lies on the bare skin of his body: mesh, the three corners round it and their shares. Null under his clothes and on his head. */
+  sheet(p: Person): (i: number) => { mesh: THREE.SkinnedMesh; corners: [number, number, number]; share: [number, number, number] } | null {
+    const skins = this.meshes(p).filter((m) => BARE.test((m.material as THREE.Material).name)), lay = this.lays.get(this.keyOf(p)); let o = 0; const from = skins.map((m) => { const at = o; o += m.geometry.attributes.position.count; return at; });
+    return (i) => { const v = lay ? lay.on[i * 3] : -1; if (v < 0) return null; let m = from.length - 1; while (from[m] > v) m--; if (skins[m] === p.head) return null; const f = from[m], S = lay!.share; return { mesh: skins[m], corners: [v - f, lay!.on[i * 3 + 1] - f, lay!.on[i * 3 + 2] - f], share: [S[i * 3], S[i * 3 + 1], S[i * 3 + 2]] }; };
   }
   private row(l: readonly { pos: Float32Array }[]): Float32Array { const o = new Float32Array(l.reduce((s, x) => s + x.pos.length, 0)); let k = 0; for (const x of l) { o.set(x.pos, k); k += x.pos.length; } return o; }
   /** Our skin about as he stands: every point goes with its bones. */
@@ -101,7 +106,7 @@ export class Fitter {
     const r = this.rough(pts), d = new Float32Array(pos.length); for (let i = 0; i < pos.length; i++) d[i] = lay.on[i - (i % 3)] < 0 ? 0 : pos[i] - r[i];
     for (let n = 0; n < 60; n++) for (const i of lay.blind) for (let c = 0; c < 3; c++) { let s = 0; for (const q of this.next[i]) s += d[q * 3 + c]; d[i * 3 + c] = s / this.next[i].length; } for (const i of lay.blind) for (let c = 0; c < 3; c++) pos[i * 3 + c] = r[i * 3 + c] + d[i * 3 + c];
   }
-  private lay(layers: readonly Omit<Layer, 'at' | 'part'>[], skins: readonly Omit<Layer, 'at' | 'part'>[], pts: Float32Array): Lay {
+  private lay(layers: readonly Omit<Layer, 'at' | 'part' | 'tri'>[], skins: readonly Omit<Layer, 'at' | 'part' | 'tri'>[], pts: Float32Array): Lay {
     const S = this.base, n = S.np, rough = this.rough(pts), nor = S.normals(rough), his = this.row(skins), tri: number[] = []; let o = 0; for (const l of skins) { const I = l.mesh.geometry.index!.array; for (let i = 0; i < I.length; i++) tri.push(I[i] + o); o += l.pos.length / 3; }
     // where his skin is cut off under gloves and shorts; what is nearest to such an edge has nothing of his under it
     const rim = new Uint8Array(his.length / 3); { const at = new Map<string, number>(), id = Int32Array.from({ length: rim.length }, (_, i) => { const k = `${Math.round(his[i * 3] * 5e3)},${Math.round(his[i * 3 + 1] * 5e3)},${Math.round(his[i * 3 + 2] * 5e3)}`; let v = at.get(k); if (v === undefined) at.set(k, (v = i)); return v; }), edge = new Map<number, number>(); for (let t = 0; t < tri.length; t += 3) for (let c = 0; c < 3; c++) { const a = id[tri[t + c]], b = id[tri[t + (c + 1) % 3]]; if (a === b) continue; const k = Math.min(a, b) * 1e6 + Math.max(a, b); edge.set(k, (edge.get(k) ?? 0) + 1); } const open = new Set<number>(); for (const [k, c] of edge) if (c === 1) { open.add(Math.floor(k / 1e6)); open.add(k % 1e6); } for (let i = 0; i < rim.length; i++) if (open.has(id[i])) rim[i] = 1; }
@@ -117,7 +122,7 @@ export class Fitter {
     // our points bend as his skin does there: each takes the weights of the corner it lies nearest to
     { const from: [(i: number, y: number, o: Map<number, number>) => void, number][] = [], sum = new Map<number, number>(); let o = 0; for (const l of skins) { from.push([ourWeights(l.mesh, pts, S.id), o]); o += l.pos.length / 3; } for (let i = 0; i < n; i++) { if (on[i * 3] < 0) continue; let q = 0; for (let c = 1; c < 3; c++) if (share[i * 3 + c] > share[i * 3 + q]) q = c; const v = on[i * 3 + q]; let m = from.length - 1; while (from[m][1] > v) m--; from[m][0](v - from[m][1], his[v * 3 + 1], sum); four(sum, lay.bi, lay.bw, i); } }
     // and the other way round: which of our points each corner of his meshes goes with
-    const M = new Near(pos, this.tri), wide = new Near(pos, this.tri, 0.05); for (const l of layers) { const V = l.pos.length / 3, at = new Uint16Array(V * 3), part = new Float32Array(V * 3); for (let i = 0; i < V; i++) { const x = l.pos[i * 3], y = l.pos[i * 3 + 1], z = l.pos[i * 3 + 2], a = l.nor[i * 3], b = l.nor[i * 3 + 1], c = l.nor[i * 3 + 2]; const near = M.find(x, y, z, a, b, c, 0.022, 0.1) ? M : wide.find(x, y, z, a, b, c, 0.14, -2) ? wide : null; if (!near) throw new Error(`${l.name}: a corner lies nowhere near him`); const h = near.hit; for (let q = 0; q < 3; q++) at[i * 3 + q] = this.tri[h.t + q]; part[i * 3] = h.a; part[i * 3 + 1] = h.b; part[i * 3 + 2] = h.c; } lay.layers.push({ at, part }); }
+    const M = new Near(pos, this.tri), wide = new Near(pos, this.tri, 0.05); for (const l of layers) { const V = l.pos.length / 3, at = new Uint16Array(V * 3), part = new Float32Array(V * 3), from = new Uint32Array(V); for (let i = 0; i < V; i++) { const x = l.pos[i * 3], y = l.pos[i * 3 + 1], z = l.pos[i * 3 + 2], a = l.nor[i * 3], b = l.nor[i * 3 + 1], c = l.nor[i * 3 + 2]; const near = M.find(x, y, z, a, b, c, 0.022, 0.1) ? M : wide.find(x, y, z, a, b, c, 0.14, -2) ? wide : null; if (!near) throw new Error(`${l.name}: a corner lies nowhere near him`); const h = near.hit; from[i] = h.t; for (let q = 0; q < 3; q++) at[i * 3 + q] = this.tri[h.t + q]; part[i * 3] = h.a; part[i * 3 + 1] = h.b; part[i * 3 + 2] = h.c; } lay.layers.push({ at, part, tri: from }); }
     return lay;
   }
 }

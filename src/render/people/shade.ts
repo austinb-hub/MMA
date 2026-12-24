@@ -76,8 +76,8 @@ const SURFACE: Record<Kind, string> = {
   cloth: 'rough = .82;', eyes: 'rough = .07; facing = normalize(NORMAL); EMISSION *= .30;', gloves: 'ALBEDO *= .55; rough = mix(.72, .42, clamp(shine.y, 0., 1.)); specK = .5 + .7 * shine.x;', latex: 'rough = .36;', lashes: 'rough = .9; specK = 0.;', teeth: 'rough = .30; specK = apartK;', hair: 'rough = .62;', strands: 'rough = .6;',
 };
 /** What he put into his colours so that they came out right under his own lamps is taken back: light is ours. */
-const PIGMENT = 'vec3 skin_ink(vec3 c) { float l = dot(c, vec3(.35, .5, .15)); return c * mix(1.06, .60, smoothstep(.12, .60, l)); }'; // real pale skin throws back about half the light, not three quarters
-const HAIRTONE = 'vec3 hair_ink(vec3 hair) { return hair * 1.05 + 0.005; }';
+const PIGMENT = 'vec3 skin_ink(vec3 c) { float l = dot(c, vec3(.35, .5, .15)); return mix(vec3(l), c, 1.16) * vec3(1., .985, .95) * mix(1.04, .52, smoothstep(.10, .60, l)); }'; // real pale skin throws back about half the light, not three quarters
+const HAIRTONE = 'vec3 hair_ink(vec3 hair) { return hair * mix(1.0, .74, smoothstep(.05, .35, dot(hair, vec3(.33)))) + 0.004; }';
 
 export interface Extra { /** text put before main, and lines run after the surface is known */ pars?: string; surface?: string }
 export function fragmentOf(src: string, kind: Kind, x: Extra = {}): string {
@@ -86,7 +86,7 @@ export function fragmentOf(src: string, kind: Kind, x: Extra = {}): string {
   if (s.includes('vec3 skin_ink(')) s = cutOut(s, 'vec3 skin_ink(')[0]; if (s.includes('vec3 hair_ink(')) s = cutOut(s, 'vec3 hair_ink(')[0];
   if (kind === 'skin') {
     s = must(s, '* mix(vec3(0.42, 0.24, 0.26), vec3(1.0), smoothstep(0.16, 0.50, nt.z))', '* 1.0', 'shade in the folds of the skin'); // it is shade, not pigment
-    s = must(s, 'slick = normalize(facing +', 'cover_ = cover; occ = mix(.30, 1., smoothstep(.12, .62, nt.z)); { vec2 rl = (nt.xy * 2. - 1.) * (head ? .55 : 1.25 * definition) * (1. - lining) * (1. - ear.r); facing = normalize(facing + normalize(TANGENT) * rl.x + normalize(BINORMAL) * rl.y); }\n\tslick = normalize(facing +', 'relief of the skin');
+    s = must(s, 'slick = normalize(facing +', 'cover_ = cover; occ = mix(.30, 1., smoothstep(.12, .62, nt.z)); if (!head) occ *= 1. - .35 * COLOR.g * defined_ * (1. - finger.w); { vec2 rl = (nt.xy * 2. - 1.) * (head ? .55 : 1.25 * definition) * (1. - lining) * (1. - ear.r); facing = normalize(facing + normalize(TANGENT) * rl.x + normalize(BINORMAL) * rl.y); }\n\tslick = normalize(facing +', 'relief of the skin');
     s = must(s, 'facing = normalize(mix(VIEW, facing, COLOR.a));', 'occ *= COLOR.a;', 'inside of the mouth'); s = must(s, 'uniform float shut;', '#define shut (rp.x > 0. ? uLids.x : uLids.y)', 'lids of the skin'); s = must(s, 'uniform float definition;', 'uniform float definition; varying float vTense;\n#define defined_ (definition * (head ? 1. : .80 + .55 * vTense))', 'how cut he is'); { const a = s.indexOf('void own_fragment()'); s = s.slice(0, a) + s.slice(a).replace(/\bdefinition\b/g, 'defined_'); }
   }
   if (kind === 'skin') s = must(s, 'smoothstep(0.30, 0.42, fair)', 'smoothstep(0.06, 0.24, fair)', 'brows of fair hair');
