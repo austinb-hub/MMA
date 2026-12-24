@@ -290,6 +290,7 @@ export class FighterAnim {
     s.fwdLead = (0.21 + 0.1 * w) * k; s.fwdRear = -(0.235 + 0.11 * w) * k; s.side = (0.125 + 0.06 * w - 0.045 * st.bladed + 0.01 * tired) * k;
     s.toeLead = -(0.1 + 0.3 * st.bladed) + this.id.toeLead; s.toeRear = -(0.75 + 0.35 * st.bladed) - this.id.toeRear;
     s.fwdLead += 0.5 * this.id.long * k; s.fwdRear -= 0.5 * this.id.long * k; s.side = Math.max(0.095 * k, s.side + 0.5 * this.id.wide * k); if (this.idles > 0.02) { perch(this.at, v.tick / 60, this.id); const q = this.idles * (1 - 0.5 * this.heavy) * k; s.fwdLead += (this.at[0] + this.at[2]) * q; s.fwdRear += (this.at[0] - this.at[2]) * q; s.side += this.at[1] * q; } // he never stands on one spot for long: a few centimetres nearer, wider, longer
+    if (this.stunW > 0.05) { const w = this.stunW * k; perch(this.at, v.tick / 34, REEL); s.fwdLead += (this.at[0] + this.at[2]) * w; s.fwdRear += (this.at[0] - this.at[2]) * w; s.side += (0.035 + this.at[1]) * w; } // his feet look for him
     { const sp = Math.hypot(v.vx, v.vz), on = sp > 0.05 ? Math.abs(v.vx * Math.sin(v.yaw) + v.vz * Math.cos(v.yaw)) / sp : 0, q = 1 - 0.24 * this.feet.walk * sat(sp / 1.4) * on; s.fwdLead *= q; s.fwdRear *= q; } // on the move his feet come closer together: a long stance and a long step on top of it are a split
     const r = this.relax; if (r > 0) { s.fwdLead = s.fwdLead * (1 - 0.85 * r) + 0.095 * k * r; s.fwdRear = s.fwdRear * (1 - 0.85 * r) + 0.095 * k * r; /* the balls of the feet, not the heels, are what is meant: standing easy, he stands over the middle of them */ s.side = mix(s.side, 0.115 * k, r); s.toeLead = mix(s.toeLead, 0.12, r); s.toeRear = mix(s.toeRear, -0.12, r); }
   }
@@ -396,7 +397,9 @@ export class FighterAnim {
     if (sprawlW > 0) { const back = 0.34 * sprawlW; g.pelvis[0] -= Math.sin(v.yaw) * back * k; g.pelvis[2] -= Math.cos(v.yaw) * back * k; g.pelvis[1] = mix(g.pelvis[1], 0.43 * k, sprawlW); qeuler(Q1, v.yaw, 1.12, 0); qslerp(g.chestQ, g.chestQ, Q1, sprawlW); qeuler(Q1, v.yaw, 0.82, 0); qslerp(g.pelvisQ, g.pelvisQ, Q1, sprawlW); }
     if (checking) { g.pelvis[1] += 0.02 * checkW; const sf = this.feet.f[rear]; g.pelvis[0] += (sf.x - g.pelvis[0]) * 0.45 * checkW; g.pelvis[2] += (sf.z - g.pelvis[2]) * 0.45 * checkW; }
     if (f.crumpleT > 0 || (a.kind === ActionKind.Stunned && a.dir < 0)) { const w = a.kind === ActionKind.Stunned ? smooth(0, 9, v.t) * (1 - smooth(a.recovery * 0.6, a.recovery, v.t)) : 0; d[HUNCH] += 0.35 * w; g.pelvis[1] -= 0.09 * w * k; qeuler(Q1, v.yaw + E * chYaw, 0.75, 0); qslerp(g.chestQ, g.chestQ, Q1, w); }
-    if (this.stunW > 0.01) { const w = this.stunW, s1 = drift(time * 3.4, 31 + this.roster), s2 = drift(time * 2.3, 57 + this.roster); g.pelvis[1] -= (0.05 + 0.05 * s1) * w * k; g.pelvis[0] += 0.085 * s2 * w * Math.cos(v.yaw); g.pelvis[2] -= 0.085 * s2 * w * Math.sin(v.yaw); vmad(this.shock.knee[s1 > 0 ? lead : rear].v, this.shock.knee[s1 > 0 ? lead : rear].v, vset(A, -Math.cos(v.yaw) * (lead ? -1 : 1), 0, Math.sin(v.yaw) * (lead ? -1 : 1)), 0.35 * w * Math.abs(s1)); d[HUNCH] += 0.1 * w; }
+    if (this.stunW > 0.01) { // hurt: one knee gives and is caught, then the other; hips and shoulders go different ways and the head comes after them
+      const w = this.stunW, s1 = drift(time * 3.4, 31 + this.roster), s2 = drift(time * 2.3, 57 + this.roster), s3 = drift(time * 1.9, 83 + this.roster), cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), gives = smooth(0.15, 0.85, Math.abs(s1)); g.pelvis[1] -= (0.035 + 0.1 * gives) * w * k; g.pelvis[0] += (0.105 * s2 * cy + 0.06 * s3 * sy) * w; g.pelvis[2] += (-0.105 * s2 * sy + 0.06 * s3 * cy) * w; const q = s1 > 0 ? lead : rear; vmad(this.shock.knee[q].v, this.shock.knee[q].v, vset(A, -cy * (lead ? -1 : 1), 0, sy * (lead ? -1 : 1)), 0.5 * w * gives); d[HUNCH] += 0.12 * w;
+      vset(E3, -sy * s2 + 0.8 * cy * s3, 0, -cy * s2 - 0.8 * sy * s3); vmul(E3, E3, 0.13 * w); qexp(Q1, E3); qmul(g.chestQ, Q1, g.chestQ); }
 
     // ---------------------------------------------------------------- blow reactions (closed form of react.t)
     this.keepLegs(held);
@@ -848,6 +851,7 @@ const catchOf = (f: FallState): Catch => { if (f.region === Region.Body) return 
 interface Way { from: BodyPose; via: readonly (readonly [BodyPose, number, number])[]; up: number; foot: readonly [number, number, number] }
 const QUICKLY: Way = { from: DOWN, via: [[SIT, 0, 0.32], [RISE, 0.2, 0.64]], up: 0.5, foot: [0, 0.26, 0.04] }, SLOWLY: Way = { from: DOWN, via: [[SIT, 0, 0.26], [SHIN, 0.17, 0.5], [KNEEL, 0.42, 0.7]], up: 0.6, foot: [0, 0.22, 0.03] }, FROM_SIDE: Way = { from: CURLED, via: [[KNEEL, 0, 0.58]], up: 0.5, foot: [0.2, 0.55, 0.05] };
 /** Where a conscious man stays until he gets up: on his back facing the other one, or curled round his liver. */ const restOf = (f: FallState): BodyPose => (f.region === Region.Body ? CURLED : DOWN);
+/** A hurt man's feet: wide, quick, never where he meant them. */ const REEL = { rest: 0.2, seed: 77, shuffle: 0.1 };
 /** Fastest a standing foot turns on its ball, radians a tick. */ const PIVOT = 0.17;
 const R0_ = v3(), H0_ = v3(), Q1_ = v3(), ZERO = v3(), kK = v3(), kF = v3(), kP = q4(), kC = q4();
 const STAND = [false, false], TRAIL = [false, false], BALL = v3(), ID = q4(), IDLE: Beat = { u: 0, past: -99, q: 0, S: 1, R: 1 };

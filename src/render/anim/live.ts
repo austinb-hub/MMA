@@ -69,7 +69,7 @@ export class Live {
     } else if (b.region === Region.LeftLeg || b.region === Region.RightLeg) { // the support goes from under him and the rest follows late
       const i = b.region === Region.LeftLeg ? M.HL : M.HR, s = b.result === HitResult.Checked ? 0.5 : 1; push(i, 1.9 * s); push(i === M.HL ? M.HR : M.HL, 1.1 * s); push(M.SP, 0.35 * s); push(M.HD, -0.5 * s); V[i][1] -= 0.55 * m * s; this.slack = Math.min(1, Math.max(this.slack, 0.3 * m));
     } else { // on the arms: they are driven into him and he goes with them
-      const i = b.region === Region.LeftArm ? 0 : 1; push(M.WL + i, 5.5); push(M.EL + i, 4.2); push(M.WL + 1 - i, 2.6); push(M.EL + 1 - i, 1.8); push(M.UP, 1.1); push(M.SL, 1.2); push(M.SR, 1.2); push(M.HD, 1.2); push(M.SP, 0.8); push(M.HL, 0.5); push(M.HR, 0.5); spin(-side * 0.8); this.slack = Math.min(1, Math.max(this.slack, 0.25 * m));
+      const i = b.region === Region.LeftArm ? 0 : 1; push(M.WL + i, 5.5); push(M.EL + i, 4.2); push(M.WL + 1 - i, 2.6); push(M.EL + 1 - i, 1.8); push(M.UP, 1.6); push(M.SL, 1.7); push(M.SR, 1.7); push(M.HD, 2.1); push(M.SP, 1.05); push(M.HL, 0.5); push(M.HR, 0.5); spin(-side * 0.8); this.slack = Math.min(1, Math.max(this.slack, 0.25 * m));
     }
   }
   /** What hitting somebody does to the man who hits: the arm is stopped, the shoulder behind it is not. */

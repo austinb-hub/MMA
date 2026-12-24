@@ -16,7 +16,7 @@ export const drift = (t: number, seed: number): number => { const n = Math.floor
  * Where on his patch he stands just now, metres: forward, wider, longer. He stays there for a while, then shifts, and the footwork does it in a step or two
  * when its beat comes. From the clock alone, so it is the same on both screens whatever they saw before.
  */
-export const perch = (o: Vec, time: number, who: Identity): void => { const every = 0.55 + 0.75 * who.rest, n = Math.floor(time / every + 0.35 * pick(Math.floor(time / every), who.seed)), a = who.shuffle; vset(o, a * (2 * pick(n, who.seed + 31) - 1), 0.4 * a * (2 * pick(n, who.seed + 32) - 1), 0.45 * a * (2 * pick(n, who.seed + 33) - 1)); };
+export const perch = (o: Vec, time: number, who: Pick<Identity, 'rest' | 'seed' | 'shuffle'>): void => { const every = 0.55 + 0.75 * who.rest, n = Math.floor(time / every + 0.35 * pick(Math.floor(time / every), who.seed)), a = who.shuffle; vset(o, a * (2 * pick(n, who.seed + 31) - 1), 0.4 * a * (2 * pick(n, who.seed + 32) - 1), 0.45 * a * (2 * pick(n, who.seed + 33) - 1)); };
 
 export enum Habit { JabFeint, Paw, Shoulders, LevelFeint, HipFeint, Wipe, Circle, Loose, HandFight, Dip }
 /** One man's way of standing about. */
