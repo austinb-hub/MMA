@@ -13,7 +13,7 @@ import { chance } from '../../shared/rng';
 import type { MatchConfig } from '../index';
 import { decide, judgeRound, markRound, MARKS, roundWork, totals } from './judges';
 import { isGround, signal, stepReferee } from './referee';
-import { CORNER_Z, MARK_Z, TOUCH_Z, comeOut, getLoose, offStool, placeAt, placeComing, settle, walkBoth } from './staging';
+import { CORNER_Z, HOME_Z, MARK_Z, TOUCH_Z, comeOut, getLoose, offStool, placeAt, placeComing, settle, walkBoth } from './staging';
 import { BREAK, DECISION, GLOVE_OUT, INTRO, RISE, RISE_ON, SKIP_AFTER, STOPPED_TICKS } from './timing';
 import { legGone, recoverBetweenRounds } from '../combat';
 import { letGo, refView, refereeBreak } from '../grapple';
@@ -34,7 +34,7 @@ export function createMatchFields(c: MatchConfig): Omit<MatchState, 'fighters' |
   return {
     tick: 0, rng: c.seed >>> 0, phase: c.intro ? MatchPhase.Intro : MatchPhase.Fighting, phaseT: 0, round: 1, rounds: Math.min(MAX_ROUNDS, Math.max(1, c.rounds)),
     clock: roundTicks, weightClass: c.weightClass,
-    ref: { x: 1.9, z: 0, yaw: -1.5707963267948966, signal: 0, t: 0, vx: 0, vz: 0, goal: 1.5707963267948966 },
+    ref: { x: c.intro ? 3.9 : 1.9, z: 0, yaw: -1.5707963267948966, signal: 0, t: 0, vx: 0, vz: 0, goal: 1.5707963267948966 },
     finish: 0, finishStrike: 0, finishSub: 0, winner: -1,
     scoreA: new Array(JUDGES * MAX_ROUNDS).fill(0), scoreB: new Array(JUDGES * MAX_ROUNDS).fill(0),
     intelligentDefense: 0, readyMask: 0,
@@ -45,7 +45,7 @@ export function createMatchFields(c: MatchConfig): Omit<MatchState, 'fighters' |
 export function openMatch(s: MatchState): void {
   for (let i = 0; i < 2; i++) {
     settle(s.fighters[i], s.rules.intro ? Mode.Walkout : Mode.Standing);
-    placeAt(s.fighters[i], i, s.rules.intro ? CORNER_Z : MARK_Z);
+    placeAt(s.fighters[i], i, s.rules.intro ? HOME_Z : MARK_Z);
   }
   markRound(s);
 }
@@ -249,12 +249,12 @@ function handsOut(s: MatchState, inputs: readonly [InputFrame, InputFrame], may:
 function stepIntro(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit: Emit): void {
   const t = s.phaseT;
   if (t < INTRO.marks && takeReady(s, inputs)) {
-    // A cut, not a run: straight to the two of them coming out.
-    placeComing(s); call(s, RefSignal.Ready, emit);
-    s.phaseT = INTRO.marks; s.readyMask = 0; s.rules.gloves[0] = s.rules.gloves[1] = 0;
+    // From wherever they are to their marks: nobody is put anywhere, so the picture does not have to cut.
+    for (const f of s.fighters) settle(f, Mode.Walkout); call(s, RefSignal.Ready, emit);
+    s.phaseT = INTRO.marks; s.readyMask = 0;
     return;
   }
-  if (t < INTRO.go) for (let i = 0; i < 2; i++) getLoose(s.fighters[i], i, CORNER_Z, t);
+  if (t < INTRO.go) for (let i = 0; i < 2; i++) getLoose(s.fighters[i], i, HOME_Z, t);
   else if (t < INTRO.marks) walkBoth(s, TOUCH_Z);
   else comeOut(s, INTRO.fight - t);
   if (t === INTRO.rules) call(s, RefSignal.Rules, emit);

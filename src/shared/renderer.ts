@@ -3,6 +3,8 @@ import type { MatchState, SimEvent } from './state';
 import type { Night } from '../sim/night';
 /** Implemented by src/render (Agent 3). Consumed by src/app and src/ui (Agent 5). Nothing else in render is public. */
 export type CameraMode = 'broadcast' | 'corner' | 'overhead' | 'replay' | 'intro' | /** Close on whoever won. */ 'winner';
+/** Where the camera stands behind the menus: straight above the mat, over the two of them face to face, or close on one beside a page of text. */
+export type MenuShot = 'top' | 'face' | 'blue' | 'red';
 /** 'lite' is another, much plainer picture for weak or failing graphics (render/gfx/lite.ts); the others are one picture in three sizes. */
 export type Quality = 'lite' | 'low' | 'medium' | 'high';
 /** What one picture is drawn from. The moment it shows is `curr.tick - 1 + alpha`: the same number on two screens must give the same picture. */
@@ -24,7 +26,15 @@ export interface Reel {
 export type PortraitKind = 'face' | 'body';
 export interface MatchRenderer {
   /** Load/prepare both fighters and the arena. Reports 0..1. */
-  load(fighters: [number, number], onProgress?: (p: number) => void): Promise<void>;
+  load(fighters: [number, number], onProgress?: (p: number) => void, /** Without what only a fight needs. That comes with `rest`. */ later?: boolean): Promise<void>;
+  /** The corner teams and whatever else the picture of two men does without. Draw on while it loads. */
+  rest(onProgress?: (p: number) => void): Promise<void>;
+  /** Another man in one of the two places, or nobody, while the picture goes on. `before` is called right before he appears. False: overtaken by a later call. */
+  put(slot: 0 | 1, rosterIndex: number | null, before?: () => void): Promise<boolean>;
+  /** The menus: which shot (the camera glides there), and one picture of the two men waiting. A fight begins from exactly that picture, with the first `frame`. */
+  shot(m: MenuShot | null): void; idle(dtSeconds: number): void;
+  /** CSS matrix (matrix3d, column by column) that lays an element on the mat: x from blue to red, y towards the camera, 300 px a metre, the middle of the cage at (1200, 480). */
+  floor(out: number[]): number[];
   /**
    * Draw one frame. `localIndex` keeps the player's fighter on screen-left.
    * `events` come early and are sometimes withdrawn: use them for what is gone within half a second. Whatever stays on

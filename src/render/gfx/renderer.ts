@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
 import { ActionKind, HitResult, MatchPhase, Region, Spot } from '../../shared/ids';
-import type { CameraMode, FightView, MatchRenderer, PortraitKind, Quality } from '../../shared/renderer';
+import type { CameraMode, FightView, MatchRenderer, MenuShot, PortraitKind, Quality } from '../../shared/renderer';
 import type { MatchState, SimEvent } from '../../shared/state';
+import { createMatch } from '../../sim';
 import { Night, bleedWeight, flow } from '../../sim/night';
 import type { ClipLibrary } from '../anim/clips';
 import { MatchAnim } from '../anim/match';
@@ -59,21 +60,75 @@ class Renderer implements MatchRenderer {
 
   constructor(canvas: HTMLCanvasElement, o: RendererOptions) { this.climb = o.climb ?? null; this.note = o.note ?? (() => {}); this.gl = makeGL(canvas, false, o.quality === 'lite'); this.probe = new Probe(this.gl, new Set(o.skip ?? []), o.fell ?? (() => {})); this.probe.on = !!o.careful; this.photo = new Photographer(this.gl, this.scene); this.gore = o.blood ?? 1; this.q = o.quality; this.pace = new Governor(o.quality); this.op.reduced = !!o.reducedMotion; this.gl.info.autoReset = false; /* a picture is several passes: count them together */ }
 
-  async load(f: [number, number], onProgress?: (p: number) => void): Promise<void> {
+  /** Everything a fight needs, or, with `later`, everything a picture of these two needs: the corner teams can then follow with `rest()`. */
+  async load(f: [number, number], onProgress?: (p: number) => void, later = false): Promise<void> {
     // What both men share comes first and is about a quarter of it; the last bit of the bar is building, not fetching.
     let from = 0, span = 0.25; const off = watchDownloads((v) => onProgress?.(from + v * span)); let S: Awaited<ReturnType<typeof loadShared>>, crowd: Awaited<ReturnType<typeof loadPeople>>, A: FighterAssets[], refA: FighterAssets;
     // Boards and canvas are lettered once. Without the typeface they would stay in whatever the browser has instead, on one screen and not on the other.
     const face = Promise.race([document.fonts?.load('800 100px Archivo', `HEADKICKED${ROSTER[f[0]].last}${ROSTER[f[1]].last}`.toUpperCase()) ?? null, new Promise((ok) => setTimeout(ok, 4000))]).catch(() => null);
     try { await face; S = await loadShared(); from = 0.25; span = 0.65; [crowd, [refA, ...A]] = await Promise.all([loadPeople(), Promise.all([this.refMesh ? this.refMesh.a : loadPerson('referee', REFEREE_MAN), ...f.map(loadMan)])]); } finally { off(); } if (this.dead) return; A = await Promise.all(A.map((a) => dressed(this.gl, a))); if (!this.refMesh) refA = await dressed(this.gl, refA); if (this.dead) return; onProgress?.(0.88);
-    // the corner teams: two threes, dressed in the colours of their corners
-    const crew: { a: FighterAssets; corner: number }[] = []; for (const [corner, t] of teams(f).entries()) for (const who of t) { crew.push({ corner, a: await dressed(this.gl, await loadPerson(who, STAFF[who], corner ? 0x7a171d : 0x173a80)) }); if (this.dead) return; onProgress?.(0.88 + crew.length * 0.008); }
-    this.arena ??= new Arena(this.gl, this.scene, crowd); this.arena.setBlood(this.gore); this.pair = f; this.bill(3); this.own = null; this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
-    this.pair = f; this.clips = S.clips; this.again = null; this.tape = new Tape(); this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); m.blood = this.gore; return m; });
-    for (const m of this.meshes) m.group.userData[MAN] = true;
-    this.arena.corners.staff(crew.map(({ a, corner }) => ({ corner, mesh: new FighterMesh(a, null, corner, S.detail, this.strands!, Math.min(5, LEVELS[this.q].layers), false) })));
+    this.shared = S; this.arena ??= new Arena(this.gl, this.scene, crowd); this.arena.setBlood(this.gore); this.pair = [f[0], f[1]]; this.bill(3); this.own = null; this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
+    this.clips = S.clips; this.again = null; this.tape = new Tape(); this.anim = new MatchAnim([A[0].rig, A[1].rig], this.pair, S.clips); this.meshes = A.map((a, i) => this.man(a, i as 0 | 1)); this.crewFor = '';
     if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, S.detail, this.strands, LEVELS[this.q].layers); this.refMesh.group.userData[MAN] = true; this.scene.add(this.refMesh.group); } this.anim.others = [this.ref!.solver.caps];
-    this.sweat.fill(0); this.setQuality(this.q); onProgress?.(0.96); const t0 = performance.now(); await this.prewarm(); if (this.dead) return; if (this.probe.on) { const ms = this.time(); this.probe.at('whole-picture'); this.note('whole picture checked', { ms }); } if (this.probe.fell) throw new Fell(this.probe.fell.label); this.note('shaders ready', { ms: performance.now() - t0, programs: this.gl.info.programs?.length ?? 0, checked: this.probe.draws }); if (this.climb) this.settle(this.climb); this.op.cut(); onProgress?.(1);
+    this.sweat.fill(0); if (!later) await this.rest((p) => onProgress?.(0.88 + p * 0.06)); if (this.dead) return; this.setQuality(this.q); onProgress?.(0.96); const t0 = performance.now(); await this.prewarm(); if (this.dead) return; if (this.probe.on) { const ms = this.time(); this.probe.at('whole-picture'); this.note('whole picture checked', { ms }); } if (this.probe.fell) throw new Fell(this.probe.fell.label); this.note('shaders ready', { ms: performance.now() - t0, programs: this.gl.info.programs?.length ?? 0, checked: this.probe.draws }); if (this.climb) this.settle(this.climb); this.op.cut(); onProgress?.(1);
   }
+  private shared: Awaited<ReturnType<typeof loadShared>> | null = null;
+  private man(a: FighterAssets, i: 0 | 1): FighterMesh { const m = new FighterMesh(a, ROSTER[this.pair![i]], i, this.shared!.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); m.blood = this.gore; m.group.userData[MAN] = true; return m; }
+  /** Who stands in this place, by the number and by the man: a number of somebody's own can stand for another man by now. */
+  private readonly asked = [0, 0]; private readonly empty = [false, false];
+  /**
+   * Another man in place of one of the two, or nobody. The rest of the picture goes on while he is being made; `before` is called in the task in which he appears,
+   * after a last picture of how it was. False: somebody else was asked for meanwhile.
+   */
+  async put(slot: 0 | 1, i: number | null, before?: () => void): Promise<boolean> {
+    const turn = ++this.asked[slot], stale = (): boolean => this.dead || turn !== this.asked[slot]; if (i === null) { if (!this.empty[slot]) { before?.(); this.empty[slot] = true; } return true; }
+    if (this.pair![slot] !== i || this.meshes[slot].def?.id !== ROSTER[i].id) {
+      const got = await loadMan(i); if (stale()) return false; const a = await dressed(this.gl, got); if (stale()) { a.release?.(); return false; } const mesh = this.man(a, slot); mesh.group.visible = false;
+      await this.send(mesh.group); if (stale()) { this.scene.remove(mesh.group); mesh.dispose(); return false; }
+      before?.(); mesh.group.visible = true; const old = this.meshes[slot], pair: [number, number] = [...this.pair!]; pair[slot] = i; this.meshes[slot] = mesh; this.scene.remove(old.group); old.dispose(); const other = (1 - slot) as 0 | 1, was = this.anim!;
+      this.pair = pair; this.again = null; this.sweat[slot] = 0; this.anim = new MatchAnim([this.meshes[0].a.rig, this.meshes[1].a.rig], pair, this.clips!, { from: was, who: other }); this.anim.others = [this.ref!.solver.caps]; this.bill(this.billed || 3);
+    } else if (this.empty[slot]) before?.();
+    this.empty[slot] = false; this.anim!.greet[slot] = 0; return true;
+  }
+  /** Compiles and uploads what this one needs, a piece at a time, so that the picture on the screen goes on. */
+  private async send(o: THREE.Object3D): Promise<void> {
+    const g = this.gl, seen = new Set<THREE.Texture>(), breath = (): Promise<void> => new Promise((ok) => setTimeout(ok, 12)); const was = o.visible; o.visible = true; const ready = g.compileAsync(o, this.op.cam, this.scene).catch(() => undefined); o.visible = was; await Promise.race([ready, new Promise((ok) => setTimeout(ok, 20000))]); if (this.dead) return;
+    o.traverse((x) => { const m = (x as THREE.Mesh).material; for (const q of Array.isArray(m) ? m : m ? [m] : []) for (const v of [...Object.values(q), ...Object.values((q as THREE.ShaderMaterial).uniforms ?? {}).map((u) => u?.value)]) if (v instanceof THREE.Texture && !v.isRenderTargetTexture && v.image) seen.add(v); });
+    for (const t of seen) { if (this.dead) return; g.initTexture(t); await breath(); }
+  }
+  private crewFor = '';
+  /** What a fight needs beyond the picture of the two: the corner teams, two threes, dressed in the colours of their corners. The picture may go on meanwhile. */
+  async rest(onProgress?: (p: number) => void): Promise<void> {
+    const f = this.pair!, key = f.map((i) => ROSTER[i].id).join(); if (this.crewFor === key) return; const crew: { a: FighterAssets; corner: number }[] = [];
+    for (const [corner, t] of teams(f).entries()) for (const who of t) { const a = await dressed(this.gl, await loadPerson(who, STAFF[who], corner ? 0x7a171d : 0x173a80)); if (this.dead) { a.release?.(); return; } crew.push({ corner, a }); onProgress?.(crew.length / 6); await new Promise((ok) => setTimeout(ok, 0)); }
+    this.arena!.corners.staff(crew.map(({ a, corner }) => ({ corner, mesh: new FighterMesh(a, null, corner, this.shared!.detail, this.strands!, Math.min(5, LEVELS[this.q].layers), false) }))); this.crewFor = key;
+    for (let i = 0; i < 6; i++) { this.anim!.warm(5); await new Promise((ok) => setTimeout(ok, 0)); if (this.dead) return; } await this.send(this.arena!.corners.group);
+  }
+  // ------------------------------------------------------------------ behind the menus
+  private menu: { a: MatchState; b: MatchState; t: number; owed: number; up: number } | null = null;
+  /** Which shot the menus want, null to leave them. */
+  shot(m: MenuShot | null): void {
+    this.op.show(m); if (!m || this.menu || !this.pair) return; const f = this.pair, make = (): MatchState => createMatch({ seed: 1, weightClass: ROSTER[f[0]].weightClass, fighters: [f[0], f[1]], rounds: 3, roundSeconds: 300, intro: true });
+    this.menu = { a: make(), b: make(), t: 0, owed: 0, up: 1 }; this.own = null; this.night = null; this.sweat.fill(0); this.again = null; this.take = -1; this.tape = new Tape(); this.anim!.menu = true; if (this.pic) this.anim = this.anew(); this.op.set('intro');
+  }
+  /** The two after a fight, as they were before it: nothing they did is left in them. */
+  private anew(): MatchAnim { const a = new MatchAnim([this.meshes[0].a.rig, this.meshes[1].a.rig], this.pair!, this.clips!); a.others = [this.ref!.solver.caps]; a.menu = true; return a; }
+  /** A fight has been in the picture since the menus. */ private pic = false;
+  /** One picture for the menus: the two men in the cage before anything has happened. The introduction goes on from exactly this. */
+  idle(dt: number): void {
+    const m = this.menu; if (!m || !this.anim) return; m.owed = Math.min(10, m.owed + dt * 60); this.pic = false;
+    while (m.owed >= 1) { m.owed--; m.a.tick = m.b.tick; m.b.tick += m.up; if (m.b.tick >= 600 || m.b.tick <= 0) m.up = -m.up; m.t++; for (const i of [0, 1]) { m.a.fighters[i].breath = m.b.fighters[i].breath; m.b.fighters[i].breath = ((m.t + i * 97) * 0.0045) % 1; } }
+    for (const i of [0, 1] as const) m.a.fighters[i].def = m.b.fighters[i].def = this.pair![i]; this.anim.menu = true; this.frame({ prev: m.a, curr: m.b, alpha: m.owed }, [], dt, 0);
+  }
+  /** Leaves the menus for a fight that has just begun. */
+  private enter(s: MatchState): void { this.pic = true; if (this.menu) { this.menu = null; this.op.show(null); this.anim!.begin(s.tick); this.tape = new Tape(); this.own = null; } else if (s.tick < this.lastTick - 120) { this.anim = this.anew(); this.anim.menu = false; this.tape = new Tape(); this.sweat.fill(0); this.own = null; } this.lastTick = s.tick; }
+  private lastTick = 0;
+  /** Where a point of the mat is on the screen: a matrix for CSS that lays a flat element on the canvas, its x along the line from blue to red, its y towards the camera, 300 to the metre, the middle of the cage at (1200, 480). */
+  floor(out: number[]): number[] {
+    const e = this.V4.multiplyMatrices(this.op.cam.projectionMatrix, this.op.cam.matrixWorldInverse).elements, S = 1 / 300, X = 1.6, Z = -4, w = this.w / 2, h = this.h / 2, col = (k: number, ax: number, ay: number, az: number, aw: number): void => { const cx = e[0] * ax + e[4] * ay + e[8] * az + e[12] * aw, cy = e[1] * ax + e[5] * ay + e[9] * az + e[13] * aw, cw = e[3] * ax + e[7] * ay + e[11] * az + e[15] * aw; out[k] = w * (cx + cw); out[k + 1] = h * (cw - cy); out[k + 2] = 0; out[k + 3] = cw; };
+    col(0, 0, 0, S, 0); col(4, -S, 0, 0, 0); out[8] = out[9] = out[11] = 0; out[10] = 1; col(12, X, 0, Z, 1); return out;
+  }
+  private readonly V4 = new THREE.Matrix4();
   /** Compile every shader and send every texture before the first picture, the ones that only appear later included: a referee fading, a stool, a fence giving way. */
   private async prewarm(): Promise<void> {
     const g = this.gl, A = this.arena!, r = this.refMesh!; r.fade = 0.5; A.warm(true); this.op.cam.position.set(0, 1.5, -5); this.op.cam.lookAt(0, 1, 0); this.op.cam.updateMatrixWorld();
@@ -93,7 +148,7 @@ class Renderer implements MatchRenderer {
     while (ms > EASY * 1.8 && this.q !== 'low') { this.setQuality(this.q === 'high' ? 'medium' : 'low'); ms = this.time(); }
   }
   frame(view: FightView, events: SimEvent[], dt: number, local: 0 | 1): void {
-    const A = this.arena; if (!this.anim || !A) return; if (this.probe.on && this.seen++ >= CHECKED) { this.probe.on = false; this.note('first pictures checked', { things: this.probe.draws }); } this.gl.info.reset(); if (!this.skipDraw && !this.probe.left('portraits')) { this.photo.take(this.meshes, (view.conf ?? view.curr).fighters, this.op.cam, A.key, () => { this.probe.at('portraits'); return !this.probe.fell; }); } const night = this.night ?? this.keepNight(view.curr, events); this.onEvents(events, view.curr); if (!view.reel) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
+    const A = this.arena; if (!this.anim || !A) return; const menu = this.menu !== null && view.prev === this.menu.a; if (!menu) this.enter(view.curr); if (this.probe.on && this.seen++ >= CHECKED) { this.probe.on = false; this.note('first pictures checked', { things: this.probe.draws }); } this.gl.info.reset(); if (!this.skipDraw && !this.probe.left('portraits')) { this.photo.take(this.meshes, (view.conf ?? view.curr).fighters, this.op.cam, A.key, () => { this.probe.at('portraits'); return !this.probe.fell; }); } const night = this.night ?? this.keepNight(view.curr, events); this.onEvents(events, view.curr); if (!view.reel && !menu) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
     if (again) this.anim.update(view.prev, view.curr, view.alpha, dt); an.update(prev, curr, alpha, again ? dt * TAKES[again.take].speed : dt);
     let ground = 0; const D = this.skipDraw || this.q === 'lite' ? null : an.dent(dt);
     for (let i = 0; i < 2; i++) {
@@ -107,8 +162,8 @@ class Renderer implements MatchRenderer {
     for (let i = 0; i < 2; i++) { const p = an.f[i].pose, id = p.rig.id; for (const [k, b, r] of [[0, 'upper', 0.15], [1, 'hips', 0.16]] as const) A.cage.lean(i * 2 + k, p.P[id[b]][0], p.P[id[b]][1], p.P[id[b]][2], r * p.rig.k, op.cutNow ? 1 : dt); }
     A.drops.update(night, tick, (x, z) => this.wound(an, curr, x, z));
     A.hall.focus = op.soft; A.hall.bright = op.bright; if (curr.rounds !== this.billed) this.bill(curr.rounds); A.update(op.cutNow ? 1 : dt, curr, tick, op.cam, mx, mz, night, op.open, op.dim, an.head);
-    this.refMesh!.remember(null, 0, this.night, 2); this.refMesh!.fade = this.refFade = this.clearOfLens(dt, local, curr.phase);
-    this.governor(dt); /* before drawing: a change of resolution wipes the canvas, and wiping it afterwards showed an empty picture */ if (this.skipDraw) return; A.before(op.cam, [an.f[0].solver.caps, an.f[1].solver.caps, this.ref!.solver.caps], mx, mz, op.open); this.gl.render(this.scene, op.cam);
+    this.refMesh!.remember(null, 0, this.night, 2); this.refMesh!.fade = this.refFade = menu ? 0 : this.clearOfLens(dt, local, curr.phase); for (const i of [0, 1]) this.meshes[i].group.visible = !(menu && this.empty[i]);
+    this.governor(dt); /* before drawing: a change of resolution wipes the canvas, and wiping it afterwards showed an empty picture */ if (this.skipDraw) return; A.before(op.cam, menu ? [0, 1].filter((i) => !this.empty[i]).map((i) => an.f[i].solver.caps) : [an.f[0].solver.caps, an.f[1].solver.caps, this.ref!.solver.caps], mx, mz, op.open); this.gl.render(this.scene, op.cam);
   }
   private billed = 0;
   private bill(rounds: number): void { const [a, b] = this.pair!.map((i) => ROSTER[i]); this.billed = rounds; this.arena!.bill({ names: [a.last, b.last], records: [a.record, b.record], weight: WEIGHT_CLASSES[a.weightClass].name, rounds }); }

@@ -7,6 +7,8 @@ import { PI, angleDelta, approach, clamp, dcos, yawTo } from '../../shared/math'
 
 export const CORNER_Z = 3.65;
 export const MARK_Z = 1.6;
+/** Where each stands when the night begins: face to face in the middle, as the menus show them (render/gfx/renderer.ts, `idle`). */
+export const HOME_Z = 1.45;
 /** Half the distance between two fighters touching gloves. */
 export const TOUCH_Z = 0.62;
 /** Blue starts at -Z. */
