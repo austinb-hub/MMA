@@ -2,28 +2,16 @@
  * Software rasteriser for judging poses without a browser: skins the real meshes with the same dual-quaternion
  * maths as the shader, shades them with two lights and writes PNGs. About 60 ms per view.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
-import { ASSETS, loadRaw, nodeShape, nodeSkin } from '../../src/render/body/loadNode';
+import { nodeShape, nodeSkin } from '../../src/render/body/loadNode';
 import type { Pose } from '../../src/render/anim/solver';
-import { ROSTER } from '../../src/data/roster';
+import { codeOf } from '../../src/data/presets';
+import { REFEREE_MAN } from '../../src/data/crew';
+import type { CustomSpec } from '../../src/shared/custom';
 
 export interface Mesh { pos: Float32Array; index: Uint16Array; bi: Uint8Array; bw: Uint8Array; of: Uint16Array; n: number }
 const cache = new Map<string, Mesh>();
-export function loadMesh(id: string): Mesh {
-  const hit = cache.get(id); if (hit) return hit;
-  const raw = loadRaw(), sh = readFileSync(`${ASSETS}bodies/shared.bin`), T = raw.tris * 3, V = raw.verts; let o = 0;
-  const u16 = (n: number): Uint16Array => { const a = new Uint16Array(sh.buffer.slice(sh.byteOffset + o, sh.byteOffset + o + n * 2)); o += n * 2; return a; };
-  const index = u16(T), of = u16(V); o += V * 4; const bi = new Uint8Array(sh.subarray(o, o + V * 4)); o += V * 4; const bw = new Uint8Array(sh.subarray(o, o + V * 4));
-  const b = raw.bodies[id], f = readFileSync(`${ASSETS}bodies/${id}.bin`), q = new Uint16Array(f.buffer.slice(f.byteOffset, f.byteOffset + raw.positions * 6)), pos = new Float32Array(V * 3);
-  for (let i = 0; i < V; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = b.lo[k] + (q[of[i] * 3 + k] / 65535) * (b.hi[k] - b.lo[k]);
-  const m = { pos, index, bi, bw, of, n: V }; cache.set(id, m); return m;
-}
-/** Clothes as a mesh of their own (kit.py's output), for checking fit in any pose. */
-export function loadKit(id: string): Mesh {
-  const M = JSON.parse(readFileSync(`${ASSETS}kit/kit.json`, 'utf8'))[id] as { kv: number; kt: number }, f = readFileSync(`${ASSETS}kit/${id}.bin`), at = (o: number, n: number): ArrayBuffer => f.buffer.slice(f.byteOffset + o, f.byteOffset + o + n) as ArrayBuffer, n = M.kv;
-  const t = new Uint32Array(at(n * 32, M.kt * 12)), of = new Uint16Array(n); for (let i = 0; i < n; i++) of[i] = i; return { pos: new Float32Array(at(0, n * 12)), bi: new Uint8Array(at(n * 20, n * 4)), bw: new Uint8Array(at(n * 24, n * 4)), index: Uint16Array.from(t), of, n };
-}
 export function skin(m: Mesh, p: Pose, out = new Float32Array(m.n * 3)): Float32Array {
   const nb = p.rig.n, R = p.rig.rest, dq = new Float64Array(nb * 8);
   for (let i = 0; i < nb; i++) { // real part = rotation, dual part = half translation * rotation
@@ -89,7 +77,8 @@ export class Sheet {
   }
 }
 export const BLUE = [150, 185, 235], RED = [240, 165, 140];
-export const meshOf = (roster: number): Mesh => { const code = ROSTER[roster].code; return code ? own(code) : loadMesh(ROSTER[roster].id); };
+export const meshOf = (roster: number): Mesh => own(codeOf(roster));
+export const refereeMesh = (): Mesh => own(REFEREE_MAN.spec);
 /** Somebody out of the creator. */
-function own(code: string): Mesh { const hit = cache.get(code); if (hit) return hit; const S = nodeSkin(), b = nodeShape(code), of = S.of as Uint16Array, n = of.length, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = b.pos[of[i] * 3 + k]; const m = { pos, index: S.index as Uint16Array, of, bi: S.bi as Uint8Array, bw: S.bw as Uint8Array, n }; cache.set(code, m); return m; }
+function own(who: string | CustomSpec): Mesh { const code = typeof who === 'string' ? who : 'referee', hit = cache.get(code); if (hit) return hit; const S = nodeSkin(), b = nodeShape(who), of = S.of as Uint16Array, n = of.length, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = b.pos[of[i] * 3 + k]; const m = { pos, index: S.index as Uint16Array, of, bi: S.bi as Uint8Array, bw: S.bw as Uint8Array, n }; cache.set(code, m); return m; }
 export const orbit = (at: number[], yaw: number, pitch: number, d: number, fov = 32): Cam => ({ at, fov, eye: [at[0] + Math.sin(yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(yaw) * Math.cos(pitch) * d] });

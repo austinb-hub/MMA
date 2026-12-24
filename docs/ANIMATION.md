@@ -108,17 +108,25 @@ Norms: CDC joint range of motion study (archive.cdc.gov/www_cdc_gov/ncbddd/joint
 ## Bodies
 `tools/assets` rebuilds everything from the CC0 MakeHuman files and CMU takes, in this order:
 ```
-python3 tools/assets/bodies.py   # shapes, rig, anchors, capsules, damage spots, face morphs (also writes scratch files to /tmp used by the next two)
-python3 tools/assets/skins.py    # albedo, mask and relief textures, about 8 minutes
-python3 tools/assets/kit.py      # gloves, shorts, sleeves, mouthguard, eyes, hair, referee's uniform
+export HEADKICKED_TMP=<own folder> MMANAGER=<clone of austinb-hub/mmanager>
+python3 tools/assets/bodies.py    # the shared mesh and rig, scratch files for the next one
+python3 tools/assets/creator.py   # everything a person is made of: shape kit crew hair skin masks ink (one step at a time if named)
+python3 tools/assets/skins.py     # the pore tile
 python3 tools/assets/clips.py    # strikes cut from motion capture
 ```
-`MH_DATA` and `CMU_DATA` point at the sources. One shared topology (26,756 triangles, 65 bones). Per-fighter looks live in `shapes.py` and in `src/data/roster.ts` (`physique`, `look`).
-Skinning is dual-quaternion (`gfx/dqs.ts`). Order in the pipeline matters: `bodies.py` writes scratch files that `skins.py` and `kit.py` read.
+`MH_DATA` and `CMU_DATA` point at the sources. One shared topology (26,756 triangles, 65 bones). Skinning is dual-quaternion (`gfx/dqs.ts`).
+
+**Everybody goes one way** (24 December 2026): the eight, made fighters, the referee and the corner teams are all a `CustomSpec` that `ShapeKit` shapes, `buildOwn` dresses and `paintMan` paints. There are no files per man any more. `codeOf(i)` (`data/presets.ts`) gives the code of anybody on the roster.
+
+**From MMAnager** (`tools/assets/mmanager.py`, run by `creator.py`): the two games stand on the same MakeHuman mesh, so his work is read point by point and texel by texel onto our atlas. His sculpt moves our skin points at half strength (the rest is in the relief), and his tone, blood, roughness, relief, hairline, beard edge and body hair are the layers `ownPaint.ts` mixes. `HEADS` (`data/faces.ts`) are his seven head types as creator settings. Shirt, trousers and shoes of referee and crew (`crew.hkz`, `crew.webp`) are his, fitted and simplified; `data/crew.ts` says who wears what. Gloves and shorts stayed ours, because of prints, corner colours and blood.
+- `refine` in `gfx/assets.ts` puts a point in the middle of every edge where skin bends more than half a millimetre (about 37,500 triangles; not in lite). Hair stands on the plain mesh, so skin under hair is not lifted.
+- `temples` and `CLIP` in `creator.py`: the hairline comes forward at the temples, and back and sides of short cuts are clipped down to the nape instead of being bare.
+- A garment lists the skin it covers (`skip`); that skin is not drawn. Leave a finger of width at every opening.
+- `gfx/crewPose.ts`: the three jobs in a corner as poses that are mixed as numbers and solved live.
 
 ### Bodies from sliders (`body/shape.ts`)
 `tools/assets/creator.py` takes the same MakeHuman targets apart: 27 whole bodies (muscle, weight, height) as 12 directions, and 145 single morphs. In the browser `ShapeKit.build` adds them up and then solves for what the sliders promise: legs and arms are turned until the hips are at his height and the span is his, "weight" until the volume of the skin is what he weighs in the cage (and, where that runs out, everything is made thinner or thicker). Joints move with the morphs. Anchors, capsules and damage spots are measured on the finished skin, the way `bodies.py` does it. The rig is then the usual `Rig`, so every solver works with him as with the eight. `tests/unit/shape.test.ts` builds the ends of all sliders and lets the most extreme pairs press everything for 20 seconds.
-Garments are bound to the nearest points of the skin, moved with it and held off it. Hair, beards and brows are one file per style. Rebuild: `HEADKICKED_TMP=<own folder> python3 tools/assets/bodies.py`, then `creator.py` (steps `shape kit hair skin ink`), then `npx tsx tools/assets/fitcreator.ts` if shapes changed.
+Garments are bound to the nearest points of the skin, moved with it and held off it. Hair, beards and brows are one file per style. Rebuild as above.
 
 ### Skin, hair, cloth (phase 4)
 | File | What |
@@ -129,7 +137,7 @@ Garments are bound to the nearest points of the skin, moved with it and held off
 | `gfx/softShadow.ts` | shadow edge without three's per-pixel noise (that was the dotted pattern on torsos) |
 | `gfx/fighterMesh.ts` | one person: skin, kit, eyes, hair shells, single hairs. Shape inputs must start at zero: a `Vector4` starts with w = 1 |
 | `tools/assets/bodies.py` | `vault` and `head_size` (skulls), `lifted` (corrective for raised arms, computed in the raised pose `raise.json`) |
-| `tools/assets/kit.py` | `shorts` builds garments from panels (rows at exact heights, lining inside), `strands` single hairs rooted in skin vertices, `atlas` prints with relief in the alpha channel |
+| `tools/assets/kit.py` | `shorts` builds garments from panels (rows at exact heights, lining inside), `strands` single hairs rooted in skin vertices |
 
 **What the fight leaves** is in `src/sim/night/wear.ts`: blows with place, strike and time, trails of blood with the direction that was down, stains on gloves, chest, arms and shorts, canvas burn, blood on the referee. Night steps it on confirmed ticks, encodes it for a player who comes back, and nothing in the simulation reads it. The state's per-spot levels say how bad a place is, the record says which blows made it and when. Ages move in steps of ten seconds and everything is rounded before painting, so the picture depends on the moment and not on when it was last painted.
 
@@ -142,7 +150,7 @@ Tests: `tests/unit/wear.test.ts`; `tests/e2e/damage.mjs` (who watched and who jo
 | `npx tsx tools/assets/posesheet.ts Mount` | contact sheet of pair poses |
 | `npx tsx tools/assets/check.ts all --fighters 0,5` | per-strike numbers: contact error, foot slide, floor, overlaps, jumps, limits |
 | `npx tsx tools/assets/fight.ts audit --fighters 2,3` | CPU fight, worst moments with tick numbers; `film --at <tick>` shows one; `moves` lists grapples |
-| `npx tsx tools/assets/silhouettes.ts`, `fit.ts` | body shapes; do the clothes fit when he moves |
+| `npx tsx tools/assets/silhouettes.ts` | body shapes |
 | `tools/browser-lock.sh node tools/assets/shot.mjs plan.mjs --sheet out.png` | the real renderer in any situation; `lab('cpu', ticks)` plays a CPU fight with the app's camera cuts |
 | `npx tsx tools/probe/framing.ts` | does the camera keep both men clear of the graphics, over CPU fights |
 | `npx tsx tools/probe/falls.ts --film out.png` | every man knocked down and out from every side |

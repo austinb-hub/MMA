@@ -9,8 +9,6 @@ import { ClipLibrary } from '../anim/clips';
 import { fetchAsset } from './download';
 import { isLite } from './lite';
 
-export const REFEREE = 'referee';
-export interface KitMeta { kv: number; kt: number; ev: number; et: number; hv: number; ht: number; drop: number; /** single hairs */ sn: number; /** heights of waist, hem and fork of the shorts, 0 without */ shorts: [number, number, number] }
 export interface FighterAssets {
   id: string; rig: Rig; /** points of the skin */ points: number; body: THREE.BufferGeometry; kit: THREE.BufferGeometry; eyes: THREE.BufferGeometry; hair: THREE.BufferGeometry | null;
   albedo: THREE.Texture; relief: THREE.Texture; masks: THREE.Texture; kitMap: THREE.Texture;
@@ -25,11 +23,10 @@ class Reader { o = 0; constructor(readonly b: ArrayBuffer) {}
   f32(n: number): Float32Array { return new Float32Array(this.cut(n * 4)); } u32(n: number): Uint32Array { return new Uint32Array(this.cut(n * 4)); }
   u16(n: number): Uint16Array { return new Uint16Array(this.cut(n * 2)); } u8(n: number): Uint8Array { return new Uint8Array(this.cut(n)); } i8(n: number): Int8Array { return new Int8Array(this.cut(n)); } i16(n: number): Int16Array { return new Int16Array(this.cut(n * 2)); } }
 
-export interface Shared { raw: RawBodies; index: Uint16Array; of: Uint16Array; uv: Uint16Array; bi: Uint8Array; bw: Uint8Array; kit: Record<string, KitMeta>; clips: ClipLibrary; detail: THREE.Texture }
+export interface Shared { raw: RawBodies; index: Uint16Array; of: Uint16Array; uv: Uint16Array; bi: Uint8Array; bw: Uint8Array; clips: ClipLibrary; detail: THREE.Texture }
 export const bin = async (p: string): Promise<ArrayBuffer> => (await fetchAsset(url(p), p)).buffer as ArrayBuffer;
 export const json = async <T>(p: string): Promise<T> => JSON.parse(new TextDecoder().decode(await fetchAsset(url(p), p))) as T;
 let shared: Promise<Shared> | undefined;
-const cache = new Map<string, Promise<FighterAssets>>();
 
 export async function texture(p: string, srgb: boolean, repeat = false): Promise<THREE.Texture> {
   // ImageBitmap decodes off the main thread
@@ -41,8 +38,8 @@ export async function texture(p: string, srgb: boolean, repeat = false): Promise
 export function loadShared(): Promise<Shared> {
   if (shared) return shared;
   const p = (shared = (async () => {
-  const [raw, sh, kit, clips, detail] = await Promise.all([json<RawBodies>('bodies/bodies.json'), bin('bodies/shared.bin'), json<Record<string, KitMeta>>('kit/kit.json'), json<ConstructorParameters<typeof ClipLibrary>[0]>('motion/clips.json'), texture('skin/detail_n.webp', false, true)]);
-  const r = new Reader(sh); return { raw, index: r.u16(raw.tris * 3), of: r.u16(raw.verts), uv: r.u16(raw.verts * 2), bi: r.u8(raw.verts * 4), bw: r.u8(raw.verts * 4), kit, clips: new ClipLibrary(clips), detail };
+  const [raw, sh, clips, detail] = await Promise.all([json<RawBodies>('bodies/bodies.json'), bin('bodies/shared.bin'), json<ConstructorParameters<typeof ClipLibrary>[0]>('motion/clips.json'), texture('skin/detail_n.webp', false, true)]);
+  const r = new Reader(sh); return { raw, index: r.u16(raw.tris * 3), of: r.u16(raw.verts), uv: r.u16(raw.verts * 2), bi: r.u8(raw.verts * 4), bw: r.u8(raw.verts * 4), clips: new ClipLibrary(clips), detail };
   })());
   // A failed download must not be remembered, or trying again could never work.
   p.catch(() => { if (shared === p) shared = undefined; });
@@ -116,7 +113,7 @@ const bones = (g: THREE.BufferGeometry, bi: Uint8Array, bw: Uint8Array): void =>
 const big = new THREE.Sphere(new THREE.Vector3(), 50);
 
 /** What makes one man, unpacked from his files or built from his numbers (own.ts), before it becomes geometry. Lengths in metres. */
-export interface Parts {
+export interface Parts { /** no finer mesh: he is never the one to look at */ plain?: boolean;
   rb: RawBody; /** per skin point: place, six expressions, fold of the raised armpit and its normals */ pos: Float32Array; face: Int8Array; lift: Int8Array; liftN: Int8Array;
   kit: { v: Float32Array; uv: Float32Array; bi: Uint8Array; bw: Uint8Array; mat: Uint8Array; tri: ArrayLike<number> & ArrayBufferView; n?: Float32Array };
   eyes: { v: Float32Array; uv: Float32Array; tri: Uint32Array; right: ArrayLike<number> };
@@ -160,7 +157,7 @@ export function assemble(S: Shared, id: string, p: Parts, tex: Pictures, keepPor
   eyes.setAttribute('position', attr(E.v, 3)); eyes.setAttribute('normal', attr(weldedNormals(E.v, E.tri), 3)); eyes.setAttribute('uv', attr(E.uv, 2)); bones(eyes, eb, ew); eyes.setIndex(new THREE.BufferAttribute(E.tri, 1)); eyes.boundingSphere = big;
   // every corner of every mesh knows which point of the skin it goes with: that is how it hears where the other man presses (anim/dent.ts)
   const pt = (n: number, of: (i: number) => number): Uint16Array => Uint16Array.from({ length: n }, (_, i) => of(i)), NP = S.raw.positions, thick = new Float32Array(NP), worn = nearSkin(skinOf, NP, K.v); body.setAttribute('aPt', attr(pt(V, (i) => S.of[i]), 1)); kit.setAttribute('aPt', attr(worn, 1)); if (hair) hair.setAttribute('aPt', attr(pt(roots!.length, (i) => S.of[roots![i]]), 1)); strands.setAttribute('aPt', inst(pt(sn, (i) => S.of[sr[i]]), 1));
-  const hairy = new Set(roots ?? []); if (!isLite()) refine(body, finerOf(S, pos, nor), (t) => !(drop[(t >> 1) >> 3] & (128 >> ((t >> 1) & 7))), S, (v) => hairy.has(v));
+  const hairy = new Set(roots ?? []); if (!isLite() && !p.plain) refine(body, finerOf(S, pos, nor), (t) => !(drop[(t >> 1) >> 3] & (128 >> ((t >> 1) & 7))), S, (v) => hairy.has(v));
   { const ball = [0, 1].map((side) => { const c = [0, 0, 0]; let n = 0; for (let i = 0; i < en; i++) if (!!E.right[i] === !!side) { n++; for (let k = 0; k < 3; k++) c[k] += E.v[i * 3 + k]; } return nearSkin(skinOf, NP, Float32Array.from(c, (q) => q / Math.max(1, n)))[0]; }); eyes.setAttribute('aPt', attr(pt(en, (i) => ball[E.right[i] ? 1 : 0]), 1)); }
   for (let i = 0; i < kn; i++) { const v = worn[i], d = Math.hypot(K.v[i * 3] - skinOf[v * 3], K.v[i * 3 + 1] - skinOf[v * 3 + 1], K.v[i * 3 + 2] - skinOf[v * 3 + 2]), glove = kin[K.bi[i * 4]] < 3; if (km[i * 4 + 2] < 128) thick[v] = Math.max(thick[v], Math.min(d, glove ? 0.022 : 0.01)); }
   rig.skin = () => ({ pos: skinOf, ...weldSkin(S), thick });
@@ -170,17 +167,6 @@ export function assemble(S: Shared, id: string, p: Parts, tex: Pictures, keepPor
 export function insideLegs(v: Float32Array, uv: Float32Array, tri: Uint16Array | Uint32Array): void {
   const inner = new Set<number>(), U = (p: number): number => uv[p * 2] * 1024; for (let t = 0; t < tri.length; t += 3) { const a = U(tri[t]), b = U(tri[t + 1]), c = U(tri[t + 2]), lo = Math.min(a, b, c), hi = Math.max(a, b, c); if (lo > 195.5 && hi < 214.5 && hi - lo < 3) inner.add(tri[t]).add(tri[t + 1]).add(tri[t + 2]); }
   for (const p of inner) uv[p * 2] = (160 + (v[p * 3] < 0 ? -1 : 1) * (U(p) - 188)) / 1024;
-}
-export function loadFighter(id: string): Promise<FighterAssets> {
-  let p = cache.get(id); if (p) return p;
-  p = (async () => {
-    const [S, b, k, albedo, masks, relief, kitMap] = await Promise.all([loadShared(), bin(`bodies/${id}.bin`), bin(`kit/${id}.bin`), texture(`skin/${id}_a.webp`, true), texture(`skin/${id}_m.webp`, false), texture(`skin/${id}_n.webp`, false), texture(`kit/${id}_k.webp`, true)]);
-    const rb = S.raw.bodies[id], NP = S.raw.positions, r = new Reader(b), q = r.u16(NP * 3), face = r.i8(NP * 18), lift = r.i8(NP * 3), liftN = r.i8(NP * 3), pos = new Float32Array(NP * 3); for (let i = 0; i < NP * 3; i++) pos[i] = rb.lo[i % 3] + (q[i] / 65535) * (rb.hi[i % 3] - rb.lo[i % 3]);
-    const M = S.kit[id], R = new Reader(k), kit = { v: R.f32(M.kv * 3), uv: R.f32(M.kv * 2), bi: R.u8(M.kv * 4), bw: R.u8(M.kv * 4), mat: R.u8(M.kv * 4), tri: R.u32(M.kt * 3) }, eyes = { v: R.f32(M.ev * 3), uv: R.f32(M.ev * 2), tri: R.u32(M.et * 3), right: R.u32(M.ev) };
-    if (id === 'referee') fitShirt(kit, pos, S, new Rig(S.raw, rb)); else insideLegs(kit.v, kit.uv, kit.tri); const hair = M.hv ? { v: R.f32(M.hv * 3), n: R.f32(M.hv * 3), uv: R.f32(M.hv * 2), len: R.f32(M.hv * 4), bi: R.u8(M.hv * 4), bw: R.u8(M.hv * 4), tri: R.u32(M.ht * 3) } : null, drop = R.u8(Math.ceil(raw(S) / 8)), sn = M.sn, strands = { n: sn, root: R.u16(sn), off: R.i16(sn * 3), dir: R.i8(sn * 3), how: R.u8(sn * 4), kind: R.u8(sn) };
-    return assemble(S, id, { rb, pos, face, lift, liftN, kit, eyes, hair, drop, strands, shorts: M.shorts }, { albedo, masks, relief, kitMap });
-  })();
-  cache.set(id, p); p.catch(() => cache.delete(id)); return p;
 }
 /** Anybody who stands in ROSTER, built from his numbers; the parts for that are fetched the first time. */
 export const loadMan = async (i: number): Promise<FighterAssets> => (await import('./own')).loadOwn(codeOf(i));

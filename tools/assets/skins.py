@@ -1,6 +1,6 @@
 """Stage 3: paint the skin. Everything is evaluated per texel in bind-pose space (3D noise, landmarks), so there are no UV seams.
 Writes per fighter: <id>_a.webp (albedo), <id>_m.webp (R ambient occlusion, G oiliness, B hair/stubble density), and shared detail_n.webp.
-usage: python3 tools/assets/skins.py [id ...]"""
+usage: python3 tools/assets/skins.py   (the pore tile, public/assets/skin/detail_n.webp; the rest is used by creator.py)"""
 import functools, json, os, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw
@@ -13,10 +13,6 @@ HERE = os.path.dirname(os.path.abspath(__file__)); TMP = os.environ.get('HEADKIC
 ROOT = os.path.abspath(f'{HERE}/../..'); OUT = f'{ROOT}/public/assets/skin'; NB = 13380; SIZE = 2048
 SH = np.load(f'{TMP}/headkicked_shared.npz'); META = json.load(open(f'{ROOT}/public/assets/bodies/bodies.json')); BONES = [b['name'] for b in META['bones']]; ID = {n: i for i, n in enumerate(BONES)}
 W = SH['W'][:NB]; QUADS = SH['quads'][:, :, 0]; INV = SH['inv']; UV = SH['uv']; TRI = np.concatenate([QUADS[:, [0, 1, 2]], QUADS[:, [0, 2, 3]]]); TUV = np.concatenate([INV[:, [0, 1, 2]], INV[:, [0, 2, 3]]])
-
-def roster():
-    js = "import('./src/data/roster.ts').then(m=>console.log(JSON.stringify(m.ROSTER.map(f=>({id:f.id,p:f.physique,l:f.look})))))"
-    return {f['id']: f for f in json.loads(subprocess.run(['npx', 'tsx', '-e', js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)}
 
 # ------------------------------------------------------------------ texel lookup, shared by everybody
 def texels(S):
@@ -122,38 +118,6 @@ def inner_mouth(v, b):
     return out
 
 # ------------------------------------------------------------------ ink
-def tattoo(kind, P, J, N, S):
-    """Ink density 0..1. All invented: grids, waves, leaves and bands with no lettering and no borrowed cultural motifs."""
-    a = np.zeros(len(P)); frac = lambda x: x - np.floor(x); line = lambda d, w: sm(w, w * .45, np.abs(d))
-    if kind == 'geoSleeveLeft':
-        sh, el, wr = J['uarmL'], J['farmL'], J['handL']; du, tu = seg(P, sh, el); df, tf = seg(P, el, wr); up = du < df; t = np.where(up, tu * .52, .52 + tf * .48); near = np.minimum(du, df) < .09
-        ax = np.where(up[:, None], (el - sh) / np.linalg.norm(el - sh), (wr - el) / np.linalg.norm(wr - el)); r = P - np.where(up[:, None], sh, el); r = r - (r * ax).sum(1, keepdims=True) * ax; e1 = np.cross(ax, [0, 0, 1.]); e1 /= np.linalg.norm(e1, axis=1, keepdims=True); e2 = np.cross(ax, e1); th = np.arctan2((r * e2).sum(1), (r * e1).sum(1)) / (2 * np.pi) + .5
-        arm = near & (P[:, 0] > sh[0] - .035); u, w = th * 8, t * 17; cu, cw = np.floor(u), np.floor(w); fu, fw = frac(u) - .5, frac(w) - .5; k = (cu * 7 + cw * 3) % 5; dia = np.abs(fu) + np.abs(fw)
-        g = np.where(k < 2, line(dia - .42, .06), np.where(k < 3, sm(.34, .28, dia), np.where(k < 4, line(np.maximum(np.abs(fu), np.abs(fw)) - .32, .07), line(fu - fw, .08) * (np.abs(fu) < .45)))); bands = np.maximum(line(frac(t * 4.25) - .5, .035), 0)
-        a = np.maximum(g * .85, bands) * arm * sm(.02, .07, t) * sm(.965, .93, t) * .92
-    elif kind == 'chestBand':
-        y0 = J['uarmL'][1] - .075; x = P[:, 0]; y = P[:, 1] - y0 + .05 * (np.abs(x) / .16) ** 2 * .3; f = (P[:, 2] > J['upper'][2] + .03) & (np.abs(x) < .155) & (N[:, 2] > .1); u = x / .031; fu = np.abs(frac(u) - .5)
-        z = np.maximum(line(y - .019, .0022), line(y + .019, .0022)); tri = sm(.0012, .0, np.abs(y) - (.0135 - fu * .024)); inner = sm(.0012, 0, np.abs(y) - (.006 - fu * .024)); a = np.maximum(z, tri * (1 - inner)) * f * sm(.155, .148, np.abs(x))
-    elif kind == 'backVine':
-        f = P[:, 2] < J['upper'][2] + .05; y0, y1 = J['spine1'][1] + .03, J['neck'][1] + .02; t = (P[:, 1] - y0) / (y1 - y0); amp = .03 + .035 * t; cx = np.sin(t * 9.5) * amp + .02 * np.sin(t * 4 + 1); stem = line(P[:, 0] - cx, .0042 - .0015 * t)
-        a = stem * (t > 0) * (t < 1)
-        for i in range(17):
-            tl = .05 + i * .055; c = np.array([np.sin(tl * 9.5) * (.03 + .035 * tl) + .02 * np.sin(tl * 4 + 1), y0 + tl * (y1 - y0)]); s = 1 if i % 2 else -1; an = s * (.75 + .25 * np.sin(i * 2.1)); L = .055 + .018 * np.sin(i * 1.7) + .02 * tl
-            d = P[:, :2] - c; ux = d[:, 0] * np.cos(an) * 1 + d[:, 1] * np.sin(abs(an)); ux = d[:, 0] * s * np.cos(.6) + d[:, 1] * np.sin(.6); vx = -d[:, 0] * s * np.sin(.6) + d[:, 1] * np.cos(.6); q = ux / L; wid = .017 * np.sin(np.pi * np.clip(q, 0, 1)) ** .8 * (1 - .35 * q); ins = (q > 0) & (q < 1); edge = line(np.abs(vx) - wid, .0022) * ins; rib = line(vx, .0014) * ins; vein = line(frac(q * 7 + np.abs(vx) * 45) - .5, .13) * (np.abs(vx) < wid) * ins * .5; a = np.maximum.reduce([a, edge, rib, vein])
-        a = a * f * .9
-    elif kind == 'waveShoulderRight':
-        c = J['uarmR'] + np.array([-.01, .02, 0]); q = P - c; r = np.linalg.norm(q, axis=1); el = J['farmR']; d, t = seg(P, J['uarmR'], el); th = np.arctan2(q[:, 2], -q[:, 0] * .6 + .8 * q[:, 1]); reg = (P[:, 0] < -.09) & (r < .19) & (t < .62)
-        for i in range(6):
-            R = .035 + i * .026; w = R + .008 * np.sin(th * 5 + i * 1.1) + .004 * np.sin(th * 11 + i); a = np.maximum(a, line(r - w, .0036 if i % 2 else .0062))
-            cr = frac(th * 5 / (2 * np.pi) + i * .175) - .5; a = np.maximum(a, sm(.0035, .0, np.hypot(cr * 2 * np.pi * R / 5, r - w - .009) - .0042) * (i % 2 == 0))
-        a = a * reg * sm(.19, .175, r) * .9
-    elif kind == 'calfBands':
-        for s in 'LR':
-            d, t = seg(P, J['shin' + s], J['foot' + s]); near = d < .1
-            for c_, w_ in ((.24, .02), (.30, .006), (.42, .006), (.46, .014)): a = np.maximum(a, sm(w_, w_ * .82, np.abs(t - c_)) * near)
-            r = P - J['shin' + s]; th = np.arctan2(r[:, 0], r[:, 2]) * 9 / np.pi; a = np.maximum(a, sm(.05, 0, np.abs(t - .36) * 14 + np.abs(frac(th) - .5) - .52) * near)
-        a *= .93
-    return np.clip(a, 0, 1)
 
 def ruddy(P, J, w):
     """Where blood lies close under the skin: knuckles, the breastbone, the tops of the shoulders, the neck."""
@@ -168,76 +132,6 @@ def sheen(P):
 hands_feet = lambda P: interp(sum(W[:, ID[x]] for x in BONES if x.startswith(('hand', 'foot', 'toe')) or x[0] == 'f' and x[1].isdigit()))
 AGE = {}
 # ------------------------------------------------------------------ one fighter
-def paint(sid, f, ao, v):
-    B = META['bodies'][sid]; J = {n: np.array(B['joints'][i]) for i, n in enumerate(BONES)}; b = v[:NB]; n = mh.vnormals(b, QUADS); hi = np.array(B['hi']); A = landmarks(v, J); L = f['l'] if f else dict(skin=[.74, .56, .45], ethnicity=dict(african=.3, asian=.1, caucasian=.6), hair='short', hairColor=[.12, .1, .09], beard='none', tattoo='none', age=46); ph = f['p'] if f else dict(muscle=.4, fat=.4)
-    P = interp(b); N = interp(n); N /= np.linalg.norm(N, axis=1, keepdims=True); w = lambda *ns: interp(sum(W[:, ID[x]] for x in ns)); base = np.array(L['skin']); base = base * (1 - .15 * np.clip((base.mean() - .45) / .3, 0, 1)); dark = 1 - base.mean();  # pale skin gives back about 0.6 of red light, not 0.8: brighter than that it burns out under the rig
-    seed = sum(map(ord, sid)) % 97
-    lum = base.mean(); pale = np.clip((lum - .45) / .3, 0, 1); red = np.zeros(len(P)); val = np.ones(len(P)); head = w('head', 'jaw', 'eyeL', 'eyeR'); body = 1 - head
-    AGE[sid] = L.get('age', 30); crease = relief(sid, P, N, J, b, n, ph, w, body)
-    if '--relief' in sys.argv: return
-    # large and small mottling
-    val *= 1 + .16 * (fbm(P, 14, 4, seed) - .5) + .09 * (fbm(P, 90, 3, seed + 5) - .5); red += .75 * (fbm(P, 16, 4, seed + 9) - .5) + .35 * (fbm(P, 130, 2, seed + 12) - .5)
-    red += interp(CHEEK) * .14 + interp(NOSE) * .28 + interp(EAR) * .2; val *= 1 - .05 * interp(NOSE)
-    hands = w(*[x for x in BONES if x.startswith('hand') or x[0] == 'f' and x[1].isdigit()]); feet = w('footL', 'footR', 'toeL', 'toeR'); red += .28 * hands + .35 * feet + ruddy(P, J, w)
-    for j, r, k in [('shinL', .075, .45), ('shinR', .075, .45), ('farmL', .055, .5), ('farmR', .055, .5), ('toeL', .05, .25), ('toeR', .05, .25)]:
-        c = J[j] + ([0, 0, .05] if 'shin' in j else [0, 0, -.03] if 'farm' in j else [0, 0, 0]); g = np.exp(-((P - c) ** 2).sum(1) / r ** 2); red += k * g; val *= 1 - (.10 + .12 * dark) * g
-    sun = w('farmTL', 'farmTR', 'farmL', 'farmR') * .5 + head * .7; val *= 1 - .07 * sun * pale  # forearms and face have seen more sun
-    # muscle definition: ridges catch light, the grooves between them do not. Leaner men are cut deeper.
-    q = QUADS; e = np.concatenate([q[:, [i, (i + 1) % 4]] for i in range(4)]); e = np.concatenate([e, e[:, ::-1]]); cnt = np.bincount(e[:, 0], minlength=NB); sv = b.copy()
-    for _ in range(14): acc = np.zeros_like(sv); np.add.at(acc, e[:, 0], sv[e[:, 1]]); sv = .5 * sv + .5 * acc / cnt[:, None]
-    ridge = np.clip(((b - sv) * n).sum(1) / .0032, -1, 1); cut = .28 * (.20 - .22 * ph['fat']) * body * (1 - hands_feet(P)); val *= 1 + interp(ridge) * np.where(interp(ridge) < 0, cut * 1.25, cut * .55)
-    # crevices are darker and redder
-    cav = interp(ao) * (1 - .30 * crease); val *= 1 - .10 * (1 - np.clip(cav * 1.25, 0, 1)); red += .16 * (1 - np.clip(cav * 1.2, 0, 1))
-    # palms and soles: paler, most visibly on dark skin
-    palmN = np.zeros(NB)
-    for s in 'LR': o = np.array(B['anchors']['hand' + s][1:]); o /= np.linalg.norm(o); palmN += np.clip(n @ o - .15, 0, 1) * sum(W[:, ID[x]] for x in BONES if x.endswith(s) and (x.startswith('hand') or x[0] == 'f' and x[1].isdigit()))
-    sole = np.clip(-n[:, 1] - .3, 0, 1) * (W[:, ID['footL']] + W[:, ID['footR']] + W[:, ID['toeL']] + W[:, ID['toeR']]); pale_m = np.clip(interp(palmN + sole) * 1.6, 0, 1)
-    col = base[None] * val[:, None]; tint = np.array([1.05, .86, .84]) if pale > .3 else np.array([1.04, .92, .90]); col = col * (1 + (tint - 1) * np.clip(red, -.4, 1.4)[:, None])
-    pl = np.array([.80, .58, .50]) if dark > .5 else base * [1.04, .97, .95]; col = col * (1 - .62 * pale_m[:, None]) + pl * .62 * pale_m[:, None] * (.92 + .16 * fbm(P, 60, 3, 3))[:, None]
-    # freckles, moles
-    if pale > .5:
-        fr = sm(.70, .80, noise(P, 900, seed)) * .7 * fbm(P, 30, 3, 8) * (head * .7 + w('uarmL', 'uarmR', 'deltL', 'deltR', 'clavL', 'clavR', 'upper') * .45) * (1.3 if sid in ('varnhagen', 'achterberg') else .4); col *= 1 - fr[:, None] * [.18, .30, .38]
-    rng = np.random.default_rng(seed); vi = rng.choice(np.nonzero(W[:, ID['head']] + W[:, ID['jaw']] < .5)[0], 26); tree = cKDTree(P)
-    for i in list(vi) + list(rng.choice(np.nonzero((W[:, ID['head']] > .9) & (n[:, 2] > .3))[0], 2)):
-        r = rng.uniform(.0009, .0021); q = tree.query_ball_point(b[i], r * 1.6)
-        if q: d = np.linalg.norm(P[q] - b[i], axis=1); k = sm(r * 1.5, r * .6, d)[:, None] * .75; col[q] = col[q] * (1 - k) + base * [.42, .33, .30] * k
-    # veins: ridged noise along forearms, biceps, feet; stronger on lean, muscular men
-    vein = sm(.055, .0, np.abs(fbm(P * [1, .55, 1], 24, 2, 40 + seed) - .5)) * (w('farmL', 'farmR', 'farmTL', 'farmTR') + .6 * w('uarmTL', 'uarmTR') + .5 * feet + .5 * hands) * np.clip(1.3 * ph['muscle'] - 1.6 * ph['fat'], .1, 1); col *= 1 - vein[:, None] * np.array([.10, .055, .02]) * (1 if pale > .3 else .6)
-    # nipples and navel sit at fixed places in the shared UV layout
-    U = np.stack([XS + .5, YS + .5], 1) / SIZE
-    for cx in (.3255, .4365):
-        d = np.linalg.norm(U - [cx, .3005], axis=1); k = sm(.0165, .008, d + .003 * (noise(P, 500, 2) - .5)); col = col * (1 - .7 * k[:, None]) + base * ([.80, .58, .52] if pale > .3 else [.56, .48, .47]) * .7 * k[:, None]
-    # lips
-    lip = sm(.22, .62, interp(LIP)) * sm(-.35, .1, N[:, 2]); lipc = base * ([.86, .60, .58] if pale > .3 else [.80, .62, .62]); col = col * (1 - .78 * lip[:, None]) + lipc * (.9 + .2 * noise(P * [3, 1, 1], 260, 5))[:, None] * .78 * lip[:, None]
-    # tired skin under the eyes, reddish lid margins
-    bag = interp(BAG) * head; col *= 1 - (.10 + .004 * (L['age'] - 25)) * bag[:, None] * [.7, 1.0, .85]
-    for s in 'LR': d = np.linalg.norm(P - np.array(J['eye' + s]), axis=1); r = B['eye'][s]['r']; k = sm(r * 1.32, r * 1.02, d); col = col * (1 - .45 * k[:, None]) + base * [.72, .46, .43] * .45 * k[:, None]
-    # nails
-    for s in 'LR':
-        o = np.array(B['anchors']['hand' + s][1:]); o /= np.linalg.norm(o)
-        for fi in range(1, 6):
-            j3, j2 = J[f'f{fi}3{s}'], J[f'f{fi}2{s}']; ax = (j3 - j2) / np.linalg.norm(j3 - j2); c = j3 + ax * .016 - o * (.0065 if fi > 1 else .007); d = P - c; al = d @ ax; la = np.linalg.norm(np.cross(d, ax), axis=1); k = sm(.0062, .005, la) * sm(.0085, .007, np.abs(al)) * (N @ o < -.25); col = col * (1 - .6 * k[:, None]) + (base * .5 + [.45, .36, .33]) * .6 * k[:, None]
-    # ------------- hair painted on the skin: brows, stubble, scalp shadow, body hair
-    hc = np.array(L['hairColor']); ex, ey, ez = np.abs(J['eyeL'][0]), J['eyeL'][1], J['eyeL'][2]; X, Y = np.abs(P[:, 0]), P[:, 1]; r = B['eye']['L']['r']; 
-    brow, _ = brow_shape(sid, P, J, B, L); brow = brow * head * np.clip(.35 + .9 * noise(np.stack([P[:, 0] * np.sign(P[:, 0]) * .8 - Y * 1.1, Y * .35, P[:, 2] * .3], 1), 1500, 3), 0, 1)  # the shade under the brow: the hairs themselves are geometry
-    hair_c = np.minimum(hc * .75, base * .8); col = col * (1 - .66 * brow[:, None]) + (hair_c * .7 + base * .16) * .66 * brow[:, None]
-    follicle = np.clip(1.5 * sm(.52, .8, noise(P, 1150, 7)) + .22, 0, 1); br = beard_region(P, J, hi, A)[L['beard'] if L['beard'] != 'none' else 'stubble']; br = np.clip(br * (1.12 - .5 * fbm(P, 60, 3, 21)) * head, 0, 1)
-    k = {'none': .16, 'stubble': .55, 'goatee': .86, 'full': .84, 'moustache': .82}[L['beard']] * br ** 1.15 * (follicle * .35 + .65); shadow = base * [.62, .60, .62] * .55 + hc * .45; col = col * (1 - k[:, None]) + shadow * k[:, None]
-    if L['beard'] in ('goatee',): s2 = beard_region(P, J, hi, A)['stubble'] * head * .22 * follicle; col = col * (1 - s2[:, None]) + shadow * s2[:, None]
-    den = coverage(P, J, hi, L['hair']) * w('head', 'neck') * (1 - earzone(P, J, hi)); fade = 1; grain = np.clip(.5 + 1.3 * (noise(P, 1150, 7) - .5) + .5 * (fbm(P, 300, 2, 34) - .5), 0, 1); shade_ = np.clip(den ** 1.2 * 1.1 - .7 * grain * (1 - den), 0, 1)  # at the edge single hairs, then a tone
-    if L['hair'] == 'cornrows': rw = np.abs((rows(P, J, hi)[0] + .5) % 1 - .5) * 2; shade_ *= .22 + .78 * sm(.86, .62, rw)
-    amt = dict(bald=.22, buzz=.86, short=.9, curly=.95, cornrows=.62, topknot=.93, mohawk=.72, **{'long-tied': .93}).get(L['hair'], .9); k = shade_ * amt * (.8 + .2 * follicle); col = col * (1 - k[:, None]) + (hc * .8 + base * [.12, .11, .11]) * k[:, None]
-    chest = np.exp(-(((P - np.array([0, J['uarmL'][1] - .09, J['upper'][2] + .16])) / [.10, .09, .09]) ** 2).sum(1)); low = np.exp(-(((P - np.array([0, J['spine2'][1] - .02, J['spine2'][2] + .16])) / [.022, .10, .06]) ** 2).sum(1)); legs = w('shinL', 'shinR') * .8 + w('thighL', 'thighR') * .35 + w('farmTL', 'farmTR', 'farmL', 'farmR') * .5
-    hairy = {'kobakhia': 1.0, 'vaskelis': .55, 'quintanal': .6, 'achterberg': .3, 'referee': .3}.get(sid, .12); strands = .35 + .65 * sm(.55, .8, noise(P * [1, .35, 1], 1100, 13)); k = np.clip(hairy * strands * (chest + low + legs * .4) * .30, 0, .30); col = col * (1 - k[:, None]) + hair_c * k[:, None]
-    # ------------- ink sits under the top layer of skin, so it is never pure black
-    ink = tattoo(L['tattoo'], P, J, N, SIZE) * (.86 + .14 * fbm(P, 200, 2, 4)); inkc = np.array([.10, .125, .15]) * (.6 + .5 * lum); col = col * (1 - ink[:, None]) + (inkc * .82 + col * .18) * ink[:, None]
-    # inside the mouth it is dark and wet, or an open mouth shows cheek-coloured walls
-    cavity = interp(inner_mouth(v, b)); col = col * (1 - cavity[:, None]) + np.array([.075, .02, .02]) * cavity[:, None]; cav = cav * (1 - cavity)
-    col = np.clip(col, .012, .98)
-    oil = np.clip(.40 + .42 * interp(NOSE) + .36 * head * sm(ey + .02, ey + .05, Y) + .10 * interp(CHEEK) + .20 * w('deltL', 'deltR') + .10 * w('upper') - .25 * pale_m + .35 * lip + sheen(P) - .2 * ink, 0, 1); hairm = np.clip(np.maximum(den * (L['hair'] != 'bald'), br * {'none': 0, 'stubble': .4}.get(L['beard'], .85)) + brow * .8, 0, 1)
-    os.makedirs(OUT, exist_ok=True); im = image(col); Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/{sid}_a.webp', quality=82 if f else 70, method=6)
-    m = image(np.stack([np.clip(cav * 1.15, 0, 1), oil, hairm], 1)); m = np.stack([gaussian_filter(m[..., i], .8) for i in range(3)], -1); Image.fromarray((np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f'{OUT}/{sid}_m.webp', quality=58, method=6)
-    print(sid, [os.path.getsize(f'{OUT}/{sid}_{x}.webp') // 1024 for x in 'amn'], 'KB')
 
 def relief(sid, P, N, J, b, n, ph, w, body):
     """Anatomy the mesh is too coarse to carry, as slopes along the texture axes: <id>_n.webp (R du, G dv, B groove depth).
@@ -266,10 +160,4 @@ def detail():
     gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * .5; gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * .5; k = 1.5; n = np.stack([-gx * k, -gy * k, np.ones_like(h)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True); hh = (h - h.min()) / np.ptp(h)
     Image.fromarray(np.stack([(n[..., 0] * .5 + .5) * 255, (n[..., 1] * .5 + .5) * 255, hh * 255], -1).astype(np.uint8)).save(f'{OUT}/detail_n.webp', quality=88, method=6)
 
-def main():
-    R = roster(); ids = [x for x in sys.argv[1:] if x[0] != '-'] or list(META['bodies']); exe = '/tmp/headkicked_ao'; os.path.exists(exe) or subprocess.run(['g++', '-O3', '-o', exe, f'{HERE}/ao.cpp'], check=True); os.makedirs(OUT, exist_ok=True)
-    for sid in ids:
-        v = np.load(f'{TMP}/headkicked_{sid}.npy'); b = v[:NB]; n = mh.vnormals(b, QUADS); T = f'/tmp/ao_{sid}_'; b.astype(np.float32).tofile(T + 'v'); n.astype(np.float32).tofile(T + 'n'); TRI.astype(np.uint32).tofile(T + 't'); same = os.path.exists(T + 'o') and os.path.exists(T + 'key') and open(T + 'key', 'rb').read() == b.astype(np.float32).tobytes(); same or subprocess.run([exe, T + 'v', T + 'n', T + 't', T + 'o', '160', '.35'], check=True); b.astype(np.float32).tofile(T + 'key')
-        paint(sid, R.get(sid), np.fromfile(T + 'o', np.float32), v)
-    detail()
-if __name__ == '__main__': main()
+if __name__ == '__main__': detail()

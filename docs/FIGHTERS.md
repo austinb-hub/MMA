@@ -155,9 +155,9 @@ The twelve are made of nothing but creator settings. Their skills are written ou
 
 **Points spend themselves until he spends them.** As long as nobody has touched a skill, a new height, reach or weight spends the points of the new body again (`untouched` in `src/ui/screens/creator.ts`). After that they are his own, and too many are pointed out with a way to have them spent.
 
-**Words on shorts** are laid on the cloth in space (`iron` in `ownCloth.ts`), so they do not follow the stretched seams of the garment. The eight wear prints made the same way: `tools/assets/prints.mjs` writes `public/assets/kit/*_k.webp`. Run it again after changing a pattern or the cut of shorts.
+**Words on shorts** are laid on the cloth in space (`iron` in `ownCloth.ts`), so they do not follow the stretched seams of the garment.
 
-**Everybody is a creator fighter.** `presetOf(i)` in `src/data/presets.ts` gives any of the twenty as creator settings, inside every range and inside the points of his division, with exactly the skills, style and size he has in the roster (`tests/unit/custom.test.ts`). The eight are drawn from their own files as long as nobody changes them; the settings were fitted to those files with `tools/assets/fitcreator.ts` (skin 0.5 to 1.0 mm apart in the middle, 2.5 to 5.1 mm at nine in ten).
+**Everybody is a creator fighter.** `presetOf(i)` in `src/data/presets.ts` gives any of the twenty as creator settings, inside every range and inside the points of his division, with exactly the skills, style and size he has in the roster (`tests/unit/custom.test.ts`). They are also drawn from these settings. **Ready heads** on the Face page are the seven head types of MMAnager (`src/data/faces.ts`): one click sets the whole page but origin, age and asymmetry, and a random fighter gets a mixture of two.
 
 **Height, reach, weight.** Height 160 to 208 cm. Reach from 6 cm less to 16 cm more than height. What a man can weigh follows from his height: from 19.3 kilos per square metre up to 29 at 160 cm and 43 at 208 cm, never over 120.2 kg. Weight is muscle and fat: at one weight, more of one is less of the other. What he weighs decides his division: the first he does not have to lose weight for.
 

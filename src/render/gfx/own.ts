@@ -136,7 +136,7 @@ export function buildOwn(b: Kitbag, s: CustomSpec, grown: Grown, id: string, who
   }
   if (who) fitShirt(kit, m.pos.slice(), b.S, new Rig(b.S.raw, m.body));
   const quads = raw(b.S), drop = new Uint8Array(Math.ceil(quads / 8)); for (let q = 0; q < quads; q++) { let all = 1; for (const c of [0, 1, 2, 5]) all &= hidden[b.S.of[b.S.index[q * 6 + c]]]; if (all) drop[q >> 3] |= 128 >> (q & 7); }
-  const a = assemble(b.S, id, { rb: m.body, pos: m.pos, face: m.face, lift: m.lift, liftN: m.liftN, kit, eyes: eyeballs(m), hair: coat(s, b, grown), drop, strands: threads(s, b, grown), shorts: span }, { albedo: blank, masks: blank, relief: blank, kitMap: blank }, true), [, r, g, bl] = EYES[s.eyes];
+  const a = assemble(b.S, id, { plain: !!who && !who.letters, rb: m.body, pos: m.pos, face: m.face, lift: m.lift, liftN: m.liftN, kit, eyes: eyeballs(m), hair: coat(s, b, grown), drop, strands: threads(s, b, grown), shorts: span }, { albedo: blank, masks: blank, relief: blank, kitMap: blank }, true), [, r, g, bl] = EYES[s.eyes];
   return { ...a, spec: s, who, iris: [r, g, bl], lids: 0.12 + 0.05 * Math.max(0, -s.eyeopen / 100) };
 }
 const cache = new Map<string, Promise<FighterAssets>>();

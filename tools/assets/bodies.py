@@ -101,11 +101,6 @@ def joints(v):
         J[ID['toe' + s]] = (mh.joint(v, f'toe1-1.{s}') + mh.joint(v, f'toe4-1.{s}')) / 2
     return J
 
-def roster():
-    """Physique and look straight from the game data, so there is one source of truth."""
-    js = "import('./src/data/roster.ts').then(m=>console.log(JSON.stringify(m.ROSTER.map(f=>({id:f.id,p:f.physique,l:f.look})))))"
-    return {f['id']: f for f in json.loads(subprocess.run(['npx', 'tsx', '-e', js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)}
-
 def stretch_arms(v, k, W):
     """MakeHuman has no arm-length slider: scale the arm bones along themselves by k and carry the hand, blended by skin weight."""
     out = v.copy()
@@ -259,54 +254,7 @@ def anchors(v, J, W):
         put('foot' + s, 'foot' + s, hit(['foot' + s, 'toe' + s], mid(an, P('toe' + s), .55), [0, 1, .3], .03))
     return A
 
-def capsules(v, J, W):
-    """Collision volumes fitted to the skin: name, bone, end a, end b (relative to the bone's joint), radius."""
-    b = v[:NB]; dom = W[:NB]; out = []; P = lambda n: J[ID[n]]
-    T = ['hips', 'spine1', 'spine2', 'spine3', 'chest', 'upper', 'clavL', 'clavR', 'deltL', 'deltR', 'gluteL', 'gluteR']; tm = dom[:, [ID[x] for x in T]].sum(1) > .5
-    def slab(name, bone, y, h=.03):
-        q = b[tm & (np.abs(b[:, 1] - y) < h)]; core = q[np.abs(q[:, 0]) < .06]
-        z0, z1 = np.quantile(core[:, 2], [.03, .97]); r = (z1 - z0) / 2; hw = np.quantile(np.abs(q[:, 0]), .97)
-        k = max(hw - r, .01); c = np.array([0, y, (z0 + z1) / 2]) - P(bone); out.append([name, ID[bone], *(c - [k, 0, 0]).round(4).tolist(), *(c + [k, 0, 0]).round(4).tolist(), round(float(r), 4)])
-    top = b[:, 1].max()
-    slab('pelvis', 'hips', P('hips')[1] + .02); slab('belly', 'spine2', P('spine3')[1] - .02); slab('chest', 'chest', P('chest')[1] + (P('neck')[1] - P('chest')[1]) * .3); slab('shoulders', 'upper', P('uarmL')[1] - .045)
-    def limb(name, bone, bones, a, c, need=.6):
-        ax = c - a; L = np.linalg.norm(ax); ax /= L; m = dom[:, [ID[x] for x in bones]].sum(1) > need; r = b[m] - a; t = r @ ax
-        rad = float(np.quantile(np.linalg.norm(r - t[:, None] * ax, axis=1)[(t > L * .15) & (t < L * .85)], .5))
-        out.append([name, ID[bone], *(a - P(bone)).round(4).tolist(), *(c - P(bone)).round(4).tolist(), round(rad, 4)])
-    m = dom[:, ID['head']] > .5; hc = np.array([0, top - .105, b[m, 2].mean()]); r = .5 * np.ptp(np.quantile(b[m & (b[:, 1] > top - .13), 0], [.01, .99]))
-    out.append(['head', ID['head'], *(hc - P('head') + [0, .015, -.012]).round(4).tolist(), *(hc - P('head') + [0, -.05, .018]).round(4).tolist(), round(float(r) * 1.04, 4)])
-    limb('neck', 'neck', ['neck'], P('neck'), P('head'), .3)
-    for s in 'LR':
-        limb('uarm' + s, 'uarm' + s, ['uarm' + s, 'uarmT' + s], P('uarm' + s), P('farm' + s)); limb('farm' + s, 'farm' + s, ['farm' + s, 'farmT' + s], P('farm' + s), P('hand' + s))
-        kd = (P('f31' + s) + P('f41' + s)) / 2 - P('hand' + s); out.append(['hand' + s, ID['hand' + s], *(kd * .5).round(4).tolist(), *kd.round(4).tolist(), .036])
-        limb('thigh' + s, 'thigh' + s, ['thigh' + s, 'glute' + s], P('thigh' + s), P('shin' + s)); limb('shin' + s, 'shin' + s, ['shin' + s], P('shin' + s), P('foot' + s))
-        out.append(['foot' + s, ID['foot' + s], 0, -.038, -.02, *(P('toe' + s) + [0, .012, 0] - P('foot' + s)).round(4).tolist(), .036])
-    return out
-
 SPOTS = ['LeftEye', 'RightEye', 'Nose', 'Mouth', 'LeftCheek', 'RightCheek', 'Forehead', 'LeftEar', 'RightEar', 'LeftRibs', 'RightRibs', 'Liver', 'Solar', 'LeftThigh', 'RightThigh', 'LeftCalf', 'RightCalf', 'LeftForearm', 'RightForearm']
-def spots(v, J, eye, quads, inv, uv):
-    """Where each damage Spot is: bind position, atlas uv, and how the atlas moves per metre going down and going sideways (for drips and decal size)."""
-    b = v[:NB]; n = mh.vnormals(b, quads); P = lambda x: J[ID[x]]; r = eye['L']['r']; out = []
-    mo = mh.joint(v, 'jaw', 'tail'); nz = np.abs(b[:, 0]) < .012; nose = b[nz & (np.abs(b[:, 1] - (P('eyeL')[1] - .038)) < .012)]; nose = nose[np.argmax(nose[:, 2])]
-    for s in SPOTS:
-        e = -1 if s.startswith('Right') else 1; S = 'R' if e < 0 else 'L'
-        if s.endswith('Eye'): p, d = P('eye' + S) + [e * .006, r * 1.35, .012], [0, 0, 1]
-        elif s == 'Nose': p, d = nose + [0, .012, 0], [0, 0, 1]
-        elif s == 'Mouth': p, d = np.array([.012, nose[1] - .034, nose[2] - .015]), [0, 0, 1]
-        elif s.endswith('Cheek'): p, d = P('eye' + S) + [e * .016, -.034, 0], [e * .4, 0, 1]
-        elif s == 'Forehead': p, d = np.array([.018, P('eyeL')[1] + .05, nose[2] - .02]), [0, 0, 1]
-        elif s.endswith('Ear'): p, d = P('head') + [e * .09, .065, .02], [e, 0, 0]
-        elif s.endswith('Ribs'): p, d = P('chest') + [e * .14, .07, .08], [e, 0, .4]
-        elif s == 'Liver': p, d = P('spine3') + [-.09, .03, .15], [-.4, 0, 1]
-        elif s == 'Solar': p, d = P('chest') + [0, .03, .2], [0, 0, 1]
-        elif s.endswith('Thigh'): p, d = P('thigh' + S) * .5 + P('shin' + S) * .5 + [e * .07, 0, .03], [e, 0, .3]
-        elif s.endswith('Calf'): p, d = P('shin' + S) * .62 + P('foot' + S) * .38 + [e * .05, 0, 0], [e, 0, 0]
-        else: p, d = P('farm' + S) * .55 + P('hand' + S) * .45 + [e * .03, .03, 0], [e, .4, 0]
-        d = np.array(d, float) / np.linalg.norm(d); c = np.linalg.norm(b - p, axis=1) + .05 * (n @ d < .2); i = int(np.argmin(c)); f, k = [int(x[0]) for x in np.nonzero(quads == i)]; ids, u = quads[f], uv[inv[f]]
-        # atlas gradient on this face: solve uv = G * (position in the tangent plane)
-        dn = np.array([0, -1., 0]); dn -= n[i] * (dn @ n[i]); dn = dn / max(np.linalg.norm(dn), 1e-6); sd = np.cross(dn, n[i]); A = np.stack([(b[ids] - b[i]) @ dn, (b[ids] - b[i]) @ sd], 1); G = np.linalg.lstsq(A, u - u[k], rcond=None)[0]
-        out.append(dict(p=b[i].round(4).tolist(), n=n[i].round(3).tolist(), uv=u[k].round(5).tolist(), dn=G[0].round(4).tolist(), sd=G[1].round(4).tolist()))
-    return out
 
 FACE = [(f'caucasian/{t}', k, w) for t, k, w in [('eye-left-closure', 0, 1), ('eye-right-closure', 0, 1), ('eyebrows-left-down', 1, 1), ('eyebrows-right-down', 1, 1), ('nose-compression', 1, 1), ('mouth-retraction', 2, 1), ('mouth-part-later', 2, 1),
     ('eyebrows-left-inner-up', 3, 1), ('eyebrows-right-inner-up', 3, 1), ('nose-compression', 3, .8), ('mouth-upward-retraction', 3, .9), ('eyebrows-left-up', 4, 1), ('eyebrows-right-up', 4, 1), ('mouth-depression', 4, .4), ('mouth-pursing', 5, .7), ('mouth-protusion', 5, .6), ('nose-left-dilatation', 5, 1), ('nose-right-dilatation', 5, 1)]]
@@ -343,10 +291,6 @@ def lifted(v, J, W):
     for _ in range(6): lap = lap * (1 - .5 * g[:, None]) + (M @ lap) * ni[:, None] * .5 * g[:, None]
     D = lap - X; qd = mh.base()[2]['body'][:, :, 0]; back = lambda a: qr(r * [-1, -1, -1, 1], qr(np.repeat(w[up:up + 1], NB, 0), a)); return back(D), back(mh.vnormals(X + D, qd)) - back(mh.vnormals(X, qd))
 
-def mass(v):
-    """Kilograms from the enclosed volume at 1.03 kg per litre: keeps the shapes honest against the roster."""
-    b = v[:NB]; q = mh.base()[2]['body'][:, :, 0]; t = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); return float((b[t[:, 0]] * np.cross(b[t[:, 1]], b[t[:, 2]])).sum() / 6 * 1030)
-
 def main():
     os.makedirs(OUT, exist_ok=True)
     _, vt, F = mh.base(); quads = F['body']
@@ -354,25 +298,11 @@ def main():
     key, inv = np.unique(quads.reshape(-1, 2), axis=0, return_inverse=True); inv = inv.reshape(-1, 4)
     pos_of = key[:, 0]; uv = vt[key[:, 1]].copy(); uv[:, 1] = 1 - uv[:, 1]
     W0 = even(WEIGHTS, mh.base()[0], quads); W = ease(W0, mh.base()[0], quads); wi, ww = top4(W)
-    R = roster(); index = np.concatenate([inv[:, [0, 1, 2]], inv[:, [0, 2, 3]]], 1).reshape(-1, 3)
-    meta = dict(bones=[dict(name=n, parent=-1 if p is None else ID[p]) for n, p, _ in RIG], verts=len(key), tris=len(index), positions=NB,
-                bodies={})
+    index = np.concatenate([inv[:, [0, 1, 2]], inv[:, [0, 2, 3]]], 1).reshape(-1, 3)
+    meta = dict(bones=[dict(name=n, parent=-1 if p is None else ID[p]) for n, p, _ in RIG], verts=len(key), tris=len(index), positions=NB)
     with open(f'{OUT}/shared.bin', 'wb') as fh:
         fh.write(index.astype(np.uint16).tobytes()); fh.write(pos_of.astype(np.uint16).tobytes())
         fh.write((uv * 65535).round().astype(np.uint16).tobytes()); fh.write(wi[pos_of].tobytes()); fh.write(ww[pos_of].tobytes())
     np.savez(f'{TMP}/headkicked_shared.npz', quads=quads, inv=inv, pos_of=pos_of, uv=uv, W=W)
-    for sid, S in SHAPES.items():
-        f = R.get(sid); v = fit(sid, S, f); v = head_size(v, v[:NB, 1].max(), S.get('head', 1.)); v = traps(vault(v, S), S.get('traps', .010 + .010 * max(0, S['neck']))); v = define(v, S.get('define', .95) * (1.25 - (f['p']['fat'] if f else .5) * 1.6))
-        if f: v = cauliflower(v, f['l']['cauliflowerEars'], sum(map(ord, sid)))
-        print(f'            mass {mass(v):.0f} kg, roster {f["p"]["massKg"] if f else 0}')
-        v0 = v.copy(); v = delts(v)  # anchors, collision volumes and damage spots are read before the last shaping, from the unspread weights: what touches what does not depend on how the skin is smoothed
-        J = joints(v0); b = v[:NB]; lo, hi = b.min(0), b.max(0)
-        with open(f'{OUT}/{sid}.bin', 'wb') as fh:
-            fh.write(((b - lo) / (hi - lo) * 65535).round().astype(np.uint16).tobytes())
-            fh.write(expressions((b[:, 1].max() - b[:, 1].min()) / 17.4).transpose(1, 0, 2).tobytes()); up_, un_ = lifted(v, J, W); fh.write(np.clip(up_ / LIFT * 127, -127, 127).round().astype(np.int8).tobytes()); fh.write(np.clip(un_ / 2 * 127, -127, 127).round().astype(np.int8).tobytes())
-        eye = {s: dict(c=mh.joint(v, f'eye.{s}').round(5).tolist(), r=round(float(np.ptp(v[np.unique(F[f'helper-{s.lower()}-eye'][:, :, 0]), 0]) / 2), 5)) for s in 'LR'}
-        meta['bodies'][sid] = dict(lo=lo.round(6).tolist(), hi=hi.round(6).tolist(), joints=J.round(5).tolist(), eye=eye, anchors=anchors(v0, J, W0), spots=spots(v0, J, eye, quads[:, :, 0], inv, uv), capsules=capsules(v0, J, W0),
-                                   tip={s: mh.joint(v, f'finger3-3.{s}', 'tail').round(5).tolist() for s in 'LR'}, toeTip={s: mh.joint(v, f'toe1-2.{s}', 'tail').round(5).tolist() for s in 'LR'})
-        np.save(f'{TMP}/headkicked_{sid}.npy', v)
     json.dump(meta, open(f'{OUT}/bodies.json', 'w'), separators=(',', ':'))
 if __name__ == '__main__': main()

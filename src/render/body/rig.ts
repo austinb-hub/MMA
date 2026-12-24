@@ -11,7 +11,6 @@ export interface RawBody {
 }
 export interface RawBodies {
   bones: { name: string; parent: number }[]; verts: number; tris: number; positions: number;
-  bodies: Record<string, RawBody>;
 }
 export interface Capsule { name: string; bone: number; a: Vec; b: Vec; r: number }
 export interface LimbDef {

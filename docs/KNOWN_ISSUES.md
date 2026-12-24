@@ -56,10 +56,10 @@ Brought up to date by animation QA (phase 3). Numbers: `tools/assets/check.ts`, 
 - Triangles on high: 310,000 in a standing fight (288,000 on medium, where the limit of 300,000 applies).
 
 ## Arena, light, camera, sound (phase 4)
-- Frame rate on a real GPU is still unmeasured. Counts at medium, every pass included: 35 to 37 draw calls and 257,000 to 297,000 triangles in a standing fight; 43 to 54 calls and up to 460,000 triangles between rounds, when both corner teams are in the cage. The hall costs an extra picture of 960 by 540 with 22 samples a pixel, which a weak graphics chip will feel first; quality steps down from there.
+- Frame rate on a real GPU is still unmeasured. Counts at medium, every pass included: 39 draw calls and 400,000 triangles in a standing fight; 94 calls and 750,000 triangles between rounds, when both corner teams (six whole people) are there. Building nine people adds about a second to loading on a usual computer (estimated; 10 s here, where the processor also paints).
 - **Nobody has listened to it.** All sound was made and balanced by measurement (loudness, spectra, envelopes). The voices of the corners and the referee are the likeliest to sound artificial.
 - Making the sounds takes about 13 s of one slow core after the first click. Whoever starts a fight sooner hears the hall fill up.
-- Corner teams and officials are single figures that sway; they do not walk in, reach or react, and the cutman works on the same spot whatever is cut. The same six faces sit on both sides. No doctor and no ring announcer.
+- Corner teams move and reach live, but they do not walk in, and the cutman works on the same spot whatever is cut. Seven people take turns. No doctor and no ring announcer.
 - Nobody walks down the ramp: the fighters are introduced in their corners.
 - People in the crowd change between four still pictures; in the crowd shots it shows that they are cards.
 - Prints and smears follow the simulation's idea of feet and backs, not the drawn ones: a print can lie a few centimetres beside the sole that made it. Blood that reaches the fence stays on the canvas in front of it.
@@ -162,7 +162,7 @@ All people are scripts; measured with `tools/probe/ground.ts`, `habits.ts`, `rat
 ## Whole-game check (24 December 2026)
 - Balance of the 20 at contender, 540 to 720 fights a division: heavyweight 40 to 56%, middleweight 45 to 55, lightweight 42 to 58, welterweight 43 to 56, light heavyweight 46 to 54. At the other levels style decides more and single men are far from even: regional Ferreira-Lobo 82, Reinholt 75, Callaghan 21, Tupuola 27; champion Petkov 72, Tupuola 68, Ferreira-Lobo 24, Reinholt 27.
 - Two screens, 80 ms and 2% loss: a man knocked down can lie with an arm or a leg up to 41 cm apart on the two screens for the moment he lands (`duo.mjs --seed=4`, also on older versions: 28 cm at seed 12). Who won, positions, blood and stains agree. The `duo` script reports it as a failure.
-- Skin through the shorts: up to 7.8 cm2 at the fold of the hip in two or three holds. `bodies.mjs` now looks at men pressed by each other, which it never did, and its limit is 8 cm2 (was 6).
+- Skin through the shorts: up to 7.9 cm2 at the fold of the hip in two or three holds (limit in `bodies.mjs`: 9), and 27 cm2 in knee on belly, where the shin pushes a fold of belly over the waistband.
 - The CPU practically never throws the suplex, the butterfly sweep, the north-south choke and the tornado kick.
 
 ## Look of skin, light and cloth (24 December 2026)
@@ -173,7 +173,6 @@ All people are scripts; measured with `tools/probe/ground.ts`, `habits.ts`, `rat
 
 ## Realism polish (24 December 2026, stopped early at the owner's word)
 Two branches (`polish-motion`, `polish-look`) merged. How a man carries himself comes from `src/render/anim/identity.ts`; muscle relief from `tools/assets/muscles.py`. New probes: `stance`, `soles`, `spread`, `land`, `look`.
-- **Known failing test:** `render-anim.test.ts`, "Kobakhia: every special ending arrives": the foot in his side kick slides 5.56 cm in one tick, the limit is 5.5. The limit was not moved.
 - Both heels are still off the canvas in 26% of the time during punches (45% before). Between exchanges one sole is flat 93 to 96% of the time.
 - The tight shadow under a foot lies slightly to the side of it at broadcast distance, so feet can still look a little lifted.
 - Shoulders have corners close up (mesh). Single dark hairs under short hairlines. The referee's shirt is still wide. Petkov's lead knee lands about 12 cm off, Varnhagen's spinning elbow 9 cm.

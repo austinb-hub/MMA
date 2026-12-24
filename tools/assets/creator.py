@@ -2,7 +2,7 @@
 the eight (bodies.py): one base body and, per control, how every skin vertex and every joint moves.
 usage: HEADKICKED_TMP=dir python3 tools/assets/creator.py [shape|kit|skin ...]   after bodies.py; writes public/assets/creator
 Lengths are metres on a man of 1.80 m; the game scales him to his height (src/render/body/shape.ts)."""
-import json, os, sys
+import functools, json, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mh
@@ -124,6 +124,7 @@ def base_man():
 HAIRS = ['bald', 'shaved', 'buzz', 'short', 'fade', 'receding', 'horseshoe', 'undercut', 'curly', 'afro', 'cornrows', 'tied', 'topknot', 'mohawk', 'widehawk', 'flattop']
 BEARDS = ['none', 'stubble', 'moustache', 'goatee', 'full', 'long', 'strap', 'sideburns', 'chin', 'boxed']
 BROWS = ['natural', 'thin', 'thick', 'arched', 'straight']
+@functools.lru_cache(1)  # it replaces functions of kit and skins: once
 def styles():
     """Haircuts and beards the eight do not have, in the terms of skins.py and kit.py."""
     import kit as K, skins as S
@@ -175,7 +176,7 @@ def styles():
     S.coverage = K.coverage = coverage
     S.BROWS.update(natural=(.002, .0042), thin=(.0028, .0031), thick=(.0004, .0060), arched=(.0050, .0043), straight=(-.0012, .0046))
     return K, S
-CLIP = dict(short=.30, buzz=.42, receding=.30, curly=.32, afro=.70, tied=.90, flattop=.25, fade=.14, horseshoe=.40)  # how dense the clipped sides are
+CLIP = dict(short=.58, buzz=.46, receding=.58, curly=.32, afro=.70, tied=.90, flattop=.25, fade=.14, horseshoe=.40)  # how dense the clipped sides are
 def temples(S, P, J):
     """Where to look up whether hair grows at P: at the temples a little further back, which brings the line forward there. Left alone it turned back so early that a short cut looked like a cap from the side."""
     y, z = P[:, 1] - J['eyeL'][1], P[:, 2] - J['eyeL'][2]; o = P.copy(); o[:, 2] -= .022 * S.sm(.004, .030, y) * S.sm(.092, .060, y) * S.sm(-.100, -.066, z) * S.sm(.025, .045, np.abs(P[:, 0])); return o

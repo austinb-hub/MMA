@@ -1,7 +1,7 @@
 /**
  * Everybody the game comes with, in the terms of the creator: to load, to look at, to change. For the twelve of `house.ts`
  * that is what they are made of anyway. The eight are older than the creator; what they can do is read back out of the roster,
- * and what they look like is written here, fitted to their own bodies with tools/assets/fitcreator.ts.
+ * and what they look like is written here, fitted by numbers to the bodies they first had.
  */
 import { encodeCustom, freshSpec, type CustomSpec, type Field } from '../shared/custom';
 import { BEARDS, CUTS, HAIRS, SKILLS, STYLES, bodyEffects } from '../shared/customBuild';

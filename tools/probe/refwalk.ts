@@ -8,10 +8,10 @@ import { createCpu } from '../../src/sim/ai';
 import { RefAnim } from '../../src/render/anim/referee';
 import { loadRaw, nodeReferee } from '../../src/render/body/loadNode';
 import { Rig } from '../../src/render/body/rig';
-import { BLUE, Sheet, loadMesh, orbit, skin } from '../assets/soft';
+import { BLUE, Sheet, orbit, refereeMesh, skin } from '../assets/soft';
 import { v3 } from '../../src/render/core/q';
 const a = process.argv.slice(2), opt = (n: string, d: string): string => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1]; }, raw = loadRaw();
-const AT = opt('at', '300,306,312,318,324,330,336,342,348,354').split(',').map(Number), film = a.includes('--film') ? new Sheet(AT.length * 200, 520) : null, mesh = loadMesh('referee');
+const AT = opt('at', '300,306,312,318,324,330,336,342,348,354').split(',').map(Number), film = a.includes('--film') ? new Sheet(AT.length * 200, 520) : null, mesh = refereeMesh();
 const N = 7, n = new Array(N).fill(0), crossed = new Array(N).fill(0), near = new Array(N).fill(9); let slide = 0, downs = 0, air = 0, all = 0, worst = ''; const leaps: string[] = [];
 for (const seed of opt('seeds', '1,2').split(',').map(Number)) {
   const s = createMatch({ seed, weightClass: 0, fighters: [0, 1], rounds: 1, roundSeconds: 300 }), ref = new RefAnim(nodeReferee()), cpu = [createCpu(0, 2, seed), createCpu(1, 2, seed + +opt('other', '50'))], heads: [ReturnType<typeof v3>, ReturnType<typeof v3>] = [v3(), v3()]; let was: number[] | null = null;

@@ -17,8 +17,6 @@ const withSkin = (g: Rig, key: string, pos: () => ArrayLike<number>): Rig => { c
 export const nodeRig = (roster: number): Rig => { const r = loadRaw(), code = codeOf(roster), s = nodeShape(code); return withSkin(new Rig(r, s.body), code, () => s.pos); };
 /** The referee, as the game builds him. */
 export const nodeReferee = (): Rig => { const s = nodeShape(REFEREE_MAN.spec); return withSkin(new Rig(loadRaw(), s.body), 'referee', () => s.pos); };
-/** Skin points of a baked body (the referee's), metres, in the bind pose. */
-export function nodePoints(id: string): Float32Array { const r = loadRaw(), b = readFileSync(`${ASSETS}bodies/${id}.bin`), n = r.positions, q = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + n * 6)), y = r.bodies[id], o = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) o[i] = y.lo[i % 3] + (q[i] / 65535) * (y.hi[i % 3] - y.lo[i % 3]); return o; }
 let weld: { tri: Uint32Array; bi: Uint8Array; bw: Uint8Array } | undefined;
 /** Triangles and weights by skin point, not by corner of the texture. */
 export function welded(): { tri: Uint32Array; bi: Uint8Array; bw: Uint8Array } { if (weld) return weld; return (weld = weldSkin(nodeSkin())); }

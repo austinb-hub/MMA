@@ -19,9 +19,6 @@ import { SkinPaint } from './skinPaint';
 import { softShadow } from './softShadow';
 import { Swell } from './swell';
 
-const IRIS: Record<string, [number, number, number]> = { achterberg: [0.33, 0.45, 0.55], quintanal: [0.24, 0.14, 0.07], varnhagen: [0.3, 0.42, 0.36], valadao: [0.2, 0.11, 0.05], obiora: [0.13, 0.07, 0.04], vaskelis: [0.42, 0.52, 0.6], rawhiti: [0.17, 0.1, 0.05], kobakhia: [0.3, 0.24, 0.12] };
-/** How far each man's lids hang at rest: nobody walks in startled. */
-const LIDS: Record<string, number> = { valadao: 0.24, obiora: 0.16, rawhiti: 0.14, achterberg: 0.12, varnhagen: 0.14, quintanal: 0.1, vaskelis: 0.08, kobakhia: 0.12 };
 /** A lid closes late: puffy at half the swelling, a slit near the end, shut only at the worst. */
 const shut = (v: number): number => { const s = Math.min(1, v); return s * (0.3 + 0.7 * s * s); };
 const lin = (c: number[]): THREE.Color => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
@@ -72,7 +69,7 @@ export class FighterMesh {
       uScatter: { value: new THREE.Vector3(0.150, 0.088, 0.070).multiplyScalar(0.55 + 0.75 * lum) }, uFace: { value: still() }, uMood: { value: new THREE.Vector3() },
       uFlexAt: { value: this.muscles(P) }, uFlex: { value: still() }, uFlexLeg: { value: new THREE.Vector2() }, uLift: { value: new THREE.Vector2() }, uHit: { value: still() }, uWave: { value: still() }, uTense: { value: still() }, uCore: { value: new THREE.Vector4(0.2, P('uarmL')[0], P('hips')[1], P('neck')[1]) }, uPress: { value: Array.from({ length: 10 }, still) }, uPressN: { value: Array.from({ length: 10 }, still) },
       uKitBlood: { value: still() }, uKitWet: { value: new THREE.Vector4(1, 1, 1, 1) }, uGuard: { value: 0 }, uWaist: { value: a.shorts[0] || 9 }, uRed: { value: new THREE.Vector2() }, uSway: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
-      uCorner: { value: corner === 0 ? lin([0.09, 0.24, 0.62]) : corner === 1 ? lin([0.66, 0.07, 0.08]) : lin([0.1, 0.1, 0.1]) }, uIris: { value: lin([...(a.iris ?? IRIS[a.id] ?? [0.2, 0.12, 0.06])]) }, uHair: { value: lin(look?.hairColor ?? (a.spec ? rgbOf(a.spec.hairc) : [0.1, 0.09, 0.08])) }, uStrand: { value: strands }, uLid: { value: new THREE.Vector2() }, uLayers: { value: layers }, uFade: { value: 1 }, uFolds: { value: foldTexture() },
+      uCorner: { value: corner === 0 ? lin([0.09, 0.24, 0.62]) : corner === 1 ? lin([0.66, 0.07, 0.08]) : lin([0.1, 0.1, 0.1]) }, uIris: { value: lin([...(a.iris ?? [0.2, 0.12, 0.06])]) }, uHair: { value: lin(look?.hairColor ?? (a.spec ? rgbOf(a.spec.hairc) : [0.1, 0.09, 0.08])) }, uStrand: { value: strands }, uLid: { value: new THREE.Vector2() }, uLayers: { value: layers }, uFade: { value: 1 }, uFolds: { value: foldTexture() },
     };
     this.skin(); this.kit(); this.eyes(); if (fades) for (const o of this.group.children as THREE.Mesh[]) { const m = o.material as THREE.Material; m.transparent = true; o.renderOrder = 1; }
     if (a.hair) { this.beard = new THREE.BufferAttribute(new Int16Array(a.roots!.length * 4), 4, true); this.hairGeo = this.own(a.hair, this.beard) as THREE.InstancedBufferGeometry; this.hairMesh = this.hair(this.hairGeo); }
@@ -184,7 +181,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
     this.bones.update(p); this.clock += dt; this.pose = p; const u = this.u; u.uTime.value = this.clock; u.uSweat.value = Math.pow(Math.min(1, Math.max(0, (look.sweat - 0.14) / 0.8)), 1.25); /* he walks in dry */ u.uFlush.value = look.flush;
     let sl = 0, sr = 0; const br = Math.sin(((f?.breath ?? this.clock * 0.25) % 1) * 6.283), hard = f ? Math.min(1, 0.25 + f.body.wind + (1 - f.stamina) * 0.8) : 0.25, B = u.uBreath.value as THREE.Vector4[]; B[0].w = 0.0045 * hard * br + 0.002; B[1].w = 0.007 * hard * -br;
     if (f) { this.puff(f); if (!this.paint) this.wounds(f); sl = shut(f.swelling[Spot.LeftEye]); sr = shut(f.swelling[Spot.RightEye]); this.flex(p); this.strain(f, dt); this.shake(f, look.since ?? f.react.t); this.swing(p, dt); const tired = Math.min(0.5, (1 - f.stamina) * 0.4 + f.body.head * 0.3); (u.uRed.value as THREE.Vector2).set(Math.min(1, tired + f.bruises[Spot.LeftEye] * 0.8), Math.min(1, tired + f.bruises[Spot.RightEye] * 0.8)); }
-    const rest = this.def ? this.a.lids ?? LIDS[this.a.id] ?? 0.12 : 0.34; (u.uFace.value as THREE.Vector4).set(Math.max(face.lidL, rest, sl * 0.95), Math.max(face.lidR, rest, sr * 0.95), face.brow, face.lips); (u.uMood.value as THREE.Vector3).set(face.pain, face.raise, face.blow);
+    const rest = this.def ? this.a.lids ?? 0.12 : 0.34; (u.uFace.value as THREE.Vector4).set(Math.max(face.lidL, rest, sl * 0.95), Math.max(face.lidR, rest, sr * 0.95), face.brow, face.lips); (u.uMood.value as THREE.Vector3).set(face.pain, face.raise, face.blow);
   }
   /** The worst places on him, for the light picture. */
   private wounds(f: FighterState): void {

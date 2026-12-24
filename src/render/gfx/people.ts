@@ -7,38 +7,21 @@ import { fetchAsset } from './download';
 
 /** What a part may be recoloured as. */
 export enum Cloth { Own = 0, Skin, Hair, Top, Bottom }
-export interface Figure { pos: Float32Array; nor: Float32Array; col: Float32Array; shade: Float32Array; part: Uint8Array; index: Uint16Array; /** The same person in other poses: how far each point goes, and which way it faces then. */ more?: { d: Float32Array; n: Float32Array }[] }
+export interface Figure { pos: Float32Array; nor: Float32Array; col: Float32Array; shade: Float32Array; part: Uint8Array; index: Uint16Array }
 export type People = Record<string, Figure>;
 const url = (p: string): string => `${import.meta.env.BASE_URL}assets/arena/${p}`;
 let people: Promise<People> | undefined;
 export function loadPeople(): Promise<People> {
   if (people) return people;
   const p = (people = (async () => {
-    const [m, b] = await Promise.all([fetchAsset(url('people.json'), 'arena/people.json'), fetchAsset(url('people.bin'), 'arena/people.bin')]), meta = JSON.parse(new TextDecoder().decode(m)) as Record<string, { v: number; t: number; lo: number[]; hi: number[]; far?: number[] }>, out: People = {}, buf = b.slice().buffer; let o = 0;
+    const [m, b] = await Promise.all([fetchAsset(url('people.json'), 'arena/people.json'), fetchAsset(url('people.bin'), 'arena/people.bin')]), meta = JSON.parse(new TextDecoder().decode(m)) as Record<string, { v: number; t: number; lo: number[]; hi: number[] }>, out: People = {}, buf = b.slice().buffer; let o = 0;
     for (const [name, q] of Object.entries(meta)) {
       const n = q.v, P = new Uint16Array(buf.slice(o, (o += n * 6))), N = new Int8Array(buf.slice(o, (o += n * 3))), C = new Uint8Array(buf.slice(o, (o += n * 4))), part = new Uint8Array(buf.slice(o, (o += n))); o += o % 2; const index = new Uint16Array(buf.slice(o, (o += q.t * 6)));
       const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), shade = new Float32Array(n), c = new THREE.Color(); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { pos[i * 3 + k] = q.lo[k] + (P[i * 3 + k] / 65535) * (q.hi[k] - q.lo[k]); nor[i * 3 + k] = N[i * 3 + k] / 127; } c.setRGB(C[i * 4] / 255, C[i * 4 + 1] / 255, C[i * 4 + 2] / 255, THREE.SRGBColorSpace).toArray(col, i * 3); shade[i] = C[i * 4 + 3] / 255; }
-      const more = q.far?.map((far) => { const D = new Int16Array(buf.slice(o, (o += n * 6))), M = new Int8Array(buf.slice(o, (o += n * 3))); o += o % 2; return { d: Float32Array.from(D, (x) => (x / 32767) * far), n: Float32Array.from(M, (x) => x / 127) }; });
-      out[name] = { pos, nor, col, shade, part, index, more };
+      out[name] = { pos, nor, col, shade, part, index };
     } return out;
   })());
   p.catch(() => { if (people === p) people = undefined; }); return p;
-}
-
-/**
- * Where a sleeve, a shirt or a cap ends the colour changes from one triangle to the next, and from close by the hem is a saw. Each ring of such points is brought into one plane, across the limb.
- */
-export function evenHems(f: Figure): Figure {
-  const pos = new Float32Array(f.pos), at = new Map<string, number[]>(), n = f.part.length; for (let i = 0; i < n; i++) { const k = `${Math.round(pos[i * 3] * 2e3)},${Math.round(pos[i * 3 + 1] * 2e3)},${Math.round(pos[i * 3 + 2] * 2e3)}`; (at.get(k) ?? at.set(k, []).get(k)!).push(i); }
-  const spot = new Int32Array(n), spots = [...at.values()]; spots.forEach((v, k) => { for (const i of v) spot[i] = k; });
-  const hem = spots.map((v) => v.some((i) => f.part[i] === Cloth.Top) && v.some((i) => f.part[i] === Cloth.Skin || f.part[i] === Cloth.Bottom)), next = spots.map(() => new Set<number>()); for (let t = 0; t < f.index.length; t += 3) for (let e = 0; e < 3; e++) { const a = spot[f.index[t + e]], b = spot[f.index[t + ((e + 1) % 3)]]; if (a !== b && hem[a] && hem[b]) { next[a].add(b); next[b].add(a); } }
-  const seen = new Uint8Array(spots.length), P = (k: number, c: number): number => pos[spots[k][0] * 3 + c]; for (let k = 0; k < spots.length; k++) {
-    if (!hem[k] || seen[k]) continue; const ring = [k]; seen[k] = 1; for (let i = 0; i < ring.length; i++) for (const q of next[ring[i]]) if (!seen[q]) { seen[q] = 1; ring.push(q); } if (ring.length < 8) continue;
-    const c = [0, 1, 2].map((a) => ring.reduce((s, q) => s + P(q, a), 0) / ring.length), M = [0, 1, 2].map((a) => [0, 1, 2].map((b) => ring.reduce((s, q) => s + (P(q, a) - c[a]) * (P(q, b) - c[b]), 0) / ring.length)), wide = M[0][0] + M[1][1] + M[2][2];
-    let v = [0.31, 0.52, 0.8]; for (let i = 0; i < 60; i++) { const w = [0, 1, 2].map((a) => wide * v[a] - M[a][0] * v[0] - M[a][1] * v[1] - M[a][2] * v[2]), l = Math.hypot(...w) || 1; v = w.map((x) => x / l); } // the way the ring is thinnest
-    const off = (q: number): number => (P(q, 0) - c[0]) * v[0] + (P(q, 1) - c[1]) * v[1] + (P(q, 2) - c[2]) * v[2]; if (Math.sqrt(ring.reduce((s, q) => s + off(q) ** 2, 0) / ring.length) > 0.022) continue; // a hem that is not cut straight
-    for (const q of ring) { const d = off(q); if (Math.abs(d) < 0.05) for (const i of spots[q]) for (let a = 0; a < 3; a++) pos[i * 3 + a] -= v[a] * d; }
-  } return { ...f, pos };
 }
 
 export interface Placed { who: string; x: number; y: number; z: number; yaw: number; scale?: number; /** Replaces the colour of tops and team caps. */ top?: THREE.Color; /** 0..1, when he moves and how. */ beat?: number }
