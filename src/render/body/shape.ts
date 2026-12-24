@@ -24,7 +24,7 @@ const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(
 function quantile(v: number[], q: number): number { if (!v.length) return 0; v.sort((a, b) => a - b); const x = (v.length - 1) * q, i = Math.floor(x); return v[i] + ((v[i + 1] ?? v[i]) - v[i]) * (x - i); }
 
 /** The settings the morphs of the base mesh understand. */
-interface Hidden { mus: number; wt: number; hgt: number; ideal: number; old: number; afro: number; asia: number; legs: number; arm: number; girth: number; cut: number }
+interface Hidden { mus: number; wt: number; hgt: number; ideal: number; old: number; afro: number; asia: number; legs: number; arm: number; girth: number; cut: number; femme: number }
 export interface Shaped { /** skin points, metres, feet on the floor, and which way each faces */ pos: Float32Array; nor: Float32Array; body: RawBody; hidden: Hidden; /** kilos inside the skin */ kg: number; /** fold of a raised armpit, as in the files of the eight */ lift: Int8Array; liftN: Int8Array; /** six expressions, 18 numbers a point */ face: Int8Array }
 
 /** What gets thinner or thicker when all of him does. */ const GIRTH: readonly [string, number][] = [['shoulders', 0.4], ['chest', 0.7], ['back', 0.6], ['waist', 0.9], ['hips', 0.9], ['neck', 0.5], ['arms', 0.8], ['forearms', 0.7], ['thighs', 1], ['calves', 0.7]];
@@ -45,7 +45,7 @@ export class ShapeKit {
 
   private hidden(s: CustomSpec): Hidden {
     const m = clamp(muscleOf(s), 0, 1), sum = s.euro + s.afro + s.asia || 1, white = s.euro / sum;
-    return { mus: clamp(0.08 + 1.35 * m, 0, 1), wt: 0.4, hgt: clamp((s.height / 100 - 1.8) / 0.25, -0.8, 0.8), ideal: clamp(0.65 - 0.03 * s.fat, -1, 1), old: clamp((s.age - 24) / 60, 0, 0.35), afro: s.afro / sum - white, asia: s.asia / sum - white, legs: 0, arm: 0, girth: 0, cut: clamp((s.cut - 50) / 50 - (s.fat - 14) / 30, -1, 1) };
+    return { mus: clamp(0.08 + 1.35 * m, 0, 1), wt: 0.4, hgt: clamp((s.height / 100 - 1.8) / 0.25, -0.8, 0.8), ideal: clamp(0.65 - 0.03 * s.fat, -1, 1), femme: (s as { femme?: number }).femme ?? 0, old: clamp((s.age - 24) / 60, 0, s.age > 45 ? 0.62 : 0.35), afro: s.afro / sum - white, asia: s.asia / sum - white, legs: 0, arm: 0, girth: 0, cut: clamp((s.cut - 50) / 50 - (s.fat - 14) / 30, -1, 1) };
   }
   private blend(h: Hidden): Float64Array {
     const knots = (x: number): number[] => [Math.max(0, 1 - 2 * x), 1 - Math.abs(2 * x - 1), Math.max(0, 2 * x - 1)], M = knots(h.mus), W = knots(h.wt), T = knots((h.hgt + 0.8) / 1.6), o = new Float64Array(this.grid.length); let k = 0;
@@ -58,7 +58,7 @@ export class ShapeKit {
   private slide(pos: Float32Array, pts: Float32Array, name: string, k: number, times = 1): void { if (!k) return; const m = this.morphs.get(name + (k > 0 ? '+' : '-')); if (m) this.add(pos, pts, m, Math.abs(k) * times); }
   private volume(p: Float32Array): number { const t = this.tri; let v = 0; for (let i = 0; i < t.length; i += 3) { const a = t[i] * 3, b = t[i + 1] * 3, c = t[i + 2] * 3; v += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) + p[a + 1] * (p[b + 2] * p[c] - p[b] * p[c + 2]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c]); } return v / 6; }
   private tall(p: Float32Array): [number, number] { let lo = 9, hi = -9; for (const i of this.ends) { const y = p[i * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; } return [lo, hi]; }
-  private macro(h: Hidden, pos: Float32Array, pts: Float32Array): void { pos.set(this.b0); pts.set(this.p0); this.blend(h).forEach((k, g) => this.add(pos, pts, this.grid[g], k)); this.slide(pos, pts, 'ideal', h.ideal); this.slide(pos, pts, 'old', h.old); const A = this.morphs.get('afro+')!, B = this.morphs.get('asia+')!; this.add(pos, pts, A, h.afro); this.add(pos, pts, B, h.asia); }
+  private macro(h: Hidden, pos: Float32Array, pts: Float32Array): void { pos.set(this.b0); pts.set(this.p0); this.blend(h).forEach((k, g) => this.add(pos, pts, this.grid[g], k)); this.slide(pos, pts, 'ideal', h.ideal); this.slide(pos, pts, 'old', h.old); this.slide(pos, pts, 'femme', h.femme); const A = this.morphs.get('afro+')!, B = this.morphs.get('asia+')!; this.add(pos, pts, A, h.afro); this.add(pos, pts, B, h.asia); }
 
   /** Skin points of the base man, 1.80 m: what garments and drawings were made on. */ get rest(): Float32Array { return this.b0; }
   /** For the fitting tool: how far a control at full travel moves each skin point of a man of 1.80 m. */
@@ -82,7 +82,7 @@ export class ShapeKit {
    * single muscles are made bigger or smaller. Remembered, because most sliders do not change it.
    */
   private weigh(s: CustomSpec, h: Hidden, pos: Float32Array, pts: Float32Array): void {
-    const key = [s.height, s.ape, s.legs, s.weight, s.fat, h.old, h.afro, h.asia].join(), old = this.solved.get(key); if (old) { [h.wt, h.legs, h.arm, h.girth] = old; return; }
+    const key = [s.height, s.ape, s.legs, s.weight, s.fat, h.old, h.afro, h.asia, h.femme].join(), old = this.solved.get(key); if (old) { [h.wt, h.legs, h.arm, h.girth] = old; return; }
     const want = fightKg(s.weight), H = s.height / 100;
     for (let round = 0; round < 2; round++) {
       // between two knots the skin moves in straight lines, so three bodies are enough to try any weight

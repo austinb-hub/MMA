@@ -3,7 +3,7 @@
  * that is what they are made of anyway. The eight are older than the creator; what they can do is read back out of the roster,
  * and what they look like is written here, fitted to their own bodies with tools/assets/fitcreator.ts.
  */
-import { freshSpec, type CustomSpec, type Field } from '../shared/custom';
+import { encodeCustom, freshSpec, type CustomSpec, type Field } from '../shared/custom';
 import { BEARDS, CUTS, HAIRS, SKILLS, STYLES, bodyEffects } from '../shared/customBuild';
 import { Stance } from '../shared/ids';
 import { HOUSE } from './house';
@@ -46,3 +46,7 @@ export function presetOf(i: number): CustomSpec {
   const e = bodyEffects(s); for (const k of SKILLS) (s as Record<Field, number>)[k] = f.attr[k] - (e[k] ?? 0);
   made.set(i, s); return { ...s };
 }
+
+const codes = new Map<number, string>();
+/** The code everybody who is seen is built from: his own, or that of the creator's copy of him. */
+export function codeOf(i: number): string { const f = ROSTER[i]; if (f.code) return f.code; let c = codes.get(i); if (!c) codes.set(i, (c = encodeCustom(presetOf(i)))); return c; }

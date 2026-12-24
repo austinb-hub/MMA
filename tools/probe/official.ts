@@ -9,10 +9,10 @@ import { RefSignal } from '../../src/shared/ids';
 import { MatchAnim } from '../../src/render/anim/match';
 import { RefAnim } from '../../src/render/anim/referee';
 import { Rig } from '../../src/render/body/rig';
-import { loadRaw, nodeClips, nodeRig } from '../../src/render/body/loadNode';
+import { loadRaw, nodeReferee, nodeClips, nodeRig } from '../../src/render/body/loadNode';
 import { Sheet, loadKit, loadMesh, orbit, skin } from '../assets/soft';
 const a = process.argv.slice(2), opt = (n: string, d = ''): string => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1]; };
-const raw = loadRaw(), ref = new RefAnim(new Rig(raw, raw.bodies.referee)), seed = +opt('seed', '3'), F: [number, number] = [0, 1], R = ref.rig, id = R.id, T = +opt('ticks', '6000'), q = (x: number[], p: number): number => { const s = [...x].sort((u, v) => u - v); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
+const raw = loadRaw(), ref = new RefAnim(nodeReferee()), seed = +opt('seed', '3'), F: [number, number] = [0, 1], R = ref.rig, id = R.id, T = +opt('ticks', '6000'), q = (x: number[], p: number): number => { const s = [...x].sort((u, v) => u - v); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
 const s = createMatch({ seed, weightClass: 0, fighters: F, rounds: 3, roundSeconds: 300 }), c = [createCpu(0, 2, seed), createCpu(1, 2, seed + 9)], an = new MatchAnim([nodeRig(0), nodeRig(1)], F, nodeClips()), body = loadMesh('referee'), kit = loadKit('referee'), W = +opt('w', '180'), H = +opt('h', '300');
 const film = opt('strip'), sig = opt('signals'), N = +opt('frames', '20'), E = +opt('every', '6'), from = +opt('from', '600'), view = +opt('view', '0.6'), show = (sh: Sheet, x: number, y: number, turn: number, yaw: number): void => { const P = ref.solver.pose, cc = [P.P[0][0], 0.95, P.P[0][2]]; sh.tile(x, y, W, H, orbit(cc, yaw + turn, 0.05, 3.3), [{ v: skin(body, P), m: body, rgb: [200, 160, 130] }, { v: skin(kit, P), m: kit, rgb: [70, 75, 90] }]); };
 if (sig) { // every signal, from in front, over its time

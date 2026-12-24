@@ -6,7 +6,7 @@ import { createMatch, stepMatch } from '../../src/sim';
 import { cloneState } from '../../src/shared/stateCodec';
 import { createCpu } from '../../src/sim/ai';
 import { RefAnim } from '../../src/render/anim/referee';
-import { loadRaw } from '../../src/render/body/loadNode';
+import { loadRaw, nodeReferee } from '../../src/render/body/loadNode';
 import { Rig } from '../../src/render/body/rig';
 import { BLUE, Sheet, loadMesh, orbit, skin } from '../assets/soft';
 import { v3 } from '../../src/render/core/q';
@@ -14,7 +14,7 @@ const a = process.argv.slice(2), opt = (n: string, d: string): string => { const
 const AT = opt('at', '300,306,312,318,324,330,336,342,348,354').split(',').map(Number), film = a.includes('--film') ? new Sheet(AT.length * 200, 520) : null, mesh = loadMesh('referee');
 const N = 7, n = new Array(N).fill(0), crossed = new Array(N).fill(0), near = new Array(N).fill(9); let slide = 0, downs = 0, air = 0, all = 0, worst = ''; const leaps: string[] = [];
 for (const seed of opt('seeds', '1,2').split(',').map(Number)) {
-  const s = createMatch({ seed, weightClass: 0, fighters: [0, 1], rounds: 1, roundSeconds: 300 }), ref = new RefAnim(new Rig(raw, raw.bodies.referee)), cpu = [createCpu(0, 2, seed), createCpu(1, 2, seed + +opt('other', '50'))], heads: [ReturnType<typeof v3>, ReturnType<typeof v3>] = [v3(), v3()]; let was: number[] | null = null;
+  const s = createMatch({ seed, weightClass: 0, fighters: [0, 1], rounds: 1, roundSeconds: 300 }), ref = new RefAnim(nodeReferee()), cpu = [createCpu(0, 2, seed), createCpu(1, 2, seed + +opt('other', '50'))], heads: [ReturnType<typeof v3>, ReturnType<typeof v3>] = [v3(), v3()]; let was: number[] | null = null;
   for (let t = 0; t < +opt('ticks', '3000'); t++) {
     const p = cloneState(s); stepMatch(s, [cpu[0].think(s), cpu[1].think(s)]); s.fighters.forEach((f, i) => { heads[i][0] = f.x; heads[i][1] = f.mode === 2 || f.mode === 4 ? 0.3 : 1.65; heads[i][2] = f.z; }); ref.update(p, s, 1, 1 / 60, heads, null);
     const P = ref.solver.pose, id = P.rig.id, L = P.P[id.footL], R = P.P[id.footR], hl = P.P[P.rig.leg[0].root], hr = P.P[P.rig.leg[1].root], lx = hl[0] - hr[0], lz = hl[2] - hr[2], l = Math.hypot(lx, lz), wide = ((L[0] - R[0]) * lx + (L[2] - R[2]) * lz) / l, sp = Math.hypot(s.ref.vx, s.ref.vz); all++;

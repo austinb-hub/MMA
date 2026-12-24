@@ -1,12 +1,11 @@
 /** The drawn skin of a fighter outside the graphics card: the same points, weights and dual quaternions as the shader, for checks that must not trust capsules. */
-import { readFileSync } from 'node:fs';
-import { ASSETS, loadRaw, nodeShape, nodeSkin } from '../../src/render/body/loadNode';
+import { codeOf } from '../../src/data/presets';
+import { loadRaw, nodeShape, nodeSkin } from '../../src/render/body/loadNode';
 import type { Pose } from '../../src/render/anim/solver';
-import { ROSTER } from '../../src/data/roster';
 const S = nodeSkin(), RAW = loadRaw(), NP = RAW.positions, TRI = new Uint32Array(RAW.tris * 3), BI = new Uint8Array(NP * 4), BW = new Uint8Array(NP * 4);
 for (let i = 0; i < TRI.length; i++) TRI[i] = S.of[S.index[i]]; for (let v = 0; v < RAW.verts; v++) for (let k = 0; k < 4; k++) { BI[S.of[v] * 4 + k] = S.bi[v * 4 + k]; BW[S.of[v] * 4 + k] = S.bw[v * 4 + k]; }
 /** The bone that carries each point most. */ export const HOME = Uint8Array.from({ length: NP }, (_, p) => { let b = 0; for (let k = 1; k < 4; k++) if (BW[p * 4 + k] > BW[p * 4 + b]) b = k; return BI[p * 4 + b]; });
-export const bind = (roster: number): Float32Array => { const f = ROSTER[roster]; if (f.code) return Float32Array.from((nodeShape(f.code) as unknown as { pos: Float32Array }).pos); const b = readFileSync(`${ASSETS}bodies/${f.id}.bin`), q = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + NP * 6)), r = RAW.bodies[f.id], o = new Float32Array(NP * 3); for (let i = 0; i < NP * 3; i++) o[i] = r.lo[i % 3] + (q[i] / 65535) * (r.hi[i % 3] - r.lo[i % 3]); return o; };
+export const bind = (roster: number): Float32Array => Float32Array.from((nodeShape(codeOf(roster)) as unknown as { pos: Float32Array }).pos);
 const DQ = new Float64Array(65 * 8);
 /** Bind points to the world. */
 export function skin(p: Pose, b: Float32Array, o: Float64Array): void {

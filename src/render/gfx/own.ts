@@ -10,23 +10,25 @@ import * as THREE from 'three';
 import { decodeCustom, type CustomSpec } from '../../shared/custom';
 import { EYES } from '../../shared/customBuild';
 import { NORMAL_M, ShapeKit, type ShapeHead, type Shaped } from '../body/shape';
-import { type FighterAssets, type Parts, type Shared, assemble, bin, insideLegs, json, loadShared, raw, texture } from './assets';
+import { type FighterAssets, type Parts, type Shared, assemble, bin, fitShirt, insideLegs, json, loadShared, raw, texture } from './assets';
 import { type Paint, healed, paintMan } from './ownPaint';
 import { isLite } from './lite';
 import { typeface } from './ownCloth';
+import type { Person } from '../../data/crew';
 import { gunzip } from './unpack';
+import { Rig } from '../body/rig';
 
 type Slice = [kind: 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'f32', at: number, n: number];
 interface Part { lo: number[]; hi: number[]; pos: Slice; uv: Slice; bi: Slice; bw: Slice; mat: Slice; tri: Slice; skip?: Slice; span?: [number, number, number]; hem?: number }
 interface HairFile { n: number; root: Slice; off: Slice; dir: Slice; how: Slice; kind: Slice }
 interface Growth { shell: { n?: number; at?: Slice; len?: Slice; kind?: number }; strands: HairFile }
-export interface Index { kit: { parts: Record<string, Part>; marks: { mouth: number[]; chin: number[]; ear: number[]; mouthW: number } }; hair: { hair: Record<string, Growth>; beard: Record<string, Growth>; brow: Record<string, HairFile>; body: HairFile } }
+export interface Index { crew: { parts: Record<string, Part> }; kit: { parts: Record<string, Part>; marks: { mouth: number[]; chin: number[]; ear: number[]; mouthW: number } }; hair: { hair: Record<string, Growth>; beard: Record<string, Growth>; brow: Record<string, HairFile>; body: HairFile } }
 const KIND = { u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, f32: Float32Array };
 const cut = <T extends ArrayBufferView>(b: ArrayBuffer, s: Slice): T => new KIND[s[0]](b, s[1], s[2]) as unknown as T;
 
 /** One garment on the base body, and for each of its points the skin it goes with. */
 export interface Garment { v: Float32Array; uv: Float32Array; bi: Uint8Array; bw: Uint8Array; mat: Uint8Array; tri: Uint16Array; skip: Uint8Array | null; near: Uint16Array; share: Float32Array; k: number; part: Part; /** how far off the nearest skin it lies on the base man, and how strictly it keeps to that */ off: Float32Array; hold: number }
-export interface Kitbag { S: Shared; shape: ShapeKit; index: Index; base: Float32Array; garments: { get(name: string): Garment | undefined }; layers: Record<'a' | 'f' | 'g' | 'h' | 'i' | 'n' | 'o' | 'ink', THREE.Texture> }
+export interface Kitbag { S: Shared; shape: ShapeKit; index: Index; base: Float32Array; garments: { get(name: string): Garment | undefined }; layers: Record<'a' | 'f' | 'g' | 'h' | 'i' | 'n' | 'o' | 'ink', THREE.Texture>; /** folds and lettering of the crew's clothes */ crewSheet?: ImageBitmap }
 
 let bag: Promise<Kitbag> | null = null;
 export function loadKitbag(): Promise<Kitbag> {
@@ -42,8 +44,8 @@ export function loadKitbag(): Promise<Kitbag> {
 function rack(index: Index, fit: (name: string, part: Part) => Garment): Kitbag['garments'] { const done = new Map<string, Garment>(); return { get(name) { const p = index.kit.parts[name]; let g = done.get(name); if (!g && p) done.set(name, (g = fit(name, p))); return g; } }; }
 /** Finds the skin under every point of a garment, once. Tight things go with the few nearest points, loose cloth with a wider patch, and nothing goes with the other leg. */
 export function sew(name: string, part: Part, b: ArrayBuffer, shape: ShapeKit, base: Float32Array): Garment {
-  const q = cut<Uint16Array>(b, part.pos), n = q.length / 3, v = Float32Array.from(q, (x, i) => part.lo[i % 3] + (x / 65535) * (part.hi[i % 3] - part.lo[i % 3])), loose = name.startsWith('shorts') && name !== 'shorts2', k = name.startsWith('shorts') ? 12 : 5, soft = loose ? 0.014 : 0.004, near = new Uint16Array(n * k), share = new Float32Array(n * k);
-  const only = name === 'mouth' ? shape.share(['head', 'jaw']) : name.startsWith('bun') ? shape.share(['head']) : name.startsWith('shorts') ? shape.share(['hips', 'spine1', 'spine2', 'spine3', 'gluteL', 'gluteR', 'thighL', 'thighR', 'shinL', 'shinR']) : null;
+  const q = cut<Uint16Array>(b, part.pos), n = q.length / 3, v = Float32Array.from(q, (x, i) => part.lo[i % 3] + (x / 65535) * (part.hi[i % 3] - part.lo[i % 3])), dressy = name === 'shirt' || name === 'trousers', loose = dressy || (name.startsWith('shorts') && name !== 'shorts2'), k = loose || name.startsWith('shorts') ? 12 : 5, soft = loose ? 0.014 : 0.004, near = new Uint16Array(n * k), share = new Float32Array(n * k);
+  const only = name === 'mouth' ? shape.share(['head', 'jaw']) : name.startsWith('bun') ? shape.share(['head']) : name === 'shoes' ? shape.share(['shinL', 'shinR', 'footL', 'footR', 'toeL', 'toeR']) : name === 'shirt' ? shape.share(['hips', 'spine1', 'spine2', 'spine3', 'chest', 'upper', 'neck', 'clavL', 'clavR', 'deltL', 'deltR', 'uarmL', 'uarmR', 'uarmTL', 'uarmTR']) : name === 'trousers' || name.startsWith('shorts') ? shape.share(['hips', 'spine1', 'spine2', 'spine3', 'gluteL', 'gluteR', 'thighL', 'thighR', 'shinL', 'shinR']) : null;
   const cell = 0.04, grid = new Map<number, number[]>(), key = (x: number, y: number, z: number): number => (Math.floor(x / cell) + 60) * 40000 + (Math.floor(y / cell) + 5) * 200 + Math.floor(z / cell) + 60; for (let i = 0; i < base.length / 3; i++) { if (only && only[i] < 0.5) continue; const c = key(base[i * 3], base[i * 3 + 1], base[i * 3 + 2]), l = grid.get(c); if (l) l.push(i); else grid.set(c, [i]); }
   // the k nearest so far, nearest first: hands have hundreds of points to a cell, too many to sort them all for every point of a glove
   const bd = new Float64Array(k), bp = new Int32Array(k);
@@ -121,20 +123,21 @@ function threads(s: CustomSpec, b: Kitbag, g: Grown): Parts['strands'] {
   return o;
 }
 /** Which garments he has on. */
-export function wardrobe(s: CustomSpec): string[] { return ['gloves', `shorts${s.shorts}`, ...(s.knees & 1 ? ['kneeL'] : []), ...(s.knees & 2 ? ['kneeR'] : []), ...(s.ankles & 1 ? ['ankleL'] : []), ...(s.ankles & 2 ? ['ankleR'] : []), 'mouth', ...(s.hair === 12 ? ['bun0'] : s.hair === 11 ? ['bun1'] : [])]; }
+export function wardrobe(s: CustomSpec, who?: Person): string[] { return [...(who ? ['shirt', 'trousers', 'shoes'] : [`gloves`, `shorts${s.shorts}`]), ...(s.knees & 1 ? ['kneeL'] : []), ...(s.knees & 2 ? ['kneeR'] : []), ...(s.ankles & 1 ? ['ankleL'] : []), ...(s.ankles & 2 ? ['ankleR'] : []), 'mouth', ...(s.hair === 12 ? ['bun0'] : s.hair === 11 ? ['bun1'] : [])]; }
 
 const blank = new THREE.Texture();
 /** Everything but his pictures. Quick enough to follow a slider. */
-export function buildOwn(b: Kitbag, s: CustomSpec, grown: Grown, id: string): FighterAssets {
-  const m = b.shape.build(s), k = s.height / 100 / NORMAL_M, on = wardrobe(s).map((n) => b.garments.get(n)!), nv = on.reduce((a, g) => a + g.v.length / 3, 0), nt = on.reduce((a, g) => a + g.tri.length, 0), kit = { v: new Float32Array(nv * 3), uv: new Float32Array(nv * 2), bi: new Uint8Array(nv * 4), bw: new Uint8Array(nv * 4), mat: new Uint8Array(nv * 4), tri: new Uint32Array(nt) }, NP = b.S.raw.positions, hidden = new Uint8Array(NP), span: [number, number, number] = [0, 0, 0]; let o = 0, t = 0;
+export function buildOwn(b: Kitbag, s: CustomSpec, grown: Grown, id: string, who?: Person): FighterAssets {
+  const m = b.shape.build(s), k = s.height / 100 / NORMAL_M, on = wardrobe(s, who).map((n) => b.garments.get(n)!), nv = on.reduce((a, g) => a + g.v.length / 3, 0), nt = on.reduce((a, g) => a + g.tri.length, 0), kit = { v: new Float32Array(nv * 3), uv: new Float32Array(nv * 2), bi: new Uint8Array(nv * 4), bw: new Uint8Array(nv * 4), mat: new Uint8Array(nv * 4), tri: new Uint32Array(nt) }, NP = b.S.raw.positions, hidden = new Uint8Array(NP), span: [number, number, number] = [0, 0, 0]; let o = 0, t = 0;
   for (const g of on) {
     const v = wear(g, b, m, k), n = v.length / 3; kit.v.set(v, o * 3); kit.uv.set(g.uv, o * 2); kit.bi.set(g.bi, o * 4); kit.bw.set(g.bw, o * 4); kit.mat.set(g.mat, o * 4); for (let i = 0; i < g.tri.length; i++) kit.tri[t + i] = g.tri[i] + o; if (g.skip) for (let i = 0; i < NP; i++) if (g.skip[i >> 3] & (128 >> (i & 7))) hidden[i] = 1;
     // waist, hem and fork have moved with the cloth
     if (g.part.span) g.part.span.forEach((y0, q) => { let a = 0, c = 0; for (let i = 0; i < n; i++) if (Math.abs(g.v[i * 3 + 1] - y0) < 0.004) { a += v[i * 3 + 1]; c++; } span[q] = c ? a / c : y0 * k; }); o += n; t += g.tri.length;
   }
+  if (who) fitShirt(kit, m.pos, b.S, new Rig(b.S.raw, m.body));
   const quads = raw(b.S), drop = new Uint8Array(Math.ceil(quads / 8)); for (let q = 0; q < quads; q++) { let all = 1; for (const c of [0, 1, 2, 5]) all &= hidden[b.S.of[b.S.index[q * 6 + c]]]; if (all) drop[q >> 3] |= 128 >> (q & 7); }
   const a = assemble(b.S, id, { rb: m.body, pos: m.pos, face: m.face, lift: m.lift, liftN: m.liftN, kit, eyes: eyeballs(m), hair: coat(s, b, grown), drop, strands: threads(s, b, grown), shorts: span }, { albedo: blank, masks: blank, relief: blank, kitMap: blank }, true), [, r, g, bl] = EYES[s.eyes];
-  return { ...a, spec: s, iris: [r, g, bl], lids: 0.12 + 0.05 * Math.max(0, -s.eyeopen / 100) };
+  return { ...a, spec: s, who, iris: [r, g, bl], lids: 0.12 + 0.05 * Math.max(0, -s.eyeopen / 100) };
 }
 const cache = new Map<string, Promise<FighterAssets>>();
 export function loadOwn(code: string): Promise<FighterAssets> {
@@ -142,6 +145,14 @@ export function loadOwn(code: string): Promise<FighterAssets> {
   const p = loadKitbag().then(async (b) => buildOwn(b, s, await loadGrown(s, b.index), code)); if (cache.size > 7) cache.delete(cache.keys().next().value!); cache.set(code, p); p.catch(() => cache.delete(code)); return p;
 }
 /** His pictures, painted by this card. They belong to the mesh that gets them and go when it goes. */
-export async function dress(gl: THREE.WebGLRenderer, a: FighterAssets): Promise<FighterAssets> { const s = a.spec!, [b] = await Promise.all([loadKitbag(), typeface(s)]), p = paintMan(gl, b, s, await loadGrown(s, b.index), isLite() ? 1024 : 2048); await p.made; return { ...a, ...pictures(p), release: () => p.dispose() }; }
+export async function dress(gl: THREE.WebGLRenderer, a: FighterAssets): Promise<FighterAssets> { const s = a.spec!, [b] = await Promise.all([loadKitbag(), typeface(s)]), p = paintMan(gl, b, s, await loadGrown(s, b.index), isLite() || (a.who && !a.who.letters) ? 1024 : 2048, a.who, a.team); await p.made; return { ...a, ...pictures(p), release: () => p.dispose() }; }
 export const pictures = (p: Paint): Pick<FighterAssets, 'albedo' | 'masks' | 'relief' | 'kitMap'> => ({ albedo: p.albedo, masks: p.masks, relief: p.relief, kitMap: p.kitMap });
 
+
+/** The clothes of the people round the fight: a bag of their own, fetched with the first of them. */
+let closet: Promise<{ sheet: ImageBitmap }> | null = null;
+function openCloset(b: Kitbag): Promise<{ sheet: ImageBitmap }> {
+  return (closet ??= Promise.all([bin('creator/crew.hkz').then((x) => gunzip(new Uint8Array(x))), texture('creator/crew.webp', false)]).then(([kit, t]) => { const parts = b.index.crew.parts, mine = rack({ kit: { parts } } as unknown as Index, (n, p) => sew(n, p, kit, b.shape, b.base)), old = b.garments; b.garments = { get: (n) => mine.get(n) ?? old.get(n) }; b.crewSheet = t.image as ImageBitmap; return { sheet: t.image as ImageBitmap }; }));
+}
+/** Somebody of crew.ts. `team` is the colour of the shirt when he has none of his own. */
+export async function loadPerson(id: string, who: Person, team = 0x202227): Promise<FighterAssets> { const b = await loadKitbag(); await openCloset(b); return { ...buildOwn(b, who.spec, await loadGrown(who.spec, b.index), id, who), team }; }

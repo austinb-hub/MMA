@@ -12,7 +12,7 @@ import { ROSTER, fightersIn } from '../../src/data/roster';
 import { MatchAnim } from '../../src/render/anim/match';
 import { RefAnim } from '../../src/render/anim/referee';
 import { Rig } from '../../src/render/body/rig';
-import { loadRaw, nodeClips, nodeRig } from '../../src/render/body/loadNode';
+import { loadRaw, nodeReferee, nodeClips, nodeRig } from '../../src/render/body/loadNode';
 import { Rig2, cases as grips } from '../grapple-audit';
 import { typist } from './typist';
 
@@ -50,7 +50,7 @@ export function cases(kind: Kind, who: number[] = ROSTER.map((_, i) => i), /** a
     const s = createMatch({ seed: 5, weightClass: ROSTER[w].weightClass, fighters: F, rounds: 3, roundSeconds: 300, intro: ph === 'intro' }), an = anim(F); if (ph === 'won') s.fighters[1].mode = Mode.Unconscious; else if (ph === 'cards') { s.phase = MatchPhase.Decision; s.phaseT = 0; s.winner = 0; for (const f of s.fighters) f.mode = Mode.Walkout; } else if (ph === 'break') s.clock = 2;
     for (let t = 0; t < (few ? 300 : ph === 'intro' ? INTRO.marks : ph === 'won' ? 470 : ph === 'break' ? 700 : DECISION.end - 5); t++) { const p = cloneState(s); stepMatch(s, [none, none]); an.update(p, s, 1, 1 / 60); see({ an, s, what: `${ph} t${t}` }); } }); }
   if (kind === 'referee') { const raw = loadRaw(); add('signals', [0, 1], (see) => {
-    const F: [number, number] = [0, 1], ref = new RefAnim(new Rig(raw, raw.bodies.referee)); for (const sig of [RefSignal.None, RefSignal.Fight, RefSignal.Stop, RefSignal.StandUp, RefSignal.Separate, RefSignal.WaveOff, RefSignal.Work, RefSignal.FightBack]) for (const low of [0, 1]) { const s = fight(F, 1.4), an = anim(F); for (let t = 0; t < 170; t++) { const p = cloneState(s); stepMatch(s, [none, none]); Object.assign(s.ref, { signal: sig, t }); s.ref.vx = t > 60 && t < 110 ? 0.9 : 0; s.ref.x = 1.4 + (t > 60 ? Math.min(50, t - 60) * 0.015 : 0); an.update(p, s, 1, 1 / 60); if (low) { an.head[0][1] = 0.4; an.head[1][1] = 0.4; } ref.update(p, s, 1, 1 / 60, an.head, null); see({ an, s, what: RefSignal[sig] + (low ? ' low' : ''), ref }); } } }); }
+    const F: [number, number] = [0, 1], ref = new RefAnim(nodeReferee()); for (const sig of [RefSignal.None, RefSignal.Fight, RefSignal.Stop, RefSignal.StandUp, RefSignal.Separate, RefSignal.WaveOff, RefSignal.Work, RefSignal.FightBack]) for (const low of [0, 1]) { const s = fight(F, 1.4), an = anim(F); for (let t = 0; t < 170; t++) { const p = cloneState(s); stepMatch(s, [none, none]); Object.assign(s.ref, { signal: sig, t }); s.ref.vx = t > 60 && t < 110 ? 0.9 : 0; s.ref.x = 1.4 + (t > 60 ? Math.min(50, t - 60) * 0.015 : 0); an.update(p, s, 1, 1 / 60); if (low) { an.head[0][1] = 0.4; an.head[1][1] = 0.4; } ref.update(p, s, 1, 1 / 60, an.head, null); see({ an, s, what: RefSignal[sig] + (low ? ' low' : ''), ref }); } } }); }
   return out;
 }
 const BLOWS: [string, number, number, [number, number, number], number, number][] = [

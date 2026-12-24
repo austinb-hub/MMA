@@ -7,7 +7,7 @@ import { cloneState } from '../../src/shared/stateCodec';
 import { MatchAnim } from '../../src/render/anim/match';
 import { RefAnim } from '../../src/render/anim/referee';
 import { Rig } from '../../src/render/body/rig';
-import { loadRaw, nodeClips, nodeRig } from '../../src/render/body/loadNode';
+import { loadRaw, nodeReferee, nodeClips, nodeRig } from '../../src/render/body/loadNode';
 import { ROSTER } from '../../src/data/roster';
 
 const none = { b: 0, mx: 0, mz: 0 }, clips = nodeClips(), at = (x: number[], p: number): number => [...x].sort((a, b) => a - b)[Math.floor(p * (x.length - 1))];
@@ -28,7 +28,7 @@ describe('walking', () => {
     for (const [name, go, air, ahead] of cases) { const r = walk(F, go); expect(r.air, `${name}: nothing on the canvas`).toBeLessThan(air); expect(r.ahead, `${name}: ahead of his feet`).toBeLessThan(ahead); expect(r.slip, `${name}: a standing foot moves`).toBeLessThan(0.07); }
   }, 60000);
   it('the referee walks as people walk: hands down, one foot on the canvas, no foot that slides, and he stands still in between', () => {
-    const raw = loadRaw(), ref = new RefAnim(new Rig(raw, raw.bodies.referee)), id = ref.rig.id, s = createMatch({ seed: 3, weightClass: 0, fighters: [0, 1], rounds: 3, roundSeconds: 300 }), c = [createCpu(0, 2, 3), createCpu(1, 2, 12)], an = new MatchAnim([nodeRig(0), nodeRig(1)], [0, 1], clips), F = (ref as unknown as { feet: { f: { down: boolean }[] } }).feet.f; let air = 0, still = 0, slip = 0, high = 0, was: number[][] = [], down = [false, false]; const T = 2400;
+    const raw = loadRaw(), ref = new RefAnim(nodeReferee()), id = ref.rig.id, s = createMatch({ seed: 3, weightClass: 0, fighters: [0, 1], rounds: 3, roundSeconds: 300 }), c = [createCpu(0, 2, 3), createCpu(1, 2, 12)], an = new MatchAnim([nodeRig(0), nodeRig(1)], [0, 1], clips), F = (ref as unknown as { feet: { f: { down: boolean }[] } }).feet.f; let air = 0, still = 0, slip = 0, high = 0, was: number[][] = [], down = [false, false]; const T = 2400;
     for (let t = 0; t < T; t++) { const p = cloneState(s); stepMatch(s, [c[0].think(s), c[1].think(s)]); an.update(p, s, 1, 1 / 60); ref.update(p, s, 1, 1 / 60, an.head, null); const P = ref.solver.pose.P, toe = [P[id.toeL], P[id.toeR]].map((v) => [v[0], v[2]]), dn = F.map((f) => f.down); if (!dn[0] && !dn[1]) air++; if (Math.hypot(s.ref.vx, s.ref.vz) < 0.05) still++; if (t) for (let i = 0; i < 2; i++) if (dn[i] && down[i]) slip = Math.max(slip, Math.hypot(toe[i][0] - was[i][0], toe[i][1] - was[i][1])); if (s.ref.signal <= 1 && Math.max(P[id.handL][1], P[id.handR][1]) > 1.25) high++; was = toe; down = dn; }
     expect(air / T).toBeLessThan(0.02); expect(slip).toBeLessThan(0.03); expect(still / T).toBeGreaterThan(0.1); expect(high / T).toBeLessThan(0.05);
   }, 60000);

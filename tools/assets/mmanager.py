@@ -14,11 +14,12 @@ def studio():
     for f in ('head_h', 'body_n', 'body_d', 'body_h', 'head_n', 'head_d', 'folds_n'): shutil.copy(f'{MM}/assets/characters/{f}.png', f'{w}/tex/{f}.png')
     os.environ['MAKEHUMAN'] = os.path.dirname(os.path.dirname(os.environ.get('MH_DATA', '/home/claude/assets_src/mh/makehuman/data'))); here = os.getcwd(); names = ('mh', 'people', 'paths', 'sculpt', 'rigdef', 'glb', 'bake_noise', 'bvh'); ours = {n: sys.modules.pop(n) for n in names if n in sys.modules}
     sys.path.insert(0, f'{MM}/tools/characters'); os.chdir(w)
-    try: P = importlib.import_module('people'); P.glb = importlib.import_module('glb')
+    try: P = importlib.import_module('people'); P.glb = importlib.import_module('glb'); noise = importlib.import_module('bake_noise')
     finally:
         os.chdir(here); sys.path.remove(f'{MM}/tools/characters')
         for n in names: sys.modules.pop(n, None)
         sys.modules.update(ours)
+    sys.modules['bake_noise'] = noise  # he asks for it again while he sews
     _studio = P; return P
 
 _height = None
@@ -72,3 +73,41 @@ def carry(S):
 def at_verts(S):
     """His hairline and the edge of his beard at each of our drawn skin vertices."""
     C = carry(S); a, b = S.image(C['scalp']), S.image(C['beard']); i = np.clip((S.UV * S.SIZE).astype(int), 0, S.SIZE - 1); return a[i[:, 1], i[:, 0]], b[i[:, 1], i[:, 0]]
+
+def clothes(v, WR, names):
+    """His shirt, trousers and shoes, cut for a body `v` of ours (all 19158 points, metres), light enough for a browser. WR: our bones per skin point. Per garment: points, uv on the sheet of crew_sheet(), triangles, weights, looseness, and the skin points it covers."""
+    import fast_simplification as fs; from scipy.spatial import cKDTree
+    P = studio(); q = P.B.f[P.B.faces('body')]
+    class Man: pass
+    sh = Man(); sh.v = v.copy(); sh.D = np.zeros(P.M1.shape[0]); sh.R = P.rest(sh.v); sh.d = {}; sh.body = []; sh.face = []; out = {}; b = v[:NB]; nb = P.normals(v, q)[:NB]; H = sh.R[P.BI['hips'], 1, 3] / .955; tree = cKDTree(b)
+    arm = lambda p: np.where(p[:, 0] > 0, P.limbt(sh, p, 'uarm_l', 'farm_l'), P.limbt(sh, p, 'uarm_r', 'farm_r'))
+    def piece(name, pos, F, rp, keep, box, sleeve=None, cover=None, slack=.5):
+        p = np.asarray(pos(sh.v)); p, F2 = fs.simplify(p.astype(np.float32), F.astype(np.int32), target_reduction=1 - keep / len(F)); u = np.unique(F2, return_inverse=True); p, F2 = p[u[0]].astype(float), u[1].reshape(-1, 3)
+        src = np.asarray(pos(sh.v)); at = p.copy() if name == 'shirt' else rp[cKDTree(src).query(p)[1]]  # where on the standing body each point sits; lettering on a shirt goes by the shirt
+        x0, y0, x1, y1 = box; sl = np.zeros(len(p), bool) if sleeve is None else sleeve(at); ang = np.arctan2(at[:, 0], at[:, 2]) / (2 * np.pi) + .5; lo, hi = at[:, 1].min(), at[:, 1].max(); V, U, T, seen = [], [], [], {}
+        for f in F2:
+            s_ = sl[f].sum() >= 2; a = ang[f].copy(); a = np.where(a.max() - a < .5, a, a + 1) if np.ptp(a) > .5 else a
+            tri = []
+            for i, aa in zip(f, a):
+                k = (int(i), bool(s_), round(float(aa), 4)); j = seen.get(k)
+                if j is None: j = seen[k] = len(V); V.append(i); U.append([x0 + (x1 - x0) * ((.02 + .40 * aa) if name != 'shirt' else (.02 + .80 * aa) if not s_ else .02 + .8 * aa), (y1 - (y1 - y0) * (at[i, 1] - lo) / (hi - lo))])
+                tri.append(j)
+            T.append(tri)
+        V = np.array(V); p = p[V]; at = at[V]; T = np.array(T); d, i = tree.query(p, k=10); w = 1 / (d + .008) ** 2; w[np.sign(b[i][:, :, 0]) * np.sign(p[:, None, 0]) * (np.abs(p[:, None, 0]) > .012) < 0] *= .01; w /= w.sum(1, keepdims=True); W = np.einsum('nk,nkj->nj', w, WR[i])
+        out[name] = dict(v=p, uv=np.array(U), t=T, w=W, at=at, cover=cover, slack=slack, lo=lo, hi=hi); print(name, len(p), 'points', len(T), 'triangles')
+    T_ = arm(b); aw = sum(WR[:, names.index(x + s)] for s in 'LR' for x in ('uarm', 'uarmT', 'farm', 'farmT', 'hand')); ny = sh.R[P.BI['neck'], 1, 3]
+    pos, F, W, rp = P.shirt(sh, sleeve=.62, hem=.95, loose=True); piece('shirt', pos, F, rp, 7600, (0, 0, .5, .62), lambda a: np.abs(a[:, 0]) > .205, np.where(aw > .5, T_ < .46, (b[:, 1] < ny - .075) & (b[:, 1] > .97 * H)), .55)
+    pos, F, W, rp = P.pants(sh); piece('trousers', pos, F, rp, 5400, (.5, 0, 1, .62), None, (b[:, 1] < 1.02 * H) & (b[:, 1] > .10) & (aw < .3), .45)
+    s = P.shoes(sh); piece('shoes', s.pos, s.f, s.rp, 2600, (0, .66, .5, 1), None, b[:, 1] < .115, 0.)
+    return out
+def crew_sheet(pieces, size=1024):
+    """One sheet for everything the crew wears: R how light the cloth is (its folds), G its height, B where something pale is printed: piping and REFEREE, which only the referee's shirt shows."""
+    import cv2; folds = sheet('folds_n'); badge = sheet('ref_back'); weave = np.asarray(cv2.imread(f'{MM}/assets/textures/cloth_n.png'))[..., 2].astype(np.float32) / 255 if os.path.exists(f'{MM}/assets/textures/cloth_n.png') else np.zeros((4, 4), np.float32) + .5
+    im = np.zeros((size, size, 3), np.float32); im[...] = (.8, .5, 0); y, x = (np.mgrid[0:size, 0:size] + .5) / size
+    for name, (x0, y0, x1, y1), wide in (('shirt', (0, 0, .5, .62), .80), ('trousers', (.5, 0, 1, .62), .40)):
+        m = (x >= x0) & (x < x1) & (y >= y0) & (y < y1); q = pieces[name]; a = ((x[m] - x0) / (x1 - x0) - .02) / wide; h = q['hi'] - (y[m] - y0) / (y1 - y0) * (q['hi'] - q['lo']); u = (a - .5) * 2 * np.pi * .17; f = folds[np.clip(((h * 1.25 + .31) % 1) * folds.shape[0], 0, folds.shape[0] - 1).astype(int), np.clip(((u * 1.9) % 1) * folds.shape[1], 0, folds.shape[1] - 1).astype(int)]
+        im[m, 0] = .74 + .5 * f[:, 2]; im[m, 1] = f[:, 2]
+        if name == 'shirt': # his lettering across the shoulder blades and small on the chest, his piping down the sides
+            X = np.sin((a - .5) * 2 * np.pi); back = np.cos((a - .5) * 2 * np.pi) < 0; top = q['hi']; bx, by = .5 - X * .60, (top - .125 - h) / .062; on = back & (bx > 0) & (bx < 1) & (by > 0) & (by < 1); mb = np.zeros(m.sum()); mb[on] = badge[(by[on] * (badge.shape[0] - 1)).astype(int), (bx[on] * (badge.shape[1] - 1)).astype(int)]; im[m, 2] = mb
+    shoe = (y >= .66) & (x < .5); im[shoe, 0] = .9; im[shoe, 1] = .5; low = shoe & (y > .66 + .34 * .86); im[low, 2] = .8
+    return im

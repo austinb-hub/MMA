@@ -12,7 +12,9 @@ import { type Vec, v3, vlerp } from '../core/q';
 import { Arena, type ArenaLevel } from './arena';
 import { grade } from './grade';
 import { loadPeople } from './people';
-import { REFEREE, loadFighter, loadMan, loadShared } from './assets';
+import { REFEREE_MAN, STAFF, teams } from '../../data/crew';
+import { type FighterAssets, loadMan, loadShared } from './assets';
+import { loadPerson } from './own';
 import { dressed } from './dress';
 import { RefAnim } from '../anim/referee';
 import { fallTime } from '../../sim/combat/weight';
@@ -59,13 +61,16 @@ class Renderer implements MatchRenderer {
 
   async load(f: [number, number], onProgress?: (p: number) => void): Promise<void> {
     // What both men share comes first and is about a quarter of it; the last bit of the bar is building, not fetching.
-    let from = 0, span = 0.25; const off = watchDownloads((v) => onProgress?.(from + v * span)); let S: Awaited<ReturnType<typeof loadShared>>, crowd: Awaited<ReturnType<typeof loadPeople>>, A: Awaited<ReturnType<typeof loadFighter>>[], refA: Awaited<ReturnType<typeof loadFighter>>;
+    let from = 0, span = 0.25; const off = watchDownloads((v) => onProgress?.(from + v * span)); let S: Awaited<ReturnType<typeof loadShared>>, crowd: Awaited<ReturnType<typeof loadPeople>>, A: FighterAssets[], refA: FighterAssets;
     // Boards and canvas are lettered once. Without the typeface they would stay in whatever the browser has instead, on one screen and not on the other.
     const face = Promise.race([document.fonts?.load('800 100px Archivo', `HEADKICKED${ROSTER[f[0]].last}${ROSTER[f[1]].last}`.toUpperCase()) ?? null, new Promise((ok) => setTimeout(ok, 4000))]).catch(() => null);
-    try { await face; S = await loadShared(); from = 0.25; span = 0.65; [crowd, [refA, ...A]] = await Promise.all([loadPeople(), Promise.all([loadFighter(REFEREE), ...f.map(loadMan)])]); } finally { off(); } if (this.dead) return; A = await Promise.all(A.map((a) => dressed(this.gl, a))); if (this.dead) return; onProgress?.(0.93);
+    try { await face; S = await loadShared(); from = 0.25; span = 0.65; [crowd, [refA, ...A]] = await Promise.all([loadPeople(), Promise.all([this.refMesh ? this.refMesh.a : loadPerson('referee', REFEREE_MAN), ...f.map(loadMan)])]); } finally { off(); } if (this.dead) return; A = await Promise.all(A.map((a) => dressed(this.gl, a))); if (!this.refMesh) refA = await dressed(this.gl, refA); if (this.dead) return; onProgress?.(0.88);
+    // the corner teams: two threes, dressed in the colours of their corners
+    const crew: { a: FighterAssets; corner: number }[] = []; for (const [corner, t] of teams(f).entries()) for (const who of t) { crew.push({ corner, a: await dressed(this.gl, await loadPerson(who, STAFF[who], corner ? 0x7a171d : 0x173a80)) }); if (this.dead) return; onProgress?.(0.88 + crew.length * 0.008); }
     this.arena ??= new Arena(this.gl, this.scene, crowd); this.arena.setBlood(this.gore); this.pair = f; this.bill(3); this.own = null; this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
     this.pair = f; this.clips = S.clips; this.again = null; this.tape = new Tape(); this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); m.blood = this.gore; return m; });
     for (const m of this.meshes) m.group.userData[MAN] = true;
+    this.arena.corners.staff(crew.map(({ a, corner }) => ({ corner, mesh: new FighterMesh(a, null, corner, S.detail, this.strands!, Math.min(8, LEVELS[this.q].layers), false) })));
     if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, S.detail, this.strands, LEVELS[this.q].layers); this.refMesh.group.userData[MAN] = true; this.scene.add(this.refMesh.group); } this.anim.others = [this.ref!.solver.caps];
     this.sweat.fill(0); this.setQuality(this.q); onProgress?.(0.96); const t0 = performance.now(); await this.prewarm(); if (this.dead) return; if (this.probe.on) { const ms = this.time(); this.probe.at('whole-picture'); this.note('whole picture checked', { ms }); } if (this.probe.fell) throw new Fell(this.probe.fell.label); this.note('shaders ready', { ms: performance.now() - t0, programs: this.gl.info.programs?.length ?? 0, checked: this.probe.draws }); if (this.climb) this.settle(this.climb); this.op.cut(); onProgress?.(1);
   }
@@ -101,7 +106,7 @@ class Renderer implements MatchRenderer {
     const op = this.op, mx = (this.sub[0].x + this.sub[1].x) / 2, mz = (this.sub[0].z + this.sub[1].z) / 2, tick = curr.tick - 1 + alpha; op.take = again?.take ?? -1; op.update(dt, this.sub, local, again ? view.curr : curr, ground, view.alpha);
     for (let i = 0; i < 2; i++) { const p = an.f[i].pose, id = p.rig.id; for (const [k, b, r] of [[0, 'upper', 0.15], [1, 'hips', 0.16]] as const) A.cage.lean(i * 2 + k, p.P[id[b]][0], p.P[id[b]][1], p.P[id[b]][2], r * p.rig.k, op.cutNow ? 1 : dt); }
     A.drops.update(night, tick, (x, z) => this.wound(an, curr, x, z));
-    A.hall.focus = op.soft; A.hall.bright = op.bright; if (curr.rounds !== this.billed) this.bill(curr.rounds); A.update(op.cutNow ? 1 : dt, curr, tick, op.cam, mx, mz, night, op.open, op.dim);
+    A.hall.focus = op.soft; A.hall.bright = op.bright; if (curr.rounds !== this.billed) this.bill(curr.rounds); A.update(op.cutNow ? 1 : dt, curr, tick, op.cam, mx, mz, night, op.open, op.dim, an.head);
     this.refMesh!.remember(null, 0, this.night, 2); this.refMesh!.fade = this.refFade = this.clearOfLens(dt, local, curr.phase);
     this.governor(dt); /* before drawing: a change of resolution wipes the canvas, and wiping it afterwards showed an empty picture */ if (this.skipDraw) return; A.before(op.cam, [an.f[0].solver.caps, an.f[1].solver.caps, this.ref!.solver.caps], mx, mz, op.open); this.gl.render(this.scene, op.cam);
   }

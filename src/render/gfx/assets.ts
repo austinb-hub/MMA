@@ -1,7 +1,8 @@
 /** Unpacks everything tools/assets baked; download.ts fetches it. One shared topology, so a fighter is 160 KB of shape plus two textures. */
 import * as THREE from 'three';
 import { weldSkin } from '../anim/solid';
-import { ROSTER } from '../../data/roster';
+import { codeOf } from '../../data/presets';
+import type { Person } from '../../data/crew';
 import type { CustomSpec } from '../../shared/custom';
 import { type RawBodies, type RawBody, Rig } from '../body/rig';
 import { ClipLibrary } from '../anim/clips';
@@ -15,7 +16,7 @@ export interface FighterAssets {
   albedo: THREE.Texture; relief: THREE.Texture; masks: THREE.Texture; kitMap: THREE.Texture;
   /** Skin vertex each hair vertex grows from. */ roots: Uint16Array | null;
   /** Single hairs over the shells: beard, brows, lashes, the edge of a haircut, a chest. One instance each. */ strands: THREE.InstancedBufferGeometry; strandRoots: Uint16Array; /** waist, hem, fork, metres */ shorts: [number, number, number];
-  /** Made in the creator: his numbers. His pictures are then painted by the graphics card (`dress` in own.ts). */ spec?: CustomSpec; iris?: readonly [number, number, number]; lids?: number; /** gives the painted pictures back */ release?(): void;
+  /** Made in the creator: his numbers. His pictures are then painted by the graphics card (`dress` in own.ts). */ spec?: CustomSpec; /** clothed, and in which colour */ who?: Person; team?: number; iris?: readonly [number, number, number]; lids?: number; /** gives the painted pictures back */ release?(): void;
 }
 const url = (p: string): string => `${import.meta.env.BASE_URL}assets/${p}`;
 
@@ -181,13 +182,13 @@ export function loadFighter(id: string): Promise<FighterAssets> {
   })();
   cache.set(id, p); p.catch(() => cache.delete(id)); return p;
 }
-/** Anybody who stands in ROSTER. Whoever was made in the creator is built from his numbers; the parts for that are fetched the first time. */
-export const loadMan = async (i: number): Promise<FighterAssets> => { const f = ROSTER[i]; return f.code ? (await import('./own')).loadOwn(f.code) : loadFighter(f.id); };
+/** Anybody who stands in ROSTER, built from his numbers; the parts for that are fetched the first time. */
+export const loadMan = async (i: number): Promise<FighterAssets> => (await import('./own')).loadOwn(codeOf(i));
 /**
  * The referee's shirt was cut with his arms held out. When they hang, dual quaternions blow the shoulder up like a balloon, so its cap is taken in
  * beforehand; and what the shirt covers of shoulders and neck lies deeper, or it comes through beside the collar.
  */
-function fitShirt(kit: { v: Float32Array; bi: Uint8Array; bw: Uint8Array }, skin: Float32Array, S: Shared, rig: Rig): void {
+export function fitShirt(kit: { v: Float32Array; bi: Uint8Array; bw: Uint8Array }, skin: Float32Array, S: Shared, rig: Rig): void {
   const step = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, J = (n: string): number[] => [0, 1, 2].map((c) => rig.rest[rig.id[n] * 3 + c]), neck = J('neck'), sh = [J('uarmL'), J('uarmR')], el = [J('farmL'), J('farmR')];
   for (let i = 0; i < kit.v.length / 3; i++) {
     const p = [kit.v[i * 3], kit.v[i * 3 + 1], kit.v[i * 3 + 2]], s = p[0] > 0 ? 0 : 1, a = sh[s], d = [0, 1, 2].map((c) => el[s][c] - a[c]), L = Math.hypot(d[0], d[1], d[2]), t = [0, 1, 2].reduce((m, c) => m + ((p[c] - a[c]) * d[c]) / L, 0); if (p[1] < a[1] - 0.32 || t > L * 0.95) continue;

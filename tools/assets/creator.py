@@ -54,10 +54,11 @@ def points(v):
     F = mh.base()[2]; eye = [[np.ptp(v[np.unique(F[f'helper-{s}-eye'][:, :, 0]), 0]) / 2 for s in 'lr'] + [0]]
     return np.concatenate([B.joints(v), [mh.joint(v, f'eye.{s}') for s in 'LR'], [mh.joint(v, f'finger3-3.{s}', 'tail') for s in 'LR'], [mh.joint(v, f'toe1-2.{s}', 'tail') for s in 'LR'], eye])
 SKULL = dict(skull=(.002, .005, .0005, .85))
-def full(mus=.9, wt=.4, hgt=0., ideal=0., old=.08, eth=EVEN, uleg=0., arm=0., add=(), trap=.015, sharp=.9, ear=0., head=None, size=None):
+def full(mus=.9, wt=.4, hgt=0., ideal=0., old=.08, eth=EVEN, uleg=0., arm=0., add=(), trap=.015, sharp=.9, ear=0., head=None, size=None, femme=False):
     """The whole way of bodies.py with these settings, on a man of 1.80 m. Returns skin and points before and after the last smoothing."""
     v = mh.macro(eth, old, mus, wt, hgt, ideal); mh.pair(v, 'armslegs/upperlegs-height', uleg); mh.pair(v, 'armslegs/lowerlegs-height', uleg * .8)
     for n, k in add: mh.add(v, n, k)
+    if femme: v = MM.studio().B.v + MM.studio().macro(g='female', race=eth, muscle=.62, weight=.42, height=.5, prop=.75)
     v = B.stretch_arms(v, 1 + arm, WEIGHTS); b = v[:NB]; k = size[0] if size else 1.8 / np.ptp(b[:, 1]); v = v * k; v[:, 1] -= (dy := size[1] if size else v[:NB, 1].min()); _h['size'] = (k, dy); v[:, 2] -= mh.joint(v, 'upperleg01.L')[2]
     v = head_size(v, head); v = B.traps(B.vault(v, SKULL), trap); v = B.define(v, sharp * .5); v = B.cauliflower(v, ear, 5) if ear else v; v = B.delts(v)
     # muscle as it was sculpted for MMAnager (mmanager.py): all of it on a trained, lean man, less on a slight or a heavy one
@@ -96,6 +97,7 @@ def shape():
         blob.append(q.tobytes()); blob.append(np.round(p / ps * 32767).astype(np.int16).tobytes()); n = at() % 4; blob.append(b'\0' * (-n % 4)); print(f'{name:12s} {"all" if dense else len(i):>6} max {l.max() * 1000:.1f} mm') if '-v' in sys.argv else None
     morph('ideal+', full(ideal=1.)); morph('ideal-', full(ideal=-1.)); morph('old+', full(old=1.)); morph('afro+', full(eth=dict(african=1))); morph('asia+', full(eth=dict(asian=1)));  # the base is an even mix of three, so the third is what the other two leave
     morph('legs+', full(uleg=1.)); morph('legs-', full(uleg=-1.)); morph('reach+', full(arm=.15)); morph('reach-', full(arm=-.15))
+    morph('femme+', full(femme=True, trap=.004, sharp=.25))
     morph('traps+', full(trap=.032, size=sz)); morph('traps-', full(trap=.0, size=sz)); morph('cut+', full(sharp=1.7, add=[('stomach/stomach-tone-incr', .7)])); morph('cut-', full(sharp=.1, add=[('stomach/stomach-tone-decr', .5)])); morph('cauli+', full(ear=1., head=hf, size=sz))
     for n, (p, m) in {**BODY, **FACE}.items():
         q = dict(head=hf, size=sz); morph(n + '+', full(add=p, **q)); m is None or morph(n + '-', full(add=m, **q))
@@ -191,6 +193,14 @@ def garments():
     part('bun0', lambda k: K.bun(k, M, J, b, 1.05)); part('bun1', lambda k: K.bun(k, M, J, b, .45))
     A = S.landmarks(v, J); size = P.save('kit.hkz'); print('garments', size // 1024, 'KB')
     marks = dict(mouth=A['mouth'].round(5).tolist(), chin=A['chin'].round(5).tolist(), ear=A['ear'].round(5).tolist(), mouthW=round(A['mouthW'], 5)); return dict(parts=meta, marks=marks)
+def crew():
+    """What the referee and the corner teams wear, from MMAnager, fitted to the base body like any other garment: a second kitbag, because nobody needs it to make a fighter."""
+    from PIL import Image; v, b, n, M, J = base_man(); W0 = B.even(WEIGHTS, mh.base()[0], quads)[:NB]; got = MM.clothes(v, W0, NAMES); P = Pack(); meta = {}
+    for name, g in got.items():
+        vv = g['v']; lo, hi = vv.min(0), vv.max(0); w = g['w']; i = np.argsort(-w, 1)[:, :4]; q = np.take_along_axis(w, i, 1); q /= q.sum(1, keepdims=True); qi = np.floor(q * 255 + .5).astype(int); qi[:, 0] += 255 - qi.sum(1); shoe = name == 'shoes'
+        mt = np.stack([np.full(len(vv), .5 if shoe else .86) * 255, np.full(len(vv), .35 if shoe else .1) * 255, np.full(len(vv), 1. if shoe else 0.) * 255, np.full(len(vv), g['slack']) * 40], 1).astype(np.uint8)
+        meta[name] = dict(lo=lo.round(5).tolist(), hi=hi.round(5).tolist(), pos=P.put(np.round((vv - lo) / np.maximum(hi - lo, 1e-6) * 65535).astype(np.uint16)), uv=P.put(np.round(np.clip(g['uv'], 0, 1.999) * 32768).astype(np.uint16)), bi=P.put(i.astype(np.uint8)), bw=P.put(np.clip(qi, 0, 255).astype(np.uint8)), mat=P.put(mt), tri=P.put(g['t'].astype(np.uint16)), skip=P.put(np.packbits(g['cover'])))
+    print('crew', P.save('crew.hkz') // 1024, 'KB'); f = f'{OUT}/crew.webp'; Image.fromarray((np.clip(MM.crew_sheet(got), 0, 1) * 255 + .5).astype(np.uint8)).save(f, quality=86, method=6); print(f, os.path.getsize(f) // 1024, 'KB'); return dict(parts=meta)
 def growth():
     K, S = styles(); v, b, n, M, J = base_man(); A = S.landmarks(v, J); hi = np.array(M['hi']); K.CHEST['base'] = 1500; line, chin = MM.at_verts(S); out = dict(hair={}, beard={}, brow={}); total = 0
     def lengths(P, L):
@@ -331,10 +341,11 @@ def ink():
     sheet.save(f'{OUT}/ink.webp', quality=52, method=6); sheet.save('/tmp/creator/ink.png'); print('ink', os.path.getsize(f'{OUT}/ink.webp') // 1024, 'KB')
 
 if __name__ == '__main__':
-    what = sys.argv[1:] or ['shape', 'kit', 'hair', 'skin', 'masks', 'ink']; meta = json.load(open(f'{OUT}/creator.json')) if os.path.exists(f'{OUT}/creator.json') else {}
+    what = sys.argv[1:] or ['shape', 'kit', 'crew', 'hair', 'skin', 'masks', 'ink']; meta = json.load(open(f'{OUT}/creator.json')) if os.path.exists(f'{OUT}/creator.json') else {}
     if 'shape' in what: shape()
     if 'kit' in what: meta['kit'] = garments()
     if 'hair' in what: meta['hair'] = growth()
+    if 'crew' in what: meta['crew'] = crew()
     if 'skin' in what: layers()
     if 'masks' in what: masks()
     if 'ink' in what: ink()

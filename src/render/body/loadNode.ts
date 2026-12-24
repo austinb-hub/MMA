@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { ROSTER } from '../../data/roster';
+import { REFEREE_MAN } from '../../data/crew';
+import { codeOf } from '../../data/presets';
 import { decodeCustom, type CustomSpec } from '../../shared/custom';
 import { Rig, type RawBodies } from './rig';
 import { type Solid, weldSkin } from '../anim/solid';
@@ -13,8 +14,10 @@ export const loadRaw = (): RawBodies => (raw ??= JSON.parse(readFileSync(`${ASSE
 const made = new Map<string, Solid | null>();
 /** Rigs are made afresh for every test, the solid body behind them once. */
 const withSkin = (g: Rig, key: string, pos: () => ArrayLike<number>): Rig => { const w = welded(); g.skin = () => ({ pos: pos(), ...w }); const d = Object.getOwnPropertyDescriptor(Rig.prototype, 'solid')!; Object.defineProperty(g, 'solid', { get(): Solid | null { let s = made.get(key); if (s === undefined) made.set(key, (s = d.get!.call(g) as Solid | null)); return s; } }); return g; };
-export const nodeRig = (roster: number): Rig => { const r = loadRaw(), f = ROSTER[roster]; if (f.code) { const s = nodeShape(f.code); return withSkin(new Rig(r, s.body), f.code, () => s.pos); } return withSkin(new Rig(r, r.bodies[f.id]), f.id, () => nodePoints(f.id)); };
-/** Skin points of one of the eight, metres, in the bind pose. */
+export const nodeRig = (roster: number): Rig => { const r = loadRaw(), code = codeOf(roster), s = nodeShape(code); return withSkin(new Rig(r, s.body), code, () => s.pos); };
+/** The referee, as the game builds him. */
+export const nodeReferee = (): Rig => { const s = nodeShape(REFEREE_MAN.spec); return withSkin(new Rig(loadRaw(), s.body), 'referee', () => s.pos); };
+/** Skin points of a baked body (the referee's), metres, in the bind pose. */
 export function nodePoints(id: string): Float32Array { const r = loadRaw(), b = readFileSync(`${ASSETS}bodies/${id}.bin`), n = r.positions, q = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + n * 6)), y = r.bodies[id], o = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) o[i] = y.lo[i % 3] + (q[i] / 65535) * (y.hi[i % 3] - y.lo[i % 3]); return o; }
 let weld: { tri: Uint32Array; bi: Uint8Array; bw: Uint8Array } | undefined;
 /** Triangles and weights by skin point, not by corner of the texture. */

@@ -10,7 +10,7 @@ import { ROSTER, fightersIn } from '../../src/data/roster';
 import { MatchAnim } from '../../src/render/anim/match';
 import { RefAnim } from '../../src/render/anim/referee';
 import { nodeClips, nodeRig } from '../../src/render/body/loadNode';
-import { loadRaw } from '../../src/render/body/loadNode';
+import { loadRaw, nodeReferee } from '../../src/render/body/loadNode';
 import { Rig } from '../../src/render/body/rig';
 import { closest, segSeg } from '../../src/render/anim/collide';
 import type { CapsuleSet } from '../../src/render/anim/solver';
@@ -19,7 +19,7 @@ import { Meter } from '../assets/measure';
 import { BLUE, RED, Sheet, meshOf, orbit, skin } from '../assets/soft';
 const a = process.argv.slice(2), opt = (n: string, d: string): string => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1]; }, who = opt('fighters', ROSTER.map((_, i) => i).join()).split(',').map(Number), film = opt('film', '');
 const BLOWS: [string, number, number, number, number][] = [['straight back', 0, 0, 0.15, 1], ['hook from his left', 0, -0.95, 0.05, 0.3], ['hook from his right', 0, 0.95, 0.05, 0.3], ['uppercut', 0, 0.1, 0.8, 0.5], ['overhand down', 0, 0.3, -0.5, 0.8], ['liver', 1, 0.5, 0, 0.8]];
-const clips = nodeClips(), raw = loadRaw(), refRig = new Rig(raw, raw.bodies.referee), none = { b: 0, mx: 0, mz: 0 }, hit = closest(), Q = q4(), V = v3(), N = 10, W = 170, H = 150, sh = film ? new Sheet(N * W, BLOWS.length * 2 * H) : null;
+const clips = nodeClips(), raw = loadRaw(), refRig = nodeReferee(), none = { b: 0, mx: 0, mz: 0 }, hit = closest(), Q = q4(), V = v3(), N = 10, W = 170, H = 150, sh = film ? new Sheet(N * W, BLOWS.length * 2 * H) : null;
 const into = (x: CapsuleSet, y: CapsuleSet): number => { let m = 0; for (const c of x.all) for (const d of y.all) { segSeg(hit, c.a, c.b, d.a, d.b); m = Math.max(m, c.r + d.r - hit.d); } return m; };
 const note = new Map<string, number>(); const all: number[][] = [], flips: string[] = [];
 for (const w of who) { const foe = fightersIn(ROSTER[w].weightClass).find((x) => x !== w)!; let worst: [string, number[]] = ['', []]; for (const mode of [Mode.Unconscious, Mode.KnockedDown]) BLOWS.forEach(([name, region, dx, dy, dz], row) => {
