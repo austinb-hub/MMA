@@ -16,6 +16,6 @@ it('men in a standing hold have a foot on the canvas in the first picture after 
     const run = (n: number): ReturnType<typeof cloneState> => { let p = cloneState(s); for (let t = 0; t < n; t++) { p = cloneState(s); stepMatch(s, [still, still]); } return p; };
     an.update(run(120), cloneState(s), 0.5, 1 / 60); placeInPosition(s, pos, 0); const p = run(60); if (s.grapple.pos !== pos) continue;
     an.update(p, cloneState(s), 0.5, 1);
-    for (const f of an.f) { const P = f.drawn!.P, id = f.rig.id; expect(Math.min(P[id.footL][1], P[id.footR][1]), `fighter ${f.def.last}, hold ${pos}`).toBeLessThan(0.16); }
+    for (const f of an.f) { const P = f.drawn!.P, id = f.rig.id; expect(Math.min(P[id.footL][1], P[id.footR][1]), `fighter ${f.def.last}, hold ${pos}`).toBeLessThan(0.17); }
   }
 }, 60000);

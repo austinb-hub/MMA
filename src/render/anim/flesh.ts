@@ -119,6 +119,7 @@ export class Flesh {
     const L = this.l, T = this.t, N = this.near, K = this.skins; this.now++; for (const s of this.S) s.caps.update();
     // trunks and heads first, for the limbs hang on them
     N.length = 0; for (const t of T) t.begin(); const P0 = this.S[0].pose.P[0], P1 = this.S[1].pose.P[0], meet = Math.hypot(P0[0] - P1[0], P0[2] - P1[2]) < 2.4; if (meet && !K) for (const c of T[0].caps) for (const e of T[1].caps) if ((c.name !== 'neck' || e.name === 'head') && (e.name !== 'neck' || c.name === 'head')) N.push({ a: null, p: null, b: null, q: null, c, e, ta: 0, tb: 1, m: c.r + e.r - GIVE * 1.5, wa: 0.5, wb: 0.5, side: this.sideOf(c, e) });
+    for (let m = 0; m < 2; m++) { this.lies[m] = floor[m] && !this.held; this.firm[m] = Math.max(lands[m][0], lands[m][1], lands[m][2], lands[m][3]); }
     K?.tick(); if (K && meet) this.trunks(K, lands, corner);
     for (let it = 0; it < 4; it++) for (const n of N) { const d = this.depth(n); if (d <= 0) continue; T[0].push(n.c === T[0].head, AT, NN, d, 0.5); T[0].lay(); for (let k = 0; k < 3; k++) NN[k] *= -1; T[1].push(n.e === T[1].head, BT, NN, d, 0.5); T[1].lay(); }
     // a head also turns away from an arm that is in it
@@ -145,14 +146,15 @@ export class Flesh {
     }
   }
   /** Trunks and heads, skin on skin. Both give, by weight; what limbs could not get out of last time counts as well. */
-  /** How much of a push each of two trunks takes: nobody is pushed into the canvas he lies on. `y`: how much of the way out for the first is up. */
-  private share(m: number, y: number): number { const P = this.S[m].pose.P[0][1], Q = this.S[1 - m].pose.P[0][1], k = this.S[0].rig.k; return y > 0.25 && Q < 0.45 * k && Q < P + 0.05 ? 0.5 + 0.5 * smooth(0.25, 0.6, y) : y < -0.25 && P < 0.45 * k && P < Q + 0.05 ? 0.5 - 0.5 * smooth(0.25, 0.6, -y) : 0.5; }
+  /** How much of a push each of two trunks takes. Nobody is pushed into the canvas he lies on; who has been knocked down lies where he lies, on every screen; and a man who is just landing a blow stands his ground. `y`: how much of the way out for the first is up. */
+  private share(m: number, y: number): number { const P = this.S[m].pose.P[0][1], Q = this.S[1 - m].pose.P[0][1], k = this.S[0].rig.k, a = this.lies[m], b = this.lies[1 - m]; if (a !== b) return a ? 0 : 1; if (a) return 0; const h = y > 0.25 && Q < 0.45 * k && Q < P + 0.05 ? 0.5 + 0.5 * smooth(0.25, 0.6, y) : y < -0.25 && P < 0.45 * k && P < Q + 0.05 ? 0.5 - 0.5 * smooth(0.25, 0.6, -y) : 0.5, u = h * (1 - 0.9 * this.firm[m]), v = (1 - h) * (1 - 0.9 * this.firm[1 - m]); return u + v > 1e-3 ? u / (u + v) : h; }
+  private readonly lies = [false, false]; private readonly firm = [0, 0];
   private trunks(K: Skins, lands: readonly ArrayLike<number>[], corner: readonly number[]): void {
     const T = this.t; for (let m = 0; m < 2; m++) { const t = T[m]; t.reach = this.held ? 0.24 : 0.14; t.pace = this.held ? 0.022 : 0.016; t.tall = this.S[m].pose.P[0][1] > 0.6 * this.S[m].rig.k; vmad(t.go, t.go, this.still[m], 0.6); if (t.tall) t.go[1] = clampN(t.go[1], -0.03, 0.012); K.men[m].begin(); t.lay(); t.carry(K.men[m]); }
     K.gather(0.05, (p, q) => p.limb > 3 && q.limb > 3 || p.limb === 5 && q.limb < 2 || q.limb === 5 && p.limb < 2);
     for (let it = 0; it < 5; it++) { let any = false; for (const o of K.pairs) {
       const p = K.men[o.m].solid.parts[o.a], q = K.men[1 - o.m].solid.parts[o.b], arm = Math.max(hits(p, lands[o.m], corner[o.m]), hits(q, lands[1 - o.m], corner[1 - o.m])); if (arm > 0.3 || !K.ask(o, SOFT_SKIN)) continue; any = true; const d = Math.min(o.d, 0.05), h = this.share(o.m, o.out[1]); vmad(B2, B2.fill(0) as Vec, o.out, -1);
-      if (p.limb > 3) { T[o.m].push(p.limb === 5, o.at, o.out, q.limb < 2 ? d * 0.45 : d, q.limb < 2 ? 0 : h); T[o.m].carry(K.men[o.m]); } if (q.limb > 3) { T[1 - o.m].push(q.limb === 5, o.at, B2, p.limb < 2 ? d * 0.45 : d, p.limb < 2 ? 0 : 1 - h); T[1 - o.m].carry(K.men[1 - o.m]); }
+      if (p.limb > 3) { T[o.m].push(p.limb === 5, o.at, o.out, q.limb < 2 ? d * 0.45 : d, q.limb < 2 ? 0 : h); T[o.m].carry(K.men[o.m]); } if (q.limb > 3) { T[1 - o.m].push(q.limb === 5, o.at, B2, p.limb < 2 ? d * 0.45 : d, p.limb < 2 ? 0 : this.lies[1 - o.m] ? 0 : 1 - h); T[1 - o.m].carry(K.men[1 - o.m]); }
     } if (!any) break; } for (const t of T) t.lay();
   }
   /** Limbs, against anything of the other man: one round. */
@@ -177,9 +179,9 @@ export class Flesh {
   /** What is still inside after all that. */
   private left(K: Skins, lands: readonly ArrayLike<number>[], corner: readonly number[]): void {
     for (let m = 0; m < 2; m++) { K.men[m].begin(); vmad(this.still[m], this.still[m], this.still[m], -0.5); } for (const o of K.pairs) {
-      const p = K.men[o.m].solid.parts[o.a], q = K.men[1 - o.m].solid.parts[o.b]; if (FINGER.test(p.name) || FINGER.test(q.name) || !K.ask(o, SOFT_SKIN + 0.004 + 0.02 * Math.max(hits(p, lands[o.m], corner[o.m]), hits(q, lands[1 - o.m], corner[1 - o.m])))) continue;
+      const p = K.men[o.m].solid.parts[o.a], q = K.men[1 - o.m].solid.parts[o.b]; if (p.limb < 4 && lands[o.m][p.limb] > 0.02 || q.limb < 4 && lands[1 - o.m][q.limb] > 0.02) continue; /* a blow on its way in does its own pushing: the simulation says how far he goes back from it */ if (FINGER.test(p.name) || FINGER.test(q.name) || !K.ask(o, SOFT_SKIN + 0.004 + 0.02 * Math.max(hits(p, lands[o.m], corner[o.m]), hits(q, lands[1 - o.m], corner[1 - o.m])))) continue;
       if (o.d > 0.022) { if (++o.stuck > 16) { o.stuck = -40; for (let k = 0; k < 3; k++) o.was[k] *= -1; } } else if (o.stuck > 0) o.stuck--; else if (o.stuck < 0) o.stuck++; // no way out on this side: then he belongs on the other
-      const d = Math.min(0.04, o.d), w = this.share(o.m, o.out[1]); for (const [m, e] of [[o.m, w], [1 - o.m, w - 1]] as const) { const s = this.still[m], g = e < 0 ? -1 : 1; let h = 0; for (let k = 0; k < 3; k++) h += s[k] * o.out[k] * g; if (h < d * Math.abs(e)) vmad(s, s, o.out, (d * Math.abs(e) - h) * g); }
+      const d = Math.min(0.04, o.d), w = this.share(o.m, o.out[1]), z = this.lies[0] && this.lies[1] ? 0 : w - 1; for (const [m, e] of [[o.m, w], [1 - o.m, z]] as const) { const s = this.still[m], g = e < 0 ? -1 : 1; let h = 0; for (let k = 0; k < 3; k++) h += s[k] * o.out[k] * g; if (h < d * Math.abs(e)) vmad(s, s, o.out, (d * Math.abs(e) - h) * g); }
     }
   }
   /** How a standing foot has to give way this tick, metres along the canvas: [man][foot]. For the footwork to take up. */ readonly shove = [[v3(), v3()], [v3(), v3()]];
