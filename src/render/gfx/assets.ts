@@ -1,5 +1,6 @@
 /** Unpacks everything tools/assets baked; download.ts fetches it. One shared topology, so a fighter is 160 KB of shape plus two textures. */
 import * as THREE from 'three';
+import { weldSkin } from '../anim/solid';
 import { ROSTER } from '../../data/roster';
 import type { CustomSpec } from '../../shared/custom';
 import { type RawBodies, type RawBody, Rig } from '../body/rig';
@@ -120,8 +121,9 @@ export function assemble(S: Shared, id: string, p: Parts, tex: Pictures, keepPor
   }
   const K = p.kit, kn = K.v.length / 3, km = K.mat, kin = S.raw.bones.map((q) => (/^(hand|f\d\d)L$|^farmT?L$/.test(q.name) ? 1 : /^(hand|f\d\d)R$|^farmT?R$/.test(q.name) ? 2 : /^(shin|foot|toe)/.test(q.name) ? 4 : 3)); for (let i = 0; i < kn; i++) km[i * 4 + 3] += kin[K.bi[i * 4]] * 50; // which garment this is: left glove, right glove, shorts, sleeve; the rest under fifty is how loosely it hangs
   const kit = new THREE.BufferGeometry(); kit.setAttribute('position', attr(K.v, 3)); kit.setAttribute('normal', attr(K.n ?? weldedNormals(K.v, K.tri, weld(K.v)), 3)); kit.setAttribute('uv', attr(K.uv, 2)); kit.setAttribute('mat2p', attr(km, 4, true)); bones(kit, K.bi, K.bw); kit.setIndex(new THREE.BufferAttribute(K.tri as Uint32Array, 1)); kit.boundingSphere = big;
-  const E = p.eyes, en = E.v.length / 3, eyes = new THREE.BufferGeometry(), rig = new Rig(S.raw, rb), eb = new Uint8Array(en * 4), ew = new Uint8Array(en * 4); for (let i = 0; i < en; i++) { eb[i * 4] = rig.id[E.right[i] ? 'eyeR' : 'eyeL']; ew[i * 4] = 255; }
+  const E = p.eyes, en = E.v.length / 3, eyes = new THREE.BufferGeometry(), rig = new Rig(S.raw, rb), skinOf = p.pos, eb = new Uint8Array(en * 4), ew = new Uint8Array(en * 4); for (let i = 0; i < en; i++) { eb[i * 4] = rig.id[E.right[i] ? 'eyeR' : 'eyeL']; ew[i * 4] = 255; }
   eyes.setAttribute('position', attr(E.v, 3)); eyes.setAttribute('normal', attr(weldedNormals(E.v, E.tri), 3)); eyes.setAttribute('uv', attr(E.uv, 2)); bones(eyes, eb, ew); eyes.setIndex(new THREE.BufferAttribute(E.tri, 1)); eyes.boundingSphere = big;
+  rig.skin = () => ({ pos: skinOf, ...weldSkin(S) });
   return { id, rig, body, kit, eyes, hair, roots, strands, strandRoots: sr, shorts: p.shorts, ...tex };
 }
 /** The inside of each leg borrows a strip 18 wide from the front of the left one, letters and all, and the right leg then has the left one's colour. The plain cloth next to it, on its own side, is what is really there. */

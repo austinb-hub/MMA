@@ -20,7 +20,9 @@ export interface LimbDef {
   fUp: Quat; fLo: Quat;     // bind frames: X = flexion hinge, Z = along the segment
 }
 export const SIDES = ['L', 'R'] as const;
+import { makeSolid, type SkinIn, type Solid } from '../anim/solid';
 export class Rig {
+  /** His skin as it was measured, for whoever loads him to hand over; and himself as a solid thing, made of it when it is first asked for. */ skin: (() => SkinIn) | null = null; private body3: Solid | null = null; get solid(): Solid | null { return this.body3 ??= this.skin ? makeSolid(this, this.skin()) : null; }
   readonly n: number; readonly names: string[]; readonly parent: Int16Array; readonly rest: Float64Array;
   readonly id: Record<string, number> = {};
   /** k = size relative to the 1.80 m body that poses are authored for. */

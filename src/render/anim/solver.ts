@@ -373,6 +373,8 @@ export class BodySolver {
     const F = this.fore[s], a = this.rig.arm[s].dLo, part = (x: Quat, o: Vec): number => { qrel(QA, F, x); if (QA[3] < 0) for (let i = 0; i < 4; i++) QA[i] *= -1; const t = twistAngle(QA, a); qaxis(QB, a[0], a[1], a[2], -t); qmul(QC, QB, QA); qlog(o, QC); return this.handRange(o, t, s, 1); };
     const t0 = part(q, V5), t1 = part(to, V6), t = t0 + (t1 - t0) * w; for (let i = 0; i < 3; i++) V5[i] += (V6[i] - V5[i]) * w; qexp(QC, V5); qaxis(QB, a[0], a[1], a[2], t); qmul(QC, QB, QC); qmul(q, F, QC);
   }
+  /** How far the fingers and the thumb of a hand are closed, 0..1. */ closed(s: number, thumb: boolean): number { return this.lastG.d[(thumb ? THUMB : CURL) + s]; }
+  /** Close or open them; whatever dresses the arm again this tick keeps it. */ close_(s: number, fingers: number, thumb: number): void { this.lastG.d[CURL + s] = fingers; this.lastG.d[THUMB + s] = thumb; this.fingers(this.lastG, s, s ? 'R' : 'L'); }
   private fingers(g: Goals, s: number, n: string): void {
     const P = this.pose, id = this.ids, c = g.d[CURL + s], th = g.d[THUMB + s], a = this.rig.fingerAxis[s], Wh = P.W[id['hand' + n]], t = this.rig.thumbAxis[s];
     for (let f = 2; f <= 5; f++) {

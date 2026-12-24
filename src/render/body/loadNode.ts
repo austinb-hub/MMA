@@ -5,11 +5,20 @@ import { fileURLToPath } from 'node:url';
 import { ROSTER } from '../../data/roster';
 import { decodeCustom, type CustomSpec } from '../../shared/custom';
 import { Rig, type RawBodies } from './rig';
+import { type Solid, weldSkin } from '../anim/solid';
 import { ShapeKit, type Shaped, type Skin } from './shape';
 export const ASSETS = fileURLToPath(new URL('../../../public/assets/', import.meta.url));
 let raw: RawBodies | undefined;
 export const loadRaw = (): RawBodies => (raw ??= JSON.parse(readFileSync(`${ASSETS}bodies/bodies.json`, 'utf8')) as RawBodies);
-export const nodeRig = (roster: number): Rig => { const r = loadRaw(), f = ROSTER[roster]; return new Rig(r, f.code ? nodeShape(f.code).body : r.bodies[f.id]); };
+const made = new Map<string, Solid | null>();
+/** Rigs are made afresh for every test, the solid body behind them once. */
+const withSkin = (g: Rig, key: string, pos: () => ArrayLike<number>): Rig => { const w = welded(); g.skin = () => ({ pos: pos(), ...w }); const d = Object.getOwnPropertyDescriptor(Rig.prototype, 'solid')!; Object.defineProperty(g, 'solid', { get(): Solid | null { let s = made.get(key); if (s === undefined) made.set(key, (s = d.get!.call(g) as Solid | null)); return s; } }); return g; };
+export const nodeRig = (roster: number): Rig => { const r = loadRaw(), f = ROSTER[roster]; if (f.code) { const s = nodeShape(f.code); return withSkin(new Rig(r, s.body), f.code, () => s.pos); } return withSkin(new Rig(r, r.bodies[f.id]), f.id, () => nodePoints(f.id)); };
+/** Skin points of one of the eight, metres, in the bind pose. */
+export function nodePoints(id: string): Float32Array { const r = loadRaw(), b = readFileSync(`${ASSETS}bodies/${id}.bin`), n = r.positions, q = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + n * 6)), y = r.bodies[id], o = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) o[i] = y.lo[i % 3] + (q[i] / 65535) * (y.hi[i % 3] - y.lo[i % 3]); return o; }
+let weld: { tri: Uint32Array; bi: Uint8Array; bw: Uint8Array } | undefined;
+/** Triangles and weights by skin point, not by corner of the texture. */
+export function welded(): { tri: Uint32Array; bi: Uint8Array; bw: Uint8Array } { if (weld) return weld; return (weld = weldSkin(nodeSkin())); }
 /** What bodies/shared.bin says about the mesh everybody has. */
 export function nodeSkin(): Skin { const r = loadRaw(), b = readFileSync(`${ASSETS}bodies/shared.bin`), a = b.buffer.slice(b.byteOffset, b.byteOffset + b.length); let o = 0; const cut = (n: number): ArrayBuffer => a.slice(o, (o += n)); return { raw: r, index: new Uint16Array(cut(r.tris * 6)), of: new Uint16Array(cut(r.verts * 2)), uv: new Uint16Array(cut(r.verts * 4)), bi: new Uint8Array(cut(r.verts * 4)), bw: new Uint8Array(cut(r.verts * 4)) }; }
 let kit: ShapeKit | undefined;
