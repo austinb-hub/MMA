@@ -8,10 +8,10 @@ import { type Quat, type Vec, q4, qrot, v3 } from '../core/q';
 import { type Part, G, PARTS, depthAt } from './solid';
 
 /** How hard each part is: the softer of two gives way. Two of a kind: the second man's gives. */
-const HARD: [RegExp, number][] = [[/^head$/, 9], [/^(tips|near|thumb|hand)/, 0.4], [/^foot/, 0.6], [/^(shin|knee)/, 7], [/^(farm|elbow)/, 6], [/^neck$/, 5], [/^(uarm|shoulder)/, 3], [/^(thigh|hip)/, 2.5], [/^(upper|chest|pelvis)$/, 2], [/^belly$/, 1]];
+const HARD: [RegExp, number][] = [[/^head$/, 9], [/^(tips|near|thumb|hand)/, 0.4], [/^foot/, 0.6], [/^(shin|knee)/, 7], [/^(farm|elbow)/, 6], [/^neck$/, 5], [/^(uarm|shoulder)/, 3], [/^(thigh|hip)/, 2.5], [/^(upper|chest|pelvis)$/, 2], [/^(belly|waist)$/, 1]];
 export const hardOf = (name: string): number => HARD.find((h) => h[0].test(name))![1];
 /** How far a part's skin can be pressed in, metres. */
-export const softOf = (name: string): number => (/^(belly)$/.test(name) ? 0.075 : /^(thigh|hip|chest|pelvis|upper)/.test(name) ? 0.06 : /^(uarm|shoulder|neck)/.test(name) ? 0.045 : /^(shin|knee|farm|elbow|foot)/.test(name) ? 0.03 : /^head/.test(name) ? 0.012 : 0.05);
+export const softOf = (name: string): number => (/^(belly|waist)$/.test(name) ? 0.075 : /^(thigh|hip|chest|pelvis|upper)/.test(name) ? 0.06 : /^(uarm|shoulder|neck)/.test(name) ? 0.045 : /^(shin|knee|farm|elbow|foot)/.test(name) ? 0.03 : /^head/.test(name) ? 0.012 : 0.05);
 /** By bone of the rig, for points that know only their bones. */
 export const byBone = (names: readonly string[], homes: (bone: string) => string): { hard: Float32Array; soft: Float32Array } => { const hard = new Float32Array(names.length), soft = new Float32Array(names.length); names.forEach((n, i) => { const p = homes(n); hard[i] = hardOf(p); soft[i] = softOf(p); }); return { hard, soft }; };
 /** Skin ends up this far off the other man, metres: triangles are flat and he is round, and where the points lie far apart it takes more. */ export const clearOf = (name: string): number => (/^(tips|near|thumb|hand|foot|head)/.test(name) ? 0.002 : /^(farm|elbow|shin|knee)/.test(name) ? 0.005 : 0.009);
