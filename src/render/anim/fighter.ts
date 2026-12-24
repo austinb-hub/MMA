@@ -290,6 +290,7 @@ export class FighterAnim {
     s.fwdLead = (0.21 + 0.1 * w) * k; s.fwdRear = -(0.235 + 0.11 * w) * k; s.side = (0.125 + 0.06 * w - 0.045 * st.bladed + 0.01 * tired) * k;
     s.toeLead = -(0.1 + 0.3 * st.bladed) + this.id.toeLead; s.toeRear = -(0.75 + 0.35 * st.bladed) - this.id.toeRear;
     s.fwdLead += 0.5 * this.id.long * k; s.fwdRear -= 0.5 * this.id.long * k; s.side = Math.max(0.095 * k, s.side + 0.5 * this.id.wide * k); if (this.idles > 0.02) { perch(this.at, v.tick / 60, this.id); const q = this.idles * (1 - 0.5 * this.heavy) * k; s.fwdLead += (this.at[0] + this.at[2]) * q; s.fwdRear += (this.at[0] - this.at[2]) * q; s.side += this.at[1] * q; } // he never stands on one spot for long: a few centimetres nearer, wider, longer
+    { const sp = Math.hypot(v.vx, v.vz), on = sp > 0.05 ? Math.abs(v.vx * Math.sin(v.yaw) + v.vz * Math.cos(v.yaw)) / sp : 0, q = 1 - 0.24 * this.feet.walk * sat(sp / 1.4) * on; s.fwdLead *= q; s.fwdRear *= q; } // on the move his feet come closer together: a long stance and a long step on top of it are a split
     const r = this.relax; if (r > 0) { s.fwdLead = s.fwdLead * (1 - 0.85 * r) + 0.095 * k * r; s.fwdRear = s.fwdRear * (1 - 0.85 * r) + 0.095 * k * r; /* the balls of the feet, not the heels, are what is meant: standing easy, he stands over the middle of them */ s.side = mix(s.side, 0.115 * k, r); s.toeLead = mix(s.toeLead, 0.12, r); s.toeRear = mix(s.toeRear, -0.12, r); }
   }
 

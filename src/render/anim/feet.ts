@@ -74,7 +74,7 @@ export class Feet {
     const sp = Math.sqrt(vx * vx + vz * vz), k = this.rig.k; this.hurry = sat(hurry * 1.4); const walks = !locked && !this.over && !this.stays && sp > (this.next >= 0 ? WALKS * 0.6 : WALKS) && !this.f[0].held && !this.f[1].held;
     this.walk += ((walks ? 1 : 0) - this.walk) * (1 - Math.exp(-dt * 10)); if (!walks) this.next = -1; let len = 0, per = 0.5, air = 0.4;
     if (walks) {
-      const slow = 1 / (1 + 0.25 * heavy); len = Math.min((STRIDE.base + STRIDE.per * sp) * slow + ((STRIDE.strollBase + STRIDE.strollPer * sp) - (STRIDE.base + STRIDE.per * sp)) * stroll, STRIDE.most + (STRIDE.strollMost - STRIDE.most) * stroll + 0.36 * sat((sp - 1.9) / 1.2) /* a dash */) * k;
+      const slow = 1 / (1 + 0.25 * heavy); len = Math.min((STRIDE.base + STRIDE.per * sp) * slow + ((STRIDE.strollBase + STRIDE.strollPer * sp) - (STRIDE.base + STRIDE.per * sp)) * stroll, STRIDE.most + (STRIDE.strollMost - STRIDE.most) * stroll + 0.2 * sat((sp - 1.9) / 1.2) /* a dash */) * k;
       // feet one behind the other may come close but not pass each other
       this.home(0, 0, 0, yaw, s, OFF); const ax = OFF[0], az = OFF[2]; this.home(1, 0, 0, yaw, s, OFF); const bx = ax - OFF[0], bz = az - OFF[2], along = Math.abs(bx * vx + bz * vz) / sp, across = Math.abs(bx * vz - bz * vx) / sp; if (across < 0.2 * k * (1 - 0.8 * stroll)) len = Math.min(len, Math.max(0.16 * k, 2 * (along - 0.07 * k)));
       per = len / sp; this.reach = len; const both = mix(BOTH + (BOTH_FAST - BOTH) * sat(sp / 1.4), 0.22, stroll); air = Math.max((per / 2) * (1 - both), 0.135 + 0.02 * sat(sp - 1.8)); /* a leg needs its time, however fast he goes */
