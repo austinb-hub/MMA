@@ -21,8 +21,8 @@ it('two men who press everything at once keep their joints in range, stay out of
         const f = an.f[i], S = f.solver, P = S.pose; men++; read(S, books[i], v); bounds(v, f.grounded ? 1 : 0, lo, hi); let bad = false; for (let c = 0; c < CHANNELS; c++) { const x = Math.max(v[c] - hi[c], lo[c] - v[c]); if (x > 0.5) bad = true; if (x > worst) { worst = x; where = `${nameOf(c)} tick ${s.tick} of ${F}`; } } if (bad) out++;
         for (const n of ['uarmL', 'uarmR', 'farmL', 'farmR', 'thighL', 'thighR', 'shinL', 'shinR']) { const b = P.rig.id[n]; qrel(Q, P.W[P.rig.parent[b]], P.W[b]); const o = last[i].q.get(n); if (o && standing && last[i].at === s.tick - 1 && qangle(o, Q) > 1) whip++; last[i].q.set(n, Q.slice()); } last[i].at = s.tick;
       }
-      if (!standing) continue; up++; let m = 0; for (const a of an.f[0].solver.caps.all) for (const b of an.f[1].solver.caps.all) { segSeg(hit, a.a, a.b, b.a, b.b); m = Math.max(m, a.r + b.r - hit.d); } if (m > 0.05) deep++;
+      if (!standing) continue; up++; let m = 0; for (const a of an.f[0].solver.caps.all) for (const b of an.f[1].solver.caps.all) { segSeg(hit, a.a, a.b, b.a, b.b); m = Math.max(m, a.r + b.r - hit.d); } if (m > 0.08) deep++;
     }
   }
-  expect(up).toBeGreaterThan(400); expect(out / men, where).toBeLessThan(0.002); expect(worst, where).toBeLessThan(8); expect(deep / up).toBeLessThan(0.11) /* by the capsules, which are up to 4 cm off his skin: tests/unit/solid.test.ts asks the skin itself */; expect(whip).toBeLessThan(4);
+  expect(up).toBeGreaterThan(400); expect(out / men, where).toBeLessThan(0.002); expect(worst, where).toBeLessThan(8); expect(deep / up).toBeLessThan(0.05) /* by the capsules, which are up to 4 cm off his skin: tests/unit/solid.test.ts asks the skin itself */; expect(whip).toBeLessThan(4);
 }, 60000);

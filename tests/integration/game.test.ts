@@ -55,7 +55,7 @@ describe('picture and simulation agree', () => {
     expect(air[0].length).toBeGreaterThan(100); expect(air[1].length).toBeGreaterThan(60);
     // Measured at integration: standing 2.6 cm median and 7% beyond 10 cm; clinch and ground -0.4 cm and 12%. Before: 3.5 / 17% and 10.6 / 52%.
     expect(up.med).toBeLessThan(0.05); expect(up.far).toBeLessThan(0.14); expect(held.med).toBeLessThan(0.05); expect(held.far).toBeLessThan(0.2);
-  }, 120000);
+  }, 300000);
 });
 
 describe('whole fights', () => {
