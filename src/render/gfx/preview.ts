@@ -10,12 +10,12 @@ import { v3, vset } from '../core/q';
 import { environment } from './arena';
 import { loadMan, loadShared } from './assets';
 import { dressed } from './dress';
-import { FighterMesh, strandTexture } from './fighterMesh';
+import { FighterMesh } from './fighterMesh';
 import { LEVELS, makeGL } from './renderer';
 
 interface Slot { mesh: FighterMesh; anim: FighterAnim; face: Face; state: FighterState; roster: number; id: string; t: number }
 class Preview implements FighterPreview {
-  private readonly gl: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.PerspectiveCamera(24, 1, 0.1, 30); private readonly env: THREE.Texture; private readonly strands = strandTexture();
+  private readonly gl: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.PerspectiveCamera(24, 1, 0.1, 30); private readonly env: THREE.Texture;
   private readonly slots: (Slot | null)[] = [null, null]; private readonly want: (number | null)[] = [null, null]; private readonly v = newView(); private readonly look = v3(); private dead = false;
   constructor(canvas: HTMLCanvasElement, private readonly o: { quality: Quality }) {
     const lite = o.quality === 'lite', r = (this.gl = makeGL(canvas, true, lite)); r.setClearColor(0, 0); this.env = lite ? new THREE.Texture() : environment(r, true); if (lite) this.scene.add(new THREE.HemisphereLight(0xf2f4f8, 0xb9b2a8, 2.2)); else { this.scene.environment = this.env; this.scene.environmentIntensity = 0.5; }
@@ -26,7 +26,7 @@ class Preview implements FighterPreview {
     this.want[slot] = i; const drop = (): void => { const s = this.slots[slot]; if (s) { this.scene.remove(s.mesh.group); s.mesh.dispose(); this.slots[slot] = null; } };
     if (i === null) { drop(); return; } if (this.slots[slot]?.roster === i && this.slots[slot]?.id === ROSTER[i].id) return; // a number of one's own can stand for another man by now
     const [S, got] = await Promise.all([loadShared(), loadMan(i)]); if (this.dead || this.want[slot] !== i) return; const a = await dressed(this.gl, got); if (this.dead || this.want[slot] !== i) { a.release?.(); return; } drop();
-    const mesh = new FighterMesh(a, ROSTER[i], slot, S.detail, this.strands, LEVELS[this.o.quality].layers), state = createFighterState(i, 0); state.x = state.z = 0; this.scene.add(mesh.group); this.slots[slot] = { mesh, anim: new FighterAnim(a.rig, i, S.clips), face: new Face(i + 4), state, roster: i, id: ROSTER[i].id, t: 0 };
+    const mesh = new FighterMesh(a, ROSTER[i], slot, S.detail, LEVELS[this.o.quality].layers), state = createFighterState(i, 0); state.x = state.z = 0; this.scene.add(mesh.group); this.slots[slot] = { mesh, anim: new FighterAnim(a.rig, i, S.clips), face: new Face(i + 4), state, roster: i, id: ROSTER[i].id, t: 0 };
   }
   frame(dt: number): void {
     // Whoever is still loading has his place and his height already, or the first man would stand in the middle and jump aside when the second arrives.
@@ -41,6 +41,6 @@ class Preview implements FighterPreview {
   resize(w: number, h: number, dpr: number): void { this.gl.setPixelRatio(Math.min(dpr, LEVELS[this.o.quality].dpr)); this.gl.setSize(w, h, false); this.cam.aspect = w / Math.max(1, h); this.cam.updateProjectionMatrix(); }
   /** For the offline tools. */
   get debug(): { cam: THREE.PerspectiveCamera; scene: THREE.Scene; gl: THREE.WebGLRenderer; slots: (Slot | null)[] } { return { cam: this.cam, scene: this.scene, gl: this.gl, slots: this.slots }; }
-  dispose(): void { this.dead = true; for (const s of this.slots) s?.mesh.dispose(); this.env.dispose(); this.strands.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
+  dispose(): void { this.dead = true; for (const s of this.slots) s?.mesh.dispose(); this.env.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
 }
 export const createPreview = (canvas: HTMLCanvasElement, opts: { quality: Quality }): FighterPreview => new Preview(canvas, opts);

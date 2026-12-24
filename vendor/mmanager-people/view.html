@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>One person</title>
+<link rel="icon" href="data:,">
+<style>body { margin: 0; background: #3b3a3d; overflow: hidden }</style>
+<script type="importmap">{ "imports": { "three": "./three/three.module.js", "three/addons/": "./three/addons/" } }</script>
+<script type="module">
+	// Shows one person without a menu, for pictures: await show({ person, clip, at, near, turn })
+	import * as THREE from 'three';
+	import { Kit, Lamps } from './people.js';
+	const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+	renderer.shadowMap.enabled = true;
+	renderer.setSize(innerWidth, innerHeight);
+	document.body.append(renderer.domElement);
+	const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, innerWidth / innerHeight, 0.05, 50);
+	scene.background = new THREE.Color('#3b3a3d');
+	const kit = window.kit = await Kit.load('./people/'), lamps = new Lamps(kit, 4096);
+	scene.add(lamps);
+	let now;
+	window.show = async ({ person, clip = 'stand', at = 0, near = 0, turn = 0, marks, face }) => {
+		now?.dispose();
+		const started = performance.now();
+		now = window.now = await kit.person(person);
+		const built = performance.now() - started;
+		scene.add(now.group);
+		now.group.rotation.y = turn;
+		await now.play(clip, { fade: 0, from: at });
+		if (marks) now.setMarks(marks);
+		now.nextBlink = 99;
+		const mix = now.mixer.update.bind(now.mixer);
+		mix(0); now.mixer.update = () => {};
+		for (let i = 0; i < 60; i++) now.update(0.03);
+		if (face) for (const k in face) now.shape(k, face[k]);
+		const tall = kit.data.models[person.model] * person.look.height / 179, y = (near ? 1.66 : 0.95) * tall, far = (near ? 1.15 : 5) * tall;
+		camera.position.set(0, y, far); camera.lookAt(0, y, 0);
+		lamps.follow(camera);
+		renderer.render(scene, camera);
+		return { built: Math.round(built), triangles: renderer.info.render.triangles, calls: renderer.info.render.calls, programs: renderer.info.programs.length };
+	};
+	window.ready = true;
+</script>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Character creator</title>
+	<link rel="icon" href="data:,">
+	<script type="importmap">{ "imports": { "three": "./three/three.module.js", "three/addons/": "./three/addons/" } }</script>
+	<style>
+		* { box-sizing: border-box }
+		body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-columns: 1fr minmax(320px, 420px); background: #3b3a3d; color: #e9e6df; font: 15px/1.4 system-ui, sans-serif; overflow: hidden }
+		#stage { position: relative; min-width: 0; min-height: 0; touch-action: none; cursor: grab }
+		#stage canvas { display: block; position: absolute; inset: 0 }
+		#says { position: absolute; left: 16px; bottom: 12px; margin: 0; text-shadow: 0 1px 3px #000 }
+		aside { background: #232325; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0 }
+		.row { display: flex; gap: 6px; flex-wrap: wrap }
+		.row > * { flex: 1 }
+		#tabs > * { flex: 1 1 auto }
+		button, select { font: inherit; color: inherit; background: #38383c; border: 1px solid transparent; border-radius: 5px; padding: 6px 8px; min-width: 0 }
+		button:hover, select:hover { background: #45454a }
+		button[aria-selected=true] { background: #a3231a }
+		:focus-visible { outline: 2px solid #f0b64a; outline-offset: 1px }
+		#page { overflow: auto; flex: 1; min-height: 0; padding-right: 6px }
+		.option { display: grid; grid-template-columns: 118px 1fr 58px; align-items: center; gap: 8px; min-height: 36px }
+		.option output { text-align: right; font-variant-numeric: tabular-nums }
+		.option input[type=range] { width: 100%; accent-color: #d8473a }
+		.wide { grid-column: 2 / 4; display: flex; gap: 6px; align-items: center; min-width: 0 }
+		.wide > select, .wide > input[type=range] { flex: 1; min-width: 0 }
+		.wide input[type=color] { width: 38px; height: 26px; padding: 0; border: 0; background: none }
+		.dots { flex-wrap: wrap; gap: 4px }
+		.dot { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 2px solid #55555b }
+		.dot[aria-pressed=true] { border-color: #fff }
+		@media (max-width: 760px) { body { grid-template-columns: 1fr; grid-template-rows: 48% 1fr } }
+	</style>
+</head>
+<body>
+	<main id="stage"><p id="says" role="status">Loading</p></main>
+	<aside>
+		<select id="model" aria-label="Model"></select>
+		<div class="row"><button id="random">Random</button><button id="open">Open</button><button id="save">Save</button></div>
+		<div class="row"><button id="body">Body</button><button id="face">Face</button><select id="move" aria-label="Move"></select></div>
+		<div class="row" id="tabs" role="tablist"></div>
+		<div id="page"></div>
+		<input id="file" type="file" accept=".json,application/json" hidden>
+	</aside>
+	<script type="module" src="./creator.js"></script>
+</body>
+</html>

@@ -13,8 +13,7 @@ import { Arena, type ArenaLevel } from './arena';
 import { grade } from './grade';
 import { loadPeople } from './people';
 import { REFEREE_MAN, STAFF, teams } from '../../data/crew';
-import { type FighterAssets, loadMan, loadShared } from './assets';
-import { loadPerson } from './own';
+import { type FighterAssets, loadMan, loadPerson, loadShared } from './assets';
 import { dressed } from './dress';
 import { RefAnim } from '../anim/referee';
 import { fallTime } from '../../sim/combat/weight';
@@ -25,7 +24,7 @@ import { watchDownloads } from './download';
 import { Governor } from './governor';
 import { setLite } from './lite';
 import { MAN, Probe, type Fall } from './probe';
-import { FighterMesh, strandTexture } from './fighterMesh';
+import { FighterMesh } from './fighterMesh';
 
 interface Level extends ArenaLevel { dpr: number; layers: number }
 export const LEVELS: Record<Quality, Level> = {
@@ -52,7 +51,7 @@ const EASY = 8, HOPELESS = 30;
 class Renderer implements MatchRenderer {
   private readonly probe: Probe; private seen = 0; private readonly climb: Quality | null; private readonly note: NonNullable<RendererOptions['note']>; get quality(): Quality { return this.q; } get trail(): string { return `${this.probe.trail} (picture ${this.seen})`; }
   private readonly gl: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly op = new Operator();
-  private arena: Arena | null = null; private anim: MatchAnim | null = null; private meshes: FighterMesh[] = []; private ref: RefAnim | null = null; private refMesh: FighterMesh | null = null; private pair: [number, number] | null = null; private clips: ClipLibrary | null = null; private strands: THREE.DataTexture | null = null;
+  private arena: Arena | null = null; private anim: MatchAnim | null = null; private meshes: FighterMesh[] = []; private ref: RefAnim | null = null; private refMesh: FighterMesh | null = null; private pair: [number, number] | null = null; private clips: ClipLibrary | null = null;
   private w = 1; private h = 1; private dpr = 1; private q: Quality; private scale = 1; private dead = false;
   private readonly sweat = [0, 0]; private readonly sub: [Subject, Subject] = [subject(), subject()]; private readonly V = new THREE.Vector3();
   /** Automatic step-down, and whether to draw at all. The offline tools switch both off, because they render slowly on purpose. */ auto = true; skipDraw = false;
@@ -67,11 +66,11 @@ class Renderer implements MatchRenderer {
     try { await face; S = await loadShared(); from = 0.25; span = 0.65; [crowd, [refA, ...A]] = await Promise.all([loadPeople(), Promise.all([this.refMesh ? this.refMesh.a : loadPerson('referee', REFEREE_MAN), ...f.map(loadMan)])]); } finally { off(); } if (this.dead) return; A = await Promise.all(A.map((a) => dressed(this.gl, a))); if (!this.refMesh) refA = await dressed(this.gl, refA); if (this.dead) return; onProgress?.(0.88);
     // the corner teams: two threes, dressed in the colours of their corners
     const crew: { a: FighterAssets; corner: number }[] = []; for (const [corner, t] of teams(f).entries()) for (const who of t) { crew.push({ corner, a: await dressed(this.gl, await loadPerson(who, STAFF[who], corner ? 0x7a171d : 0x173a80)) }); if (this.dead) return; onProgress?.(0.88 + crew.length * 0.008); }
-    this.arena ??= new Arena(this.gl, this.scene, crowd); this.arena.setBlood(this.gore); this.pair = f; this.bill(3); this.own = null; this.strands ??= strandTexture(); for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
-    this.pair = f; this.clips = S.clips; this.again = null; this.tape = new Tape(); this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, this.strands!, LEVELS[this.q].layers); this.scene.add(m.group); m.blood = this.gore; return m; });
+    this.arena ??= new Arena(this.gl, this.scene, crowd); this.arena.setBlood(this.gore); this.pair = f; this.bill(3); this.own = null; for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
+    this.pair = f; this.clips = S.clips; this.again = null; this.tape = new Tape(); this.anim = new MatchAnim([A[0].rig, A[1].rig], f, S.clips); this.anim.warm(30); this.meshes = A.map((a, i) => { const m = new FighterMesh(a, ROSTER[f[i]], i, S.detail, LEVELS[this.q].layers); this.scene.add(m.group); m.blood = this.gore; return m; });
     for (const m of this.meshes) m.group.userData[MAN] = true;
-    this.arena.corners.staff(crew.map(({ a, corner }) => ({ corner, mesh: new FighterMesh(a, null, corner, S.detail, this.strands!, Math.min(5, LEVELS[this.q].layers), false) })));
-    if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, S.detail, this.strands, LEVELS[this.q].layers); this.refMesh.group.userData[MAN] = true; this.scene.add(this.refMesh.group); } this.anim.others = [this.ref!.solver.caps];
+    this.arena.corners.staff(crew.map(({ a, corner }) => ({ corner, mesh: new FighterMesh(a, null, corner, S.detail, Math.min(5, LEVELS[this.q].layers), false) })));
+    if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, S.detail, LEVELS[this.q].layers); this.refMesh.group.userData[MAN] = true; this.scene.add(this.refMesh.group); } this.anim.others = [this.ref!.solver.caps];
     this.sweat.fill(0); this.setQuality(this.q); onProgress?.(0.96); const t0 = performance.now(); await this.prewarm(); if (this.dead) return; if (this.probe.on) { const ms = this.time(); this.probe.at('whole-picture'); this.note('whole picture checked', { ms }); } if (this.probe.fell) throw new Fell(this.probe.fell.label); this.note('shaders ready', { ms: performance.now() - t0, programs: this.gl.info.programs?.length ?? 0, checked: this.probe.draws }); if (this.climb) this.settle(this.climb); this.op.cut(); onProgress?.(1);
   }
   /** Compile every shader and send every texture before the first picture, the ones that only appear later included: a referee fading, a stool, a fence giving way. */
@@ -177,6 +176,6 @@ class Renderer implements MatchRenderer {
   get debug(): { gl: THREE.WebGLRenderer; op: Operator; anim: MatchAnim | null; scene: THREE.Scene } { return { gl: this.gl, op: this.op, anim: this.anim, scene: this.scene }; }
   /** How far each man and the referee stick out of their skeletons as drawn, metres. See Photographer.overhang. */
   overhang(): number[] { const an = this.again ?? this.anim, m = this.refMesh; return !an || !m || !this.ref ? [] : [...this.meshes.map((x, i) => this.photo.overhang(x, an.f[i].pose)), this.refFade > 0.5 ? this.photo.overhang(m, this.ref.solver.pose) : 0]; }
-  dispose(): void { this.dead = true; this.probe.dispose(); for (const m of this.meshes) m.dispose(); this.refMesh?.dispose(); this.arena?.dispose(); this.strands?.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
+  dispose(): void { this.dead = true; this.probe.dispose(); for (const m of this.meshes) m.dispose(); this.refMesh?.dispose(); this.arena?.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
 }
 export const createRenderer = (canvas: HTMLCanvasElement, opts: RendererOptions): MatchRenderer => new Renderer(canvas, opts);

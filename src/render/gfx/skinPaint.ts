@@ -1,6 +1,6 @@
 /**
- * What the fight has done to one man's skin, drawn by the graphics card into two small textures: his face (4 pixels a
- * millimetre) and the rest of him. Nothing is uploaded, so a new bruise costs a few small draws and no stall.
+ * What the fight has done to one man's skin, drawn by the graphics card into two small textures: his head and the rest
+ * of him, each laid out the way his own skin is. Nothing is uploaded, so a new bruise costs a few small draws and no stall.
  *
  * Channels, not colours, because the same blow looks different on every skin:
  *   R redness of a fresh blow, rubbed or squeezed skin   G depth of a bruise, 0..0.7; above 0.8 the skin is open
@@ -17,8 +17,6 @@ import { STRIKES } from '../../sim/combat/strikes';
 import { BLOWS, type Body, FULL, Fall, RUNS, RUN_MM, Rub, Soil, blowCut, blowShape, blowSpot, blowStrike, runFall, runShape, runSpot } from '../../sim/night/wear';
 import type { Rig } from '../body/rig';
 
-/** The part of the skin texture that holds the face: x, y, width, height. */
-export const FACE_RECT = [0.74, 0.32, 0.27, 0.42] as const;
 const WHOLE = [0, 0, 1, 1] as const;
 const STEP = 600; // ticks an age is rounded to
 const TICKS = 60;
@@ -78,13 +76,14 @@ void main(){
 
 /** The skin as triangles that know their neighbours, for finding the way down over a face. */
 export class SkinMap {
-  readonly pos: Float32Array; readonly nor: Float32Array; readonly uv: Float32Array; private readonly headV: Int32Array; private readonly tris: number[][] = [];
+  readonly pos: Float32Array; readonly nor: Float32Array; readonly uv: Float32Array; /** how much of the sheet a millimetre of the face takes */ readonly per: number; private readonly headV: Int32Array; private readonly tris: number[][] = [];
   constructor(geo: THREE.BufferGeometry, rig: Rig) {
     this.pos = geo.attributes.position.array as Float32Array; this.nor = geo.attributes.normal.array as Float32Array; const u = geo.attributes.uv, n = u.count; this.uv = new Float32Array(n * 2); for (let i = 0; i < n; i++) { this.uv[i * 2] = u.getX(i); this.uv[i * 2 + 1] = u.getY(i); }
     const neck = rig.rest[rig.id.neck * 3 + 1] - 0.05, h: number[] = [];
-    for (let i = 0; i < n; i++) { const U = this.uv[i * 2], V = this.uv[i * 2 + 1]; if (this.pos[i * 3 + 1] > neck && U > 0.64 && V > 0.18 && V < 0.86) h.push(i); } this.headV = Int32Array.from(h);
+    for (let i = 0; i < n; i++) { if (this.pos[i * 3 + 1] > neck) h.push(i); } this.headV = Int32Array.from(h);
     const ix = geo.index!.array, inHead = new Uint8Array(n); for (const i of h) inHead[i] = 1; for (const i of h) this.tris[i] = [];
     for (let t = 0; t < ix.length; t += 3) if (inHead[ix[t]] && inHead[ix[t + 1]] && inHead[ix[t + 2]]) for (let c = 0; c < 3; c++) this.tris[ix[t + c]].push(ix[t], ix[t + 1], ix[t + 2]);
+    const eye = rig.body.eye.L.c, P = this.pos, U = this.uv, len: number[] = []; for (let t = 0; t < ix.length; t += 3) { const a = ix[t], b = ix[t + 1]; if (P[a * 3 + 2] < eye[2] - 0.03 || Math.abs(P[a * 3 + 1] - eye[1] + 0.03) > 0.08) continue; const m = Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]); if (m > 5e-4) len.push(Math.hypot(U[a * 2] - U[b * 2], U[a * 2 + 1] - U[b * 2 + 1]) / m / 1000); } len.sort((a, b) => a - b); this.per = len[len.length >> 1] ?? 1 / 950;
   }
   private readonly hit = { x: 0, y: 0, z: 0, u: 0, v: 0, nx: 0, ny: 0, nz: 0 };
   /** Nearest place on the outer skin of the head. `out` is the way his face looks: the inside of the mouth and lids is never chosen. */
@@ -131,20 +130,20 @@ function tools(): NonNullable<typeof kit> {
 
 export class SkinPaint {
   readonly face: THREE.WebGLRenderTarget; readonly body: THREE.WebGLRenderTarget; private readonly map: SkinMap;
-  private readonly scene = new THREE.Scene(); private readonly spots: (THREE.Mesh | null)[] = []; private readonly wash: THREE.Mesh; private readonly lines: THREE.Mesh; private readonly L = { p: new Float32Array(0), a: new Float32Array(0), h: new Float32Array(0) };
+  /** what is drawn on his head, and on the rest */ private readonly scenes = [new THREE.Scene(), new THREE.Scene()]; private readonly spots: (THREE.Mesh | null)[] = []; private readonly wash: THREE.Mesh[]; private readonly lines: THREE.Mesh; private readonly L = { p: new Float32Array(0), a: new Float32Array(0), h: new Float32Array(0) };
   private readonly level = { bruise: new Float64Array(Spot.COUNT), cut: new Float64Array(Spot.COUNT), soak: [0, 0, 0, 0, 0], bleed: 0 }; private readonly stains = { soil: new Int32Array(Soil.COUNT), soilTick: new Int32Array(Soil.COUNT), rub: new Int32Array(Rub.COUNT), runMm: new Int32Array(RUNS), runFed: new Int32Array(RUNS) };
   private readonly trails = new Map<number, Float32Array>(); private key = ''; private dirty = true; /** 0..1, the player's own choice. */ blood = 1;
-  constructor(geo: THREE.BufferGeometry, private readonly rig: Rig, private readonly id: number, scale: number) {
-    this.map = new SkinMap(geo, rig); const t = (w: number, h: number): THREE.WebGLRenderTarget => { const r = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 }); r.texture.colorSpace = THREE.NoColorSpace; return r; };
-    this.face = t(Math.round(1024 * scale), Math.round(1536 * scale)); this.body = t(Math.round(1024 * scale), Math.round(1024 * scale)); const T = tools();
-    const add = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; this.scene.add(o); return o; };
-    this.wash = add(this.flat(geo, geo.index!), T.wash); this.wash.renderOrder = 0;
-    for (let s = 0; s < Spot.COUNT; s++) { const o = add(this.flat(geo, this.around(geo, rig.body.spots[s].p, s < HEAD ? 0.075 : 0.17)), T.blow); o.renderOrder = 1; o.visible = false; this.spots.push(o); }
-    const none = new THREE.BufferGeometry(); none.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); none.setAttribute('aLine', new THREE.BufferAttribute(new Float32Array(12), 4)); none.setAttribute('aHow', new THREE.BufferAttribute(new Float32Array(9), 3)); this.lines = add(none, T.line); this.lines.renderOrder = 2;
+  constructor(head: THREE.BufferGeometry, /** first the big one */ rest: readonly THREE.BufferGeometry[], private readonly rig: Rig, private readonly id: number, scale: number) {
+    this.map = new SkinMap(head, rig); const t = (w: number): THREE.WebGLRenderTarget => { const r = new THREE.WebGLRenderTarget(w, w, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 }); r.texture.colorSpace = THREE.NoColorSpace; return r; };
+    this.face = t(Math.round(1536 * scale)); this.body = t(Math.round(1024 * scale)); const T = tools();
+    const add = (on: 0 | 1, g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; this.scenes[on].add(o); return o; };
+    this.wash = [add(0, this.flat(head, head.index!), T.wash), ...rest.map((g) => add(1, this.flat(g, g.index!), T.wash))]; for (const w of this.wash) w.renderOrder = 0;
+    for (let s = 0; s < Spot.COUNT; s++) { const face = s < HEAD, g = face ? head : rest[0], o = add(face ? 0 : 1, this.flat(g, this.around(g, rig.body.spots[s].p, face ? 0.075 : 0.17)), T.blow); o.renderOrder = 1; o.visible = false; this.spots.push(o); }
+    const none = new THREE.BufferGeometry(); none.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); none.setAttribute('aLine', new THREE.BufferAttribute(new Float32Array(12), 4)); none.setAttribute('aHow', new THREE.BufferAttribute(new Float32Array(9), 3)); this.lines = add(0, none, T.line); this.lines.renderOrder = 2;
   }
   private flat(geo: THREE.BufferGeometry, index: THREE.BufferAttribute): THREE.BufferGeometry { const g = new THREE.BufferGeometry(); g.setAttribute('position', geo.attributes.position); g.setAttribute('normal', geo.attributes.normal); g.setAttribute('uv', geo.attributes.uv); g.setIndex(index); return g; }
   private around(geo: THREE.BufferGeometry, p: readonly number[], r: number): THREE.BufferAttribute { const ix = geo.index!.array, P = geo.attributes.position.array, o: number[] = [], near = (i: number): boolean => (P[i * 3] - p[0]) ** 2 + (P[i * 3 + 1] - p[1]) ** 2 + (P[i * 3 + 2] - p[2]) ** 2 < r * r; for (let t = 0; t < ix.length; t += 3) if (near(ix[t]) || near(ix[t + 1]) || near(ix[t + 2])) o.push(ix[t], ix[t + 1], ix[t + 2]); return new THREE.BufferAttribute(new Uint16Array(o), 1); }
-  dispose(): void { this.face.dispose(); this.body.dispose(); for (const o of [this.wash, this.lines, ...this.spots]) o?.geometry.dispose(); }
+  dispose(): void { this.face.dispose(); this.body.dispose(); for (const o of [...this.wash, this.lines, ...this.spots]) o?.geometry.dispose(); }
   /** After the graphics context was replaced, or a rematch: paint again whatever the key says. */
   reset(): void { this.key = ''; }
 
@@ -162,7 +161,7 @@ export class SkinPaint {
     if (!this.dirty) return; this.dirty = false; const T = tools(), was = gl.getRenderTarget(), auto = gl.autoClear, shadows = gl.shadowMap.autoUpdate, xr = gl.xr.enabled, clear = gl.getClearAlpha(); gl.setClearAlpha(0); gl.shadowMap.autoUpdate = false; gl.xr.enabled = false; gl.autoClear = true;
     T.blow.uniforms.uSeed.value = T.wash.uniforms.uSeed.value = this.id * 3.7 + 1; T.line.uniforms.uBlood.value = this.blood;
     const spot = this.spots[0]!, shown = [spot.visible, this.lines.visible]; if (this.fresh) spot.visible = this.lines.visible = true; // the first picture draws one of each, so that no shader is made when the first punch lands
-    for (const [target, r] of [[this.body, WHOLE], [this.face, FACE_RECT]] as const) { (T.wash.uniforms.uRect.value as THREE.Vector4).set(r[0], r[1], r[2], r[3]); gl.setRenderTarget(target); gl.render(this.scene, T.cam); }
+    (T.wash.uniforms.uRect.value as THREE.Vector4).set(...WHOLE); for (const [target, scene] of [[this.body, this.scenes[1]], [this.face, this.scenes[0]]] as const) { gl.setRenderTarget(target); gl.render(scene, T.cam); }
     if (this.fresh) { this.fresh = false; [spot.visible, this.lines.visible] = shown; } gl.setRenderTarget(was); gl.setClearAlpha(clear); gl.autoClear = auto; gl.shadowMap.autoUpdate = shadows; gl.xr.enabled = xr;
   }
 
@@ -184,17 +183,17 @@ export class SkinPaint {
     // ---- washes
     const soil = new Array(8).fill(0), wet = new Array(8).fill(0), rub = new Array(5).fill(0); if (w) { for (let k = 0; k < Soil.COUNT; k++) { soil[k] = this.stains.soil[k] / FULL; wet[k] = 1 - ease(15, 110, (now - this.stains.soilTick[k]) / TICKS); } for (let k = 0; k < Rub.COUNT; k++) rub[k] = this.stains.rub[k] / FULL; }
     const neck = P('neck'), hips = P('hips'), arm = P('uarmL'), chest = P('chest'), nose = S[Spot.Nose].p, kn = P('shinL'), el = P('farmL'), so = [soak[0], soak[1], soak[3], soak[4]], blood = this.blood;
-    this.wash.onBeforeRender = (): void => { const m = tools().wash, u = m.uniforms; u.uSoil.value = soil; u.uWet.value = wet; u.uRub.value = rub; u.uSoak.value = so; u.uBlood.value = blood; (u.uMarks.value as THREE.Vector4).set(neck[1] + 0.055, hips[1] + 0.06, arm[0], chest[2]); (u.uFace.value as THREE.Vector4).set(nose[0], nose[1] - 0.012, nose[2] - 0.02, 0); (u.uKnee.value as THREE.Vector4).set(Math.abs(kn[0]), kn[1] - 0.01, kn[2] + 0.05, 0); (u.uElbow.value as THREE.Vector4).set(Math.abs(el[0]), el[1], el[2] - 0.03, 0); m.uniformsNeedUpdate = true; };
+    for (const o of this.wash) o.onBeforeRender = (): void => { const m = tools().wash, u = m.uniforms; u.uSoil.value = soil; u.uWet.value = wet; u.uRub.value = rub; u.uSoak.value = so; u.uBlood.value = blood; (u.uMarks.value as THREE.Vector4).set(neck[1] + 0.055, hips[1] + 0.06, arm[0], chest[2]); (u.uFace.value as THREE.Vector4).set(nose[0], nose[1] - 0.012, nose[2] - 0.02, 0); (u.uKnee.value as THREE.Vector4).set(Math.abs(kn[0]), kn[1] - 0.01, kn[2] + 0.05, 0); (u.uElbow.value as THREE.Vector4).set(Math.abs(el[0]), el[1], el[2] - 0.03, 0); m.uniformsNeedUpdate = true; };
     this.threads(f, now, w);
   }
 
   /** Cuts and trails of blood as ribbons laid on the unwrapped skin. */
   private threads(f: SkinPaint['level'], now: number, w: Body | null): void {
-    const p: number[] = [], a: number[] = [], h: number[] = [], S = this.rig.body.spots, per = 1 / 950; // atlas units per millimetre on a head
+    const p: number[] = [], a: number[] = [], h: number[] = [], S = this.rig.body.spots, per = this.map.per;
     const ribbon = (path: Float32Array, mm: number, half: number, cut: number, thick: number, wet: number, shape: number): void => {
       const n = path.length / 3, W = half * per; for (let i = 0; i + 1 < n; i++) {
-        const s0 = path[i * 3 + 2], s1 = path[i * 3 + 5]; if (s0 > mm + 1) break; const x0 = path[i * 3], y0 = path[i * 3 + 1], x1 = path[i * 3 + 3], y1 = path[i * 3 + 4], dx = x1 - x0, dy = y1 - y0; if (dx * dx + dy * dy > 0.0004) continue; // the trail crossed onto another piece of the atlas
-        const at = (j: number): [number, number] => { const u = Math.max(0, j - 1), v = Math.min(n - 1, j + 1), tx = path[v * 3] - path[u * 3], ty = path[v * 3 + 1] - path[u * 3 + 1], l = Math.hypot(tx, ty) || 1; return l > 0.03 ? [0, 0] : [-ty / l, tx / l]; }, [nx0, ny0] = at(i), [nx1, ny1] = at(i + 1);
+        const s0 = path[i * 3 + 2], s1 = path[i * 3 + 5]; if (s0 > mm + 1) break; const x0 = path[i * 3], y0 = path[i * 3 + 1], x1 = path[i * 3 + 3], y1 = path[i * 3 + 4], dx = x1 - x0, dy = y1 - y0; if (dx * dx + dy * dy > 0.0025) continue; // the trail crossed onto another piece of the atlas
+        const at = (j: number): [number, number] => { const u = Math.max(0, j - 1), v = Math.min(n - 1, j + 1), tx = path[v * 3] - path[u * 3], ty = path[v * 3 + 1] - path[u * 3 + 1], l = Math.hypot(tx, ty) || 1; return l > 0.08 ? [0, 0] : [-ty / l, tx / l]; }, [nx0, ny0] = at(i), [nx1, ny1] = at(i + 1);
         const v = (x: number, y: number, side: number, s: number): void => { p.push(x, y, 0); a.push(side, s, mm, cut); h.push(thick, wet, shape); }, A = (): void => v(x0 + nx0 * W, y0 + ny0 * W, 1, s0), B = (): void => v(x0 - nx0 * W, y0 - ny0 * W, -1, s0), C = (): void => v(x1 + nx1 * W, y1 + ny1 * W, 1, s1), D = (): void => v(x1 - nx1 * W, y1 - ny1 * W, -1, s1); A(); B(); C(); C(); B(); D();
       }
     };

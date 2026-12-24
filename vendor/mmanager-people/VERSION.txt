@@ -1,0 +1,7 @@
+People for three.js, version 1, 24 December 2026
+
+Start with README.md. CREDITS.md lists who has to be named in the game.
+
+Updates: a new version replaces this whole folder. Characters that were saved
+with this one can still be opened. So keep changes of your own outside this
+folder, or in a copy of creator.js and index.html.

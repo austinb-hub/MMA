@@ -1,32 +1,45 @@
-/** Node-side access to the baked bodies, for checks and offline tools. */
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+/**
+ * Node-side access to the bodies, for checks and offline tools. A body is that of the people package at the size of a fighter's numbers, and the package builds people asynchronously, while
+ * tests want a rig at once. So the rigs of everybody on the roster are built when this file is first asked for and kept in node_modules/.cache, under a name that changes with whatever they
+ * are made from.
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { deserialize, serialize } from 'node:v8';
 import { REFEREE_MAN } from '../../data/crew';
 import { codeOf } from '../../data/presets';
+import { ROSTER } from '../../data/roster';
 import { decodeCustom, type CustomSpec } from '../../shared/custom';
-import { Rig, type RawBodies } from './rig';
-import { type Solid, weldSkin } from '../anim/solid';
-import { ShapeKit, type Shaped, type Skin } from './shape';
-export const ASSETS = fileURLToPath(new URL('../../../public/assets/', import.meta.url));
-let raw: RawBodies | undefined;
-export const loadRaw = (): RawBodies => (raw ??= JSON.parse(readFileSync(`${ASSETS}bodies/bodies.json`, 'utf8')) as RawBodies);
-const made = new Map<string, Solid | null>();
-/** Rigs are made afresh for every test, the solid body behind them once. */
-const withSkin = (g: Rig, key: string, pos: () => ArrayLike<number>): Rig => { const w = welded(); g.skin = () => ({ pos: pos(), ...w }); const d = Object.getOwnPropertyDescriptor(Rig.prototype, 'solid')!; Object.defineProperty(g, 'solid', { get(): Solid | null { let s = made.get(key); if (s === undefined) made.set(key, (s = d.get!.call(g) as Solid | null)); return s; } }); return g; };
-export const nodeRig = (roster: number): Rig => { const r = loadRaw(), code = codeOf(roster), s = nodeShape(code); return withSkin(new Rig(r, s.body), code, () => s.pos); };
-/** The referee, as the game builds him. */
-export const nodeReferee = (): Rig => { const s = nodeShape(REFEREE_MAN.spec); return withSkin(new Rig(loadRaw(), s.body), 'referee', () => s.pos); };
-let weld: { tri: Uint32Array; bi: Uint8Array; bw: Uint8Array } | undefined;
-/** Triangles and weights by skin point, not by corner of the texture. */
-export function welded(): { tri: Uint32Array; bi: Uint8Array; bw: Uint8Array } { if (weld) return weld; return (weld = weldSkin(nodeSkin())); }
-/** What bodies/shared.bin says about the mesh everybody has. */
-export function nodeSkin(): Skin { const r = loadRaw(), b = readFileSync(`${ASSETS}bodies/shared.bin`), a = b.buffer.slice(b.byteOffset, b.byteOffset + b.length); let o = 0; const cut = (n: number): ArrayBuffer => a.slice(o, (o += n)); return { raw: r, index: new Uint16Array(cut(r.tris * 6)), of: new Uint16Array(cut(r.verts * 2)), uv: new Uint16Array(cut(r.verts * 4)), bi: new Uint8Array(cut(r.verts * 4)), bw: new Uint8Array(cut(r.verts * 4)) }; }
-let kit: ShapeKit | undefined;
-export const nodeKit = (): ShapeKit => (kit ??= ((): ShapeKit => { return new ShapeKit(JSON.parse(readFileSync(`${ASSETS}creator/shape.json`, 'utf8')), nodeGz('shape.hkz'), nodeSkin()); })());
-/** One of the packed files of the creator. */
-export const nodeGz = (p: string): ArrayBuffer => { const b = gunzipSync(readFileSync(`${ASSETS}creator/${p}`)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
-/** The body of a fighter somebody made. */
-export function nodeShape(c: string | CustomSpec): Shaped { const s = typeof c === 'string' ? decodeCustom(c) : c; if (typeof s === 'string') throw new Error(s); return nodeKit().build(s); }
 import { ClipLibrary } from '../anim/clips';
+import type { Solid } from '../anim/solid';
+import { buildCrew, buildFighter } from '../people/build';
+import { PEOPLE, nodeBase, nodeFitter, nodePeople, nodeRack } from '../people/node';
+import { dress } from '../people/garment';
+import type { Fitted } from '../people/fit';
+import { Rig, type RawBodies, type RawBody } from './rig';
+
+export const ASSETS = fileURLToPath(new URL('../../../public/assets/', import.meta.url));
+interface Kept { body: RawBody; pos: Float32Array; thick: Float32Array; bi: Uint8Array; bw: Uint8Array }
+const HERE = fileURLToPath(new URL('../../../', import.meta.url)), keep = (f: Fitted): Kept => ({ body: f.body, pos: f.pos, thick: f.rig.skin!().thick ?? new Float32Array(f.pos.length / 3), bi: f.rig.skin!().bi as Uint8Array, bw: f.rig.skin!().bw as Uint8Array });
+async function made(spec: CustomSpec): Promise<Kept> { const { fit, person } = await buildFighter(await nodePeople(), nodeFitter(), spec); dress(nodeRack(), fit, spec); person.dispose(); return keep(fit); }
+/** Reads what is kept, or makes and keeps it. */
+async function kept(name: string, make: () => Promise<Kept>): Promise<Kept> {
+  const dir = `${HERE}node_modules/.cache/headkicked-rigs/`, file = `${dir}${createHash('sha256').update(STAMP).update(name).digest('hex').slice(0, 24)}`; if (existsSync(file)) return deserialize(readFileSync(file)) as Kept;
+  const k = await make(); mkdirSync(dir, { recursive: true }); const tmp = `${file}.${process.pid}`; writeFileSync(tmp, serialize(k)); renameSync(tmp, file); return k;
+}
+const STAMP = ((): string => { const h = createHash('sha256'); for (const d of [PEOPLE, `${PEOPLE}../`]) for (const f of readdirSync(d).sort()) if (/^(people\.js|looks\.js|people\.json|man\.glb|referee\.glb)$/.test(f)) h.update(readFileSync(d + f)); for (const f of ['body', 'build', 'fit', 'garment', 'look']) h.update(readFileSync(`${HERE}src/render/people/${f}.ts`)); h.update(readFileSync(`${ASSETS}bodies/bodies.json`)); return h.digest('hex'); })();
+const rigs = await Promise.all(ROSTER.slice(0, 20).map((_, i) => { const c = codeOf(i); return kept(c, () => made(decodeCustom(c) as CustomSpec)); }));
+const official = await kept('referee', async () => { const k = await nodePeople(), d = k.looks.plain(REFEREE_MAN.model); for (const o of k.looks.options(REFEREE_MAN.model)) if (o.id in REFEREE_MAN.look) k.looks.put(d, o, REFEREE_MAN.look[o.id]); const { fit, person } = await buildCrew(k, nodeFitter(), d, REFEREE_MAN.height); person.dispose(); return keep(fit); });
+
+export const loadRaw = (): RawBodies => nodeBase().S.raw;
+const solids = new Map<string, Solid | null>();
+/** Rigs are made afresh for every test, the solid body behind them once. */
+function rigOf(k: Kept, key: string): Rig { const g = new Rig(loadRaw(), k.body), w = nodeFitter().weld; g.skin = () => ({ pos: k.pos, thick: k.thick, tri: w.tri, bi: k.bi, bw: k.bw }); const d = Object.getOwnPropertyDescriptor(Rig.prototype, 'solid')!; Object.defineProperty(g, 'solid', { get(): Solid | null { let s = solids.get(key); if (s === undefined) solids.set(key, (s = d.get!.call(g) as Solid | null)); return s; } }); return g; }
+export const nodeRig = (roster: number): Rig => rigOf(rigs[roster], codeOf(roster));
+/** The referee, as the game builds him. */ export const nodeReferee = (): Rig => rigOf(official, 'referee');
+/** Skin and rig of a fighter somebody made. */
+export async function nodeShape(c: string | CustomSpec): Promise<{ rig: Rig; pos: Float32Array; body: RawBody }> { const s = typeof c === 'string' ? decodeCustom(c) : c; if (typeof s === 'string') throw new Error(s); const key = JSON.stringify(s), k = await kept(key, () => made(s)); return { rig: rigOf(k, key), pos: k.pos, body: k.body }; }
+/** Triangles and weights by skin point, not by corner of the texture. */
+export const welded = (): { tri: Uint32Array; bi: Uint8Array; bw: Uint8Array } => nodeFitter().weld;
 export const nodeClips = (): ClipLibrary => new ClipLibrary(JSON.parse(readFileSync(`${ASSETS}motion/clips.json`, 'utf8')));

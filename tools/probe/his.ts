@@ -1,0 +1,9 @@
+/** The people of the package on our rig, in Node: are they as tall, long and heavy as their numbers, and how close does our skin lie on theirs? npx tsx tools/probe/his.ts */
+import { nodeFitter, nodePeople } from '../../src/render/people/node';
+import { buildFighter } from '../../src/render/people/build';
+import { presetOf } from '../../src/data/presets'; import { ROSTER } from '../../src/data/roster'; import { fightKg, freshSpec, weightRange } from '../../src/shared/custom';
+const F = nodeFitter(), kit = await nodePeople(), ends = [160, 208].flatMap((height) => weightRange(height).flatMap((weight) => [[-6, 525], [16, 585]].map(([ape, legs]) => ({ ...freshSpec(), height, weight, ape, legs, fat: 14 }))));
+for (const s of [...ROSTER.slice(0, 20).map((_, i) => presetOf(i)), ...ends]) {
+  const t = performance.now(), { fit: f, person } = await buildFighter(kit, F, s), ms = performance.now() - t, R = f.rig, id = R.id, at = (n: string): number => id[n] * 3, d = (a: string, b: string): number => Math.hypot(...[0, 1, 2].map((c) => R.rest[at(a) + c] - R.rest[at(b) + c])), span = 2 * (d('uarmL', 'farmL') + d('farmL', 'handL') + d('handL', 'f31L') + d('f31L', 'f33L')) + 2 * R.rest[at('uarmL')]; let sum = 0, n = 0; for (const l of f.layers) if (l.name === 'skin') for (let i = 0; i < l.pos.length / 3; i++) { let e = 0; for (let c = 0; c < 3; c++) { let v = 0; for (let q = 0; q < 3; q++) v += f.pos[l.at[i * 3 + q] * 3 + c] * l.part[i * 3 + q]; e += (v - l.pos[i * 3 + c]) ** 2; } sum += Math.sqrt(e); n++; }
+  console.log(s.last.padEnd(14), `${ms.toFixed(0).padStart(5)} ms  height ${(R.height * 100).toFixed(1)} of ${s.height}  span ${(span * 100).toFixed(0)} reach ${s.height + s.ape}  hips ${((100 * R.rest[at('thighL') + 1]) / R.height).toFixed(1)} % legs ${s.legs / 10}  ${f.kg.toFixed(1)} of ${fightKg(s.weight).toFixed(1)} kg  floor ${(f.body.lo[1] * 1000).toFixed(1)} mm  skin off ${((sum / n) * 1000).toFixed(2)} mm`); person.dispose();
+}

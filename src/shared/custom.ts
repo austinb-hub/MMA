@@ -4,6 +4,7 @@
  * there is nothing in between that could be tampered with. What the numbers mean in a fight is worked out from them in
  * `customBuild.ts`, by everybody for himself and with the same result.
  */
+import { faceOf } from './customFace';
 import { WeightClass } from './ids';
 
 /** [lowest, highest, to begin with]. APPEND ONLY, under a new version: codes from older versions leave out what came later. */
@@ -40,10 +41,19 @@ const V1 = {
   chin: [20, 99, 74], bodyToughness: [20, 99, 72], legToughness: [20, 99, 70], cardio: [20, 99, 72], recovery: [20, 99, 70], strength: [20, 99, 70], explosiveness: [20, 99, 70], balance: [20, 99, 72],
   clinch: [20, 99, 68], takedowns: [20, 99, 64], takedownDefense: [20, 99, 68], topControl: [20, 99, 62], guardWork: [20, 99, 56], getUps: [20, 99, 68], submissions: [20, 99, 52], submissionDefense: [20, 99, 62], gnp: [20, 99, 66],
 } as const satisfies Record<string, readonly [number, number, number]>;
-export type Field = keyof typeof V1;
+/** Since 24 December 2026 heads, hair and beards are those of the people package. What an older code says about a face is turned into these by `faceOf` in customFace.ts; its own numbers stay in the code and are not read any more. */
+const V2 = {
+  // --- characters a face is mixed of, and what is only his
+  fsquare: [0, 100, 0], flong: [0, 100, 0], fround: [0, 60, 0], fbrow: [0, 100, 0], fnose: [0, 100, 0], fbroken: [0, 100, 0], flips: [0, 100, 0], own0: [-80, 80, 0], own1: [-80, 80, 0], own2: [-80, 80, 0], own3: [-80, 80, 0],
+  // --- parts: 0 as it is, else which one, and how strong
+  pnose: [0, 8, 0], pnosek: [0, 100, 60], pmouth: [0, 8, 0], pmouthk: [0, 100, 60], peye: [0, 7, 0], peyek: [0, 100, 60], pbrow: [0, 6, 0], pbrowk: [0, 100, 60], pear: [0, 6, 0], pearout: [0, 100, 20], pearsw: [0, 100, 0], jawfull: [0, 100, 80],
+  // --- hair and skin
+  cut2: [0, 10, 2], hairline: [-100, 100, 0], beardk: [0, 100, 0], beardcut: [0, 4, 0], browk: [70, 150, 115], skinseed: [0, 1163, 0],
+} as const satisfies Record<string, readonly [number, number, number]>;
+export type Field = keyof typeof V1 | keyof typeof V2;
 /** Every field in code order. A later version adds its table behind this one. */
-const VERSIONS: readonly (readonly Field[])[] = [Object.keys(V1) as Field[]];
-export const RANGE: Record<Field, readonly [min: number, max: number, start: number]> = V1;
+const VERSIONS: readonly (readonly Field[])[] = [Object.keys(V1) as Field[], Object.keys(V2) as Field[]];
+export const RANGE: Record<Field, readonly [min: number, max: number, start: number]> = { ...V1, ...V2 };
 export const CUSTOM_VERSION = VERSIONS.length;
 
 export const TEXTS = ['first', 'last', 'nick', 'from'] as const;
@@ -132,7 +142,7 @@ export function decodeCustom(code: unknown): CustomSpec | CustomError {
     let raw: string; try { raw = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(b.slice(o, o + l))); } catch { return 'damaged'; }
     o += l; if (raw !== cleanText(raw, k)) return 'bad-name'; s[k] = raw;
   }
-  return o === n ? s : 'damaged';
+  if (version < 2) Object.assign(s, faceOf(s)); return o === n ? s : 'damaged';
 }
 /** Names this fighter wherever something is remembered about him: the same content gives the same name. */
 export const customId = (code: string): string => { let a = 0x811c9dc5, b = 0x1000193; for (let i = 0; i < code.length; i++) { a = Math.imul(a ^ code.charCodeAt(i), 0x01000193); b = Math.imul(b ^ code.charCodeAt(i), 0x5bd1e995); b ^= b >>> 13; } return `own-${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`; };
