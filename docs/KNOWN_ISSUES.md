@@ -170,3 +170,11 @@ All people are scripts; measured with `tools/probe/ground.ts`, `habits.ts`, `rat
 - Time on a real graphics card was not measured (none on the build machine). Texture reads and lamps per pixel of skin are what they were; cloth reads two more where it hangs loose and three more once it is wet.
 - Hair is shells and ribbons: single dark hairs can be seen on the forehead below a short cut in close shots.
 - The first download of a fight grew by about 0.3 MB.
+
+## Realism polish (24 December 2026, stopped early at the owner's word)
+Two branches (`polish-motion`, `polish-look`) merged. How a man carries himself comes from `src/render/anim/identity.ts`; muscle relief from `tools/assets/muscles.py`. New probes: `stance`, `soles`, `spread`, `land`, `look`.
+- **Known failing test:** `render-anim.test.ts`, "Kobakhia: every special ending arrives": the foot in his side kick slides 5.56 cm in one tick, the limit is 5.5. The limit was not moved.
+- Both heels are still off the canvas in 26% of the time during punches (45% before). Between exchanges one sole is flat 93 to 96% of the time.
+- The tight shadow under a foot lies slightly to the side of it at broadcast distance, so feet can still look a little lifted.
+- Shoulders have corners close up (mesh). Single dark hairs under short hairlines. The referee's shirt is still wide. Petkov's lead knee lands about 12 cm off, Varnhagen's spinning elbow 9 cm.
+- Not looked at: created fighters with the new stances in the real renderer, lite graphics after the last fixes, two clients side by side, damage over a whole normal fight. Frame time on a real graphics card is unmeasured. Standing on medium: 35 draw calls and about 264,000 triangles (259,000 before); fighter files for one fight 3.6 MB (3.3 before).
