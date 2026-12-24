@@ -80,12 +80,12 @@ export class Shock {
       if (!shin && m > 0.3) { this.swept = i; vmul(this.sweep, A, (calf ? 0.26 : 0.18) * Math.min(1, m)); }
     } else {
       // on the guard: the forearms are driven back, the head behind them gets the rest
-      const i = r.region === Region.LeftArm ? 0 : 1; for (let q = 0; q < 2; q++) vmad(this.arm[q].v, this.arm[q].v, N, (q === i ? 2.4 : 1.2) * m); vset(A, N[0], 0, N[2]); cross(C, UP, A); vmad(this.trunk.v, this.trunk.v, C, 2.3 * m); vmad(this.hips.v, this.hips.v, A, 0.24 * m); vmad(this.neck.v, this.neck.v, C, 5 * m); this.giveV += 0.45 * m;
+      const i = r.region === Region.LeftArm ? 0 : 1; for (let q = 0; q < 2; q++) vmad(this.arm[q].v, this.arm[q].v, N, (q === i ? 2.4 : 1.2) * m); vset(A, N[0], 0, N[2]); cross(C, UP, A); vmad(this.trunk.v, this.trunk.v, C, 2.3 * m); vmad(this.hips.v, this.hips.v, A, 0.24 * m); vmad(this.neck.v, this.neck.v, C, 4.4 * m); this.giveV += 0.45 * m;
     }
   }
   private head(spot: number, m: number, yaw: number): void {
     const s = HEAD_SPOTS[spot] ?? HEAD_SPOTS[Spot.Nose]; vset(R, s[0], s[1] + 0.03, s[2]); const c = Math.cos(yaw), q = Math.sin(yaw), x = R[0]; R[0] = x * c + R[2] * q; R[2] = R[2] * c - x * q; cross(T, R, N); // torque about the top of the neck
-    T[1] *= 1.7; /* a head turns easier than it tips */ vmad(this.neck.v, this.neck.v, T, 290 * m);
+    T[1] *= 1.7; /* a head turns easier than it tips */ vmad(this.neck.v, this.neck.v, T, 280 * m);
     vset(A, N[0], 0, N[2]); vmad(this.hips.v, this.hips.v, A, 0.1 * m); cross(C, UP, A); vmad(this.trunk.v, this.trunk.v, C, 2.6 * m * Math.min(1, m / 0.5)); if (m > 0.4) this.giveV += 0.9 * (m - 0.4); // shoulders go after the head, and a hard one gets as far as the knees
   }
 }

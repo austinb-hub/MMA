@@ -10,7 +10,7 @@ import { CAGE_NORMALS_X, CAGE_NORMALS_Z } from '../../sim/cage';
 import { type FallStyle, behind, fallStyle, landsAway } from '../../sim/combat/falling';
 import { type Vec, mix, norm, qrot, qrotInv, sat, smooth, v3, vadd, vcopy, vlerp, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
-import { CURL, type Goals, L_QW, THUMB, lo } from './goals';
+import { CLAV, CURL, type Goals, L_QW, THUMB, lo } from './goals';
 import { MASSES, Ragdoll, STEP, type Solid, type Will } from './ragdoll';
 import type { BodySolver, Pose } from './solver';
 
@@ -69,7 +69,7 @@ export class Fall {
   }
   /** The limbs as the masses have them, moved along by (dx, dz): all four, or only the legs. */
   limbs(s: BodySolver, g: Goals, dx: number, dz: number, legs = false): void { const x = this.shown; for (let l = legs ? 2 : 0; l < 4; l++) { const r = x[(l < 2 ? 5 : 0) + (l & 1)], m = x[(l < 2 ? 7 : 11) + (l & 1)], e = x[(l < 2 ? 9 : 13) + (l & 1)]; s.lay3(l, vset(LR, r[0] + dx, r[1], r[2] + dz), vset(LM, m[0] + dx, m[1], m[2] + dz), vset(LE, e[0] + dx, e[1], e[2] + dz), this.pole[l], g); } s.caps.update(); }
-  goals(g: Goals, t: number): void { const x = this.at(t); this.doll.goals(g, this.f.out ? 1 : 0.4 * (1 - smooth(0.4, 1.4, t)), x, this.pole); }
+  goals(g: Goals, t: number): void { const x = this.at(t); this.doll.goals(g, this.f.out ? 1 : 0.4 * (1 - smooth(0.4, 1.4, t)), x, this.pole); for (let i = 0; i < 4; i++) g.d[CLAV + i] = this.poses.guard.d[CLAV + i] * (1 - smooth(0, 0.35, t)); /* his shoulders come down with the rest of him, and do not hang where this screen last saw them */ }
 }
 /** Sines differ in the last digit from one browser to the next; rounded to a micrometre the start is the same in all of them, and from there on it is only sums, products and roots. */ const round = (v: number): number => Math.round(v * 1e6) / 1e6;
 /** A point in a bone's own frame. */ const from = (o: Vec, p: Pose, bone: number, at: Vec): void => { vsub(o, at, p.P[bone]); qrotInv(o, p.W[bone], o); };

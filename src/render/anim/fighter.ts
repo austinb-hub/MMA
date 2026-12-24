@@ -121,7 +121,7 @@ export class FighterAnim {
   frame(v: FView, dt: number, opp: CapsuleSet | undefined, oppPos: Vec, cut: boolean): void {
     const f = v.s, down = f.mode === Mode.KnockedDown || f.mode === Mode.Unconscious || f.mode === Mode.Tapped, rising = f.mode === Mode.GettingUp && v.modeT < 44;
     this.grounded = down || rising || this.mood.sit > 0.5 || this.mood.rise > 0; if (cut || this.first) { this.joints.forget(); this.muscles.clear(); this.inertia.reset(); for (const q of this.seams) q.clear(); }
-    this.solver.plant.fill(false); this.solver.winds = this.solver.alone = !this.grounded; this.physics = false; this.landW = 0; if (!down) { this.grounded0 = this.solver.pose.P[0][1] < 0.6 * this.rig.k; if (f.fall.n === 0) this.fell = null; } this.inertia.rate = down && v.modeT < 60 && this.grounded0 ? 11 : 32; if (down) this.fall(v, dt, opp); else if (rising) this.rise(v, dt, oppPos, opp); else { this.lying = false; if (this.mood.sit > 0.5) this.resting(v, dt, opp); else if (this.mood.rise > 0) this.getUp(v, dt, oppPos); else this.update(v, dt, opp, oppPos, cut); }
+    this.goesOn = !cut && !this.first; this.solver.plant.fill(false); this.solver.winds = this.solver.alone = !this.grounded; this.physics = false; this.landW = 0; if (!down) { this.grounded0 = this.solver.pose.P[0][1] < 0.6 * this.rig.k; if (f.fall.n === 0) this.fell = null; } this.inertia.rate = down && v.modeT < 60 && this.grounded0 ? 11 : 32; if (down) this.fall(v, dt, opp); else if (rising) this.rise(v, dt, oppPos, opp); else { this.lying = false; if (this.mood.sit > 0.5) this.resting(v, dt, opp); else if (this.mood.rise > 0) this.getUp(v, dt, oppPos); else this.update(v, dt, opp, oppPos, cut); }
     this.finish(v, dt, (down ? 1 : rising ? 2 : this.mood.sit > 0.5 || this.mood.rise > 0 ? 3 : 4) * 4096 + f.action.kind * 64 + f.action.strike, v.t);
   }
   /** Seam detection and smoothing. `key` names what the body is doing; a new key, or a clock that jumped, is a seam. */
@@ -233,14 +233,16 @@ export class FighterAnim {
     }
     else if (side) { toWorld(this.soloGoals(WINDED).g, v, this.gB); toWorld(this.soloGoals(SPENT).g, v, this.gA.g); this.g.blend(this.gB, this.gA.g, over); this.g.d[LID] = 1; this.g.d[JAW] = 0.35; }
     else { this.pose1(FLAT, v, this.aimPose); this.g.copy(this.gA.g); this.g.d[LID] = 1; this.g.d[JAW] = 0.35; } // he was on the canvas already: it goes out of him where he lies
-    this.solver.trunk(this.g); if (out) this.layHead(); this.physics = !!bare; if (bare) { bare.limbs(this.solver, this.g, out ? 0 : v.x - bare.f.x, out ? 0 : v.z - bare.f.z, !out); if (!out) for (let i = 0; i < 2; i++) this.solver.arm(this.g, i, opp); } else if (side) this.swing(WINDED, CURLED, over, opp); else if (T > SWING[0] && catchOf(this.fell!.f) === CATCH.winded && !slump) this.swing(WINDED, CURLED, smooth(SWING[0], SWING[1], T), opp); else this.solver.limbs(this.g, opp); this.feet.snap(v.x, v.z, v.yaw, this.spot); this.lying = true; this.lieG.copy(this.g); this.lain = slump || out ? null : this.fell; this.lieT = T; this.lieAt.x = v.x; this.lieAt.z = v.z; this.lieAt.yaw = v.yaw;
+    this.solver.trunk(this.g); if (out) { this.layHead(); this.headSwing(); } this.physics = !!bare; if (bare) { bare.limbs(this.solver, this.g, out ? 0 : v.x - bare.f.x, out ? 0 : v.z - bare.f.z, !out); if (!out) for (let i = 0; i < 2; i++) this.solver.arm(this.g, i, opp); } else if (side) this.swing(WINDED, CURLED, over, opp); else if (T > SWING[0] && catchOf(this.fell!.f) === CATCH.winded && !slump) this.swing(WINDED, CURLED, smooth(SWING[0], SWING[1], T), opp); else this.solver.limbs(this.g, opp); this.feet.snap(v.x, v.z, v.yaw, this.spot); this.lying = true; this.lieG.copy(this.g); this.lain = slump || out ? null : this.fell; this.lieT = T; this.lieAt.x = v.x; this.lieAt.z = v.z; this.lieAt.yaw = v.yaw;
   }
   /** The neck of a man who is out holds nothing up: his head goes back, or to the side, until it lies on the canvas. */
   private layHead(): void {
     const S = this.solver, c = S.caps.by.head, g = this.g; S.caps.update();
     for (let i = 0; i < 2; i++) { const gap = Math.min(c.a[1], c.b[1]) - c.r - 0.004, w = 1 - smooth(0.16, 0.34, gap); if (gap <= 0 || w <= 0) return; vset(HU, 0, 1, 0); qrot(HU, g.headQ, HU); vset(A2, 0, -1, 0); cross(HX, HU, A2); const n = norm(HX); if (n < 0.05) return; qaxis(this.tilt, HX[0], HX[1], HX[2], Math.min(0.75, gap / 0.17) * w); qmul(g.headQ, this.tilt, g.headQ); S.trunk(g); S.caps.update(); }
   }
-  private readonly tilt = q4();
+  private readonly tilt = q4(); /** This picture follows the one before it. */ private goesOn = false;
+  /** Five kilos on a neck: the head of a man who lands whips over fast, but it does not change sides from one picture to the next. */
+  private headSwing(): void { if (!this.goesOn) return; const g = this.g, was = this.last.W[this.rig.id.head], d = Math.min(1, Math.abs(g.headQ[0] * was[0] + g.headQ[1] * was[1] + g.headQ[2] * was[2] + g.headQ[3] * was[3])), a = 2 * Math.acos(d); if (a <= WHIP) return; qslerp(g.headQ, was, g.headQ, WHIP / a); this.solver.trunk(g); this.solver.caps.update(); }
   /** What he does on the canvas while he is still there, on top of how he came down: through these poses, one running into the next. */
   private lies(keys: Catch, v: FView, T: number, g: Goals): void {
     for (const [pose, a, b] of keys) { if (T <= a) return; toWorld(this.soloGoals(pose).g, v, this.gA.g); if (pose === DOWN) this.breatheDown(v); else if (pose === CURLED) this.suffer(v); g.blend(this.gB.copy(g), this.gA.g, smooth(a, b, T)); }
@@ -852,6 +854,7 @@ interface Way { from: BodyPose; via: readonly (readonly [BodyPose, number, numbe
 const QUICKLY: Way = { from: DOWN, via: [[SIT, 0, 0.32], [RISE, 0.2, 0.64]], up: 0.5, foot: [0, 0.26, 0.04] }, SLOWLY: Way = { from: DOWN, via: [[SIT, 0, 0.26], [SHIN, 0.17, 0.5], [KNEEL, 0.42, 0.7]], up: 0.6, foot: [0, 0.22, 0.03] }, FROM_SIDE: Way = { from: CURLED, via: [[KNEEL, 0, 0.58]], up: 0.5, foot: [0.2, 0.55, 0.05] };
 /** Where a conscious man stays until he gets up: on his back facing the other one, or curled round his liver. */ const restOf = (f: FallState): BodyPose => (f.region === Region.Body ? CURLED : DOWN);
 /** A hurt man's feet: wide, quick, never where he meant them. */ const REEL = { rest: 0.2, seed: 77, shuffle: 0.1 };
+/** Fastest the head of a falling man turns, radians a tick. */ const WHIP = 0.4;
 /** Fastest a standing foot turns on its ball, radians a tick. */ const PIVOT = 0.17;
 const R0_ = v3(), H0_ = v3(), Q1_ = v3(), ZERO = v3(), kK = v3(), kF = v3(), kP = q4(), kC = q4();
 const STAND = [false, false], TRAIL = [false, false], BALL = v3(), ID = q4(), IDLE: Beat = { u: 0, past: -99, q: 0, S: 1, R: 1 };
