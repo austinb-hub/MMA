@@ -37,7 +37,7 @@ vec3 clothShape(vec3 p, vec3 n, float loose){
   clothPull = clamp(level + length(mix(uSway[1], uSway[0], step(0., p.x))) * 22., 0., 1.); vec3 w = mix(uSway[1], uSway[0], step(0., p.x)) * loose * loose + vec3(0., -1., 0.) * loose * level * (.017 * smoothstep(.45, -.6, wn.y) + .003); return p + dqRot(vec4(-q[0].xyz, q[0].w), w);
 }`;
 /** Relief from the alpha of the kit texture, 4 mm full scale. */
-const RELIEF = /* glsl */`{ vec2 sx = dFdx(vMapUv), sy = dFdy(vMapUv); if (abs(sx.x) + abs(sy.x) + abs(sx.y) + abs(sy.y) < .02) { float h0 = texture2D(map, vMapUv).a; vec2 dh = vec2(texture2D(map, vMapUv + sx).a - h0, texture2D(map, vMapUv + sy).a - h0) * .004 * step(vKit.z, .5); if (vKit.y < .1 && vKit.w > .5) { vec2 gr = (texture2D(uDetail, vMapUv * vec2(26., 13.) + .3).xy - .5) * .35; normal = normalize(normal + vec3(gr, 0.)); } // leather
+const RELIEF = /* glsl */`{ vec2 sx = dFdx(vMapUv), sy = dFdy(vMapUv); if (abs(sx.x) + abs(sy.x) + abs(sx.y) + abs(sy.y) < .02) { float h0 = texture2D(map, vMapUv).a; vec2 dh = vec2(texture2D(map, vMapUv + sx).a - h0, texture2D(map, vMapUv + sy).a - h0) * .004 * step(vKit.z, .5); if (vKit.y < .1 && vKit.w > .5 && vKit.z < .5) { vec2 gr = (texture2D(uDetail, vMapUv * vec2(26., 13.) + .3).xy - .5) * .35; normal = normalize(normal + vec3(gr, 0.)); } // leather
   vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection; normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2)); } }`;
 /**
  * Folds (folds.ts) laid on from the front and from the side, whichever the cloth faces. On the referee, whose clothes carry no print, they

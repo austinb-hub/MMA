@@ -164,3 +164,9 @@ All people are scripts; measured with `tools/probe/ground.ts`, `habits.ts`, `rat
 - Two screens, 80 ms and 2% loss: a man knocked down can lie with an arm or a leg up to 41 cm apart on the two screens for the moment he lands (`duo.mjs --seed=4`, also on older versions: 28 cm at seed 12). Who won, positions, blood and stains agree. The `duo` script reports it as a failure.
 - Skin through the shorts: up to 7.8 cm2 at the fold of the hip in two or three holds. `bodies.mjs` now looks at men pressed by each other, which it never did, and its limit is 8 cm2 (was 6).
 - The CPU practically never throws the suplex, the butterfly sweep, the north-south choke and the tornado kick.
+
+## Look of skin, light and cloth (24 December 2026)
+- Outlines of shoulders and heads are still straight-edged in close shots: the skin has 13,380 points. Relief changes the light on it, not the outline.
+- Time on a real graphics card was not measured (none on the build machine). Texture reads and lamps per pixel of skin are what they were; cloth reads two more where it hangs loose and three more once it is wet.
+- Hair is shells and ribbons: single dark hairs can be seen on the forehead below a short cut in close shots.
+- The first download of a fight grew by about 0.3 MB.
