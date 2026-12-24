@@ -85,11 +85,11 @@ class Trunk {
   begin(): void { const P = this.S.pose, id = this.S.rig.id; vcopy(this.was, this.go); vcopy(this.wasW, this.w); for (let k = 0; k < 3; k++) { this.go[k] *= 0.95; this.w[k] *= 0.9; } qcopy(this.base, P.W[id.upper]); vcopy(this.root, P.P[id.neck]); this.caps.forEach((c, i) => { vcopy(this.at0[2 * i], c.a); vcopy(this.at0[2 * i + 1], c.b); }); this.lay(); }
   lay(): void { qrot(W3, this.base, this.w); qexp(Q, W3); this.caps.forEach((c, i) => { for (const [o, s] of [[c.a, this.at0[2 * i]], [c.b, this.at0[2 * i + 1]]] as const) { if (c === this.head) { vsub(X, s, this.root); qrot(X, Q, X); vadd(o, X, this.root); vadd(o, o, this.go); } else vadd(o, s, this.go); } }); }
   /** The same for his skin. */ carry(c: Carried): void { c.turn(4, null, this.root, null, this.root, this.go); qrot(W3, this.base, this.w); qexp(Q, W3); c.turn(5, null, this.root, Q, this.root, this.go); }
-  /** How far he may be moved. */ reach = REACH; /** and how fast, a tick */ pace = 0.012;
+  /** How far he may be moved. */ reach = REACH; /** and how fast, a tick */ pace = 0.012; /** he is on his feet */ tall = false;
   /** Push at a point of the trunk or, `head`, of the head. */
   push(head: boolean, at: Vec, n: Vec, d: number, by: number): void {
     if (head) { vsub(A, at, this.root); vsub(A, A, this.go); cross(J, A, n); const q = dot(J, J) + 0.01, g = (d * 0.7) / q; qrotInv(X, this.base, J); vmad(this.w, this.w, X, g); const m = len(this.w); if (m > 0.55) for (let k = 0; k < 3; k++) this.w[k] *= 0.55 / m; d *= 0.3; }
-    vmad(this.go, this.go, n, d * by); const m = len(this.go); if (m > this.reach) for (let k = 0; k < 3; k++) this.go[k] *= this.reach / m;
+    vmad(this.go, this.go, n, d * by); if (this.tall) this.go[1] = clampN(this.go[1], -0.03, 0.012); /* nobody on his feet is lifted by being leaned on */ const m = len(this.go); if (m > this.reach) for (let k = 0; k < 3; k++) this.go[k] *= this.reach / m;
   }
   /** He is moved, his feet with him unless they stand. */
   finish(stands: readonly boolean[]): void {
@@ -148,7 +148,7 @@ export class Flesh {
   /** How much of a push each of two trunks takes: nobody is pushed into the canvas he lies on. `y`: how much of the way out for the first is up. */
   private share(m: number, y: number): number { const P = this.S[m].pose.P[0][1], Q = this.S[1 - m].pose.P[0][1], k = this.S[0].rig.k; return y > 0.25 && Q < 0.45 * k && Q < P + 0.05 ? 0.5 + 0.5 * smooth(0.25, 0.6, y) : y < -0.25 && P < 0.45 * k && P < Q + 0.05 ? 0.5 - 0.5 * smooth(0.25, 0.6, -y) : 0.5; }
   private trunks(K: Skins, lands: readonly ArrayLike<number>[], corner: readonly number[]): void {
-    const T = this.t; for (let m = 0; m < 2; m++) { const t = T[m]; t.reach = this.held ? 0.24 : 0.14; t.pace = this.held ? 0.022 : 0.016; vmad(t.go, t.go, this.still[m], 0.6); K.men[m].begin(); t.lay(); t.carry(K.men[m]); }
+    const T = this.t; for (let m = 0; m < 2; m++) { const t = T[m]; t.reach = this.held ? 0.24 : 0.14; t.pace = this.held ? 0.022 : 0.016; t.tall = this.S[m].pose.P[0][1] > 0.6 * this.S[m].rig.k; vmad(t.go, t.go, this.still[m], 0.6); if (t.tall) t.go[1] = clampN(t.go[1], -0.03, 0.012); K.men[m].begin(); t.lay(); t.carry(K.men[m]); }
     K.gather(0.05, (p, q) => p.limb > 3 && q.limb > 3 || p.limb === 5 && q.limb < 2 || q.limb === 5 && p.limb < 2);
     for (let it = 0; it < 5; it++) { let any = false; for (const o of K.pairs) {
       const p = K.men[o.m].solid.parts[o.a], q = K.men[1 - o.m].solid.parts[o.b], arm = Math.max(hits(p, lands[o.m], corner[o.m]), hits(q, lands[1 - o.m], corner[1 - o.m])); if (arm > 0.3 || !K.ask(o, SOFT_SKIN)) continue; any = true; const d = Math.min(o.d, 0.05), h = this.share(o.m, o.out[1]); vmad(B2, B2.fill(0) as Vec, o.out, -1);
