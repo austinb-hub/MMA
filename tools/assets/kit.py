@@ -323,7 +323,7 @@ def referee(kit, B, J, b, n):
     drape_split = -1.; y = b[:, 1]; k = B['hi'][1] / 1.8; waist = J['spine1'][1] + .02; sw = lambda i: (lambda p, nn: np.repeat(swatch(i), len(p), 0)); arm = np.zeros(NB); reach = np.full(NB, 1.)
     for s in 'LR': a, c = J['uarm' + s], J['farm' + s]; L = np.linalg.norm(c - a); t = (b - a) @ (c - a) / L; on = wsum([x + s for x in ('uarm', 'uarmT', 'farm', 'farmT', 'hand')] + fingers(s)); reach = np.where(on > .5, L * .80 - t, reach); arm = np.maximum(arm, on)
     nk = J['neck'][1]; line = nk + .004 - .30 * (b[:, 2] - J['neck'][2]) - y  # the neckline drops toward the throat
-    F = np.minimum(np.minimum(y - (waist - .05), line), reach); shirt = F > 0; loose = .0075 + .010 * sm(J['chest'][1] + .06, waist, y) + 0.0135 * (arm > .5); shell(kit, b, n, shirt, loose, sw(8), .92, .8, it=8, cuts=(0.,), field=F, drape=20)
+    F = np.minimum(np.minimum(y - (waist - .05), line), reach); shirt = F > 0; loose = .0075 + .010 * sm(J['chest'][1] + .06, waist, y) + 0.0135 * (arm > .5); shell(kit, b, n, shirt, loose, sw(8), .92, .8, it=8, cuts=(0.,), field=F, drape=40)
     collar(kit, B, J, b); shirt_ = shirt & (line > .02); legs_ = shorts(kit, B, J, b, n, 'slacks', 'referee')
     foot = (y < .125) & (arm < .1); hands = np.zeros(NB, bool)
     for s in 'LR':
