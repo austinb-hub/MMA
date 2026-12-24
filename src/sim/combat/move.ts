@@ -14,13 +14,14 @@ import { CAGE_NORMALS_X, CAGE_NORMALS_Z, constrainToCage } from '../cage';
 import { STRIKES, isLegStrike } from './strikes';
 import { isDown, limbSide, rangeScale } from './body';
 import { fatigueOf, legDamage, mobility, skill, spendStamina } from './condition';
-import { stepPush, stopPush } from './weight';
+import { massOf, push, stepPush, stopPush } from './weight';
 
 export const BURST_TICKS = 19, BURST_DRIVE = 10;
 /** action.dir of a Burst with no direction: a hard feint on the spot. */
 export const FEINT_DIR = 9;
 /** Bodies cannot stand closer than this, middle to middle: a hip's width behind each man's forward knee and folded arms. Closer than that is a clinch. */
 export const MIN_SEPARATION = 0.76;
+/** Closing faster than this, m/s, is running into somebody; slower is leaning on him, and then the heavier one simply walks the other back. */ const BUMP = 1;
 /**
  * What a distance in the pocket is worth to a blow. The ranges of the strikes were balanced when two men could stand 62 cm apart; the last
  * hand's width before they touch smothers now what it smothered then.
@@ -136,6 +137,8 @@ export function separate(s: MatchState, emit: Emit): void {
     p.x -= nx * over * sp; p.z -= nz * over * sp; q.x += nx * over * (1 - sp); q.z += nz * over * (1 - sp);
     const rel = (q.vx - p.vx) * nx + (q.vz - p.vz) * nz;
     stopPush(p, nx, nz); stopPush(q, -nx, -nz);
+    // Two men who run into each other are both knocked back, the lighter one further.
+    if (rel < -BUMP) { const ns = (massOf(p) * massOf(q)) / (massOf(p) + massOf(q)) * (-rel - BUMP) * 0.55; push(p, -nx, -nz, ns); push(q, nx, nz, ns); }
     if (rel < 0) { p.vx += nx * rel * sp; p.vz += nz * rel * sp; q.vx -= nx * rel * (1 - sp); q.vz -= nz * rel * (1 - sp); }
   }
   for (let i = 0; i < 2; i++) {
