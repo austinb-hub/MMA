@@ -76,12 +76,12 @@ describe('whole fights', () => {
   it('no fighter is a walkover or unbeatable when the CPU plays both corners', async () => {
     for (const wc of [0, 1]) {
       const ids = fightersIn(wc), wins = ids.map(() => 0), played = ids.map(() => 0), pairs: [number, number][] = [], jobs: FightJob[] = [];
-      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (i !== j) for (let k = 0; k < 6; k++) { pairs.push([i, j]); jobs.push({ fighters: [ids[i], ids[j]], seed: 9000 + wc * 1000 + k * 97 + i * 13 + j }); }
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (i !== j) for (let k = 0; k < 15; k++) { pairs.push([i, j]); jobs.push({ fighters: [ids[i], ids[j]], seed: 9000 + wc * 1000 + k * 97 + i * 13 + j }); }
       (await runBundled<FightJob, FightReport>('tests/bundled/fight.ts', jobs)).forEach((r, n) => { const [i, j] = pairs[n]; played[i]++; played[j]++; if (r.winner === 0) wins[i]++; else if (r.winner === 1) wins[j]++; else { wins[i] += 0.5; wins[j] += 0.5; } });
-      // 36 fights each: one standard error is about 8 points. Measured at integration: every fighter between 40 and 60 over 768 fights a division.
-      ids.forEach((id, i) => { const r = wins[i] / played[i]; expect(r, ROSTER[id].last).toBeGreaterThan(0.24); expect(r, ROSTER[id].last).toBeLessThan(0.76); });
+      // 90 fights each: one standard error is about 5 points. With 36 a man who wins 58 of 100 was now and then a "walkover".
+      ids.forEach((id, i) => { const r = wins[i] / played[i]; expect(r, ROSTER[id].last).toBeGreaterThan(0.3); expect(r, ROSTER[id].last).toBeLessThan(0.7); });
     }
-  }, 180000);
+  }, 400000);
 
   it('a man knocked down by a body shot is given his four seconds, and the CPU uses them', () => {
     // The jiu-jitsu specialist's CPU likes to stay on its back. From a body-shot knockdown that used to lose him the fight.

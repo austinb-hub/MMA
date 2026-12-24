@@ -158,3 +158,9 @@ All people are scripts; measured with `tools/probe/ground.ts`, `habits.ts`, `rat
 - A person who only covers under the CPU breaks his guard rarely, because the CPU punches in short bursts.
 - Classes are within 45 to 57% at contender, but single pairings are not even: up to 78 to 22. At the other levels the classes were not measured on this roster.
 - Creator prices were measured before the CPU's pace, the stamina rules and the guard bar. The prices have not been measured again. A first look at the creator's twelve styles against the four of each division (24 fights each, +-10) gave 29 to 92% won; before it was 39 to 72. Strongest: pressure boxer and Muay Thai specialist at middleweight (92 each), Muay Thai specialist at heavyweight (83), jiu-jitsu specialist at light heavyweight (79). Weakest: explosive counter striker (29 at middleweight and light heavyweight).
+
+## Whole-game check (24 December 2026)
+- Balance of the 20 at contender, 540 to 720 fights a division: heavyweight 40 to 56%, middleweight 45 to 55, lightweight 42 to 58, welterweight 43 to 56, light heavyweight 46 to 54. At the other levels style decides more and single men are far from even: regional Ferreira-Lobo 82, Reinholt 75, Callaghan 21, Tupuola 27; champion Petkov 72, Tupuola 68, Ferreira-Lobo 24, Reinholt 27.
+- Two screens, 80 ms and 2% loss: a man knocked down can lie with an arm or a leg up to 41 cm apart on the two screens for the moment he lands (`duo.mjs --seed=4`, also on older versions: 28 cm at seed 12). Who won, positions, blood and stains agree. The `duo` script reports it as a failure.
+- Skin through the shorts: up to 7.8 cm2 at the fold of the hip in two or three holds. `bodies.mjs` now looks at men pressed by each other, which it never did, and its limit is 8 cm2 (was 6).
+- The CPU practically never throws the suplex, the butterfly sweep, the north-south choke and the tornado kick.

@@ -42,7 +42,7 @@ export class RefAnim {
     const across = sp > 0.05 ? Math.abs(vx * Math.cos(goYaw) - vz * Math.sin(goYaw)) / sp : 0; S.side += this.wide.to(clampN((0.5 * this.feet.reach * across * going - 2 * S.side + 0.08 * K) / 2, 0, 0.16 * K), dt);
     // ---------------------------------------------------------------- feet
     if (cut) { this.feet.snap(x, z, goYaw, S); this.started = true; } this.feet.update(dt, x, z, goYaw, vx, vz, 0, S, 0, 0, [0, 0], [0.02, 0.02 + 0.2 * cr], false, 1, -2, clock); const F = this.feet.f;
-    if (F.some((f) => Math.hypot(f.x - x, f.z - z) > 1.15 * R.legLen)) { this.feet.snap(x, z, goYaw, S); this.feet.place(0); this.feet.place(1); } // a machine that skipped a second
+    if (F.some((f) => Math.hypot(f.x - x, f.z - z) > (f.down ? 1.15 : 1.6) /* one in the air is on its way */ * R.legLen)) { this.feet.snap(x, z, goYaw, S); this.feet.place(0); this.feet.place(1); } // a machine that skipped a second
     // his hips turn once a foot is there to turn on, never past the line of the two: that is when legs cross
     const fx = F[0].x - F[1].x, fz = F[0].z - F[1].z, off = wrap(Math.atan2(fx, fz) - goYaw - Math.PI / 2), past = Math.max(0, Math.abs(off) - 1.15) * smooth(0.08 * K, 0.22 * K, Math.hypot(fx, fz)), hipYaw = goYaw + this.held.to(clampN(Math.sign(off) * past, -1.5, 1.5), dt);
     // ---------------------------------------------------------------- hips and trunk, over the feet and not over a point that glides

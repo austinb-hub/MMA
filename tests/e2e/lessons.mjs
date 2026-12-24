@@ -16,7 +16,7 @@ const look = () => p.evaluate(() => {
   return {
     step: Number(/Step (\d+)/.exec(txt(box?.querySelector('.num')))?.[1] ?? 0), done: /: done$|^That is all six/.test(txt(box?.querySelector('h2'))), good: /^Good/.test(txt(box?.querySelectorAll('p')[0])),
     fix: txt(box?.querySelector('.wrong')), groups: [...(box?.querySelectorAll('.lkeys .keys') ?? [])].map((g) => [...g.querySelectorAll('kbd')].map(txt)), say: txt(box?.querySelectorAll('p')[0]),
-    far: s.grapple.pos === 0 ? Math.hypot(me.x - him.x, me.z - him.z) : 0, coming: (a.strike !== 0 && a.t >= 3 && a.t < a.startup + 3) || (a.kind === 9 && a.t < 12),
+    far: s.grapple.pos === 0 ? Math.hypot(me.x - him.x, me.z - him.z) : 0, coming: (a.strike !== 0 && a.t >= (/kicking your lead leg/.test(txt(box?.querySelectorAll('p')[0])) ? 9 : 3) /* a shin lifted 0.05 s after he starts is down again when the kick lands; nobody is that quick */ && a.t < a.startup + 3) || (a.kind === 9 && a.t < 12),
     pad: pad && !pad.hidden ? { lit: [...pad.querySelectorAll('.k.lit')].map(txt), tell: txt(pad.querySelector('.tell')), press: txt(pad.querySelector('.tell kbd')) } : null,
   };
 });

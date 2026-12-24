@@ -10,9 +10,11 @@ Owner: Agent 5. Code: `src/sim/ai`. `createCpu(who, level, seed).think(state)` r
 | Level | Delay | Learns | Character |
 |---|---|---|---|
 | Sparring | 24 ticks | hardly (0.12) | Covers up when hit, mostly light strikes, never swarms |
-| Regional | 20 | 0.8 | Two-strike combinations, basic plan |
-| Contender | 14 | 0.85 | Three-strike combinations; reads damage, the clock and stance |
-| Champion | 12 | 1 | Four-strike combinations. Stronger mostly because it reads you, not because it hits more |
+| Regional | 23 | 0.3 | Two-strike combinations, basic plan |
+| Contender | 16 | 0.85 | Three-strike combinations; reads damage, the clock and stance |
+| Champion | 11 | 1 | Four-strike combinations. Stronger mostly because it reads you, not because it hits more |
+
+Stairs between the levels (24 December 2026, `wins.ts --habit forward,mixer --hand normal,good --n 80`, 320 fights a level, +-3): a scripted person wins 99, 54, 38 and 19% from sparring to champion; before 95, 41, 29 and 19%. Sparring itself was not touched. Measured before the last trims of Achterberg and the four middleweights.
 
 Nothing looks at a weight class or a roster index: reach, mass, attributes and style come from the `FighterDef` (tested with a 2.25 m reach, a 1.60 m man of 125 kg, a pure grappler and a pure kicker, on both sides).
 

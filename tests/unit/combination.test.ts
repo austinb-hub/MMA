@@ -26,7 +26,7 @@ const KEYS: Record<number, number> = { [S.Jab]: LP, [S.Cross]: RP, [S.LeadHook]:
 function perform(steps: readonly number[], close: boolean, gap: number): number[] {
   const s = standing(0, 1), out: number[] = []; let k = 0, held = 0, wait = 0; s.fighters[0].z = close ? -0.33 : -0.52; s.fighters[1].z = close ? 0.33 : 0.52;
   for (let t = 0; t < 420 && out.length < steps.length; t++) {
-    const p = s.fighters[0], v = s.fighters[1]; v.x = p.x; v.z = p.z + (close ? 0.66 : steps[0] === S.LeadBodyHook || steps[0] === S.RearBodyHook ? 0.9 : 1.04); v.body.stun = 0; v.body.stunTicks = 0; v.body.trauma = 0; v.body.body = 0; v.crumpleT = 0; v.mode = 0; v.body.knockdowns = 0; p.stamina = 1;
+    const p = s.fighters[0], v = s.fighters[1]; v.x = p.x; v.z = p.z + (close ? 0.66 : steps[0] === S.LeadBodyHook || steps[0] === S.RearBodyHook ? 0.9 : 0.98 /* the shortest arms get there with a body hook */); v.body.stun = 0; v.body.stunTicks = 0; v.body.trauma = 0; v.body.body = 0; v.crumpleT = 0; v.mode = 0; v.body.knockdowns = 0; p.stamina = 1;
     if (held === 0 && wait <= 0 && k < steps.length && k <= out.length) { held = 3; wait = gap; } wait--;
     stepMatch(s, [{ b: held > 0 ? KEYS[steps[k]] : 0, mx: 0, mz: 0 }, none], (e: SimEvent) => { if (e.type === 'strike' && e.who === 0) out.push(e.strike); }); if (held > 0 && --held === 0) k++;
     if (s.grapple.pos) break;

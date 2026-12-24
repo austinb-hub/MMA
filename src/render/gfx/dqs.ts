@@ -27,8 +27,8 @@ export class DentTexture {
   dispose(): void { this.tex.dispose(); }
 }
 export const DQ_PARS = /* glsl */`
-attribute vec4 skI; attribute vec4 skW; attribute vec3 aPt; uniform highp sampler2D dqT, dentT; uniform float uDent;
-vec3 dent(){ if (uDent < .5) return vec3(0.); ivec3 e = ivec3(aPt + .5); vec3 d = texelFetch(dentT, ivec2(e.x & 127, e.x >> 7), 0).xyz; return aPt.y + aPt.z < .5 ? d : (d + texelFetch(dentT, ivec2(e.y & 127, e.y >> 7), 0).xyz + texelFetch(dentT, ivec2(e.z & 127, e.z >> 7), 0).xyz) / 3.; } // where the other man presses it, metres
+attribute vec4 skI; attribute vec4 skW; attribute float aPt; uniform highp sampler2D dqT, dentT; uniform float uDent;
+vec3 dent(){ if (uDent < .5) return vec3(0.); int e = int(aPt + .5); return texelFetch(dentT, ivec2(e & 127, e >> 7), 0).xyz; } // where the other man presses it, metres
 mat2x4 dqGet(float i){ int b = int(i + .5) * 2; return mat2x4(texelFetch(dqT, ivec2(b, 0), 0), texelFetch(dqT, ivec2(b + 1, 0), 0)); }
 mat2x4 dqBlend(){
   mat2x4 a = dqGet(skI.x), r = a * skW.x; vec4 q0 = a[0];
