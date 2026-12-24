@@ -100,7 +100,7 @@ export class Feet {
         // One step: the heel peels off while the ball still pushes, the foot swings through low, and it comes down heel first when it walks forward, on the ball when it goes back or sideways. No part of it starts or stops with a jolt.
         const h = sat((u - 0.05) / (0.88)), e = h * h * h * (10 - 15 * h + 6 * h * h), dx = f.gx - f.fx, dz = f.gz - f.fz, far = Math.sqrt(dx * dx + dz * dz), fwd = far > 0.02 ? ((dx * Math.sin(f.gyaw) + dz * Math.cos(f.gyaw)) / far) * sat(far / (0.16 * k)) : 0; f.x = f.fx + dx * e; f.z = f.fz + dz * e; f.yaw = f.fyaw + wrap(f.gyaw - f.fyaw) * e;
         const walk = sat((fwd - 0.35) / 0.4) * (1 - f.crisp), peel = smooth(0, 0.35, u) * (1 - smooth(0.35, 0.85, u)), strike = walk * smooth(0.3, 0.76, u) * (1 - smooth(0.76, 1, u)), a = Math.sin(Math.PI * sat(u / (0.8 + 0.2 * (1 - walk))));
-        const time = sat((f.dur - 0.13) / 0.2), roll = 0.34 * time * strike; f.pitch = (0.12 + 0.34 * time) * peel - roll; f.y = f.lift * a * a + 0.165 * k * Math.sin(roll); // a hurried step has no time to roll over the foot
+        const time = sat((f.dur - 0.13) / 0.2), roll = (0.14 + 0.2 * stroll) * time * strike; f.pitch = (0.12 + 0.34 * time) * peel * (0.3 + 0.7 * stroll) /* a fighter's foot skims over the canvas, sole down: only somebody out for a walk rolls off his toes */ - roll; f.y = f.lift * a * a + 0.165 * k * Math.sin(roll); // a hurried step has no time to roll over the foot
       }
       if (u >= 1) { if (stroll > 0.5 && this.next === i) this.next = 1 - i; /* it went out of turn: now it is the other one's */ f.down = true; f.free = false; f.pitch = 0; f.set = false; f.y = 0; f.t = 0; f.since = 0; }
     }
