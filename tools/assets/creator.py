@@ -179,8 +179,10 @@ def garments():
     for i, c in enumerate(('board', 'muayThai', 'vale')):
         part(f'shorts{i}', lambda k: K.shorts(k, M, J, b, n, c, c)); meta[f'shorts{i}'].update(span=K.SPAN[c], hem=round(K.HEM[c], 2))
     for s in 'LR':
-        y = J['shin' + s][1]; part('knee' + s, lambda k: K.band(k, J, b, n, s, y + .115, y - .12, ('thigh', 'shin'), .0032, 1))
-        def ankle(k): y = J['foot' + s][1]; heel = np.hypot(b[:, 1] - (y - .055), b[:, 2] - (J['foot' + s][2] - .058)) - .040; lie_ = np.where(K.wsum(['shin' + s, 'foot' + s, 'toe' + s]) > .9, np.minimum.reduce([y + .10 - b[:, 1], J['toe' + s][2] - .045 - b[:, 2], heel]), -1.); K.shell(k, b, n, lie_ > 0, np.full(NB, .0030), lambda p, nn: np.repeat(K.swatch(1), len(p), 0), .9, .5, it=1, cuts=(0.,), field=lie_)
+        y = J['shin' + s][1]
+        def knee(k): K.band(k, J, b, n, s, y + .115, y - .12, ('thigh', 'shin'), .0032, 1); return (K.wsum([x + s for x in ('thigh', 'shin', 'foot', 'glute')]) > .9) & (b[:, 1] < y + .100) & (b[:, 1] > y - .105)  # the cap of a bent knee would come through
+        part('knee' + s, knee)
+        def ankle(k): y = J['foot' + s][1]; heel = np.hypot(b[:, 1] - (y - .055), b[:, 2] - (J['foot' + s][2] - .058)) - .040; lie_ = np.where(K.wsum(['shin' + s, 'foot' + s, 'toe' + s]) > .9, np.minimum.reduce([y + .10 - b[:, 1], J['toe' + s][2] - .045 - b[:, 2], heel]), -1.); K.shell(k, b, n, lie_ > 0, np.full(NB, .0030), lambda p, nn: np.repeat(K.swatch(1), len(p), 0), .9, .5, it=1, cuts=(0.,), field=lie_); return lie_ > .013
         part('ankle' + s, ankle)
     def mouth(k):
         for p, sw in (('helper-upper-teeth', 0), ('helper-lower-teeth', 2)):
