@@ -71,7 +71,7 @@ function tonight(k: Skill, dice: Dice): Skill {
 
 export function createCpu(who: 0 | 1, level: Level, seed: number, learned?: Learned | null): Cpu {
   const dice = new Dice(seed ^ Math.imul(who + 1, 0x9e3779b1)), k = tonight(SKILLS[level], dice), senses = new Senses(who, k.delay), opp = new Opponent(who, k.learn, learned);
-  let leaving = 0, exit = 1; let standing: Standing | null = null, ground: Ground | null = null, mode = -1, phase = -1;
+  let leaving = 0, exit = 1, burned = 0, seenGlove = 0; let standing: Standing | null = null, ground: Ground | null = null, mode = -1, phase = -1;
   const out = (b: number, mx = 0, mz = 0): InputFrame => ({ b, mx, mz });
   return {
     remember: () => opp.remember(), insight: () => insights(opp),
@@ -83,10 +83,9 @@ export function createCpu(who: 0 | 1, level: Level, seed: number, learned?: Lear
         mode = -1;
         // Its corner will not send it out to be hurt.
         if (s.phase === MatchPhase.RoundBreak && me.body.trauma > 0.97 && me.body.knockdowns >= 5 && level < 3) return out(Btn.Disengage);
-        // Gloves: most hold theirs out, some wait for yours, and now and then there is one who does not want to be friends.
-        if (s.phase === MatchPhase.Intro && s.phaseT >= INTRO.touch) { const mood = (Math.imul(seed ^ 0x51f15e, 0x9e3779b1) >>> 0) % 100, yours = s.rules.gloves[1 - who]; return out(!s.rules.gloves[who] && mood < 80 && (mood < 45 ? s.phaseT >= INTRO.touch + 25 + mood : yours > 14 + (mood & 7)) && s.phaseT % 2 === 0 ? Btn.LeadPunch : 0); }
-        // Always happy to get on with it.
-        return out(s.phaseT > 100 && s.phaseT % 30 === 0 ? Btn.LeadPunch : 0);
+        // Never in a hurry itself, but if you want to get on with it, so does he.
+        const agree = s.phaseT > 100 && s.phaseT % 24 === 0 && (s.readyMask >> (1 - who)) & 1 ? Btn.Guard : 0;
+        return out(agree | (s.phase === MatchPhase.Intro && glove(s) ? Btn.LeadPunch : 0));
       }
       const news = opp.observe(s, seen);
       if (me.mode !== mode) { standing.reset(mode === Mode.Grappling); ground.reset(); mode = me.mode; }
@@ -96,6 +95,15 @@ export function createCpu(who: 0 | 1, level: Level, seed: number, learned?: Lear
       return spare(s, seen, standing.think(s, seen, news));
     },
   };
+  /** Gloves: most hold theirs out when they are told to, some wait for yours, a joker takes it away again, and now and then there is one who does not want to be friends. Fool him once and that was it. */
+  function glove(s: MatchState): boolean {
+    const mood = (Math.imul(seed ^ 0x51f15e, 0x9e3779b1) >>> 0) % 100, r = s.rules, a = s.fighters[0], b = s.fighters[1], yours = r.gloves[1 - who], mine = r.gloves[who];
+    if (r.gloveT === 0) burned = 0; if (r.glove === 3 - who && r.gloveT > 0) burned = 1; if (hypot2(a.x - b.x, a.z - b.z) > 1.6 || s.phaseT < INTRO.centre || burned || mood >= 82) return false;
+    if (r.glove === 1) return s.tick - r.gloveT < 16; seenGlove = yours > 6 ? seenGlove + 1 : 0; const answers = seenGlove > 9 + (mood % 11);
+    if (mood < 45) return answers || s.phaseT >= INTRO.touch + 20 + mood; if (mood < 68) return answers;
+    // the joker: out it comes, and just before the two meet it is gone; then, all right, the real one
+    if (r.glove === 2 + who) return s.tick - r.gloveT > 55 && answers; return answers && !(mine >= 11);
+  }
   /** Arms that have taken too much are no place to hide: whoever knows it leaves before they come down, or while they are down. */
   function spare(s: MatchState, seen: Sight, f: InputFrame): InputFrame {
     const me = s.fighters[who], near = hypot2(seen.x - me.x, seen.z - me.z) < 1.7, limit = 0.95 - 0.27 * k.reads;

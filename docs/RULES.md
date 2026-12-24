@@ -5,14 +5,14 @@ Owner: Agent 5. Code: `src/sim/match`. It runs first in every tick and is part o
 ## Phases (`MatchState.phase`)
 | Phase | Length | What happens |
 |---|---|---|
-| Intro | 18.9 s, only when `MatchConfig.intro` | Blue introduced, red introduced, both walk in. The referee gives the rules (`RefSignal.Rules`, lines in `RULES`); from `touch` a punch button holds out the glove (`rules.gloves`), the other man may take it or not, and most CPUs do. They step apart into their stance while he asks both (`RefSignal.Ready`, `READY`), bell. Skipped, it starts with both coming out of their corners |
+| Intro | 18.9 s, only when `MatchConfig.intro` | Blue introduced, red introduced, both walk in. The referee gives the rules (`RefSignal.Rules`, lines in `RULES`); at any time before the bell a held punch button holds out the glove (`rules.gloves`, 0 to `GLOVE_OUT`) and letting go takes it back. Two gloves out within `GLOVES_MEET` touch (`rules.glove` 1); taken away while the other's is on its way it is a fake (2 + who). Most CPUs touch, some only answer, a joker pulls his away, some refuse, and one that was fooled does not come back (`glove()` in `ai/index.ts`). They step apart into their stance while he asks both (`RefSignal.Ready`, `READY`), bell. Skipped, it starts with both coming out of their corners |
 | Fighting | the round | `stepCombat` or `stepGrapple` runs |
-| RoundBreak | 30.7 s, worth a minute of recovery | If the bell caught them tied up they first come apart (`letGo` in `sim/grapple`): a man in the air lands, a submission is released, then both let go or get up, about 1.5 s; nothing in it counts. Corners, doctor, recovery applied at the end. At `up` (22.6 s) they stand and get loose, at `ask` (27.2 s) he asks both, at `walkOut` (28.5 s) they come out in their stance and are still moving when the bell goes; a skip lands at `cut` (28.85 s) in that same walk |
+| RoundBreak | 30.7 s, worth a minute of recovery | If the bell caught them tied up they first come apart (`letGo` in `sim/grapple`): a man in the air lands, a submission is released, then both let go or get up, about 1.5 s; nothing in it counts. Corners, doctor, recovery applied at the end. At `clear` (21.6 s) the corner has gone, at `up` (22.7 s) they get up off their stools and get loose, at `ask` (27.2 s) he asks both, at `walkOut` (28.5 s) they come out in their stance and are still moving when the bell goes; a skip lands at `cut` (28.85 s) in that same walk |
 | Stopped | 8 s | Wave-off. Both inputs are replaced by neutral ones in `sim/index.ts`, so nothing can start. Bodies settle |
 | Decision | 11 s | Winner announced at 6 s |
 | Over | | Final |
 
-Lengths live in `timing.ts`; the HUD, camera and audio read them from there. A press of any strike button or Grapple says "ready" (`readyMask`) and both ready skips ahead. A skipped break still gives a full minute of recovery, so nobody is punished for saying yes. Presses in the first 1.5 s of a phase are ignored, so mashing at the horn skips nothing.
+Lengths live in `timing.ts`; the HUD, camera and audio read them from there. Guard (`READY_BUTTONS`) asks to skip (`readyMask`); only when both have asked it does. The CPU never asks, it agrees when you do. A skipped break still gives a full minute of recovery, so nobody is punished for saying yes. Presses in the first 1.5 s of a phase are ignored, so mashing at the horn skips nothing.
 
 ## Stoppages
 - **KO**: `mode === Unconscious`. **Submission**: `Tapped`. **Technical submission**: unconscious while the opponent has a submission on.

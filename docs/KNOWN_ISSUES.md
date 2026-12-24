@@ -27,7 +27,6 @@
 - Alt-tab, context loss and a hidden tab were provoked by script (events and `WEBGL_lose_context`), not by a real window manager or driver. Silence in a hidden tab was checked by reading only, and so was full screen.
 - Graphics can still cover part of a fighter while tied up in narrow windows (4:3 and smaller): the side strips are then more than half of the picture.
 - Between rounds the panel hides the resting fighter from the ribs down.
-- The CPU presses "ready" at once, so against it every introduction and break is skipped by one press; two CPUs skip them all.
 - Text contrast was calculated for the palette (soft text 5.3:1 or better on every light ground). Colour-blind safety is by design (shape, position, light-to-dark damage) and was not simulated. No screen-reader pass.
 - Judging, doctor and referee thresholds were set by reasoning and CPU fights, not compared with real scorecards.
 

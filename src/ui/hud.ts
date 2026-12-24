@@ -181,17 +181,15 @@ export class Hud {
   private breakClock: (t: string) => void = () => {};
 
   private ready(s: MatchState): void {
-    const canSkip = (s.phase === MatchPhase.Intro && s.phaseT < INTRO.touch - secs(0.3)) || (s.phase === MatchPhase.RoundBreak && s.phaseT < BREAK.ask) || (s.phase === MatchPhase.Decision && s.phaseT < DECISION.reveal) || (s.phase === MatchPhase.Stopped && s.phaseT > secs(3));
+    const canSkip = (s.phase === MatchPhase.Intro && s.phaseT < INTRO.marks) || (s.phase === MatchPhase.RoundBreak && s.phaseT < BREAK.ask) || (s.phase === MatchPhase.Decision && s.phaseT < DECISION.reveal) || (s.phase === MatchPhase.Stopped && s.phaseT > secs(3));
     const mine = (s.readyMask >> this.me) & 1, theirs = (s.readyMask >> (1 - this.me)) & 1;
-    if (s.phase === MatchPhase.Intro && s.phaseT >= INTRO.touch && s.phaseT < INTRO.marks - secs(0.5) && !s.rules.gloves[this.me]) {
-      const key = `gloves${this.o.input.device}`; if (key === this.promptKey) return; this.promptKey = key; this.prompt.classList.add('on'); this.prompt.replaceChildren(h('kbd', {}, comboKeys(this.o.input, GLOVE_BUTTONS & Btn.LeadPunch)[0] ?? 'J'), ' to touch gloves'); return;
-    }
-    const key = !canSkip || s.phaseT < secs(1.5) ? '' : `${mine}${theirs}${this.o.input.device}`;
+    const gloves = s.phase === MatchPhase.Intro && s.phaseT > 60 && s.phaseT < INTRO.fight - secs(0.5);
+    const key = !gloves && (!canSkip || s.phaseT < secs(1.5)) ? '' : `${gloves}${canSkip}${mine}${theirs}${this.o.input.device}`;
     if (key === this.promptKey) return; this.promptKey = key;
     this.prompt.classList.toggle('on', key !== '');
     if (!key) return;
-    const bit = READY_BUTTONS & Btn.LeadPunch, k = h('kbd', {}, comboKeys(this.o.input, bit)[0] ?? 'J');
-    this.prompt.replaceChildren(...(mine ? [`Ready. Waiting for ${this.o.online ? 'your opponent' : 'the other corner'}`] : theirs && this.o.online ? ['Your opponent is ready. ', k, ' to skip ahead'] : [k, ' to skip ahead']));
+    const k = h('kbd', {}, comboKeys(this.o.input, READY_BUTTONS)[0] ?? 'Space'), hand = gloves ? [h('span', { class: 'gloves' }, h('kbd', {}, comboKeys(this.o.input, GLOVE_BUTTONS & Btn.LeadPunch)[0] ?? 'J'), ' hold to touch gloves, let go to pull away')] : [];
+    this.prompt.replaceChildren(...hand, ...(!canSkip ? [] : mine ? [`You want to skip. Waiting for ${this.o.online ? 'your opponent' : 'the other corner'}`] : theirs && this.o.online ? ['Your opponent wants to skip. ', k, ' to agree'] : [k, this.o.online ? ' to skip, if you both agree' : ' to skip']));
   }
 
   private connection(): void {

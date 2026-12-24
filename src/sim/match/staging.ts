@@ -2,6 +2,7 @@
 import type { FighterState, MatchState } from '../../shared/state';
 import { Mode } from '../../shared/ids';
 import { DT } from '../../shared/constants';
+import { RISE_ON } from './timing';
 import { PI, angleDelta, approach, clamp, dcos, yawTo } from '../../shared/math';
 
 export const CORNER_Z = 3.65;
@@ -47,6 +48,10 @@ export function getLoose(f: FighterState, i: number, z: number, t: number): void
   const [x, on] = LOOSE[Math.floor(t / 62 + i * 3) & 7], e = sideOf(i);
   glide(f, x * e, e * (z - on), 0.75, 2.6);
 }
+/** Off the stool: `u` 0..1 of the way from it to where he stands. */
+export function offStool(f: FighterState, i: number, u: number, rate: number): void {
+  const e = sideOf(i), k = u * u * (3 - 2 * u); f.kx = f.kz = 0; f.vx = 0; f.vz = -e * RISE_ON * 6 * u * (1 - u) * rate; f.x *= 0.94; f.z = e * (CORNER_Z - RISE_ON * k); f.yaw += clamp(angleDelta(f.yaw, f.z < 0 ? 0 : PI), -TURN * DT, TURN * DT);
+}
 /** Goes to a spot with his eyes on the other corner: sideways, backwards or forwards, it is all footwork. */
 function glide(f: FighterState, x: number, z: number, most: number, accel: number, brake = 2.6): void {
   const dx = x - f.x, dz = z - f.z, d = Math.sqrt(dx * dx + dz * dz), sp = d < 0.02 ? 0 : Math.min(most, d * brake);
@@ -56,8 +61,9 @@ function glide(f: FighterState, x: number, z: number, most: number, accel: numbe
 /** The last seconds before a bell, `left` ticks of them: to his mark in his stance. Coming out of his corner he is still moving when it goes. */
 export function comeOut(s: MatchState, left: number): void {
   for (let i = 0; i < 2; i++) {
-    const f = s.fighters[i], e = sideOf(i), far = f.z * e - MARK_Z; // + still to come, - to step back
-    glide(f, 0, e * MARK_Z, far > 0 ? clamp(far / Math.max(0.12, left * DT), 0.35, 1.7) : 0.78, 4, far > 0 ? 9 : 2.6);
+    const f = s.fighters[i], e = sideOf(i), on = f.z * e > MARK_Z - 0.02 && left > 0 && f.vz * e < 0.05 && (f.z * e > MARK_Z + 0.25 || f.vz * e < -0.2); // still to come, not to step back
+    // he walks through his mark as the bell goes, he does not stop on it
+    if (on) glide(f, 0, e * (MARK_Z - 0.2), clamp((f.z * e - MARK_Z + 0.2) / (left * DT + 0.35), 0.35, 1.7), 4, 9); else glide(f, 0, e * MARK_Z, 0.78, 4);
   }
 }
 /** Both walk to `z` on their own side of the cage and face the middle. */

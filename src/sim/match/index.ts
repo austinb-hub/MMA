@@ -13,18 +13,19 @@ import { chance } from '../../shared/rng';
 import type { MatchConfig } from '../index';
 import { decide, judgeRound, markRound, MARKS, roundWork, totals } from './judges';
 import { isGround, signal, stepReferee } from './referee';
-import { CORNER_Z, MARK_Z, TOUCH_Z, comeOut, getLoose, placeAt, placeComing, settle, walkBoth } from './staging';
-import { BREAK, DECISION, INTRO, SKIP_AFTER, STOPPED_TICKS } from './timing';
+import { CORNER_Z, MARK_Z, TOUCH_Z, comeOut, getLoose, offStool, placeAt, placeComing, settle, walkBoth } from './staging';
+import { BREAK, DECISION, GLOVE_OUT, INTRO, RISE, RISE_ON, SKIP_AFTER, STOPPED_TICKS } from './timing';
 import { legGone, recoverBetweenRounds } from '../combat';
 import { letGo, refView, refereeBreak } from '../grapple';
 
-export { BREAK, DECISION, INTRO, READY, RULES, STOPPED_TICKS, introBeat, type IntroBeat } from './timing';
+export { BREAK, DECISION, INTRO, GLOVE_OUT, READY, RISE, RISE_ON, RULES, STOPPED_TICKS, introBeat, type IntroBeat } from './timing';
 export { decide, effective, roundWork, scoreRound, totals, JUDGE_EYES } from './judges';
 
 /** Any of these says "ready" during introductions, breaks and the reading of the cards. */
-/** Holds out the glove at the end of the referee's instructions. */
+/** Held: his glove is out, at any time before the first bell. Let go: he takes it back, whether the other man has reached it or not. */
 export const GLOVE_BUTTONS = Btn.LeadPunch | Btn.RearPunch;
-export const READY_BUTTONS = Btn.LeadPunch | Btn.RearPunch | Btn.LeadKick | Btn.RearKick | Btn.Grapple;
+/** Asks to go on with it. Not a button that does anything else in these scenes, so nobody asks by accident. */
+export const READY_BUTTONS = Btn.Guard;
 /** Hold Disengage this long on the stool to have your corner stop it. */
 export const TOWEL_TICKS = secs(2);
 
@@ -37,7 +38,7 @@ export function createMatchFields(c: MatchConfig): Omit<MatchState, 'fighters' |
     finish: 0, finishStrike: 0, finishSub: 0, winner: -1,
     scoreA: new Array(JUDGES * MAX_ROUNDS).fill(0), scoreB: new Array(JUDGES * MAX_ROUNDS).fill(0),
     intelligentDefense: 0, readyMask: 0,
-    rules: { roundTicks, intro: c.intro ? 1 : 0, worry: [0, 0], sigSeen: [0, 0], hurtTicks: [0, 0], subThreat: [0, 0], mark: new Array(2 * MARKS).fill(0), gloves: [0, 0], towel: [0, 0], doctor: 0, told: 0, warned: 0, idle: 0, stopIn: 0 },
+    rules: { roundTicks, intro: c.intro ? 1 : 0, worry: [0, 0], sigSeen: [0, 0], hurtTicks: [0, 0], subThreat: [0, 0], mark: new Array(2 * MARKS).fill(0), gloves: [0, 0], glove: 0, gloveT: 0, towel: [0, 0], doctor: 0, told: 0, warned: 0, idle: 0, stopIn: 0 },
   };
 }
 /** Called once by createMatch, when the fighters exist. */
@@ -230,19 +231,29 @@ function takeReady(s: MatchState, inputs: readonly [InputFrame, InputFrame]): bo
   return s.readyMask === 3;
 }
 
+/** Close enough for two gloves to meet. */
+export const GLOVES_MEET = 1.65;
+/** Gloves out and back. Touching takes both; whoever takes his away while the other's is on its way has made a fool of him. */
+function handsOut(s: MatchState, inputs: readonly [InputFrame, InputFrame], may: boolean): void {
+  const r = s.rules, g = r.gloves, [a, b] = s.fighters, near = hypot2(a.x - b.x, a.z - b.z) < GLOVES_MEET, was = [g[0], g[1]], on = [0, 1].map((i) => may && (inputs[i].b & GLOVE_BUTTONS) !== 0);
+  for (let i = 0; i < 2; i++) g[i] = on[i] ? Math.min(GLOVE_OUT, was[i] + 1) : Math.max(0, was[i] - 2);
+  if (!near) return; const met = Math.min(was[0], was[1]) >= GLOVE_OUT - 2;
+  if (!met && Math.min(g[0], g[1]) >= GLOVE_OUT - 2) { r.glove = 1; r.gloveT = s.tick; }
+  else if (!met && may) for (let i = 0; i < 2; i++) if (!on[i] && (s.fighters[i].prevButtons & GLOVE_BUTTONS) !== 0 && was[i] >= 9 && on[1 - i] && was[1 - i] >= 5) { r.glove = 2 + i; r.gloveT = s.tick; }
+}
 function stepIntro(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit: Emit): void {
   const t = s.phaseT;
-  if (t < INTRO.touch - secs(0.3) && takeReady(s, inputs)) {
+  if (t < INTRO.marks && takeReady(s, inputs)) {
     // A cut, not a run: straight to the two of them coming out.
     placeComing(s); call(s, RefSignal.Ready, emit);
-    s.phaseT = INTRO.marks; s.readyMask = 0;
+    s.phaseT = INTRO.marks; s.readyMask = 0; s.rules.gloves[0] = s.rules.gloves[1] = 0;
     return;
   }
   if (t < INTRO.go) for (let i = 0; i < 2; i++) getLoose(s.fighters[i], i, CORNER_Z, t);
   else if (t < INTRO.marks) walkBoth(s, TOUCH_Z);
   else comeOut(s, INTRO.fight - t);
   if (t === INTRO.rules) call(s, RefSignal.Rules, emit);
-  for (let i = 0; i < 2; i++) { const g = s.rules.gloves; if (g[i] > 0) g[i]++; else if (t >= INTRO.touch && t < INTRO.marks - secs(0.5) && (inputs[i].b & ~s.fighters[i].prevButtons & GLOVE_BUTTONS) !== 0) g[i] = 1; }
+  handsOut(s, inputs, t < INTRO.fight - GLOVE_OUT);
   if (t === INTRO.marks) call(s, RefSignal.Ready, emit);
   if (t >= INTRO.fight) startRound(s, emit);
 }
@@ -265,7 +276,8 @@ function stepBreak(s: MatchState, inputs: readonly [InputFrame, InputFrame], emi
     s.phaseT = BREAK.cut;
   }
   if (free && s.phaseT >= BREAK.walkOut) comeOut(s, BREAK.end - s.phaseT);
-  else if (free && s.phaseT >= BREAK.up + secs(1.2)) for (let i = 0; i < 2; i++) getLoose(s.fighters[i], i, CORNER_Z - 0.15, s.phaseT - BREAK.up);
+  else if (free && s.phaseT >= BREAK.up + RISE) for (let i = 0; i < 2; i++) getLoose(s.fighters[i], i, CORNER_Z - RISE_ON, s.phaseT - BREAK.up - RISE);
+  else if (free && s.phaseT >= BREAK.up) for (let i = 0; i < 2; i++) offStool(s.fighters[i], i, (s.phaseT - BREAK.up) / RISE, 1 / (RISE * DT));
   else leaveEachOther(s, CORNER_Z, emit);
   if (s.phaseT === BREAK.ask) call(s, RefSignal.Ready, emit);
   if (s.phaseT === BREAK.end) {

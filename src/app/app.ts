@@ -273,7 +273,7 @@ export class App {
   /** One click: his last fighter, or anyone, against somebody new from the same division. */
   private fightNow(): void {
     const me = this.me >= 0 ? this.me : pickOne(fightersIn(WeightClass.Lightweight));
-    void this.cpuFight([me, pickOne(fightersIn(ROSTER[me].weightClass).filter((i) => i !== me))], newSeed(), { intro: false });
+    void this.cpuFight([me, pickOne(fightersIn(ROSTER[me].weightClass).filter((i) => i !== me))], newSeed());
   }
   private cpuSetup(): void { this.pickBoth(() => this.title(), 'Computer', (f) => void this.cpuFight(f, newSeed()), cpuChoices(this.cpu, (c) => { this.remember(c); })); }
   private remember(p: Partial<Pairing>): void { this.cpu = { ...this.cpu, ...p }; try { localStorage.setItem(LAST_CPU, JSON.stringify(this.cpu)); } catch { /* private mode */ } }

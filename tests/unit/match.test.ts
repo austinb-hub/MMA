@@ -9,7 +9,7 @@ import type { MatchState, SimEvent } from '../../src/shared/state';
 import { createCpu } from '../../src/sim/ai';
 import { flatten, hashState } from '../../src/shared/stateCodec';
 
-const N = NEUTRAL_INPUT, TAP: InputFrame = { b: Btn.LeadPunch, mx: 0, mz: 0 };
+const N = NEUTRAL_INPUT, TAP: InputFrame = { b: Btn.Guard, mx: 0, mz: 0 }, HAND: InputFrame = { b: Btn.LeadPunch, mx: 0, mz: 0 };
 const cfg = (o: Partial<MatchConfig> = {}): MatchConfig => ({ ...DEFAULT_CONFIG, roundSeconds: 30, ...o });
 /** Random but reproducible button mashing. */
 const mash = (n: number): InputFrame => { const x = Math.imul(n + 1, 0x9e3779b1) >>> 0, y = Math.imul(x ^ (x >>> 13), 0x85ebca6b) >>> 0; return { b: x & (y >>> 3) & 0x3fff, mx: ((y >>> 7) % 255) - 127, mz: ((x >>> 9) % 255) - 127 }; };
@@ -31,13 +31,22 @@ describe('rounds', () => {
     expect(e.filter((x) => x.type === 'bell')).toHaveLength(1);
     expect(s.clock).toBe(30 * 60);
   });
-  it('gloves: whoever wants to holds his out, and the other one may leave it there', () => {
-    const at = (who: number[]): number[] => { const s = createMatch(cfg({ intro: true })); run(s, INTRO.touch + 4); run(s, 40, (t) => [t === 3 && who.includes(0) ? TAP : N, t === 9 && who.includes(1) ? TAP : N]); expect(s.phaseT, 'a press for the gloves skips nothing').toBeLessThan(INTRO.marks); return s.rules.gloves.map((x) => +(x > 0)); };
-    expect(at([])).toEqual([0, 0]); expect(at([0])).toEqual([1, 0]); expect(at([0, 1])).toEqual([1, 1]);
+  /** Blue holds his glove out during `b`, red during `r` (ticks from when they stand in the middle). */
+  const hands = (b: [number, number], r: [number, number], from = INTRO.rules): MatchState => { const s = createMatch(cfg({ intro: true })); run(s, from); run(s, 90, (t) => [t >= b[0] && t < b[1] ? HAND : N, t >= r[0] && t < r[1] ? HAND : N]); return s; };
+  it('a glove is out for as long as the button is held, at any time of the introduction, and both held out meet', () => {
+    const s = createMatch(cfg({ intro: true })); run(s, 100); run(s, 30, () => [HAND, N]); expect(s.rules.gloves[0]).toBe(17); run(s, 12); expect(s.rules.gloves[0]).toBe(0); expect(s.phase, 'and it skips nothing').toBe(MatchPhase.Intro); expect(s.phaseT).toBe(142);
+    expect(hands([5, 80], [15, 80]).rules.glove).toBe(1); expect(hands([5, 80], [200, 201]).rules.glove).toBe(0); expect(hands([5, 80], [5, 80], 200).rules.glove, 'not across the cage').toBe(0);
   });
-  it('most computers take a glove, not all of them', () => {
-    let took = 0; for (let seed = 1; seed <= 40; seed++) { const s = createMatch(cfg({ intro: true, seed })), c = createCpu(1, 1, seed); s.phaseT = INTRO.touch - 60; while (s.phase === MatchPhase.Intro && s.phaseT < INTRO.marks) stepMatch(s, [s.phaseT === INTRO.touch + 10 ? TAP : N, c.think(s)]); if (s.rules.gloves[1] > 0) took++; }
-    expect(took).toBeGreaterThan(24); expect(took).toBeLessThan(39);
+  it('let go before the other one gets there and he has been fooled; after they have touched nobody has', () => { expect(hands([5, 28], [18, 80]).rules.glove).toBe(2); expect(hands([18, 80], [5, 28]).rules.glove).toBe(3); expect(hands([5, 60], [10, 80]).rules.glove).toBe(1); expect(hands([5, 28], [40, 80]).rules.glove, 'nobody was coming').toBe(0); });
+  it('computers: most touch, some refuse, a few pull it away, and nobody who was fooled comes back', () => {
+    const n = { met: 0, fooled: 0, none: 0 }; let twice = 0; for (let seed = 1; seed <= 60; seed++) for (const mine of ['hold', 'fake']) {
+      const s = createMatch(cfg({ intro: true, seed })), c = createCpu(1, 1, seed); let said = 0, after = 0, last = 0, met = false, joke = false; while (s.phase === MatchPhase.Intro) { const near = s.phaseT > INTRO.rules, g = s.rules.gloves; const on = mine === 'hold' ? near : near && !(g[1] >= 5) && last === 0; if (mine === 'fake' && g[1] >= 5 && g[0] > 8) last = s.tick; stepMatch(s, [on || (last > 0 && s.tick - last > 40) ? HAND : N, c.think(s)]); if (s.rules.glove !== said) { said = s.rules.glove; if (said === 1) met = true; if (said === 3) joke = true; if (said === 2) after = s.tick; } if (after && s.tick - after > 20 && s.rules.gloves[1] > 6) twice++; }
+      if (mine === 'hold') { if (met) n.met++; if (joke) n.fooled++; if (!met && !joke) n.none++; } }
+    expect(n.met).toBeGreaterThan(35); expect(n.fooled).toBeGreaterThan(2); expect(n.none).toBeGreaterThan(4); expect(twice).toBe(0);
+  });
+  it('nothing is skipped because the computer is in a hurry: it agrees, it does not ask', () => {
+    const go = (ask: boolean): number => { const s = createMatch(cfg({ intro: true })), c = createCpu(1, 1, 3), d = createCpu(0, 1, 4); let cut = 0; while (s.phase === MatchPhase.Intro) { const was = s.phaseT; stepMatch(s, [ask ? (s.phaseT === 200 ? TAP : N) : d.think(s), c.think(s)]); if (s.phase === MatchPhase.Intro && s.phaseT > was + 2) cut = was; } return cut; };
+    expect(go(false)).toBe(0); expect(go(true)).toBeGreaterThan(200); expect(go(true)).toBeLessThan(260);
   });
   it('the referee gives the rules once and asks both before every round, skipped or not', () => {
     for (const skip of [false, true]) { const s = createMatch(cfg({ intro: true })), said: number[] = []; for (let t = 0; t < 60 * 200 && !(s.phase === MatchPhase.Fighting && s.round === 3); t++) { const tap = skip && s.phase !== MatchPhase.Fighting && t % 40 === 0 ? TAP : N; stepMatch(s, [tap, tap], (e) => { if (e.type === 'ref' && [RefSignal.Rules, RefSignal.Ready, RefSignal.Fight].includes(e.signal)) said.push(e.signal); }); }

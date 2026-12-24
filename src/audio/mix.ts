@@ -76,7 +76,7 @@ export class Mix {
   }
 
   /** One picture's worth. `at`: when, on the context's clock, the moment `curr` is heard. */
-  /** For how long both gloves had been out when last heard. */ private gloves = 0;
+  /** The last time gloves met, or did not, that has been heard. */ private gloves = 0;
   update(curr: MatchState, events: readonly SimEvent[], dt: number, local: 0 | 1, at: number): void {
     const fighting = curr.phase === MatchPhase.Fighting, [a, b] = curr.fighters, apart = Math.min(0.34, 0.08 + 0.1 * Math.hypot(a.x - b.x, a.z - b.z)), side = (i: number): number => (i === local ? -apart : apart); let voices = 0; this.n = (this.n + curr.tick) | 0;
     let night = this.night; if (!night) { night = this.own ??= new Night(1); if (curr.tick !== this.ownTick) { this.ownTick = curr.tick; night.step(curr, events); } }
@@ -97,7 +97,7 @@ export class Mix {
         default: break;
       }
     }
-    if (curr.phase === MatchPhase.Intro) { const now = Math.min(...curr.rules.gloves); if (this.gloves < 15 && now >= 15) this.play('pad', { at, gain: 0.3, pan: 0, wet: 0.2, rate: 1.25 }); this.gloves = now; }
+    if (curr.phase === MatchPhase.Intro) { const now = curr.rules.gloveT; if (now > this.gloves && curr.rules.glove === 1) this.play('pad', { at, gain: 0.3, pan: 0, wet: 0.2, rate: 1.25 }); this.gloves = now; }
     for (const i of this.cues.step(curr)) { const d = STRIKES[curr.fighters[i].action.strike], leg = d.limb >= 2; if (d.commit > 0.25) this.play(leg ? 'swoosh' : 'swish', { at, gain: (leg ? 0.055 : 0.04) + 0.08 * d.commit, pan: side(i), wet: 0.06 }); this.play('puff', { at: at + 0.012, gain: 0.035 + 0.06 * d.commit, pan: side(i), wet: 0.08, rate: byWeight(curr.fighters[i].def, 1, 0.9) }); }
     for (let i = 0; i < 2; i++) this.body(curr, i, i === local, dt, at, side(i), fighting);
     this.corners(curr, night, dt, at, local); this.house(curr, night, dt, at);

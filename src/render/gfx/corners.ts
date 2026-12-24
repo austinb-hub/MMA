@@ -17,7 +17,7 @@ import { softShadow } from './softShadow';
 const CREW: { who: string; ahead: number; left: number; face: number }[] = [
   { who: 'coach', ahead: 0.80, left: 0.92, face: Math.PI + 0.86 }, { who: 'cutman', ahead: 0.34, left: -0.60, face: Math.PI / 2 + 0.12 }, { who: 'second', ahead: -0.52, left: 0.12, face: 0 }];
 /** Ticks into the break at which they are in place (the corner camera cuts in then) and gone. */
-const IN = 90, OUT = BREAK.up;
+const IN = 90, OUT = BREAK.clear;
 const ease = (a: number, b: number, t: number): number => { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * u * (10 - 15 * u + 6 * u * u); };
 /** Who does what when: from, to (seconds of the break), which pose. Between them he is in his first one. */
 const COACH: [number, number, number][] = [[5.6, 7.2, 0], [7.9, 10.1, 1], [10.9, 12.6, 2], [13.3, 14.6, 0], [15.2, 17.4, 1], [18.0, 19.2, 0], [19.8, 21.6, 2]], SECOND: [number, number, number][] = [[6.4, 9.2, 0], [10.2, 12.4, 1], [13.2, 15.2, 2], [16.2, 18.6, 0], [19.4, 21.4, 1]];
@@ -51,7 +51,7 @@ export class Corners {
   /** Shown for the pre-warm. */
   warm(on: boolean): void { this.show(on); }
   update(s: MatchState, tick: number): void {
-    const on = s.phase === MatchPhase.RoundBreak && s.phaseT > IN && s.phaseT < OUT; for (let i = 0; i < 2; i++) { const f = s.fighters[i], z = i ? 1 : -1, rest = on && Math.abs(f.z - z * 3.65) < 0.1 && Math.hypot(f.vx, f.vz) < 0.05; this.teams[i].visible = on; this.stools[i].visible = on && (rest || s.phaseT < 400) || rest; if (!on) continue; this.teams[i].position.set(0, 0, z * 3.65); this.teams[i].rotation.y = i ? Math.PI : 0; this.stools[i].position.copy(this.teams[i].position); this.stools[i].rotation.y = this.teams[i].rotation.y; const u = (this.teams[i].material as THREE.Material).userData as { uT: { value: number }; uP: { value: THREE.Vector3[] } }; u.uT.value = tick / 60; for (let k = 0; k < 3; k++) { crewAt(k, i, s.phaseT, this.w, 0); u.uP.value[k].fromArray(this.w); } }
+    const rest1 = s.phase === MatchPhase.RoundBreak && s.phaseT > IN && s.phaseT < BREAK.bare, on = rest1 && s.phaseT < OUT; for (let i = 0; i < 2; i++) { const f = s.fighters[i], z = i ? 1 : -1, rest = rest1 && Math.abs(f.z - z * 3.65) < 0.1 && Math.hypot(f.vx, f.vz) < 0.05; this.teams[i].visible = on; this.stools[i].visible = rest1 && (rest || s.phaseT < 400 || s.phaseT > BREAK.up); if (!rest1) continue; this.teams[i].position.set(0, 0, z * 3.65); this.teams[i].rotation.y = i ? Math.PI : 0; this.stools[i].position.copy(this.teams[i].position); this.stools[i].rotation.y = this.teams[i].rotation.y; const u = (this.teams[i].material as THREE.Material).userData as { uT: { value: number }; uP: { value: THREE.Vector3[] } }; u.uT.value = tick / 60; for (let k = 0; k < 3; k++) { crewAt(k, i, s.phaseT, this.w, 0); u.uP.value[k].fromArray(this.w); } }
   }
   dispose(): void { for (const d of this.junk) d.dispose(); }
 }
