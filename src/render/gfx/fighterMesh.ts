@@ -47,7 +47,7 @@ const RELIEF = /* glsl */`{ vec2 sx = dFdx(vMapUv), sy = dFdy(vMapUv); if (abs(s
 const FOLDS = /* glsl */`{
   float loose = REF > .5 ? step(.7, vKit.y) * step(vKit.z, .5) : vSlack; if (loose > .01) {
     vec3 bn = normalize(vBN); float side = smoothstep(.35, .75, abs(bn.x)); vec2 fa = vec2(vAt.x, vAt.y) / FOLD_M, fb = vec2(vAt.z + .17, vAt.y) / FOLD_M; float low = REF > .5 ? smoothstep(.52, .30, vAt.y) : 0.; if (low > 0.) { fa = mix(fa, fa.yx * vec2(1.7, 1.2) , step(.5, low)); fb = mix(fb, fb.yx * vec2(1.7, 1.2), step(.5, low)); }
-    vec4 A = texture2D(uFolds, fa), B = texture2D(uFolds, fb), F = mix(A, B, side); vec2 g = (F.xy - .5) * 2.; if (low >= .5) g = g.yx; g *= loose * (REF > .5 ? 1.15 : .9);
+    vec4 A = texture2D(uFolds, fa), B = texture2D(uFolds, fb), F = mix(A, B, side); vec2 g = (F.xy - .5) * 2.; if (low >= .5) g = g.yx; g *= loose * (REF > .5 ? 1.35 : 1.5);
     vec3 along = normalize((viewMatrix * vec4(1., 0., 0., 0.)).xyz + 1e-4), up = (viewMatrix * vec4(0., 1., 0., 0.)).xyz, T = normalize(cross(up, normal) + 1e-4); normal = normalize(normal - faceDirection * (T * g.x * (side > .5 ? sign(bn.x) * -1. : sign(bn.z + 1e-4)) + up * g.y)); foldDip = loose * (1. - smoothstep(.05, .55, F.z)); } }`;
 /** Blood lying on cloth, leather and tape. Shared by kit and referee. `uKitBlood`: left glove, right glove, shorts front, shorts back; `uKitWet` the same. */
 const KIT_BLOOD = /* glsl */`
@@ -96,7 +96,7 @@ export class FighterMesh {
   }
   private kit(): void {
     const m = surface({ map: this.a.kitMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, forceSinglePass: true });
-    patch(m, this.u, { pars: WORN_PARS, normal: 'bindN = hitNormal(position, bindN); objectNormal = bindN;', more: CLOTH + 'attribute vec4 mat2p; varying vec4 vKit; varying vec3 vAt; varying vec3 vBN; varying float vSlack;', bind: 'vAt = transformed; vBN = bindN; float part = floor(mat2p.w * 5.1 + .01); if (mat2p.z < .5) transformed = clothShape(transformed, bindN, (mat2p.w * 255. - part * 50.) / 40.); vKit = vec4(mat2p.xyz, part); vSlack = part == 3. && mat2p.z < .5 ? clamp((mat2p.w * 255. - part * 50.) / 40., 0., 1.) * (.45 + .55 * clothPull) : 0.;' }, (s) => softShadow(s)
+    patch(m, this.u, { pars: WORN_PARS, normal: 'bindN = hitNormal(position, bindN); objectNormal = bindN;', more: CLOTH + 'attribute vec4 mat2p; varying vec4 vKit; varying vec3 vAt; varying vec3 vBN; varying float vSlack;', bind: 'vAt = transformed; vBN = bindN; float part = floor(mat2p.w * 5.1 + .01); if (mat2p.z < .5) transformed = clothShape(transformed, bindN, (mat2p.w * 255. - part * 50.) / 40.); vKit = vec4(mat2p.xyz, part); vSlack = part == 3. && mat2p.z < .5 ? clamp((mat2p.w * 255. - part * 50.) / 30. + .12, 0., 1.) * (.55 + .6 * clothPull) : 0.;' }, (s) => softShadow(s)
       .replace('#include <common>', '#include <common>\nvarying float vSlack; uniform sampler2D uFolds; float foldDip = 0.; varying vec4 vKit; varying vec3 vAt; varying vec3 vBN; uniform vec3 uCorner; uniform sampler2D uDetail; uniform float uSweat, uGuard, uWaist; uniform vec4 uKitBlood, uKitWet; float kStain = 0., kWet = 0.;' + GLOW + KIT_BLOOD)
       .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
         if (vMapUv.x > .656 && vMapUv.y > .052 && vMapUv.y < .18 && vKit.y < .01) diffuseColor.rgb = uCorner;

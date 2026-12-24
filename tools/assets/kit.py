@@ -192,12 +192,12 @@ def strands(sid, L, B, J, b, n, A):
     head = wsum(['head', 'neck', 'jaw']); noear = 1 - earzone(b, J, hi); st = L['hair']; cnt, kl, lie, curl, wd = GROW[st]; h = HAIR[st]; crown = np.array([0, hi[1] - .004, J['head'][2] - .035])
     if h and cnt:
         den = coverage(b, J, hi, st) * head * noear; r = sow(cnt, den ** .5)
-        P, N, D, root, v0 = r; sc, az, el = scalp(P, J, hi, st); top = sm(.1, .95, el); ln = (h['side'] + (h['top'] - h['side']) * top) * (.35 + .65 * np.clip(D, 0, 1)); away = unit(flat(P - crown, N))
+        P, N, D, root, v0 = r; sc, az, el = scalp(P, J, hi, st); top = sm(.1, .95, el); ln = (h['side'] + (h['top'] - h['side']) * top) * (.18 + .82 * np.clip(D * 1.25, 0, 1)); away = unit(flat(P - crown, N))
         if st == 'mohawk': ln = np.maximum(h['side'], h['top'] * sm(.050, .012, np.abs(P[:, 0])) * np.interp(az, [0, 1.5, 3.1], [.95, 1, .7]) * sm(-.5, .1, el)) * (.35 + .65 * D); away = unit(flat(np.array([[0, .3, -1.]]) + 0 * P, N))
         if st in ('topknot', 'long-tied'): away = -unit(flat(P - np.array([0, hi[1] - .012, J['head'][2] - .055]), N))
         if st == 'short': away = unit(flat(np.stack([P[:, 0] * 3, 0 * el - .15, .10 + .25 * sm(.2, .9, el) + 0 * el], 1), N) + .5 * away)
         if st == 'cornrows': edge = sm(.35, .05, sc); keep = rng.random(len(P)) < .15 + .85 * edge; P, N, D, root, v0, ln, away = (x[keep] for x in (P, N, D, root, v0, ln, away)); ln = ln * .7
-        keep = (ln * kl > .0021) & (D > (.5 if st == 'cornrows' else .07)) if st != 'cornrows' else np.ones(len(P), bool); P, N, D, root, v0, ln, away = (x[keep] for x in (P, N, D, root, v0, ln, away)); jit = rng.normal(size=(len(P), 3)) * (.5 if st == 'curly' else .22); d = N * (1 - lie) + away * lie + jit * (1 - .6 * lie); put(P, root, b[v0], d, ln * kl * rng.uniform(.7, 1.15, len(P)), wd * rng.uniform(.8, 1.2, len(P)), curl * rng.uniform(.6, 1.2, len(P)), rng.uniform(.75, 1.3, len(P)), 0)
+        keep = (ln * kl > .0014) & (D > (.5 if st == 'cornrows' else .07)) if st != 'cornrows' else np.ones(len(P), bool); P, N, D, root, v0, ln, away = (x[keep] for x in (P, N, D, root, v0, ln, away)); jit = rng.normal(size=(len(P), 3)) * (.5 if st == 'curly' else .22); d = N * (1 - lie) + away * lie + jit * (1 - .6 * lie); put(P, root, b[v0], d, ln * kl * rng.uniform(.7, 1.15, len(P)), wd * (.42 + .58 * np.clip(D * 1.6, 0, 1)) * rng.uniform(.8, 1.2, len(P)), curl * rng.uniform(.6, 1.2, len(P)), rng.uniform(.75, 1.3, len(P)), 0)
     br = L['beard']; R = beard_region(b, J, hi, A)
     if br != 'none':
         q = R[br] * noear; c, l0 = WHISKERS[br]; P, N, D, root, v0 = sow(c, np.clip(q, 0, 1)); low = sm(A['jawY'] + .02, A['jawY'] - .004, P[:, 1]); lipy = np.exp(-((P[:, 1] - A['mouth'][1] - .012) / .012) ** 2) * (np.abs(P[:, 0]) < .03) * (P[:, 1] > A['mouth'][1])
@@ -312,7 +312,7 @@ def collar(kit, B, J, b):
     def ring(y, th_):
         q = b[ok]; q = q[np.abs(q[:, 1] - y) < .014]; q = q[np.hypot(q[:, 0], q[:, 2] - nk[2]) < .098]; c = np.array([0, (q[:, 2].min() + q[:, 2].max()) / 2]); a = np.arctan2(q[:, 0], q[:, 2] - c[1]); r_ = np.hypot(q[:, 0], q[:, 2] - c[1]); return c, np.array([(r_ * np.where(np.cos(a - t) > .75, np.cos(a - t), 0)).max() for t in th_])
     front = np.exp(-(np.minimum(th, 2 * np.pi - th) / .55) ** 2)
-    for up, off in ((-.012, .003), (.014, .004), (.019, .007), (.014, .011), (-.004, .019), (-.016, .025)):
+    for up, off in ((-.012, .003), (.014, .004), (.018, .0055), (.013, .008), (-.004, .0115), (-.017, .0125)):
         c, R = ring(nk[1] + .012 + max(up, 0), th); R = np.convolve(np.pad(R, 2, 'edge'), np.ones(5) / 5, 'valid') + off; Y = nk[1] + .012 + up - .030 * front - (.024 * front if up < -.01 and off > .03 else 0) + .012 * (1 - np.cos(th)) / 2; rows_.append(np.stack([c[0] + np.sin(th) * R, Y, c[1] + np.cos(th) * R + .006 * front], 1))
     G = np.array(rows_); P = G.reshape(-1, 3); t = cKDTree(b[ok]); d, i = t.query(P, 8); w = 1 / (d + .01) ** 2; w /= w.sum(1, keepdims=True); X = (W[ok[i]] * w[..., None]).sum(1); X[:, ID['upper']] += X[:, ID['head']]; X[:, ID['head']] = 0; X[:, ID['upper']] += .6 * X[:, ID['neck']]; X[:, ID['neck']] *= .4
     i = np.arange(len(P)).reshape(len(rows_), M); q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4); kit.add(P, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), X / X.sum(1, keepdims=True), swatch(6), .9, .8)
