@@ -7,7 +7,7 @@ import type { Face } from '../anim/face';
 import type { Pose } from '../anim/solver';
 import type { FighterDef } from '../../shared/fighter';
 import type { FighterAssets } from './assets';
-import { BoneTexture, type Uniforms, patch } from './dqs';
+import { BoneTexture, DentTexture, type Uniforms, patch } from './dqs';
 import type { Night } from '../../sim/night';
 import { FULL, Soil } from '../../sim/night/wear';
 import type { SkinContact } from '../anim/grapple/contact';
@@ -48,16 +48,16 @@ const Q = new THREE.Quaternion();
 const still = (): THREE.Vector4 => new THREE.Vector4(0, 0, 0, 0);
 export interface Look { sweat: number; flush: number }
 export class FighterMesh {
-  readonly group = new THREE.Group(); readonly bones: BoneTexture; readonly paint: SkinPaint | null; readonly swell: Swell;
+  readonly group = new THREE.Group(); readonly bones: BoneTexture; readonly dents: DentTexture; readonly paint: SkinPaint | null; readonly swell: Swell;
   private readonly u: Uniforms; private readonly mats: THREE.Material[] = []; private readonly hairMesh: THREE.Mesh | null = null; private readonly hairGeo: THREE.InstancedBufferGeometry | null = null;
   /** The referee can be faded out. His own far side must not show through him, so his depth is laid down first, in meshes that exist only while he is half there. */ private readonly ghost: THREE.Mesh[] = []; private readonly solid: { m: THREE.Material; write: boolean }[] = []; private shown = -1;
   private tuft: THREE.InstancedBufferAttribute | null = null; private strandGeo: THREE.InstancedBufferGeometry | null = null; private strandMesh: THREE.Mesh | null = null; private share = 1;
   private clock = 0; private beard: THREE.BufferAttribute | null = null; private readonly at = new THREE.Vector3();
   constructor(readonly a: FighterAssets, readonly def: FighterDef | null, corner: number, detail: THREE.Texture, strands: THREE.Texture, layers: number) {
-    const rig = a.rig; this.bones = new BoneTexture(rig.n); const look = def?.look, lum = look ? (look.skin[0] + look.skin[1] + look.skin[2]) / 3 : 0.58; this.paint = def && !isLite() ? new SkinPaint(a.body, rig, corner * 5 + def.id.length + def.id.charCodeAt(0), layers >= 16 ? 1 : layers >= 10 ? 0.75 : 0.5) : null; this.swell = new Swell(a.body, rig); beads ??= beadTexture();
+    const rig = a.rig; this.bones = new BoneTexture(rig.n); this.dents = new DentTexture(a.points); const look = def?.look, lum = look ? (look.skin[0] + look.skin[1] + look.skin[2]) / 3 : 0.58; this.paint = def && !isLite() ? new SkinPaint(a.body, rig, corner * 5 + def.id.length + def.id.charCodeAt(0), layers >= 16 ? 1 : layers >= 10 ? 0.75 : 0.5) : null; this.swell = new Swell(a.body, rig); beads ??= beadTexture();
     const P = (n: string): [number, number, number] => { const i = rig.id[n] * 3; return [rig.rest[i], rig.rest[i + 1], rig.rest[i + 2]]; }, up = P('upper'), be = P('spine3');
     this.u = {
-      dqT: { value: this.bones.tex }, uMask: { value: a.masks }, uRelief: { value: a.relief }, uDetail: { value: detail }, uFaceDmg: { value: this.paint?.face.texture ?? null }, uBodyDmg: { value: this.paint?.body.texture ?? null }, uBeads: { value: beads }, uWound: { value: Array.from({ length: WOUNDS }, still) }, uWoundIs: { value: Array.from({ length: WOUNDS }, () => new THREE.Vector3()) }, uTone: { value: toneOf(lum) }, uSweat: { value: 0 }, uFlush: { value: 0 }, uTime: { value: 0 },
+      dqT: { value: this.bones.tex }, dentT: { value: this.dents.tex }, uDent: this.dents.on, uMask: { value: a.masks }, uRelief: { value: a.relief }, uDetail: { value: detail }, uFaceDmg: { value: this.paint?.face.texture ?? null }, uBodyDmg: { value: this.paint?.body.texture ?? null }, uBeads: { value: beads }, uWound: { value: Array.from({ length: WOUNDS }, still) }, uWoundIs: { value: Array.from({ length: WOUNDS }, () => new THREE.Vector3()) }, uTone: { value: toneOf(lum) }, uSweat: { value: 0 }, uFlush: { value: 0 }, uTime: { value: 0 },
       uScatter: { value: new THREE.Vector3(0.125, 0.092, 0.08).multiplyScalar(0.55 + 0.75 * lum) }, uFace: { value: still() }, uMood: { value: new THREE.Vector3() },
       uFlexAt: { value: this.muscles(P) }, uFlex: { value: still() }, uFlexLeg: { value: new THREE.Vector2() }, uLift: { value: new THREE.Vector2() }, uPress: { value: Array.from({ length: 10 }, still) }, uPressN: { value: Array.from({ length: 10 }, still) },
       uKitBlood: { value: still() }, uKitWet: { value: new THREE.Vector4(1, 1, 1, 1) }, uGuard: { value: 0 }, uRed: { value: new THREE.Vector2() }, uSway: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
@@ -206,9 +206,9 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
   }
   /** 0..1, each player's own choice. */ blood = 1;
   /** Where the other man, the canvas or the fence presses into him. */
-  pressed(list: readonly SkinContact[], count: number, who: number): void {
+  pressed(list: readonly SkinContact[], count: number, who: number, /** what he does to the other man is already in the skin */ alone = false): void {
     const P = this.u.uPress.value as THREE.Vector4[], N = this.u.uPressN.value as THREE.Vector4[], R = this.a.rig.rest; let n = 0;
-    for (let k = 0; k < count && n < P.length; k++) { const c = list[k]; if (c.body !== who || c.press < 0.03) continue; const o = c.bone * 3; P[n].set(R[o] + c.p[0], R[o + 1] + c.p[1], R[o + 2] + c.p[2], Math.max(0.03, c.r)); N[n].set(c.n[0], c.n[1], c.n[2], Math.min(0.016, 0.004 + c.depth * 0.3) * c.press * (c.by === 'hand' ? 0.8 : 1)); n++; }
+    for (let k = 0; k < count && n < P.length; k++) { const c = list[k]; if (c.body !== who || c.press < 0.03 || alone && c.by !== 'canvas' && c.by !== 'fence') continue; const o = c.bone * 3; P[n].set(R[o] + c.p[0], R[o + 1] + c.p[1], R[o + 2] + c.p[2], Math.max(0.03, c.r)); N[n].set(c.n[0], c.n[1], c.n[2], Math.min(0.016, 0.004 + c.depth * 0.3) * c.press * (c.by === 'hand' ? 0.8 : 1)); n++; }
     for (; n < P.length; n++) N[n].w = 0;
   }
   /** World position of a damage spot on the body as posed, swelling included. False before the first pose. */
@@ -216,7 +216,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
     const p = this.pose, s = this.a.rig.body.spots[spot]; if (!p || !s) return false; const R = this.a.rig, id = R.id, bone = spot <= Spot.RightEar ? id.head : spot <= Spot.Solar ? id.chest : spot <= Spot.RightThigh ? id['thigh' + (spot === Spot.LeftThigh ? 'L' : 'R')] : spot <= Spot.RightCalf ? id['shin' + (spot === Spot.LeftCalf ? 'L' : 'R')] : id['farmT' + (spot === Spot.LeftForearm ? 'L' : 'R')];
     const o = bone * 3, q = p.W[bone], v = this.at.set(s.p[0] - R.rest[o], s.p[1] - R.rest[o + 1], s.p[2] - R.rest[o + 2]).applyQuaternion(Q.set(q[0], q[1], q[2], q[3])), w = p.P[bone]; out.set(v.x + w[0], v.y + w[1], v.z + w[2]); return true;
   }
-  dispose(): void { for (const g of this.owned) g.dispose(); this.bones.dispose(); this.paint?.dispose(); for (const m of this.mats) m.dispose(); this.a.release?.(); }
+  dispose(): void { for (const g of this.owned) g.dispose(); this.bones.dispose(); this.dents.dispose(); this.paint?.dispose(); for (const m of this.mats) m.dispose(); this.a.release?.(); }
 }
 /** Tiling field of hair tips: R = strand height at this texel, G = per-strand shade. */
 export function strandTexture(): THREE.DataTexture {

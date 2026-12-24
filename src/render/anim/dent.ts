@@ -7,7 +7,9 @@
  * adds to what it has posed (gfx/dqs.ts): the picture and the checks (tools/probe/skin.ts) use the same numbers.
  */
 import { Carried } from './skins';
-import type { BodySolver } from './solver';
+import type { Pose } from './solver';
+
+/** Whoever is drawn: his bones as the picture has them. */ export interface Shown { readonly pose: Pose }
 
 /** How hard each part is: the softer of two gives more. */
 const HARD: [RegExp, number][] = [[/^head$/, 9], [/^(shin|knee)/, 7], [/^(farm|elbow)/, 6], [/^(tips|near|thumb|hand|foot)/, 5], [/^neck$/, 5], [/^(uarm|shoulder)/, 3], [/^(thigh|hip)/, 2.5], [/^(upper|chest|pelvis)$/, 2], [/^(belly|waist)$/, 1.2]];
@@ -26,8 +28,8 @@ const ROW = 96;
 class Skin {
   readonly n: number; readonly web: Web; readonly P: Float32Array; readonly N: Float32Array; readonly w: Float32Array; readonly wn: Float32Array; readonly off: Float32Array; readonly sum: Float32Array; readonly body: Carried; readonly of: Uint8Array; readonly hard: Float32Array; readonly soft: Float32Array; /** points by part */ readonly own: Uint16Array[]; private readonly few: Uint8Array;
   readonly on: Uint8Array; /** points that are posed this time */ readonly live: Uint16Array; count = 0; readonly box = new Float32Array(6); private readonly bi: ArrayLike<number>; private readonly bw: ArrayLike<number>; private readonly d: Float64Array; private readonly head = new Int32Array(HASH); private readonly chain: Int32Array; readonly thick: Float32Array;
-  constructor(readonly S: BodySolver) {
-    const rig = S.rig, s = rig.skin!(), solid = rig.solid!, n = s.pos.length / 3; this.n = n; this.web = web(n, s.tri); this.P = Float32Array.from(s.pos); this.bi = s.bi; this.bw = s.bw; this.N = new Float32Array(n * 3); this.w = new Float32Array(n * 3); this.wn = new Float32Array(n * 3); this.off = new Float32Array(n * 4); this.sum = new Float32Array(n * 3); this.thick = new Float32Array(n); this.body = new Carried(S, solid); this.of = solid.of; this.on = new Uint8Array(solid.parts.length); this.live = new Uint16Array(n); this.chain = new Int32Array(n); this.d = new Float64Array(rig.n * 8);
+  constructor(readonly S: Shown) {
+    const rig = S.pose.rig, s = rig.skin!(), solid = rig.solid!, n = s.pos.length / 3; this.n = n; this.web = web(n, s.tri); this.P = Float32Array.from(s.pos); this.bi = s.bi; this.bw = s.bw; this.N = new Float32Array(n * 3); this.w = new Float32Array(n * 3); this.wn = new Float32Array(n * 3); this.off = new Float32Array(n * 4); this.sum = new Float32Array(n * 3); this.thick = s.thick ?? new Float32Array(n); this.body = new Carried(S, solid); this.of = solid.of; this.on = new Uint8Array(solid.parts.length); this.live = new Uint16Array(n); this.chain = new Int32Array(n); this.d = new Float64Array(rig.n * 8);
     const P = this.P, N = this.N, T = s.tri; for (let t = 0; t < T.length; t += 3) { const i = T[t] * 3, j = T[t + 1] * 3, k = T[t + 2] * 3, ax = P[j] - P[i], ay = P[j + 1] - P[i + 1], az = P[j + 2] - P[i + 2], cx = P[k] - P[i], cy = P[k + 1] - P[i + 1], cz = P[k + 2] - P[i + 2], x = ay * cz - az * cy, y = az * cx - ax * cz, z = ax * cy - ay * cx; for (const q of [i, j, k]) { N[q] += x; N[q + 1] += y; N[q + 2] += z; } } for (let v = 0; v < n * 3; v += 3) { const l = Math.hypot(N[v], N[v + 1], N[v + 2]) || 1; N[v] /= l; N[v + 1] /= l; N[v + 2] /= l; }
     const pick = (L: [RegExp, number][], name: string): number => L.find((e) => e[0].test(name))![1], names = solid.parts.map((p) => p.name); this.hard = Float32Array.from(names, (x) => pick(HARD, x)); this.soft = Float32Array.from(names, (x) => pick(SOFT, x)); this.own = names.map((_, i) => Uint16Array.from([...this.of.keys()].filter((v) => this.of[v] === i)));
     // one point in two centimetres is enough to start from
@@ -35,7 +37,7 @@ class Skin {
   }
   /** Poses the skin of the parts that are `on`. */
   pose(): void {
-    const S = this.S, R = S.rig.rest, w = S.pose.w, t = S.pose.p, d = this.d, B = this.box; B.set([9, 9, 9, -9, -9, -9]); for (let i = 0, n = S.rig.n; i < n; i++) { const a = i * 4, c = i * 3, qx = w[a], qy = w[a + 1], qz = w[a + 2], qw = w[a + 3], x = R[c], y = R[c + 1], z = R[c + 2], ax = 2 * (qy * z - qz * y), ay = 2 * (qz * x - qx * z), az = 2 * (qx * y - qy * x), tx = t[c] - (x + qw * ax + qy * az - qz * ay), ty = t[c + 1] - (y + qw * ay + qz * ax - qx * az), tz = t[c + 2] - (z + qw * az + qx * ay - qy * ax), k = i * 8; d[k] = qx; d[k + 1] = qy; d[k + 2] = qz; d[k + 3] = qw; d[k + 4] = 0.5 * (tx * qw + ty * qz - tz * qy); d[k + 5] = 0.5 * (-tx * qz + ty * qw + tz * qx); d[k + 6] = 0.5 * (tx * qy - ty * qx + tz * qw); d[k + 7] = -0.5 * (tx * qx + ty * qy + tz * qz); }
+    const S = this.S, R = S.pose.rig.rest, w = S.pose.w, t = S.pose.p, d = this.d, B = this.box; B.set([9, 9, 9, -9, -9, -9]); for (let i = 0, n = S.pose.rig.n; i < n; i++) { const a = i * 4, c = i * 3, qx = w[a], qy = w[a + 1], qz = w[a + 2], qw = w[a + 3], x = R[c], y = R[c + 1], z = R[c + 2], ax = 2 * (qy * z - qz * y), ay = 2 * (qz * x - qx * z), az = 2 * (qx * y - qy * x), tx = t[c] - (x + qw * ax + qy * az - qz * ay), ty = t[c + 1] - (y + qw * ay + qz * ax - qx * az), tz = t[c + 2] - (z + qw * az + qx * ay - qy * ax), k = i * 8; d[k] = qx; d[k + 1] = qy; d[k + 2] = qz; d[k + 3] = qw; d[k + 4] = 0.5 * (tx * qw + ty * qz - tz * qy); d[k + 5] = 0.5 * (-tx * qz + ty * qw + tz * qx); d[k + 6] = 0.5 * (tx * qy - ty * qx + tz * qw); d[k + 7] = -0.5 * (tx * qx + ty * qy + tz * qz); }
     this.count = 0; this.ready = false; this.sum.fill(0); this.head.fill(-1); for (let p = 0; p < this.own.length; p++) if (this.on[p]) for (const v of this.own[p]) this.point(v); this.map();
   }
   private point(v: number): void {
@@ -67,7 +69,7 @@ const BC = new Float64Array(3);
 export class Dents {
   readonly skin: readonly [Skin, Skin]; /** something is pressed this time */ on = false; private readonly was = [false, false];
   private count = 0; private readonly who = new Uint8Array(MANY); private readonly pt = new Uint16Array(MANY); private readonly tr = new Uint16Array(MANY * 3); private readonly bc = new Float32Array(MANY * 3); private readonly nn = new Float32Array(MANY * 3); private readonly gap = new Float32Array(MANY);
-  constructor(a: BodySolver, b: BodySolver) { this.skin = [new Skin(a), new Skin(b)]; }
+  constructor(a: Shown, b: Shown) { this.skin = [new Skin(a), new Skin(b)]; }
   /** Shifts of either man's points that differ from last time: worth sending. */ changed = false;
   update(): void {
     const [A, B] = this.skin, any = this.near(); this.changed = any || this.on; if (this.on) { A.off.fill(0); B.off.fill(0); } this.on = any; if (!any) return; A.pose(); B.pose(); for (const [s, o] of [[A, B], [B, A]]) { s.part[0] = o.box[1]; s.part[1] = o.box[4]; s.part[2] = o.box[2]; s.part[3] = o.box[5]; } this.count = 0; this.find(0, true); this.find(1, true); if (!this.count) { this.on = false; return; }

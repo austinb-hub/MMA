@@ -4,12 +4,12 @@
  */
 import { type Quat, type Vec, q4, qcopy, qmul, qrot, v3, vadd, vcopy, vsub } from '../core/q';
 import { type Part, type Solid, G, depthAt } from './solid';
-import type { BodySolver } from './solver';
+import type { BodySolver, Pose } from './solver';
 
 /** One man's parts where they are now. */
 export class Carried {
   readonly q: Quat[]; readonly t: Vec[]; private readonly q0: Quat[]; private readonly t0: Vec[]; readonly mid: Vec[];
-  constructor(readonly S: BodySolver, readonly solid: Solid) { const n = solid.parts.length, Q = (): Quat[] => Array.from({ length: n }, () => q4()), V = (): Vec[] => Array.from({ length: n }, () => v3()); this.q = Q(); this.q0 = Q(); this.t = V(); this.t0 = V(); this.mid = V(); }
+  constructor(readonly S: { readonly pose: Pose }, readonly solid: Solid) { const n = solid.parts.length, Q = (): Quat[] => Array.from({ length: n }, () => q4()), V = (): Vec[] => Array.from({ length: n }, () => v3()); this.q = Q(); this.q0 = Q(); this.t = V(); this.t0 = V(); this.mid = V(); }
   /** As the bones are. */ begin(): void { const P = this.S.pose; this.solid.parts.forEach((p, i) => { this.bone(p, i, P.W); vcopy(this.t0[i], P.P[p.bone]); this.back(i); }); }
   private bone(p: Part, i: number, W: readonly Quat[]): void { const q = this.q0[i], a = W[p.bone]; if (p.half < 0) { qcopy(q, a); return; } half(q, a, W[p.half]); }
   /** This part again, from its bone. */ again(i: number): void { const p = this.solid.parts[i], P = this.S.pose; qcopy(this.q[i], P.W[p.bone]); vcopy(this.t[i], P.P[p.bone]); this.centre(i); } /* fingers only: they have no joint pieces */

@@ -19,8 +19,16 @@ export class BoneTexture {
   }
   dispose(): void { this.tex.dispose(); }
 }
+/** How far every point of the skin is pressed by the other man (anim/dent.ts). */
+export class DentTexture {
+  readonly tex: THREE.DataTexture; readonly d: Float32Array; readonly on = { value: 0 };
+  constructor(points: number) { const h = Math.ceil(points / 128); this.d = new Float32Array(128 * h * 4); this.tex = new THREE.DataTexture(this.d, 128, h, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true; }
+  update(off: Float32Array | null): void { this.on.value = off ? 1 : 0; if (off) { this.d.set(off); this.tex.needsUpdate = true; } }
+  dispose(): void { this.tex.dispose(); }
+}
 export const DQ_PARS = /* glsl */`
-attribute vec4 skI; attribute vec4 skW; uniform highp sampler2D dqT;
+attribute vec4 skI; attribute vec4 skW; attribute float aPt; uniform highp sampler2D dqT, dentT; uniform float uDent;
+vec3 dent(){ if (uDent < .5) return vec3(0.); int e = int(aPt + .5); return texelFetch(dentT, ivec2(e & 127, e >> 7), 0).xyz; } // where the other man presses it, metres
 mat2x4 dqGet(float i){ int b = int(i + .5) * 2; return mat2x4(texelFetch(dqT, ivec2(b, 0), 0), texelFetch(dqT, ivec2(b + 1, 0), 0)); }
 mat2x4 dqBlend(){
   mat2x4 a = dqGet(skI.x), r = a * skW.x; vec4 q0 = a[0];
@@ -39,7 +47,7 @@ export function skinVertex(src: string, h: SkinHooks = {}): string {
   src = src.replace('#include <common>', `#include <common>\n${h.pars ?? ''}\n${DQ_PARS}\n${h.more ?? ''}`);
   if (lit) src = src.replace('#include <skinnormal_vertex>', 'mat2x4 dqM = dqBlend(); vec3 bindN = objectNormal; ' + (h.normal ?? '') + ' objectNormal = dqRot(dqM[0], objectNormal);');
   else src = src.replace('#include <begin_vertex>', 'mat2x4 dqM = dqBlend(); vec3 bindN = normal;\n#include <begin_vertex>');
-  return src.replace('#include <skinning_vertex>', `${h.bind ?? ''}\ntransformed = dqPt(dqM, transformed);`);
+  return src.replace('#include <skinning_vertex>', `${h.bind ?? ''}\ntransformed = dqPt(dqM, transformed) + dent();`);
 }
 export type Uniforms = Record<string, THREE.IUniform>;
 /** Apply hooks to a material; uniforms are shared by reference so one write reaches lit and shadow passes. */

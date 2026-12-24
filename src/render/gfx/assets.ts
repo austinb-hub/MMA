@@ -10,7 +10,7 @@ import { fetchAsset } from './download';
 export const REFEREE = 'referee';
 export interface KitMeta { kv: number; kt: number; ev: number; et: number; hv: number; ht: number; drop: number; /** single hairs */ sn: number; /** heights of waist, hem and fork of the shorts, 0 without */ shorts: [number, number, number] }
 export interface FighterAssets {
-  id: string; rig: Rig; body: THREE.BufferGeometry; kit: THREE.BufferGeometry; eyes: THREE.BufferGeometry; hair: THREE.BufferGeometry | null;
+  id: string; rig: Rig; /** points of the skin */ points: number; body: THREE.BufferGeometry; kit: THREE.BufferGeometry; eyes: THREE.BufferGeometry; hair: THREE.BufferGeometry | null;
   albedo: THREE.Texture; relief: THREE.Texture; masks: THREE.Texture; kitMap: THREE.Texture;
   /** Skin vertex each hair vertex grows from. */ roots: Uint16Array | null;
   /** Single hairs over the shells: beard, brows, lashes, the edge of a haircut, a chest. One instance each. */ strands: THREE.InstancedBufferGeometry; strandRoots: Uint16Array; /** waist, hem, fork, metres */ shorts: [number, number, number];
@@ -97,6 +97,11 @@ export interface Parts {
 type Pictures = Pick<FighterAssets, 'albedo' | 'masks' | 'relief' | 'kitMap'>;
 const MOODS = ['mLid', 'mBrow', 'mLip', 'mPain', 'mRaise', 'mBlow'];
 const four = (a: Int8Array, S: Shared, V: number, stride: number, at: number): Int8Array => { const o = new Int8Array(V * 4); for (let i = 0; i < V; i++) { const s = S.of[i] * stride + at; o[i * 4] = a[s]; o[i * 4 + 1] = a[s + 1]; o[i * 4 + 2] = a[s + 2]; } return o; };
+/** The point of the skin nearest to each of `v`. */
+function nearSkin(skin: ArrayLike<number>, n: number, v: ArrayLike<number>): Uint16Array {
+  const C = 0.03, at = new Map<number, number[]>(), key = (x: number, y: number, z: number): number => (x + 200) * 160000 + (y + 200) * 400 + z + 200, f = (x: number): number => Math.floor(x / C); for (let i = 0; i < n; i++) { const k = key(f(skin[i * 3]), f(skin[i * 3 + 1]), f(skin[i * 3 + 2])), l = at.get(k); if (l) l.push(i); else at.set(k, [i]); }
+  const o = new Uint16Array(v.length / 3); for (let i = 0; i < o.length; i++) { const x = v[i * 3], y = v[i * 3 + 1], z = v[i * 3 + 2]; let best = 1e9; for (let R = 1; R < 6 && best > (R - 1) * (R - 1) * C * C; R++) for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) for (let c = -R; c <= R; c++) { if (R > 1 && Math.max(Math.abs(a), Math.abs(b), Math.abs(c)) < R) continue; for (const p of at.get(key(f(x) + a, f(y) + b, f(z) + c)) ?? []) { const d = (skin[p * 3] - x) ** 2 + (skin[p * 3 + 1] - y) ** 2 + (skin[p * 3 + 2] - z) ** 2; if (d < best) { best = d; o[i] = p; } } } } return o;
+}
 /** How often the pores repeat depends on how the atlas is cut, hardly on the man. Worked out once and kept. */
 let pores: Float32Array | null = null;
 
@@ -123,8 +128,12 @@ export function assemble(S: Shared, id: string, p: Parts, tex: Pictures, keepPor
   const kit = new THREE.BufferGeometry(); kit.setAttribute('position', attr(K.v, 3)); kit.setAttribute('normal', attr(K.n ?? weldedNormals(K.v, K.tri, weld(K.v)), 3)); kit.setAttribute('uv', attr(K.uv, 2)); kit.setAttribute('mat2p', attr(km, 4, true)); bones(kit, K.bi, K.bw); kit.setIndex(new THREE.BufferAttribute(K.tri as Uint32Array, 1)); kit.boundingSphere = big;
   const E = p.eyes, en = E.v.length / 3, eyes = new THREE.BufferGeometry(), rig = new Rig(S.raw, rb), skinOf = p.pos, eb = new Uint8Array(en * 4), ew = new Uint8Array(en * 4); for (let i = 0; i < en; i++) { eb[i * 4] = rig.id[E.right[i] ? 'eyeR' : 'eyeL']; ew[i * 4] = 255; }
   eyes.setAttribute('position', attr(E.v, 3)); eyes.setAttribute('normal', attr(weldedNormals(E.v, E.tri), 3)); eyes.setAttribute('uv', attr(E.uv, 2)); bones(eyes, eb, ew); eyes.setIndex(new THREE.BufferAttribute(E.tri, 1)); eyes.boundingSphere = big;
-  rig.skin = () => ({ pos: skinOf, ...weldSkin(S) });
-  return { id, rig, body, kit, eyes, hair, roots, strands, strandRoots: sr, shorts: p.shorts, ...tex };
+  // every corner of every mesh knows which point of the skin it goes with: that is how it hears where the other man presses (anim/dent.ts)
+  const pt = (n: number, of: (i: number) => number): Uint16Array => Uint16Array.from({ length: n }, (_, i) => of(i)), NP = S.raw.positions, thick = new Float32Array(NP), worn = nearSkin(skinOf, NP, K.v); body.setAttribute('aPt', attr(pt(V, (i) => S.of[i]), 1)); kit.setAttribute('aPt', attr(worn, 1)); if (hair) hair.setAttribute('aPt', attr(pt(roots!.length, (i) => S.of[roots![i]]), 1)); strands.setAttribute('aPt', inst(pt(sn, (i) => S.of[sr[i]]), 1));
+  { const ball = [0, 1].map((side) => { const c = [0, 0, 0]; let n = 0; for (let i = 0; i < en; i++) if (!!E.right[i] === !!side) { n++; for (let k = 0; k < 3; k++) c[k] += E.v[i * 3 + k]; } return nearSkin(skinOf, NP, Float32Array.from(c, (q) => q / Math.max(1, n)))[0]; }); eyes.setAttribute('aPt', attr(pt(en, (i) => ball[E.right[i] ? 1 : 0]), 1)); }
+  for (let i = 0; i < kn; i++) { const v = worn[i], d = Math.hypot(K.v[i * 3] - skinOf[v * 3], K.v[i * 3 + 1] - skinOf[v * 3 + 1], K.v[i * 3 + 2] - skinOf[v * 3 + 2]), glove = kin[K.bi[i * 4]] < 3; if (km[i * 4 + 2] < 128) thick[v] = Math.max(thick[v], Math.min(d, glove ? 0.022 : 0.01)); }
+  rig.skin = () => ({ pos: skinOf, ...weldSkin(S), thick });
+  return { id, rig, points: NP, body, kit, eyes, hair, roots, strands, strandRoots: sr, shorts: p.shorts, ...tex };
 }
 /** The inside of each leg borrows a strip 18 wide from the front of the left one, letters and all, and the right leg then has the left one's colour. The plain cloth next to it, on its own side, is what is really there. */
 export function insideLegs(v: Float32Array, uv: Float32Array, tri: Uint16Array | Uint32Array): void {

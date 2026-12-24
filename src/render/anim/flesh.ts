@@ -15,7 +15,7 @@ import type { Part as SkinPart } from './solid';
 import type { BodySolver, WorldCapsule } from './solver';
 
 /** Skin and muscle give this much before one body is visibly inside the other, metres. */ const GIVE = 0.012, LANDS = 0.03;
-/** Most a limb is turned out of the way, and most of that in one tick, radians. */ const MOST = 1.1, RATE = 0.2, FADE = 0.86, ROUNDS = +((globalThis as any).process?.env?.RND ?? 6);
+/** Most a limb is turned out of the way, and most of that in one tick, radians. */ const MOST = 1.1, RATE = 0.2, FADE = 0.86, ROUNDS = 6;
 const PATIENCE = 8; const NEAR = 0.3; const REACH = 0.1; const HIT = closest(), A = v3(), B = v3(), C = v3(), W3 = v3(), X = v3(), Q = q4(), QA = q4(), QB = q4(), D = v3(), F = v3(), J = v3();
 /** Bodies have weight: they start to give way, they do not switch. */ const SOFT = 0.7;
 function ease(o: Vec, was: Vec, v: Vec, most: number): void { vsub(X, o, was); const m = len(X), k = m > most ? most / m : 1; for (let i = 0; i < 3; i++) { v[i] += (X[i] * k - v[i]) * SOFT; o[i] = was[i] + v[i]; } }
@@ -95,10 +95,10 @@ class Trunk {
   finish(stands: readonly boolean[]): void {
     ease(this.go, this.was, this.v, this.pace); ease(this.w, this.wasW, this.vw, 0.09); const S = this.S, P = S.pose, id = S.rig.id;
     if (len(this.w) > 1e-3) { qrot(W3, this.base, this.w); vmad(X, X.fill(0) as Vec, W3, 0.5); qexp(QA, X); qmul(Q, QA, P.W[id.neck]); qcopy(P.W[id.neck], Q); P.fk(id.neck); qexp(QA, W3); for (const n of ['head', 'jaw', 'eyeL', 'eyeR']) { qmul(Q, QA, P.W[id[n]]); qcopy(P.W[id[n]], Q); P.fk(id[n]); } }
-    if (len(this.go) < 5e-4) return; const L = S.rig.leg; for (let i = 0; i < 2; i++) if (stands[i]) { vcopy(FOOT[i], P.P[L[i].end]); qcopy(FQ[i], P.W[L[i].end]); S.kneeOf(KN[i], A, 2 + i); } if (!stands[0] && !stands[1] && this.go[1] < 0) this.go[1] = 0; for (const p of P.P) vadd(p, p, this.go); for (let i = 0; i < 2; i++) if (stands[i]) S.hang(i, FOOT[i], FQ[i], KN[i]);
+    if (len(this.go) < 5e-4) return; const L = S.rig.leg; for (let i = 0; i < 2; i++) LIES[i] = !stands[i] && this.go[1] > 0.003 && P.P[L[i].end][1] < 0.16 * S.rig.k; /* lifted off the other man, his feet still lie on the canvas */ for (let i = 0; i < 2; i++) if (stands[i] || LIES[i]) { vcopy(FOOT[i], P.P[L[i].end]); qcopy(FQ[i], P.W[L[i].end]); S.kneeOf(KN[i], A, 2 + i); } if (!stands[0] && !stands[1] && this.go[1] < 0) this.go[1] = 0; for (const p of P.P) vadd(p, p, this.go); for (let i = 0; i < 2; i++) if (LIES[i]) { FOOT[i][0] += this.go[0]; FOOT[i][2] += this.go[2]; } for (let i = 0; i < 2; i++) if (stands[i] || LIES[i]) S.hang(i, FOOT[i], FQ[i], KN[i]);
   }
 }
-const FOOT = [v3(), v3()], KN = [v3(), v3()], FQ = [q4(), q4()];
+const LIES = [false, false], FOOT = [v3(), v3()], KN = [v3(), v3()], FQ = [q4(), q4()];
 /** Parts of one man that lie against each other anyway. */
 const joined = (limb: number, part: number, c: string): boolean => (limb < 2 ? part === 0 : c === 'pelvis' || c === 'belly' && part === 0 || part === 0);
 /** Too far from each other whatever the nearest points are: middles further apart than both can reach. */
@@ -137,8 +137,8 @@ export class Flesh {
     if (N.length || low.length || K) for (let it = 0; it < ROUNDS; it++) { let any = K && meet ? this.limbs(K, lands, stands, corner) : false; for (const a of low) any = a.rise() || any; for (const n of N) { const d = this.depth(n); if (d <= 0) continue; any = true; if (n.wa > 0) { n.a!.push(n.p!, AT, NN, d * n.wa); n.a!.lay(); } if (n.b && n.wb > 0) { for (let k = 0; k < 3; k++) NN[k] *= -1; n.b.push(n.q!, BT, NN, d * n.wb); n.b.lay(); } } if (!any) break; }
     for (const a of low) { for (let it = 0; it < 4 && a.rise(); it++); if (a.dry()) for (const p of a.parts) { this.sides.delete(p.cap); for (const t of this.sides.values()) t.delete(p.cap); } } // held between the other man and the canvas a limb is squeezed against him: flesh gives, the canvas does not
     for (const m of L) for (const x of m) x.settle();
-    if (K && meet) { for (let m = 0; m < 2; m++) for (const a of L[m]) a.carry(K.men[m]); for (let it = 0; it < +((globalThis as any).process?.env?.MORE ?? 4); it++) { let any = this.limbs(K, lands, stands, corner); for (const a of low) any = a.rise() || any; if (!any) break; } for (const m of L) for (const x of m) x.hold(0.16); }
-    for (const m of L) for (const x of m) x.finish(); for (const s of this.S) s.caps.update(); if (K && meet) { for (let m = 0; m < 2; m++) K.men[m].begin(); (globalThis as any).DBG?.(this, 'eased'); } if (K && meet) { this.left(K, lands, corner); this.grasp(K); } else for (const s of this.still) s.fill(0);
+    if (K && meet) { for (let m = 0; m < 2; m++) for (const a of L[m]) a.carry(K.men[m]); for (let it = 0; it < 4; it++) { let any = this.limbs(K, lands, stands, corner); for (const a of low) any = a.rise() || any; if (!any) break; } for (const m of L) for (const x of m) x.hold(0.16); }
+    for (const m of L) for (const x of m) x.finish(); for (const s of this.S) s.caps.update(); if (K && meet) { for (let m = 0; m < 2; m++) K.men[m].begin(); this.left(K, lands, corner); this.grasp(K); } else for (const s of this.still) s.fill(0);
     // two men who stand on each other's feet shuffle off them
     for (const m of this.shove) for (const v of m) v.fill(0); if (meet) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (stands[0][i] || stands[1][j]) for (const [p, q] of [['foot', 'foot'], ['shin', 'foot'], ['foot', 'shin'], ['shin', 'shin']]) {
       const a = this.S[0].caps.by[p + SIDE[i]], b = this.S[1].caps.by[q + SIDE[j]]; segSeg(HIT, a.a, a.b, b.a, b.b); const d = a.r + b.r - GIVE - HIT.d, h = Math.hypot(HIT.n[0], HIT.n[2]); if (d <= 0 || h < 0.05) continue; const k = Math.min(0.007, d * 0.3) / h; if (stands[0][i]) { this.shove[0][i][0] += HIT.n[0] * k; this.shove[0][i][2] += HIT.n[2] * k; } if (stands[1][j]) { this.shove[1][j][0] -= HIT.n[0] * k; this.shove[1][j][2] -= HIT.n[2] * k; }

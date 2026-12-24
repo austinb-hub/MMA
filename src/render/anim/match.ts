@@ -1,4 +1,5 @@
 /** Both fighters for one frame: interpolates the two sim states and runs whichever layer owns each body. No DOM, no WebGL. */
+import { Dents } from './dent';
 import type { MatchState } from '../../shared/state';
 import { DT } from '../../shared/constants';
 import { cloneState } from '../../shared/stateCodec';
@@ -61,6 +62,7 @@ export class MatchAnim {
   }
   /** Solve a few pair poses ahead of time. */
   warm(n: number): void { for (let i = 0; i < n; i++) this.pair.prepare(); }
+  /** Where the skin of the two gives way to each other, for the picture (dent.ts). Null for bodies that have not been measured. */ dent(): Dents | null { if (this.dents === undefined) this.dents = this.f.every((f) => f.pose.rig.skin) ? new Dents(this.f[0], this.f[1]) : null; this.dents?.update(); return this.dents; } private dents: Dents | null | undefined;
   pose(i: number): Pose { return this.f[i].pose; }
   /**
    * One picture. The bodies are solved once for every tick of the simulation, from the states both screens share, and only the finished

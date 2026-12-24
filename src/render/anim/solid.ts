@@ -15,7 +15,7 @@ export interface Part {
   /** ball round it, in the bone's frame */ mid: Vec; r: number;
 }
 export interface Solid { parts: Part[]; /** for each of the skin's points: the part it belongs to */ of: Uint8Array }
-/** What the maker needs to know about a skin. */ export interface SkinIn { pos: ArrayLike<number>; tri: ArrayLike<number>; /** four bones and weights (0..255) a point */ bi: ArrayLike<number>; bw: ArrayLike<number> }
+/** What the maker needs to know about a skin. */ export interface SkinIn { pos: ArrayLike<number>; tri: ArrayLike<number>; /** four bones and weights (0..255) a point */ bi: ArrayLike<number>; bw: ArrayLike<number>; /** how far what he wears stands off his skin there, metres */ thick?: Float32Array }
 
 /** name: bones whose skin it is, bone it rides on, limb, below the hinge, distance between its points, cell of its block, how much thicker than skin it is dressed. */
 const KINDS: [name: string, homes: RegExp, bone: string, limb: number, low: number, gap: number, cell: number, dress: number][] = [
