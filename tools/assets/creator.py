@@ -175,7 +175,7 @@ def styles():
     S.coverage = K.coverage = coverage
     S.BROWS.update(natural=(.002, .0042), thin=(.0028, .0031), thick=(.0004, .0060), arched=(.0050, .0043), straight=(-.0012, .0046))
     return K, S
-CLIP = dict(short=.62, buzz=.85, receding=.60, curly=.62, afro=.90, tied=.90, flattop=.50, fade=.22, undercut=.30, topknot=.35, horseshoe=.75)  # how dense the clipped sides are
+CLIP = dict(short=.30, buzz=.42, receding=.30, curly=.32, afro=.70, tied=.90, flattop=.25, fade=.14, horseshoe=.40)  # how dense the clipped sides are
 def temples(S, P, J):
     """Where to look up whether hair grows at P: at the temples a little further back, which brings the line forward there. Left alone it turned back so early that a short cut looked like a cap from the side."""
     y, z = P[:, 1] - J['eyeL'][1], P[:, 2] - J['eyeL'][2]; o = P.copy(); o[:, 2] -= .022 * S.sm(.004, .030, y) * S.sm(.092, .060, y) * S.sm(-.100, -.066, z) * S.sm(.025, .045, np.abs(P[:, 0])); return o
