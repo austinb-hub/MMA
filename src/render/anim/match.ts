@@ -5,8 +5,9 @@ import { cloneState } from '../../shared/stateCodec';
 import { likeOf } from '../../data/roster';
 import { STRIKES } from '../../sim/combat/strikes';
 import { strikePoint } from '../../sim/combat/body';
-import { ActionKind, Guard, Limb, MatchPhase, Mode, Zone } from '../../shared/ids';
-import { BREAK, DECISION, INTRO, STOPPED_TICKS } from '../../sim/match/timing';
+import { ActionKind, Guard, Limb, MatchPhase, Mode, RefSignal, Zone } from '../../shared/ids';
+import { BREAK, DECISION, INTRO, READY, RULES, STOPPED_TICKS } from '../../sim/match/timing';
+import { CORNER_Z } from '../../sim/match/staging';
 import { type Vec, smooth, v3, vset } from '../core/q';
 import type { Rig } from '../body/rig';
 import type { ClipLibrary } from './clips';
@@ -15,7 +16,7 @@ import { type CapsuleSet, Pose } from './solver';
 import { Face } from './face';
 import type { Blow } from './live';
 import { GrappleLayer } from './grapple/layer';
-import { HEARING, INTROS, LOSSES, READY, WAITING, WINS, newAct, play } from './stage';
+import { HEARING, INTROS, LISTENING, LOOSEN, LOSSES, WAITING, WINS, newAct, play, tended } from './stage';
 import { Flesh } from './flesh';
 import { Contacts, type SkinContact } from './grapple/contact';
 
@@ -28,6 +29,7 @@ export function fillView(o: FView, p: MatchState, c: MatchState, i: number, al: 
   o.tx = same ? L(a.action.tx, b.action.tx) : b.action.tx; o.ty = same ? L(a.action.ty, b.action.ty) : b.action.ty; o.tz = same ? L(a.action.tz, b.action.tz) : b.action.tz;
   o.breath = a.breath + (b.breath - a.breath - Math.round(b.breath - a.breath)) * k; o.tick = c.tick - (1 - k) * Math.max(1, c.tick - p.tick); return o;
 }
+/** Yes: the head goes down and comes up, `n` times, from tick 0 on. */ const nodAt = (t: number, n: number): number => { if (t <= 0 || t >= n * 22) return 0; const u = (t % 22) / 22; return (0.24 - 0.07 * Math.floor(t / 22)) * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 2; };
 /** Ticks men tied up need to stand where their hold wants them, from nothing. */ const SETTLE = 40;
 export class MatchAnim {
   readonly f: [FighterAnim, FighterAnim]; readonly v: [FView, FView] = [newView(), newView()];
@@ -45,11 +47,12 @@ export class MatchAnim {
   private stage(s: MatchState): void {
     const t = s.phaseT, A = s.fighters[0], B = s.fighters[1]; this.liftBy = -1;
     for (let i = 0; i < 2; i++) {
-      const m = this.f[i].mood, f = s.fighters[i], up = f.mode === Mode.Standing || f.mode === Mode.Walkout, who = likeOf(f.def, 'stage'), do_ = (q: [number, unknown][], from: number): void => { m.act = play(q as Parameters<typeof play>[0], (t - from) / 60, this.acts[i]); }; m.ease = 0; m.act = null; m.sit = 0; m.touch = 0; m.lifted = -1; m.stare = 0;
+      const m = this.f[i].mood, f = s.fighters[i], up = f.mode === Mode.Standing || f.mode === Mode.Walkout, who = likeOf(f.def, 'stage'), do_ = (q: [number, unknown][], from: number): void => { m.act = play(q as Parameters<typeof play>[0], (t - from) / 60, this.acts[i]); }; m.ease = 0; m.act = null; m.sit = 0; m.touch = 0; m.lifted = -1; m.stare = 0; m.set = m.tended = m.nod = m.glance = 0;
       if (s.phase === MatchPhase.Intro) {
-        m.touch = smooth(INTRO.touch - 6, INTRO.touch + 14, t) * (1 - smooth(INTRO.touch + 26, INTRO.touch + 46, t)); m.stare = smooth(INTRO.centre + 60, INTRO.centre + 110, t);
-        if (t < INTRO.centre) do_(i === 0 ? (t < INTRO.red ? INTROS[who] : WAITING) : t < INTRO.red ? WAITING : INTROS[who], (i === 0) === t < INTRO.red ? (i === 0 ? INTRO.blue + 20 : INTRO.red + 20) : i === 0 ? INTRO.red : 0); else if (t > INTRO.touch + 50) do_(READY, INTRO.touch + 50);
-      } else if (s.phase === MatchPhase.RoundBreak) { m.ease = 1; const still = Math.hypot(f.vx, f.vz) < 0.03; m.sit = still && t > 200 && t < BREAK.walkOut - 60 ? 1 : 0; if (t > BREAK.walkOut + 60) do_(READY, BREAK.walkOut + 60); }
+        { const g = s.rules.gloves, met = Math.min(g[0], g[1]); m.touch = smooth(0, 17, g[i]) * (1 - smooth(38, 60, met)) * (1 - smooth(INTRO.marks - 16, INTRO.marks + 6, t)); } // held out until the other one has met it, or until it is clear that he will not m.stare = smooth(INTRO.go + 30, INTRO.go + 90, t);
+        if (t < INTRO.go) { do_(i === 0 ? (t < INTRO.red ? INTROS[who] : WAITING) : t < INTRO.red ? WAITING : INTROS[who], (i === 0) === t < INTRO.red ? (i === 0 ? INTRO.blue + 20 : INTRO.red + 20) : i === 0 ? INTRO.red : 0); { const a = this.acts[i], q = 1 - smooth(INTRO.go - 40, INTRO.go, t); a.w[0] *= q; a.w[1] *= q; a.pitch *= q; a.nod *= q; a.turn *= q; a.dip *= q; a.bounce *= q; } /* whatever he was doing, he is done with it when it is time to go */ m.set = 0.42 * smooth(10, 60, t) * (1 - smooth(INTRO.go - 30, INTRO.go, t)) * (1 - Math.max(this.acts[i].w[0], this.acts[i].w[1])); } else { m.set = t >= INTRO.marks && Math.abs(f.z) > 2 ? 1 /* skipped: he comes out of his corner ready */ : smooth(INTRO.marks - 22, INTRO.marks + 24, t); if (t > INTRO.rules - 20 && t < INTRO.marks) { do_(LISTENING[(who + 2 * i) % 4], INTRO.rules - 20); const a = this.acts[i], q = 1 - smooth(INTRO.touch - 30, INTRO.touch, t); a.w[0] *= q; a.w[1] *= q; a.pitch *= q; a.nod *= q; a.turn *= q; const w = smooth(INTRO.rules - 6, INTRO.rules + 30, t) * (1 - smooth(RULES[3] + INTRO.rules, RULES[3] + INTRO.rules + 30, t)), to = Math.atan2(s.ref.x - f.x, s.ref.z - f.z) - f.yaw, side = Math.max(-0.9, Math.min(0.9, to - 2 * Math.PI * Math.round(to / (2 * Math.PI)))); m.glance = side * w * (i === 0 ? 0.35 + 0.65 * smooth(8, 26, t - INTRO.rules - RULES[1]) * (1 - smooth(60, 80, t - INTRO.rules - RULES[1])) : 0.35 + 0.65 * smooth(8, 26, t - INTRO.rules - RULES[2]) * (1 - smooth(55, 75, t - INTRO.rules - RULES[2]))); m.nod = nodAt(t - INTRO.rules - RULES[1 + i] - 38, 2); } } // his hands go up as he steps away from the gloves
+        if (t >= INTRO.marks) m.nod = nodAt(s.ref.t - READY.ask[i] - 16, 1);
+      } else if (s.phase === MatchPhase.RoundBreak) { m.ease = 1; const still = Math.hypot(f.vx, f.vz) < 0.03 && Math.abs(Math.abs(f.z) - CORNER_Z) < 0.1; m.sit = still && t > 200 && t < BREAK.up ? 1 : 0; m.rest = (t - 260) / 60; m.tended = tended(t); if (t > BREAK.up + 40) { do_(LOOSEN, BREAK.up + 40); m.set = Math.max(0.55 * smooth(BREAK.up + 60, BREAK.up + 150, t) * (1 - 0.8 * Math.max(this.acts[i].w[0], this.acts[i].w[1])), smooth(BREAK.walkOut - 40, BREAK.cut + 6, t)); m.stare = smooth(BREAK.up + 60, BREAK.up + 160, t); } if (s.ref.signal === RefSignal.Ready) m.nod = nodAt(s.ref.t - READY.ask[i] - 16, 1); }
       else if (s.phase === MatchPhase.Stopped && up) { m.ease = 1; do_(s.winner === i ? WINS[who] : LOSSES[who], 0); }
       else if (s.phase >= MatchPhase.Decision && up) { m.ease = 1; const after = t - DECISION.reveal; if (s.phase === MatchPhase.Decision && after < 0) do_(HEARING, 0); else if (s.winner === i) { if (s.phase === MatchPhase.Decision && after < 150) { const rx = s.ref.x - f.x, rz = s.ref.z - f.z, left = rx * Math.cos(f.yaw) - rz * Math.sin(f.yaw) > 0; m.lifted = left ? 0 : 1; this.liftBy = i as 0 | 1; } else do_(WINS[who], DECISION.reveal + 110); } else if (s.winner >= 0) do_(LOSSES[who], DECISION.reveal); }
     }
@@ -110,7 +113,7 @@ export class MatchAnim {
   private step(p: MatchState, c: MatchState, alpha: number): void {
     const dt = DT; for (let i = 0; i < 2; i++) this.was[i].copy(this.f[i].solver.pose);
     for (let i = 0; i < 2; i++) { fillView(this.v[i], p, c, i, alpha); this.standClear(c, i, dt); }
-    const cut = [0, 1].map((i) => !this.started || Math.hypot(this.v[i].x - this.lx[i], this.v[i].z - this.lz[i]) > 0.5);
+    const skipped = c.phase === p.phase && c.phaseT - p.phaseT > c.tick - p.tick + 1; /* both agreed to go on: the picture cuts, also when a man happens to stand near where he is wanted next */ const cut = [0, 1].map((i) => !this.started || skipped || Math.hypot(this.v[i].x - this.lx[i], this.v[i].z - this.lz[i]) > 0.5);
     for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.v[i]; if (!this.started) vset(this.head[i], w.x, 1.6 * f.rig.k, w.z); else f.headCentre(this.head[i], f.solver.pose); }
     for (let i = 0; i < 2; i++) { const o = c.fighters[1 - i]; this.f[i].threat = o.action.kind === ActionKind.Strike || o.action.kind === ActionKind.Shoot || o.action.kind === ActionKind.TieUp; { const a = c.fighters[i].action, d = STRIKES[a.strike]; if (a.kind === ActionKind.Strike && d) strikePoint(c, 1 - i, d.zone, this.f[i].foeAt, d.zone === Zone.Legs ? d.height : 0); } this.f[i].foeGuard = o.action.kind === ActionKind.Parry ? Guard.High : o.guard; this.f[i].shaken = (o.react.t < 32 || o.body.stunTicks > 0 || o.action.kind === ActionKind.Stunned || o.action.kind === ActionKind.Stumble) && o.headMove === 0; this.f[i].foeHurt = o.body.stunTicks > 0 ? 1 : Math.max(0, 0.6 * (o.body.head - c.fighters[i].body.head)); }
     this.stage(c); for (let i = 0; i < 2; i++) if (cut[i]) this.f[i].solver.forget(); else this.f[i].solver.begin(dt);

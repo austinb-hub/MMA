@@ -30,7 +30,7 @@ export function outline(s: Subject, p: Pose, x: number, z: number): void {
 interface Shot { /** A change of name is a cut. */ id: string; /** The man it is about, if one. */ who?: number; x: number; y: number; z: number; /** Look direction. */ yaw: number; /** Height of the lens. */ high: number; d: number; fov: number; soft: number; open?: boolean; /** House lights as this camera is exposed for them. */ bright?: number; dim?: number; /** How far a hand-held camera wanders, metres. */ hand?: number }
 const smooth = (a: number, b: number, t: number): number => { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); }, mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 /** Seconds into the break at which each picture of the running order begins. From above while they walk to their corners, in once they sit. `own`: the corner of whoever sits at this screen. */
-const BREAK_ORDER: [number, 'own' | 'own2' | 'other' | 'house' | 'board' | 'crowd'][] = [[1.5, 'house'], [5.4, 'own'], [14, 'board'], [17.5, 'own2'], [27, 'other'], [33, 'crowd'], [36.5, 'own'], [46, 'house'], [49.5, 'own2']];
+const BREAK_ORDER: [number, 'own' | 'own2' | 'other' | 'house' | 'board' | 'crowd' | 'upOther' | 'upOwn' | 'ref'][] = [[1.5, 'house'], [5.4, 'own'], [11.4, 'other'], [16, 'own2'], [21.6, 'crowd'], [24, 'upOther'], [25.6, 'upOwn'], [27.15, 'ref']]; // nobody is seen standing up from a stool or carrying it away: the house is on
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
 
@@ -39,7 +39,7 @@ export class Operator {
   /** Look direction in the shared yaw convention, for the input layer. */ yaw = Math.PI / 2;
   /** True for the one frame after a cut: whatever eases with the picture should jump with it. */ cutNow = true;
   /** The camera stands in the hall and shows all of it. */ open = false; /** Below 1 the picture fades to black. */ dim = 1; /** Exposure of the hall in this shot. */ bright = 1; /** How far out of focus the hall is, share of the picture height. */ soft = 0.0085;
-  /** The one man this shot is about, or -1. */ who = -1;
+  /** The one man this shot is about, or -1. */ who = -1; /** It is about the referee. */ get onRef(): boolean { return this.shotId.startsWith('break') && this.who < 0 && !this.open; }
   private vYaw = 0; private readonly at = new THREE.Vector3(0, 1, 0); private readonly vAt = new THREE.Vector3(); private readonly want = new THREE.Vector3(); private readonly was = new THREE.Vector3(); private readonly flow = new THREE.Vector3();
   private d = 6; private vd = 0; private pitch = 0.13; private shot = Math.PI / 2; private t = 0; private kick = 0; private first = true; private replayYaw = 0; private modeT = 0; private lastBeat = '';
   private readonly R = new THREE.Vector3(); private readonly U = new THREE.Vector3(); private readonly F = new THREE.Vector3(); private readonly M = new THREE.Matrix4();
@@ -78,13 +78,15 @@ export class Operator {
     if (st.phase === MatchPhase.Intro) {
       const beat = introBeat(st.phaseT); if (beat !== 'blue' && beat !== 'red') return null; const i = beat === 'blue' ? 0 : 1, q = t - (i ? INTRO.red : INTRO.blue) / 60, side = i ? -1 : 1, k = S[i].top / 2;
       // from the roof down to the cage, then the man; between the two men, the people who came to see them
-      if (!i && q < 1.7) { const u = smooth(-0.6, 2.4, q); return { id: 'crane', x: 0, y: 0.4, z: 0, yaw: 1.38 + 0.24 * u, high: mix(11.2, 8.2, u), d: mix(21.5, 16.5, u), fov: 40, soft: 0.0012, open: true, dim: smooth(0, 0.7, q) }; }
-      if (i && q < 1.1) return this.people(q, 0); const u = smooth(i ? 1.1 : 1.7, 5, q); return man(i, `hero${i}`, (0.62 - 0.8 * u) * side, mix(3.9, 3.1, u), mix(1.36, 1.46, u) * k, 1.12 * k, 27);
+      const end = (i ? INTRO.centre - INTRO.red : INTRO.red) / 60; if (!i && q < 1.6) { const u = smooth(-0.6, 2.3, q); return { id: 'crane', x: 0, y: 0.4, z: 0, yaw: 1.38 + 0.24 * u, high: mix(11.2, 8.2, u), d: mix(21.5, 16.5, u), fov: 40, soft: 0.0012, open: true, dim: smooth(0, 0.7, q) }; }
+      if (i && q < 1) return this.people(q, 0); const u = smooth(i ? 1 : 1.6, end, q); return man(i, `hero${i}`, (0.62 - 0.8 * u) * side, mix(3.9, 3.1, u), mix(1.36, 1.46, u) * k, 1.12 * k, 27);
     }
     if (st.phase === MatchPhase.RoundBreak && this.mode === 'corner') {
       let n = 0; while (n + 1 < BREAK_ORDER.length && t >= BREAK_ORDER[n + 1][0]) n++; const [from, what] = BREAK_ORDER[n], q = t - from, id = `break${n}`; if (what === 'crowd') return { ...this.people(q, 1), id };
       if (what === 'house') { const u = q / 3.9; return { id, x: 0, y: 0.6, z: 0, yaw: -1.1 + 0.05 * u, high: 9.5, d: 19, fov: 38, soft: 0.0014, open: true }; }
       if (what === 'board') { const a = (Math.PI / 4) * 0.98; return { id, x: Math.sin(a) * 19, y: mix(6.4, 9.1, smooth(0, 2.6, q)), z: Math.cos(a) * 19, yaw: a, high: 1.7, d: 18, fov: 32, soft: 0.0016, open: true, hand: 0.02 }; }
+      if (what === 'ref') { const r = st.ref, u = smooth(0, 1.6, q); return { id, x: r.x, y: 1.34, z: r.z, yaw: r.yaw + Math.PI + 0.10 - 0.16 * u, high: 1.34, d: mix(2.75, 2.45, u), fov: 30, soft: 0.008, hand: 0.014 }; } // "You ready? You ready?"
+      if (what === 'upOther' || what === 'upOwn') { const i = what === 'upOwn' ? local : 1 - local, w = i ? -1 : 1, u = smooth(0, 2.4, q), k = S[i].top / 2; return man(i, id, (0.44 - 0.3 * u) * w, mix(3.7, 3.3, u), 1.27 * k, 1.02 * k, 28); } // on their feet, getting loose, from below
       const i = what === 'other' ? 1 - local : local, s = S[i], out = Math.atan2(s.x, s.z), w = i ? 1 : -1, u = Math.min(1, q / 10); return what === 'own2' ? { id, who: i, x: s.x, y: 1.0, z: s.z, yaw: out - (0.30 - 0.12 * u) * w, high: 1.36, d: mix(2.2, 1.85, u), fov: 27, soft: 0.009, hand: 0.014 } : { id, who: i, x: s.x, y: 0.93, z: s.z, yaw: out - (0.02 + 0.12 * u) * w, high: 1.5, d: mix(3.3, 3.0, u), fov: 30, soft: 0.0075, hand: 0.014 };
     }
     if (this.mode === 'winner' && st.phase === MatchPhase.Decision) {
@@ -132,7 +134,7 @@ export class Operator {
     const level = (H: number, y: number): void => { pitch = Math.atan2(H - y, d); d = Math.hypot(d, H - y); ty = y; solve = false; };
     if (st.phase === MatchPhase.Intro) {
       const beat = introBeat(st.phaseT); if (beat !== this.lastBeat && beat === 'centre') this.first = true; this.lastBeat = beat;
-      if (beat === 'touch' && sep < 2.1) { fov = 28; d = 3.4; level(1.62, top * 0.72); } // tight on the gloves, wide again as they walk back to their marks
+      if ((beat === 'touch' || beat === 'centre') && sep < 2.3) { fov = 28; const talk = smooth(INTRO.rules / 60 - 0.4, INTRO.rules / 60 + 1.4, clock); d = mix(3.4, 2.75, talk); level(1.62, top * mix(0.72, 0.8, talk)); } // tight on the gloves, wide again as they walk back to their marks
     } else if (this.mode === 'overhead') { pitch = Math.PI / 2; min = 6; fov = 36; }
     else if (this.mode === 'replay') {
       // Two angles nobody had live: low from behind one shoulder, then close from the other side. Taken from the men, not from this player's camera, so both players see the same.

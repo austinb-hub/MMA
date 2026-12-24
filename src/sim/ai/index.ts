@@ -8,6 +8,7 @@ import type { MatchState } from '../../shared/state';
 import { ActionKind, MatchPhase, Mode, Region } from '../../shared/ids';
 import { hypot2 } from '../../shared/math';
 import { ROSTER } from '../../data/roster';
+import { INTRO } from '../match/timing';
 import { Dice, Senses, type Sight } from './senses';
 import { Standing } from './standing';
 import { Ground } from './ground';
@@ -82,6 +83,8 @@ export function createCpu(who: 0 | 1, level: Level, seed: number, learned?: Lear
         mode = -1;
         // Its corner will not send it out to be hurt.
         if (s.phase === MatchPhase.RoundBreak && me.body.trauma > 0.97 && me.body.knockdowns >= 5 && level < 3) return out(Btn.Disengage);
+        // Gloves: most hold theirs out, some wait for yours, and now and then there is one who does not want to be friends.
+        if (s.phase === MatchPhase.Intro && s.phaseT >= INTRO.touch) { const mood = (Math.imul(seed ^ 0x51f15e, 0x9e3779b1) >>> 0) % 100, yours = s.rules.gloves[1 - who]; return out(!s.rules.gloves[who] && mood < 80 && (mood < 45 ? s.phaseT >= INTRO.touch + 25 + mood : yours > 14 + (mood & 7)) && s.phaseT % 2 === 0 ? Btn.LeadPunch : 0); }
         // Always happy to get on with it.
         return out(s.phaseT > 100 && s.phaseT % 30 === 0 ? Btn.LeadPunch : 0);
       }

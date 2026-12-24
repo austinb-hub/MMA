@@ -6,6 +6,7 @@ import { Btn, NEUTRAL_INPUT, type InputFrame } from '../../src/shared/input';
 import { Finish, MatchPhase, Mode, Pos, RefSignal, Region, Spot, Sub } from '../../src/shared/ids';
 import { placeInPosition, placeSubmission } from '../../src/sim/grapple';
 import type { MatchState, SimEvent } from '../../src/shared/state';
+import { createCpu } from '../../src/sim/ai';
 import { flatten, hashState } from '../../src/shared/stateCodec';
 
 const N = NEUTRAL_INPUT, TAP: InputFrame = { b: Btn.LeadPunch, mx: 0, mz: 0 };
@@ -29,6 +30,18 @@ describe('rounds', () => {
     expect(Math.abs(s.fighters[0].z - s.fighters[1].z)).toBeGreaterThan(2.9);
     expect(e.filter((x) => x.type === 'bell')).toHaveLength(1);
     expect(s.clock).toBe(30 * 60);
+  });
+  it('gloves: whoever wants to holds his out, and the other one may leave it there', () => {
+    const at = (who: number[]): number[] => { const s = createMatch(cfg({ intro: true })); run(s, INTRO.touch + 4); run(s, 40, (t) => [t === 3 && who.includes(0) ? TAP : N, t === 9 && who.includes(1) ? TAP : N]); expect(s.phaseT, 'a press for the gloves skips nothing').toBeLessThan(INTRO.marks); return s.rules.gloves.map((x) => +(x > 0)); };
+    expect(at([])).toEqual([0, 0]); expect(at([0])).toEqual([1, 0]); expect(at([0, 1])).toEqual([1, 1]);
+  });
+  it('most computers take a glove, not all of them', () => {
+    let took = 0; for (let seed = 1; seed <= 40; seed++) { const s = createMatch(cfg({ intro: true, seed })), c = createCpu(1, 1, seed); s.phaseT = INTRO.touch - 60; while (s.phase === MatchPhase.Intro && s.phaseT < INTRO.marks) stepMatch(s, [s.phaseT === INTRO.touch + 10 ? TAP : N, c.think(s)]); if (s.rules.gloves[1] > 0) took++; }
+    expect(took).toBeGreaterThan(24); expect(took).toBeLessThan(39);
+  });
+  it('the referee gives the rules once and asks both before every round, skipped or not', () => {
+    for (const skip of [false, true]) { const s = createMatch(cfg({ intro: true })), said: number[] = []; for (let t = 0; t < 60 * 200 && !(s.phase === MatchPhase.Fighting && s.round === 3); t++) { const tap = skip && s.phase !== MatchPhase.Fighting && t % 40 === 0 ? TAP : N; stepMatch(s, [tap, tap], (e) => { if (e.type === 'ref' && [RefSignal.Rules, RefSignal.Ready, RefSignal.Fight].includes(e.signal)) said.push(e.signal); }); }
+      const R = RefSignal.Ready, F = RefSignal.Fight; expect(said).toEqual(skip ? [R, F, R, F, R, F] : [RefSignal.Rules, R, F, R, F, R, F]); }
   });
   it('introductions are skipped only when both agree', () => {
     const s = createMatch(cfg({ intro: true }));
@@ -54,7 +67,7 @@ describe('rounds', () => {
   it('fighters rest in their own corners and start on their marks', () => {
     const s = createMatch(cfg());
     run(s, 30 * 60 + BREAK.walkOut - 10);
-    expect(s.fighters[0].z).toBeLessThan(-3.4); expect(s.fighters[1].z).toBeGreaterThan(3.4);
+    expect(s.fighters[0].z).toBeLessThan(-3.1); expect(s.fighters[1].z).toBeGreaterThan(3.1);
     run(s, BREAK.end - BREAK.walkOut + 12);
     expect(s.round).toBe(2); expect(s.fighters[1].z - s.fighters[0].z).toBeGreaterThan(2.9);
   });

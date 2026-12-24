@@ -4,6 +4,7 @@
  * he goes down with it, hands on his thighs. On top of that one gesture for every signal the simulation has him give.
  */
 import { Mode, RefSignal } from '../../shared/ids';
+import { READY, RULES } from '../../sim/match/timing';
 import type { MatchState } from '../../shared/state';
 import { type Quat, type Vec, clampN, mix, norm, q4, qaxis, qeuler, qrot, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
@@ -51,8 +52,8 @@ export class RefAnim {
     vset(g.pelvis, x + this.over[0].to(px - x, dt) - sn * seat, stand * (0.972 - 0.225 * cr) + K * w * (0.012 * air - 0.016 * hit) - 0.008 * K * Math.abs(shift - 0.5) * (1 - w), z + this.over[1].to(pz - z, dt) - cs * seat);
     const roll = 0.05 * (shift - 0.5) * (1 - w) + 0.03 * this.feet.side * w, sway = 0.09 * this.feet.side * w; qeuler(g.pelvisQ, hipYaw + sway, 0.03 + 0.42 * cr + 0.015 * ahead, -roll); qeuler(g.chestQ, mix(hipYaw, yaw, 0.55) - 0.9 * sway, 0.05 + 0.72 * cr + 0.035 * ahead + 0.008 * breath, roll * 0.6); d[HUNCH] = 0.06 + 0.1 * cr; for (let i = 0; i < 2; i++) { d[CLAV + i * 2] = 0.04 + 0.1 * cr; d[CLAV + i * 2 + 1] = -0.02 + 0.015 * breath; }
     // eyes on the fight, whatever the hips do
-    vlerp(A, heads[0], heads[1], 0.5); vsub(B, A, g.pelvis); B[1] = A[1] - (g.pelvis[1] + (0.66 - 0.2 * cr) * K); const l = Math.hypot(B[0], B[2]), to = clampN(wrap(Math.atan2(B[0], B[2]) - yaw), -1, 1), nod = clampN(-Math.atan2(B[1], Math.max(0.5, l)), -0.25, 0.75); if (cut) { this.look[0].set(to); this.look[1].set(nod); }
-    qeuler(g.headQ, yaw + this.look[0].to(to, dt), this.look[1].to(nod, dt), 0); const talks = sig === RefSignal.Fight || sig === RefSignal.Work || sig === RefSignal.FightBack || sig === RefSignal.Stop || sig === RefSignal.Separate; d[JAW] = talks && t < 1.4 ? 0.12 + 0.3 * Math.abs(Math.sin(time * 9)) : 0;
+    const T60 = t * 60, to2 = sig === RefSignal.Rules ? 0.5 - 0.5 * smooth(RULES[1] - 8, RULES[1] + 10, T60) + smooth(RULES[2] - 8, RULES[2] + 12, T60) - 0.5 * smooth(RULES[3] - 6, RULES[3] + 14, T60) : sig === RefSignal.Ready ? 0.5 - 0.5 * smooth(0, 8, T60) + smooth(READY.ask[1] - 8, READY.ask[1] + 6, T60) - 0.5 * smooth(READY.hand - 6, READY.hand + 10, T60) : 0.5; /* whom he is talking to: 0 blue, 1 red */ vlerp(A, heads[0], heads[1], to2); vsub(B, A, g.pelvis); B[1] = A[1] - (g.pelvis[1] + (0.66 - 0.2 * cr) * K); const l = Math.hypot(B[0], B[2]), to = clampN(wrap(Math.atan2(B[0], B[2]) - yaw), -1, 1), nod = clampN(-Math.atan2(B[1], Math.max(0.5, l)), -0.25, 0.75); if (cut) { this.look[0].set(to); this.look[1].set(nod); }
+    qeuler(g.headQ, yaw + this.look[0].to(to, dt), this.look[1].to(nod, dt), 0); const talks = sig === RefSignal.Fight || sig === RefSignal.Work || sig === RefSignal.FightBack || sig === RefSignal.Stop || sig === RefSignal.Separate || sig === RefSignal.Ready && t * 60 < READY.hand || sig === RefSignal.Rules; d[JAW] = talks && (t < 1.4 || sig === RefSignal.Rules && t < 4.6 && Math.sin(t * 2.9) > -0.75) ? 0.12 + 0.3 * Math.abs(Math.sin(time * 9)) : 0;
     for (let i = 0; i < 2; i++) { const f = F[i], o = i ? -1 : 1, y = f.yaw + o * (0.06 + 0.12 * cr); vcopy(g.pos[FL + i], f.ankle); g.q[FL + i].set(f.q); d[lo(FL + i) + L_QW] = 1; vset(g.pole[FL + i], Math.sin(y), 0, Math.cos(y)); s.plant[i] = f.down; }
     this.reachDown(); s.trunk(g);
     // ---------------------------------------------------------------- arms: offsets from each shoulder in his own frame, arm lengths
@@ -61,7 +62,13 @@ export class RefAnim {
       vset(W[i], o * 0.1, -0.945 + 0.22 * Math.abs(swing), 0.1 + 0.62 * swing); vset(A, -o * 0.08, -0.6, 0.5 + 0.15 * swing); vlerp(W[i], W[i], A, sat(rd) * (1 - 0.35 * going)); }
     let flat = 0, palmUp = 0; const put = (i: number, X: number, Y: number, Z: number, m: number): void => { vlerp(W[i], W[i], vset(A, X, Y, Z), m); }, both = (X: number, Y: number, Z: number, m: number): void => { put(0, X, Y, Z, m); put(1, -X, Y, Z, m); }; let talk = 0;
     switch (sig) {
-      case RefSignal.Fight: { const m = on(0.75), cutDown = smooth(0.4, 0.58, t); put(1, 0.08, 0.1 - 0.75 * cutDown, 0.93 - 0.2 * cutDown, m); flat = m; talk = m; break; } // hand between them, and away
+      case RefSignal.Fight: { const m = on(0.75), cutDown = smooth(0.06, 0.24, t); put(1, 0.08, 0.1 - 0.75 * cutDown, 0.93 - 0.2 * cutDown, m); flat = m; talk = m; break; } // hand between them, and away
+      case RefSignal.Rules: { // open hands to both; his own guard; a flat hand that comes down; two fists that meet
+        const at = RULES.map((x) => x / 60), w = (i: number, end: number): number => smooth(at[i] - 0.12, at[i] + 0.22, t) * (1 - smooth(end - 0.12, end + 0.2, t)), a = w(0, at[1]), b = w(1, at[2]), c = w(2, at[3]), e = w(3, at[3] + 1.35), q = Math.sin(t * 7.5);
+        both(0.46 + 0.05 * q, -0.3 + 0.08 * q, 0.5, a); both(0.02, 0.16 + 0.04 * q, 0.34, b); put(1, -0.2, 0.14 - 0.34 * Math.max(0, Math.sin((t - at[2]) * 9)), 0.68, c); put(0, 0.3, -0.52, 0.3, c * 0.8); const meet = 0.5 - 0.5 * Math.cos(Math.min(1, Math.max(0, (t - at[3] - 0.25) / 0.7)) * PI2 * 1.5); both(mix(0.3, -0.1, meet), -0.1, 0.56, e);
+        palmUp = Math.max(0.9 * a, 0.3 * c); talk = Math.max(a, b, c, e); break; }
+      case RefSignal.Ready: { // to the one, to the other, then a hand between them until the bell
+        const q = READY.ask[1] / 60, one = smooth(0, 0.2, t) * (1 - smooth(q - 0.12, q + 0.14, t)), two = smooth(q - 0.06, q + 0.16, t) * (1 - smooth(q + 0.5, q + 0.78, t)), go = smooth(READY.hand / 60 - 0.2, READY.hand / 60 + 0.12, t) * (1 - smooth(4.6, 5, t)), beat = 0.05 * Math.sin(t * 17); put(1, -0.66, -0.02 + beat, 0.6, one); put(0, 0.66, -0.02 + beat, 0.6, two); put(1, 0.08, 0.1, 0.9, go); flat = Math.max(0.35 * one, 0.35 * two, go); talk = Math.max(one, two, go); break; }
       case RefSignal.Stop: case RefSignal.Separate: { const m = on(1.5); both(0.2, -0.08, 0.84, m); flat = talk = m; break; }
       case RefSignal.StandUp: { const m = on(1.5), u = smooth(0.15, 0.75, t); both(0.1, -0.62 + 0.5 * u, 0.62, m); palmUp = talk = m; break; }
       case RefSignal.WaveOff: { const m = on(2.3), q = Math.sin(t * 8.5); put(0, 0.12 - 0.36 * q, 0.2, 0.74, m); put(1, -0.12 + 0.36 * q, 0.26, 0.66, m); flat = talk = m; break; } // both arms crossing in front of his face

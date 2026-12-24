@@ -181,6 +181,7 @@ export interface RulesState {
   hurtTicks: number[]; // this round: ticks spent badly stunned or down
   subThreat: number[]; // this round: accumulated danger from this fighter's submissions
   mark: number[];      // stats at the start of the round, MARKS per fighter
+  gloves: number[];    // introduction: ticks since this fighter held out his glove, 0 = he has not
   towel: number[];     // ticks the fighter has asked their corner to stop it, between rounds
   doctor: number;      // break: 0 not needed, 1 checked and cleared, 2 will stop it, +4 = fighter 1 is the patient
   told: number;        // ticks until the referee asks a man who is taking a beating to show him something again

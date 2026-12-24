@@ -6,7 +6,7 @@ import { secs } from '../shared/constants';
 import { Btn } from '../shared/input';
 import { ROSTER } from '../data/roster';
 import { POSITIONS, breakIn } from '../sim/grapple';
-import { BREAK, DECISION, INTRO, READY_BUTTONS, introBeat, roundWork, totals } from '../sim/match';
+import { BREAK, DECISION, GLOVE_BUTTONS, INTRO, READY, READY_BUTTONS, RULES, introBeat, roundWork, totals } from '../sim/match';
 import type { InputManager } from '../input';
 import type { HintLevel } from '../app/settings';
 import { h, live, styler, toggler } from './dom';
@@ -20,6 +20,8 @@ import { clockText, lengthText, reachText, weightText } from './text';
 import { JUDGE_NAMES } from './officials';
 
 export interface HudOptions { input: InputManager; /** What the corner has noticed about how the other man reads you. */ advice?: () => string | null; units: 'metric' | 'imperial'; /** Asked every time, so the pause menu takes effect at once. */ hints: () => HintLevel; moves: (s: MatchState, who: number) => AvailableMove[]; tags?: [string, string]; online: boolean; practice?: boolean; /** Asks the renderer for a picture of a fighter. */ photograph?: Photograph }
+/** What he tells them in the middle, line by line (`RULES`). */
+const THE_RULES = ['We went over the rules', 'Protect yourself at all times', 'Obey my commands', 'Touch gloves if you want'];
 const REF_SAYS: Partial<Record<RefSignal, string>> = {
   [RefSignal.Fight]: 'Fight', [RefSignal.Stop]: 'Stop', [RefSignal.StandUp]: 'Stand up', [RefSignal.Separate]: 'Break', [RefSignal.WaveOff]: 'It is over', [RefSignal.Work]: 'Work', [RefSignal.FightBack]: 'Show me something',
 };
@@ -62,8 +64,9 @@ export class Hud {
   update(s: MatchState, events: SimEvent[], dt: number): void {
     // Once the result is up it has the bottom of the picture to itself.
     const live_ = s.phase === MatchPhase.Fighting || (s.phase === MatchPhase.Stopped && s.phaseT <= secs(2));
-    this.bugHidden(!(live_ || (s.phase === MatchPhase.Intro && s.phaseT > INTRO.marks)));
-    this.clock(this.o.practice ? 'Gym' : clockText(s.clock)); this.round(this.o.practice ? 'No clock' : `Round ${s.round} of ${s.rounds}`);
+    this.bugHidden(!(live_ || (s.phase === MatchPhase.Intro && s.phaseT > INTRO.marks) || (s.phase === MatchPhase.RoundBreak && s.phaseT > BREAK.cut)));
+    const next = s.phase === MatchPhase.RoundBreak ? 1 : 0; // the bar comes in with the men, and it is already the next round's
+    this.clock(this.o.practice ? 'Gym' : clockText(next ? s.rules.roundTicks : s.clock)); this.round(this.o.practice ? 'No clock' : `Round ${s.round + next} of ${s.rounds}`);
     this.late(s.phase === MatchPhase.Fighting && !this.o.practice && s.clock <= secs(10));
     // The bars run with the picture. Wounds and words wait for the server, so that nothing is shown and then taken back.
     const sure = this.session.view().conf ?? s;
@@ -75,7 +78,7 @@ export class Hud {
       // It changes on the beat of the fight's clock, so both players read the same words at the same moment.
       const beat = Math.floor(sure.tick / 48), n = beat === u.noteAt ? this.notes[i] : (this.notes[i] = conditionNote(c, c.stance === Stance.Orthodox)); u.noteAt = beat; const says = this.say[i]; this.moment(s, i); if (says.t > 0) says.t -= dt; const word = !open && says.t > 0 ? says.text : ''; u.note(open ? 'Guard broken' : word || n || `Stamina ${have}%`); u.soft(!open && !n && !word);
     });
-    this.timing(events); this.refSays(events, dt);
+    this.timing(events); this.refSays(s, events, dt);
     this.breakSoon(s);
     this.hints(s, dt);
     this.pad.update(s, this.me, this.o.input);
@@ -96,7 +99,10 @@ export class Hud {
   }
   private readonly timing = (events: SimEvent[]): void => { for (const e of events) if (e.type === 'sprawl' && e.who === this.me) { const says = this.say[e.who]; says.text = e.off === 0 ? 'Sprawl in time' : e.off < 0 ? 'Sprawl too early' : 'Sprawl too late'; says.t = 1.6; } };
 
-  private refSays(events: SimEvent[], dt: number): void {
+  private refSays(s: MatchState, events: SimEvent[], dt: number): void {
+    // Before a round his lines follow his own clock, so words, voice and hands go together whoever joined late.
+    const r = s.ref, line = r.signal === RefSignal.Rules ? THE_RULES[RULES.filter((t) => r.t >= t).length - 1] : r.signal === RefSignal.Ready && r.t < READY.hand ? `${ROSTER[s.fighters[r.t >= READY.ask[1] ? 1 : 0].def].last}, you ready?` : '';
+    if (line && s.phase !== MatchPhase.Fighting && !(r.signal === RefSignal.Rules && r.t > RULES[3] + secs(1.6))) { this.ref.textContent = line; this.refT = 0.25; }
     for (const e of events) if (e.type === 'ref') { const t = REF_SAYS[e.signal as RefSignal]; if (t) { this.ref.textContent = t; this.refT = 1.6; } }
       else if (e.type === 'bell' && e.kind === 'tenSeconds') { this.ref.textContent = 'Ten seconds'; this.refT = 1.6; }
     this.refT -= dt; this.ref.classList.toggle('on', this.refT > 0);
@@ -156,7 +162,7 @@ export class Hud {
 
   private between(s: MatchState): void {
     // Cleared as they walk out, so the start of the round is not hidden behind the last one's numbers.
-    const key = s.phase === MatchPhase.RoundBreak && s.phaseT < BREAK.walkOut ? `b${s.round}` : '';
+    const key = s.phase === MatchPhase.RoundBreak && s.phaseT < BREAK.up ? `b${s.round}` : '';
     if (key !== this.panelKey) {
       this.panelKey = key; this.panel.hidden = !key;
       if (key) {
@@ -170,13 +176,16 @@ export class Hud {
           h('div', { class: 'advice' }, h('h3', {}, 'Your corner'), [this.o.advice?.() ?? '', ...cornerAdvice(s, this.me)].filter(Boolean).slice(0, 2).map((x) => h('p', {}, x)), h('p', { class: 'soft' }, 'Hold ', h('kbd', {}, keyFor(this.o.input, 'disengage')), ' to have your corner stop the fight.')));
       }
     }
-    if (key) this.breakClock(clockText(secs(60) - s.phaseT));
+    if (key) this.breakClock(clockText(BREAK.end - s.phaseT));
   }
   private breakClock: (t: string) => void = () => {};
 
   private ready(s: MatchState): void {
-    const canSkip = (s.phase === MatchPhase.Intro && s.phaseT < INTRO.marks) || (s.phase === MatchPhase.RoundBreak && s.phaseT < BREAK.walkOut) || (s.phase === MatchPhase.Decision && s.phaseT < DECISION.reveal) || (s.phase === MatchPhase.Stopped && s.phaseT > secs(3));
+    const canSkip = (s.phase === MatchPhase.Intro && s.phaseT < INTRO.touch - secs(0.3)) || (s.phase === MatchPhase.RoundBreak && s.phaseT < BREAK.ask) || (s.phase === MatchPhase.Decision && s.phaseT < DECISION.reveal) || (s.phase === MatchPhase.Stopped && s.phaseT > secs(3));
     const mine = (s.readyMask >> this.me) & 1, theirs = (s.readyMask >> (1 - this.me)) & 1;
+    if (s.phase === MatchPhase.Intro && s.phaseT >= INTRO.touch && s.phaseT < INTRO.marks - secs(0.5) && !s.rules.gloves[this.me]) {
+      const key = `gloves${this.o.input.device}`; if (key === this.promptKey) return; this.promptKey = key; this.prompt.classList.add('on'); this.prompt.replaceChildren(h('kbd', {}, comboKeys(this.o.input, GLOVE_BUTTONS & Btn.LeadPunch)[0] ?? 'J'), ' to touch gloves'); return;
+    }
     const key = !canSkip || s.phaseT < secs(1.5) ? '' : `${mine}${theirs}${this.o.input.device}`;
     if (key === this.promptKey) return; this.promptKey = key;
     this.prompt.classList.toggle('on', key !== '');

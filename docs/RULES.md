@@ -5,9 +5,9 @@ Owner: Agent 5. Code: `src/sim/match`. It runs first in every tick and is part o
 ## Phases (`MatchState.phase`)
 | Phase | Length | What happens |
 |---|---|---|
-| Intro | 17.2 s, only when `MatchConfig.intro` | Blue introduced, red introduced, both walk in, gloves touch, back to the marks |
+| Intro | 18.9 s, only when `MatchConfig.intro` | Blue introduced, red introduced, both walk in. The referee gives the rules (`RefSignal.Rules`, lines in `RULES`); from `touch` a punch button holds out the glove (`rules.gloves`), the other man may take it or not, and most CPUs do. They step apart into their stance while he asks both (`RefSignal.Ready`, `READY`), bell. Skipped, it starts with both coming out of their corners |
 | Fighting | the round | `stepCombat` or `stepGrapple` runs |
-| RoundBreak | 60 s | If the bell caught them tied up they first come apart (`letGo` in `sim/grapple`): a man in the air lands, a submission is released, then both let go or get up, about 1.5 s; nothing in it counts. Corners, doctor, recovery applied at the end, walk out from 54 s |
+| RoundBreak | 30.7 s, worth a minute of recovery | If the bell caught them tied up they first come apart (`letGo` in `sim/grapple`): a man in the air lands, a submission is released, then both let go or get up, about 1.5 s; nothing in it counts. Corners, doctor, recovery applied at the end. At `up` (22.6 s) they stand and get loose, at `ask` (27.2 s) he asks both, at `walkOut` (28.5 s) they come out in their stance and are still moving when the bell goes; a skip lands at `cut` (28.85 s) in that same walk |
 | Stopped | 8 s | Wave-off. Both inputs are replaced by neutral ones in `sim/index.ts`, so nothing can start. Bodies settle |
 | Decision | 11 s | Winner announced at 6 s |
 | Over | | Final |

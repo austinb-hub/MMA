@@ -13,15 +13,17 @@ import { chance } from '../../shared/rng';
 import type { MatchConfig } from '../index';
 import { decide, judgeRound, markRound, MARKS, roundWork, totals } from './judges';
 import { isGround, signal, stepReferee } from './referee';
-import { CORNER_Z, MARK_Z, TOUCH_Z, placeAt, settle, walkBoth } from './staging';
+import { CORNER_Z, MARK_Z, TOUCH_Z, comeOut, getLoose, placeAt, placeComing, settle, walkBoth } from './staging';
 import { BREAK, DECISION, INTRO, SKIP_AFTER, STOPPED_TICKS } from './timing';
 import { legGone, recoverBetweenRounds } from '../combat';
 import { letGo, refView, refereeBreak } from '../grapple';
 
-export { BREAK, DECISION, INTRO, STOPPED_TICKS, introBeat, type IntroBeat } from './timing';
+export { BREAK, DECISION, INTRO, READY, RULES, STOPPED_TICKS, introBeat, type IntroBeat } from './timing';
 export { decide, effective, roundWork, scoreRound, totals, JUDGE_EYES } from './judges';
 
 /** Any of these says "ready" during introductions, breaks and the reading of the cards. */
+/** Holds out the glove at the end of the referee's instructions. */
+export const GLOVE_BUTTONS = Btn.LeadPunch | Btn.RearPunch;
 export const READY_BUTTONS = Btn.LeadPunch | Btn.RearPunch | Btn.LeadKick | Btn.RearKick | Btn.Grapple;
 /** Hold Disengage this long on the stool to have your corner stop it. */
 export const TOWEL_TICKS = secs(2);
@@ -35,7 +37,7 @@ export function createMatchFields(c: MatchConfig): Omit<MatchState, 'fighters' |
     finish: 0, finishStrike: 0, finishSub: 0, winner: -1,
     scoreA: new Array(JUDGES * MAX_ROUNDS).fill(0), scoreB: new Array(JUDGES * MAX_ROUNDS).fill(0),
     intelligentDefense: 0, readyMask: 0,
-    rules: { roundTicks, intro: c.intro ? 1 : 0, worry: [0, 0], sigSeen: [0, 0], hurtTicks: [0, 0], subThreat: [0, 0], mark: new Array(2 * MARKS).fill(0), towel: [0, 0], doctor: 0, told: 0, warned: 0, idle: 0, stopIn: 0 },
+    rules: { roundTicks, intro: c.intro ? 1 : 0, worry: [0, 0], sigSeen: [0, 0], hurtTicks: [0, 0], subThreat: [0, 0], mark: new Array(2 * MARKS).fill(0), gloves: [0, 0], towel: [0, 0], doctor: 0, told: 0, warned: 0, idle: 0, stopIn: 0 },
   };
 }
 /** Called once by createMatch, when the fighters exist. */
@@ -220,6 +222,8 @@ function danger(s: MatchState, i: number): number {
   return clamp01(beat + clamp01((cut - 0.88) * 2.4) * (0.35 + 0.65 * f.body.bleed) + clamp01((both - 0.82) * 2.5));
 }
 
+/** He says something: the sign and the words. */
+function call(s: MatchState, kind: RefSignal, emit: Emit): void { signal(s, kind); emit({ type: 'ref', tick: s.tick, signal: kind }); }
 function takeReady(s: MatchState, inputs: readonly [InputFrame, InputFrame]): boolean {
   if (s.phaseT < SKIP_AFTER) return false;
   for (let i = 0; i < 2; i++) if ((inputs[i].b & ~s.fighters[i].prevButtons & READY_BUTTONS) !== 0) s.readyMask |= 1 << i;
@@ -228,13 +232,18 @@ function takeReady(s: MatchState, inputs: readonly [InputFrame, InputFrame]): bo
 
 function stepIntro(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit: Emit): void {
   const t = s.phaseT;
-  if (t < INTRO.marks && takeReady(s, inputs)) {
-    // A cut, not a run: straight to the referee's raised hand.
-    for (let i = 0; i < 2; i++) { settle(s.fighters[i], Mode.Walkout); placeAt(s.fighters[i], i, MARK_Z); }
+  if (t < INTRO.touch - secs(0.3) && takeReady(s, inputs)) {
+    // A cut, not a run: straight to the two of them coming out.
+    placeComing(s); call(s, RefSignal.Ready, emit);
     s.phaseT = INTRO.marks; s.readyMask = 0;
     return;
   }
-  walkBoth(s, t < INTRO.centre ? CORNER_Z : t < INTRO.touch + secs(0.4) ? TOUCH_Z : MARK_Z);
+  if (t < INTRO.go) for (let i = 0; i < 2; i++) getLoose(s.fighters[i], i, CORNER_Z, t);
+  else if (t < INTRO.marks) walkBoth(s, TOUCH_Z);
+  else comeOut(s, INTRO.fight - t);
+  if (t === INTRO.rules) call(s, RefSignal.Rules, emit);
+  for (let i = 0; i < 2; i++) { const g = s.rules.gloves; if (g[i] > 0) g[i]++; else if (t >= INTRO.touch && t < INTRO.marks - secs(0.5) && (inputs[i].b & ~s.fighters[i].prevButtons & GLOVE_BUTTONS) !== 0) g[i] = 1; }
+  if (t === INTRO.marks) call(s, RefSignal.Ready, emit);
   if (t >= INTRO.fight) startRound(s, emit);
 }
 
@@ -244,7 +253,7 @@ function leaveEachOther(s: MatchState, z: number, emit: Emit): void {
   if (!letGo(s, emit)) for (const f of s.fighters) settle(f, Mode.Walkout);
 }
 function stepBreak(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit: Emit): void {
-  const r = s.rules, free = s.grapple.pos === 0, skip = free && s.phaseT < BREAK.walkOut && takeReady(s, inputs);
+  const r = s.rules, free = s.grapple.pos === 0, skip = free && s.phaseT < BREAK.ask && takeReady(s, inputs);
   const patient = r.doctor >= 4 ? 1 : 0;
   if ((r.doctor & 3) === 2 && (skip || s.phaseT >= BREAK.doctor)) return finish(s, Finish.DoctorStoppage, 1 - patient, emit);
   for (let i = 0; i < 2; i++) {
@@ -252,10 +261,13 @@ function stepBreak(s: MatchState, inputs: readonly [InputFrame, InputFrame], emi
     if (r.towel[i] >= TOWEL_TICKS) return finish(s, Finish.CornerStoppage, 1 - i, emit);
   }
   if (skip) {
-    for (let i = 0; i < 2; i++) placeAt(s.fighters[i], i, CORNER_Z);
-    s.phaseT = BREAK.walkOut;
+    placeComing(s); call(s, RefSignal.Ready, emit);
+    s.phaseT = BREAK.cut;
   }
-  leaveEachOther(s, s.phaseT < BREAK.walkOut ? CORNER_Z : MARK_Z, emit);
+  if (free && s.phaseT >= BREAK.walkOut) comeOut(s, BREAK.end - s.phaseT);
+  else if (free && s.phaseT >= BREAK.up + secs(1.2)) for (let i = 0; i < 2; i++) getLoose(s.fighters[i], i, CORNER_Z - 0.15, s.phaseT - BREAK.up);
+  else leaveEachOther(s, CORNER_Z, emit);
+  if (s.phaseT === BREAK.ask) call(s, RefSignal.Ready, emit);
   if (s.phaseT === BREAK.end) {
     // The minute is always worth a minute, even when both agreed not to sit through it.
     for (let i = 0; i < 2; i++) recoverBetweenRounds(s, i, ROUND_BREAK_SECONDS);

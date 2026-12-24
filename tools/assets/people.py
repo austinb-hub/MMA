@@ -227,8 +227,21 @@ STAFF = {  # name: (tris, person, looks, pose, props)
  'camera': (1200, dict(sex='male', H=1.82, eth={C: .8, A: .2}, old=.25, muscle=.6, weight=.55), dict(CREW, skin='b88a70', hair='2d2119', cap='1a1b1f', capback=1), P_(handR=(-.20, .10, .34), handL=(.02, .12, .40), elbowR=(-.6, -1, .1), elbowL=(.5, -1, .1), curl=.7, head=(-.05, .02), footL=(.20, 0, .18), footR=(-.18, 0, -.14)), operator),
  'guard': (800, dict(sex='male', H=1.88, eth={A: .5, C: .5}, old=.3, muscle=.85, weight=.75), dict(SUIT, skin='7c553f', hair='17120f', puff=.005, top='141518', shirt='141518'), P_(handL=(-.03, -.56, .16), handR=(.03, -.53, .17), elbowL=(.9, -.4, -.2), elbowR=(-.9, -.4, -.2), curl=.6, footL=(.18, 0, 0), footR=(-.18, 0, 0)), guard),
  'coach': (3600, dict(sex='male', H=1.77, eth={C: 1}, old=.45, muscle=.6, weight=.65), dict(skin='c09078', hair='5c5148', cap='8a8a8a', capteam=1, top='8a8a8a', sleeve='short', bottom='1b1c21'), P_(pelvis=(.40, 0, -.10), lean=.25, bend=.12, footL=(.20, 0, .22), footR=(-.16, .02, -.34), toeR=(-.1, .7), kneeL=(.3, .5, 1), kneeR=(-.2, -.3, 1), handR=(-.16, -.14, .40), handL=(.30, -.10, .44), rollL=-.8, curlL=.15, curlR=.75, head=(0, -.35)), coach),
- 'cutman': (3600, dict(sex='male', H=1.80, eth={A: .7, C: .3}, old=.5, muscle=.55, weight=.6), dict(skin='6d4934', hair=None, top='8a8a8a', sleeve='short', bottom='1b1c21'), P_(pelvis=(.90, 0, -.18), lean=.38, bend=.22, handR=(-.06, 1.22, .50), handL=(.10, 1.27, .46), absL=1, absR=1, curlR=.75, curlL=.35, elbowR=(-.9, -.4, 0), elbowL=(.9, -.4, 0), head=(0, .30), footL=(.20, 0, .10), footR=(-.18, 0, -.16)), cutman),
+ 'cutman': (3600, dict(sex='male', H=1.80, eth={A: .7, C: .3}, old=.5, muscle=.55, weight=.6), dict(skin='6d4934', hair=None, top='8a8a8a', sleeve='short', bottom='1b1c21'), P_(pelvis=(.90, 0, -.18), lean=.38, bend=.22, handR=(-.06, 1.19, .50), handL=(.10, 1.24, .46), absL=1, absR=1, curlR=.75, curlL=.35, elbowR=(-.9, -.4, 0), elbowL=(.9, -.4, 0), head=(0, .30), footL=(.20, 0, .10), footR=(-.18, 0, -.16)), cutman),
  'second': (3000, dict(sex='male', H=1.75, eth={C: .5, S: .5}, old=.15, muscle=.6, weight=.5), dict(skin='b98a6e', hair='1c1612', top='8a8a8a', sleeve='short', bottom='1b1c21'), P_(lean=.2, bend=.26, handL=(.05, 1.08, .36), handR=(-.17, 1.06, .34), absL=1, absR=1, curlL=.6, curlR=.8, head=(0, .3), footL=(.15, 0, .06), footR=(-.15, 0, -.05)), second),
+}
+# What the corner teams do besides: the same people, posed again. Only the points move (the renderer blends between them), so every one has the same mesh as the pose above.
+def also(name, **k): return {**STAFF[name][3], **k}
+MOVES = {
+ 'coach': [also('coach', handL=(.13, .02, .50), handR=(-.20, -.22, .36), curlL=.1, rollL=-.3, lean=.34, head=(0, -.30)),            # makes his point with an open hand
+           also('coach', handL=(.13, -.03, .27), handR=(-.12, -.05, .26), elbowL=(.7, -1, 0), elbowR=(-.7, -1, 0), curlL=.95, rollL=0, lean=.20, twist=.12, head=(0, -.32)),   # hands up, like this
+           also('coach', handL=(.34, -.36, .36), handR=(-.14, -.30, .40), curlL=.3, lean=.42, bend=.2, head=(0, -.42))],         # leans in, low and quiet
+ 'cutman': [also('cutman', handR=(-.03, 1.21, .48), handL=(.12, 1.22, .45), head=(.05, .34)),                                       # the other end of the cut
+            also('cutman', lean=.10, bend=.10, pelvis=(.98, 0, -.24), footL=(.17, 0, .02), footR=(-.13, 0, -.30), handR=(-.05, 1.10, .10), handL=(.07, 1.06, .09), elbowR=(-1, -.3, -.2), elbowL=(1, -.3, -.2), head=(0, .24), curlL=.6),        # stands back and looks at it
+            also('cutman', handL=(.02, 1.30, .47), handR=(-.22, 1.12, .22), curlL=.25, elbowL=(.9, -.6, 0), head=(.05, .30))],      # presses with the other hand
+ 'second': [also('second', handL=(.07, 1.17, .30), handR=(-.15, 1.12, .32), head=(0, .22)),                                         # ice, higher
+            also('second', lean=.34, bend=.34, handL=(.12, 1.10, .40), handR=(-.17, 1.10, .38), head=(.25, .42)),                    # over his shoulder, says something
+            also('second', lean=.10, bend=.12, handL=(.17, 1.02, .34), handR=(-.17, 1.02, .34), head=(-.15, .15))],                  # looks across at the other corner
 }
 STAND = P_(lean=0)
 
@@ -246,11 +259,12 @@ def main(only=None):
         for j, name in enumerate(poses):
             extra = {'phone': phone, 'film': phone, 'drink': cup}.get(name); jobs.append((f'crowd{i}_{j}', 400, dress(body(q), CROWD_POSES[name], L, extra)))
     for name, (n, q, L, P, props) in STAFF.items(): jobs.append((name, n, dress(body(q), P, L, props)))
+    more = {name: [dress(body(STAFF[name][1]), P, STAFF[name][2], STAFF[name][4])[0] for P in L] for name, L in MOVES.items()}
     with tempfile.TemporaryDirectory() as d:
         lst = []
         for i, (name, n, (v, c, m, t)) in enumerate(jobs):
             # weld by position, colour and part so the simplifier sees one skin
-            key = np.concatenate([np.round(v * 2e4), np.round(c * 200), m[:, None]], 1).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); t = inv[t]; t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]; v, c, m = v[first], c[first], m[first]; jobs[i] = (name, n, (v, c, m, t))
+            key = np.concatenate([np.round(v * 2e4), np.round(c * 200), m[:, None]], 1).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); t = inv[t]; t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]; v, c, m = v[first], c[first], m[first]; more.update({name: [q[first] for q in more[name]]} if name in more else {}); jobs[i] = (name, n, (v, c, m, t))
             np.asarray(v, np.float32).tofile(f'{d}/{i}.p'); np.concatenate([c, m[:, None] / 4], 1).astype(np.float32).tofile(f'{d}/{i}.a'); t.astype(np.uint32).tofile(f'{d}/{i}.t'); lst.append([i, n])
         json.dump(lst, open(f'{d}/list.json', 'w')); open(f'{d}/s.mjs', 'w').write(SIMPLIFY); subprocess.run(['node', f'{d}/s.mjs', d], check=True); subprocess.run(['g++', '-O3', '-o', f'{d}/ao', f'{os.path.dirname(os.path.abspath(__file__))}/ao.cpp'], check=True)
         blob, meta = b'', {}
@@ -261,6 +275,8 @@ def main(only=None):
             vv.tofile(f'{d}/v'); no.tofile(f'{d}/n'); tt.tofile(f'{d}/q'); subprocess.run([f'{d}/ao', f'{d}/v', f'{d}/n', f'{d}/q', f'{d}/r', '96', '.9'], check=True); ao = np.clip(np.fromfile(f'{d}/r', np.float32)[:len(v)], 0, 1)
             lo, hi = v.min(0), v.max(0); pos = np.round((v - lo) / (hi - lo) * 65535).astype(np.uint16); octn = np.round(nn * 127).astype(np.int8)
             meta[name] = dict(v=len(v), t=len(o), lo=lo.round(4).tolist(), hi=hi.round(4).tolist()); blob += pos.tobytes() + octn.tobytes() + np.round(np.concatenate([c, ao[:, None]], 1) * 255).astype(np.uint8).tobytes() + m.astype(np.uint8).tobytes(); blob += b'\0' * (-len(blob) % 2) + o.astype(np.uint16).tobytes()
+            for q in more.get(name, []):  # every further pose: how far each point goes from the first, and which way it then faces
+                q = q[ids]; far = float(np.abs(q - v).max()); meta[name].setdefault('far', []).append(round(far, 4)); blob += np.round((q - v) / far * 32767).astype(np.int16).tobytes() + np.round(normals(q, o) * 127).astype(np.int8).tobytes(); blob += b'\0' * (-len(blob) % 2)
             np.savez(f'/tmp/arena/people/{name}.npz', v=v, n=nn, c=c, ao=ao, t=o)
         open(f'{OUT}/people.bin', 'wb').write(blob); json.dump(meta, open(f'{OUT}/people.json', 'w'), separators=(',', ':')); print(len(jobs), 'figures', sum(q['t'] for q in meta.values()), 'triangles', len(blob) // 1024, 'KB'); import gzip; print('gz', len(gzip.compress(blob)) // 1024)
 if __name__ == '__main__': main()

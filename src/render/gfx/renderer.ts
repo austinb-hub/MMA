@@ -124,7 +124,7 @@ class Renderer implements MatchRenderer {
    */
   private clearOfLens(dt: number, local: 0 | 1, curr: number): number {
     const c = this.op.cam.position, r = this.ref!.solver.pose.P[this.refMesh!.a.rig.id.hips], a = this.sub[0], b = this.sub[1]; let want = 1;
-    if (this.op.mode === 'overhead' || this.op.open) want = 1;
+    if (this.op.mode === 'overhead' || this.op.open || this.op.onRef) want = 1;
     else if (this.op.mode !== 'broadcast') { const q = this.sub[this.op.who >= 0 ? this.op.who : local], far = Math.hypot(q.x - c.x, q.z - c.z), ux = (q.x - c.x) / far, uz = (q.z - c.z) / far, deep = (r[0] - c.x) * ux + (r[2] - c.z) * uz, off = Math.abs((r[0] - c.x) * uz - (r[2] - c.z) * ux); want = deep < far * 0.92 && (deep < 1 || off < 0.75) ? 0 : 1; if (curr === MatchPhase.Decision) want = 1; } // close shots are framed for one man
     else {
       const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, dx = mx - c.x, dz = mz - c.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, t = ((r[0] - c.x) * ux + (r[2] - c.z) * uz) / d;
@@ -134,7 +134,7 @@ class Renderer implements MatchRenderer {
         want = Math.max(0, Math.min(1, k)); if (t < 0.3) want = 0;
       }
     }
-    const f = this.refFade + (want - this.refFade) * Math.min(1, dt * (want < this.refFade ? 9 : 4)); return dt > 0.2 ? want : f;
+    const f = this.refFade + (want - this.refFade) * Math.min(1, dt * (want < this.refFade ? 9 : 4)); return dt > 0.2 || this.op.cutNow ? want : f;
   }
   // ------------------------------------------------------------------ replays
   private tape = new Tape(); private again: MatchAnim | null = null; private take = -1;

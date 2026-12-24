@@ -7,18 +7,19 @@ import { fetchAsset } from './download';
 
 /** What a part may be recoloured as. */
 export enum Cloth { Own = 0, Skin, Hair, Top, Bottom }
-export interface Figure { pos: Float32Array; nor: Float32Array; col: Float32Array; shade: Float32Array; part: Uint8Array; index: Uint16Array }
+export interface Figure { pos: Float32Array; nor: Float32Array; col: Float32Array; shade: Float32Array; part: Uint8Array; index: Uint16Array; /** The same person in other poses: how far each point goes, and which way it faces then. */ more?: { d: Float32Array; n: Float32Array }[] }
 export type People = Record<string, Figure>;
 const url = (p: string): string => `${import.meta.env.BASE_URL}assets/arena/${p}`;
 let people: Promise<People> | undefined;
 export function loadPeople(): Promise<People> {
   if (people) return people;
   const p = (people = (async () => {
-    const [m, b] = await Promise.all([fetchAsset(url('people.json'), 'arena/people.json'), fetchAsset(url('people.bin'), 'arena/people.bin')]), meta = JSON.parse(new TextDecoder().decode(m)) as Record<string, { v: number; t: number; lo: number[]; hi: number[] }>, out: People = {}, buf = b.slice().buffer; let o = 0;
+    const [m, b] = await Promise.all([fetchAsset(url('people.json'), 'arena/people.json'), fetchAsset(url('people.bin'), 'arena/people.bin')]), meta = JSON.parse(new TextDecoder().decode(m)) as Record<string, { v: number; t: number; lo: number[]; hi: number[]; far?: number[] }>, out: People = {}, buf = b.slice().buffer; let o = 0;
     for (const [name, q] of Object.entries(meta)) {
       const n = q.v, P = new Uint16Array(buf.slice(o, (o += n * 6))), N = new Int8Array(buf.slice(o, (o += n * 3))), C = new Uint8Array(buf.slice(o, (o += n * 4))), part = new Uint8Array(buf.slice(o, (o += n))); o += o % 2; const index = new Uint16Array(buf.slice(o, (o += q.t * 6)));
       const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), shade = new Float32Array(n), c = new THREE.Color(); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { pos[i * 3 + k] = q.lo[k] + (P[i * 3 + k] / 65535) * (q.hi[k] - q.lo[k]); nor[i * 3 + k] = N[i * 3 + k] / 127; } c.setRGB(C[i * 4] / 255, C[i * 4 + 1] / 255, C[i * 4 + 2] / 255, THREE.SRGBColorSpace).toArray(col, i * 3); shade[i] = C[i * 4 + 3] / 255; }
-      out[name] = { pos, nor, col, shade, part, index };
+      const more = q.far?.map((far) => { const D = new Int16Array(buf.slice(o, (o += n * 6))), M = new Int8Array(buf.slice(o, (o += n * 3))); o += o % 2; return { d: Float32Array.from(D, (x) => (x / 32767) * far), n: Float32Array.from(M, (x) => x / 127) }; });
+      out[name] = { pos, nor, col, shade, part, index, more };
     } return out;
   })());
   p.catch(() => { if (people === p) people = undefined; }); return p;

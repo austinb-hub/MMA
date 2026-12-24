@@ -8,7 +8,7 @@ import type { MatchState, SimEvent } from '../shared/state';
 import { STRIKES } from '../sim/combat';
 import { ROSTER } from '../data/roster';
 import { fallTime } from '../sim/combat/weight';
-import { INTRO } from '../sim/match/timing';
+import { BREAK, INTRO, READY, RULES } from '../sim/match/timing';
 import { Cheer, Night } from '../sim/night';
 import { type Sound, TAKES } from './bank';
 import { SwingCues } from './cues';
@@ -76,6 +76,7 @@ export class Mix {
   }
 
   /** One picture's worth. `at`: when, on the context's clock, the moment `curr` is heard. */
+  /** For how long both gloves had been out when last heard. */ private gloves = 0;
   update(curr: MatchState, events: readonly SimEvent[], dt: number, local: 0 | 1, at: number): void {
     const fighting = curr.phase === MatchPhase.Fighting, [a, b] = curr.fighters, apart = Math.min(0.34, 0.08 + 0.1 * Math.hypot(a.x - b.x, a.z - b.z)), side = (i: number): number => (i === local ? -apart : apart); let voices = 0; this.n = (this.n + curr.tick) | 0;
     let night = this.night; if (!night) { night = this.own ??= new Night(1); if (curr.tick !== this.ownTick) { this.ownTick = curr.tick; night.step(curr, events); } }
@@ -90,10 +91,13 @@ export class Mix {
         case 'fence': this.play('fence', { at, gain: 0.22 + 0.4 * Math.min(1.2, e.power), pan: side(e.who) * 1.3, wet: 0.28, rate: byWeight(curr.fighters[e.who].def, 1, 0.93) }); this.play('thud', { at, gain: 0.12 + 0.2 * e.power, pan: side(e.who) }); voices++; break;
         case 'grapple': if (e.outcome !== 'fail') this.play('rustle', { at, gain: e.outcome === 'start' ? 0.13 : 0.2, pan: side(e.who) * 0.5, wet: 0.12 }); break;
         case 'bell': if (e.kind === 'tenSeconds') this.play('clack', { at, gain: 0.5, pan: 0.35, wet: 0.5 }); else { this.play('horn', { at, gain: 0.34, pan: 0.2, wet: 0.6, rate: 1 }); this.dip(at, 0.6, 1.1); } break;
-        case 'ref': if (e.signal === RefSignal.None || e.signal === RefSignal.Watching) break; this.play('order', { at: at + 0.02, gain: e.signal === RefSignal.Work ? 0.17 : 0.3, pan: 0, wet: 0.3 }); if (e.signal === RefSignal.Stop || e.signal === RefSignal.WaveOff) this.play('order', { at: at + 0.34, gain: 0.3, wet: 0.3 }); this.dip(at, 0.72, 0.4); break;
+        case 'ref': if (e.signal === RefSignal.None || e.signal === RefSignal.Watching) break;
+          if (e.signal === RefSignal.Ready) { for (const t of READY.ask) this.play('order', { at: at + t / 60, gain: 0.24, pan: 0, wet: 0.3, rate: t === READY.ask[0] ? 1 : 1.04 }); this.dip(at, 0.75, 1.2); break; }
+          if (e.signal === RefSignal.Rules) { for (const t of RULES) for (const [d, r] of [[0.05, 0.9], [0.42, 0.84], [0.74, 0.8]]) this.play('order', { at: at + t / 60 + d, gain: 0.11, pan: 0, wet: 0.2, rate: r, dark: 3200 }); this.dip(at, 0.7, 4); break; } this.play('order', { at: at + 0.02, gain: e.signal === RefSignal.Work ? 0.17 : 0.3, pan: 0, wet: 0.3 }); if (e.signal === RefSignal.Stop || e.signal === RefSignal.WaveOff) this.play('order', { at: at + 0.34, gain: 0.3, wet: 0.3 }); this.dip(at, 0.72, 0.4); break;
         default: break;
       }
     }
+    if (curr.phase === MatchPhase.Intro) { const now = Math.min(...curr.rules.gloves); if (this.gloves < 15 && now >= 15) this.play('pad', { at, gain: 0.3, pan: 0, wet: 0.2, rate: 1.25 }); this.gloves = now; }
     for (const i of this.cues.step(curr)) { const d = STRIKES[curr.fighters[i].action.strike], leg = d.limb >= 2; if (d.commit > 0.25) this.play(leg ? 'swoosh' : 'swish', { at, gain: (leg ? 0.055 : 0.04) + 0.08 * d.commit, pan: side(i), wet: 0.06 }); this.play('puff', { at: at + 0.012, gain: 0.035 + 0.06 * d.commit, pan: side(i), wet: 0.08, rate: byWeight(curr.fighters[i].def, 1, 0.9) }); }
     for (let i = 0; i < 2; i++) this.body(curr, i, i === local, dt, at, side(i), fighting);
     this.corners(curr, night, dt, at, local); this.house(curr, night, dt, at);
@@ -109,7 +113,7 @@ export class Mix {
   }
   /** Blue's people are on blue's side. They shout more when it goes wrong, and never both at once. */
   private corners(s: MatchState, night: Night, dt: number, at: number, local: 0 | 1): void {
-    const rest = s.phase === MatchPhase.RoundBreak && s.phaseT > 260 && s.phaseT < 3000; if (s.phase !== MatchPhase.Fighting && !rest) return;
+    const rest = s.phase === MatchPhase.RoundBreak && s.phaseT > 260 && s.phaseT < BREAK.up; if (s.phase !== MatchPhase.Fighting && !rest) return;
     for (let i = 0; i < 2; i++) { this.shout[i] -= dt; if (this.shout[i] > 0) continue; const f = s.fighters[i], o = s.fighters[1 - i], worry = clamp(f.body.stun + (f.mode === Mode.KnockedDown ? 1 : 0) + (s.grapple.sub.id && s.grapple.sub.attacker !== i ? 0.7 : 0), 0, 1), joy = clamp(o.body.stun + (o.mode === Mode.KnockedDown ? 1 : 0), 0, 1), hot = Math.max(worry, joy);
       if (rest) { this.shout[i] = 0.9 + 1.6 * this.chance(); if (i === local) this.play('corner', { at, gain: 0.10, pan: (this.chance() - 0.5) * 0.5, rate: 0.84, wet: 0.05, dark: 2400 }); continue; }
       this.play('corner', { at, gain: (0.06 + 0.08 * hot) * (0.7 + 0.6 * this.chance()), pan: (i === local ? -0.62 : 0.62) + (this.chance() - 0.5) * 0.2, wet: 0.34, dark: 5200 }); this.shout[i] = (2.4 + 6 * this.chance()) * (1 - 0.55 * hot) * (1.1 - 0.3 * night.heat); this.shout[1 - i] = Math.max(this.shout[1 - i], 0.7); }
@@ -129,7 +133,7 @@ export class Mix {
     this.whistled -= dt; if (this.whistled < 0) { this.whistled = 3 + 9 * this.chance(); if (this.chance() < h + 0.15) this.play('whistle', { at, gain: 0.02 + 0.04 * h, bus: 'crowd' }); }
     const intro = s.phase === MatchPhase.Intro, rest = s.phase === MatchPhase.RoundBreak, done = s.phase === MatchPhase.Stopped || s.phase === MatchPhase.Decision, over = s.phase === MatchPhase.Over; const t = s.phaseT / 60;
     to('murmur', over ? 0.05 : 0.13 * (1.1 - 0.5 * h), 0.5); to('buzz', over ? 0.02 : 0.02 + 0.44 * Math.pow(h, 1.35), h > 0.4 ? 0.25 : 0.7); to('clap', 0.5 * Math.max(night.cheer === Cheer.Roar ? night.cheerPower * clamp(age * 2, 0, 1) * clamp(1.2 - age / 5, 0, 1) : 0, done && t > 5 ? 0.35 : 0) * 0.8, 0.35);
-    to('music', intro ? (s.phaseT < INTRO.centre - 60 ? 0.42 : 0) : rest && t > 2.5 && t < 52 ? 0.11 : done && t > 3.5 ? 0.16 : 0, intro ? 0.45 : 0.9); this.tone.gain.setTargetAtTime(-9 + 9 * h, at, 0.3);
+    to('music', intro ? (s.phaseT < INTRO.centre - 60 ? 0.42 : 0) : rest && t > 2.5 && s.phaseT < BREAK.walkOut ? 0.11 : done && t > 3.5 ? 0.16 : 0, intro ? 0.45 : 0.9); this.tone.gain.setTargetAtTime(-9 + 9 * h, at, 0.3);
   }
   ui(kind: 'move' | 'confirm' | 'back', at: number): void { if (kind === 'move') this.play('tap', { at, gain: 0.09, wet: 0, bus: 'ui' }); else { this.play('step', { at, gain: 0.5, wet: 0, bus: 'ui', rate: kind === 'confirm' ? 1.5 : 1.15 }); this.play('tap', { at, gain: kind === 'confirm' ? 0.18 : 0.10, wet: 0, bus: 'ui' }); } }
   /** Leaves the arena: the hall goes quiet, the desk stays on. */

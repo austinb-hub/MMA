@@ -15,6 +15,7 @@ import { ROSTER } from '../../data/roster';
 import { isDown, strikePoint, vec3 } from '../combat/body';
 import { HEADS, isRear } from '../grapple/graph';
 import { isGround } from '../match/referee';
+import { BREAK, INTRO } from '../match/timing';
 import { fenceDistance } from '../cage';
 import { In, Out } from './bytes';
 import { Wear } from './wear';
@@ -125,7 +126,7 @@ export class Night {
   private bleed(s: MatchState, i: number): void {
     const f = s.fighters[i], q = flow(f); if (q < 0.03) return;
     // On the stool somebody is holding a towel to it.
-    const seated = s.phase === MatchPhase.RoundBreak && s.phaseT > 240 && s.phaseT < 3100; this.drip[i] += q * (seated ? 0.004 : 0.02); if (this.drip[i] < 1) return; this.drip[i] -= 1;
+    const seated = s.phase === MatchPhase.RoundBreak && s.phaseT > 240 && s.phaseT < BREAK.up; this.drip[i] += q * (seated ? 0.004 : 0.02); if (this.drip[i] < 1) return; this.drip[i] -= 1;
     this.head(s, i, P); const h = (n: number): number => hash(this.matchSeed, s.tick * 2 + i, 100 + n), low = P.y < 0.4;
     if (low) {
       const x = P.x + (h(0) - 0.5) * 0.1, z = P.z + (h(1) - 0.5) * 0.1, k = this.near(Mark.Pool, x, z, 0.13); this.wetten(x, z, 0.3);
@@ -191,6 +192,7 @@ export class Night {
     }
     // Names called out on the walk.
     if (s.phase === MatchPhase.Intro && (s.phaseT === 60 || s.phaseT === 360)) { up += 0.35; this.react(s, Cheer.Roar, 0.55); }
+    if (s.phase === MatchPhase.Intro) { const [g, h] = s.rules.gloves, low = Math.min(g, h), high = Math.max(g, h); if (low === 16) { up += 0.1; this.react(s, Cheer.Roar, 0.35); } else if (low === 0 && high > 50 && s.phaseT === INTRO.marks - 10) { up += 0.2; this.react(s, Cheer.Boo, 0.45); } } // a glove taken; a glove left hanging
     const stalling = fighting && s.grapple.pos !== 0 ? Math.min(1, s.grapple.stall / 1200) : 0, rest = fighting ? 0.05 + 0.12 * (1 - stalling) : s.phase === MatchPhase.Stopped ? 0.55 : 0.1;
     this.heat = Math.min(1, this.heat + up); this.heat += (rest - this.heat) * (1 / 300);
     // A lull after something good gets a chant; a long one gets whistles.

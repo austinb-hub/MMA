@@ -67,7 +67,7 @@ export class FighterAnim {
   /** Him as he was last drawn, blows and all: that is what the other man aims at. */ readonly seen: CapsuleSet; private key = -1; private lastT = 0; private relax = 0; private lastDt = 1 / 60;
   /** Set by whoever stages the scene: 0 fighting .. 1 standing easy; arms raised in victory; seated. */
   /** 1: he is on his way in to the legs and stays down (grapple/layer.ts). */ shot = 0;
-  mood = { ease: 0, sit: 0, /** what he does with himself while nobody is fighting (stage.ts) */ act: null as Act | null, /** he is looking the other man in the eye */ stare: 0, /** glove touch 0..1 and where */ touch: 0, /** one arm lifted by the referee: 0 left, 1 right, -1 none */ lifted: -1 }; readonly touchAt = v3();
+  mood = { ease: 0, sit: 0, /** 0 standing about .. 1 in his stance, while no round is on: his hands come up on the way to the bell, not at it */ set: 0, /** the minute on the stool: seconds of it so far; whether somebody is working on his face */ rest: 0, tended: 0, /** what he does with himself while nobody is fighting (stage.ts) */ act: null as Act | null, /** he is looking the other man in the eye */ stare: 0, /** a nod, radians; turned to somebody else than the man he fights, radians to his left */ nod: 0, glance: 0, /** glove touch 0..1 and where */ touch: 0, /** one arm lifted by the referee: 0 left, 1 right, -1 none */ lifted: -1 }; readonly touchAt = v3();
   constructor(rig: Rig, readonly roster: number, private readonly lib: ClipLibrary) { this.rig = rig; this.solver = new BodySolver(rig); this.joints = new Joints(this.solver); this.muscles = new Muscles(this.solver); this.live = new Live(rig); this.feet = new Feet(rig); this.def = ROSTER[roster]; this.shock.gives = clampN(Math.pow(REF_MASS / this.def.physique.massKg, 0.7), 0.6, 1.2); this.seed = roster * 1.7; this.idle = new Idle(roster); this.cadence = { every: 26 + 2 * (roster % 4), seed: roster + 1 }; this.inertia = new Inertia(rig); this.last = new Pose(rig); this.seen = new CapsuleSet(this.last); this.last2 = new Pose(rig); this.aimPose = new BodySolver(rig); }
   /** His weight, his muscles and what knocks him about while he stands (live.ts). */ readonly live: Live; private braced = 9;
   /** No joint is drawn outside its range (joints.ts), and everything later goes on from what is drawn. */ human(again = false): void { const F = this.feet.f; STAND[0] = !this.grounded && this.solver.plant[0] && F[0].down; STAND[1] = !this.grounded && this.solver.plant[1] && F[1].down; for (let i = 0; i < 2; i++) TRAIL[i] = !this.grounded && !F[i].held && !this.flying; this.joints.limit(STAND, TRAIL, this.solver.forced, again); if (this.grounded && !this.solver.close) this.solver.onShoulders(); this.solver.caps.update(); this.last.copy(this.solver.pose); } private readonly joints: Joints;
@@ -120,7 +120,7 @@ export class FighterAnim {
   frame(v: FView, dt: number, opp: CapsuleSet | undefined, oppPos: Vec, cut: boolean): void {
     const f = v.s, down = f.mode === Mode.KnockedDown || f.mode === Mode.Unconscious || f.mode === Mode.Tapped, rising = f.mode === Mode.GettingUp && v.modeT < 44;
     this.grounded = down || rising || this.mood.sit > 0.5; if (cut || this.first) { this.joints.forget(); this.muscles.clear(); this.inertia.reset(); for (const q of this.seams) q.clear(); }
-    this.solver.plant.fill(false); this.solver.winds = this.solver.alone = !this.grounded; this.physics = false; this.landW = 0; if (!down) { this.grounded0 = this.solver.pose.P[0][1] < 0.6 * this.rig.k; if (f.fall.n === 0) this.fell = null; } this.inertia.rate = down && v.modeT < 60 && this.grounded0 ? 11 : 32; if (down) this.fall(v, dt, opp); else if (rising) this.rise(v, dt, oppPos, opp); else { this.lying = false; if (this.mood.sit > 0.5) this.pose1(STOOL, v); else this.update(v, dt, opp, oppPos, cut); }
+    this.solver.plant.fill(false); this.solver.winds = this.solver.alone = !this.grounded; this.physics = false; this.landW = 0; if (!down) { this.grounded0 = this.solver.pose.P[0][1] < 0.6 * this.rig.k; if (f.fall.n === 0) this.fell = null; } this.inertia.rate = down && v.modeT < 60 && this.grounded0 ? 11 : 32; if (down) this.fall(v, dt, opp); else if (rising) this.rise(v, dt, oppPos, opp); else { this.lying = false; if (this.mood.sit > 0.5) this.resting(v, dt, opp); else this.update(v, dt, opp, oppPos, cut); }
     this.finish(v, dt, (down ? 1 : rising ? 2 : this.mood.sit > 0.5 ? 3 : 4) * 4096 + f.action.kind * 64 + f.action.strike, v.t);
   }
   /** Seam detection and smoothing. `key` names what the body is doing; a new key, or a clock that jumped, is a seam. */
@@ -175,6 +175,26 @@ export class FighterAnim {
   /** Solve a one-man pose at his root. */
   private pose1(p: BodyPose, v: FView, into = this.solver): void { const s = this.soloGoals(p), a = this.gA; toWorld(s.g, v, a.g); a.hold = s.hold; into.trunk(a.g); into.caps.update(); for (let i = 0; i < 2; i++) { updateHolds(a, into, into, v.yaw); into.limbs(a.g); } if (into === this.solver) this.g.copy(a.g); }
 
+  /**
+   * On the stool. He sits down hard and gets his breath back: the chest heaves and slows down over the half minute, the shoulders ride on it, the head hangs, comes up, goes to the man
+   * who is talking to him and nods. While somebody works on his face he holds it still. All of it is a function of the clock, so both screens show the same man.
+   */
+  private readonly sitW = v3(); private resting(v: FView, dt: number, opp: CapsuleSet | undefined): void {
+    void dt; void opp; const s = this.soloGoals(STOOL), a = this.gA, g = a.g, S = this.solver, k = this.rig.k, t = this.mood.rest, n = this.roster + 3, hold = this.mood.tended; toWorld(s.g, v, g); a.hold = s.hold;
+    const spent = sat(0.45 + 0.7 * Math.max(1 - v.s.stamina, v.s.body.wind)) * (1 - 0.5 * smooth(4, 20, t)), b = Math.sin(6.283 * (0.62 * Math.min(t, 20) - 0.2 * Math.max(0, Math.min(t, 20) - 3) ** 2 / 34 + 0.42 * Math.max(0, t - 20))), sag = drift(t * 0.35, n) * 0.5 + 0.5, up = smooth(19.5, 22, t);
+    // trunk: breath, a slow slump and straightening, a turn of the shoulders
+    qeuler(Q1, 0.10 * drift(t * 0.4, n + 5), 0.06 * b * (0.5 + spent) + (0.10 + 0.22 * spent * sag) * (1 - 0.8 * hold) - 0.05 * up, 0.035 * drift(t * 0.5, n + 7)); qaxis(Q2, 0, 1, 0, v.yaw); qmul(Q2, Q2, Q1); qaxis(Q1, 0, 1, 0, -v.yaw); qmul(Q2, Q2, Q1); qmul(g.chestQ, Q2, g.chestQ);
+    g.d[HUNCH] += 0.08 * b * (0.4 + spent) + 0.06 + 0.12 * spent * sag; for (let i = 0; i < 2; i++) g.d[CLAV + i * 2 + 1] += (0.09 * b * (0.4 + spent) - 0.03) * (1 + 0.2 * i);
+    // head: down with his breath at first; to the coach (ahead of him, to his left) when he speaks, with a nod now and then; still while he is worked on
+    const talk = this.mood.rest > 1 ? smooth(-0.35, 0.25, drift(t * 0.33, n + 11)) * (1 - hold) : 0, nodAt = (t * 0.55 + n * 0.37) % 1, nod = talk * 0.16 * Math.max(0, Math.sin(6.283 * nodAt * 3)) * smooth(0.55, 0.65, nodAt), look = 0.62 * talk + 0.12 * drift(t * 0.5, n + 13) * (1 - hold);
+    qeuler(g.headQ, v.yaw + look, 0.10 + 0.30 * spent * sag * (1 - talk) * (1 - hold) + 0.03 * b * spent + nod - 0.06 * hold, 0.05 * drift(t * 0.4, n + 17) * (1 - hold)); g.d[JAW] = Math.max(g.d[JAW] ?? 0, (0.12 + 0.12 * b) * spent);
+    S.trunk(g); S.caps.update(); for (let i = 0; i < 2; i++) {
+      updateHolds(a, S, S, v.yaw);
+      // now and then a glove goes over his face, or a hand is shaken out
+      const w = (1 - hold) * Math.max(0, Math.sin(Math.PI * sat((((t + n * 1.3) % 9.5) - 5.2) / 1.7))), q = n & 1; if (w > 0) { const e = q ? -1 : 1, H = S.pose.P[this.rig.id.head]; vset(this.sitW, e * (0.05 + 0.03 * Math.sin(t * 7)) * k, -0.02 * k, 0.17 * k); qrot(this.sitW, g.headQ, this.sitW); vadd(this.sitW, this.sitW, H); vlerp(g.pos[q], g.pos[q], this.sitW, smooth(0, 1, w)); }
+      S.limbs(g); }
+    this.g.copy(g);
+  }
   /** The size of the man he fights, for what he may fall over. */ foe = { k: 1, height: 1.8 }; private fell: Fall | null = null; private fellBy = ''; private twin: FighterAnim | null = null;
   /** A man in his stance as the record has him, with no memory of what this screen was showing. */
   private standing(f: FallState, guard: Goals): Pose {
@@ -258,7 +278,7 @@ export class FighterAnim {
   /** Fill this.g (world goals) and solve. opp: the other body as it was last solved. */
   update(v: FView, dt: number, opp: CapsuleSet | undefined, oppPos: Vec, cut: boolean): void { this.view = v; this.rival = opp;
     const f = v.s, st = this.def.style, k = this.rig.k, g = this.g, S = this.solver, a = f.action;
-    this.relax += ((f.mode === Mode.Walkout ? 1 : this.mood.ease) - this.relax) * (1 - Math.exp(-dt * 4)); this.stance(v); const spot = this.spot, lead = spot.lead, e = lead ? -1 : 1, rear = 1 - lead;
+    { const to = f.mode === Mode.Walkout ? 1 - this.mood.set : this.mood.ease; this.relax = this.first || cut ? to : this.relax + (to - this.relax) * (1 - Math.exp(-dt * (to > this.relax ? 4 : 5))); } this.stance(v); const spot = this.spot, lead = spot.lead, e = lead ? -1 : 1, rear = 1 - lead;
     if (this.first || cut) { this.pivoted.fill(0); this.pivot.fill(0); this.shock.clear(); this.feet.snap(v.x, v.z, v.yaw, spot); this.first = false; this.leadBlend = e; this.guardW = f.guard === Guard.High ? 1 : 0; this.lowW = f.guard === Guard.Low ? 1 : 0; }
     const ease = (c: number, to: number, r: number): number => c + (to - c) * (1 - Math.exp(-dt * r));
     this.guardW = ease(this.guardW, f.guard === Guard.High ? 1 : 0, 22); this.lowW = ease(this.lowW, f.guard === Guard.Low ? 1 : 0, 18); this.leadBlend = ease(this.leadBlend, e, 13);
@@ -280,7 +300,7 @@ export class FighterAnim {
     // ---------------------------------------------------------------- feet
     this.heel.fill(0.03); const stood0 = this.pivot[0], stood1 = this.pivot[1]; this.pivot.fill(0); this.heel[rear] = 0.28 + 0.12 * st.bounce;
     // what he does with himself: only a man with nothing else to do has habits, and he drops them the moment something happens
-    const moving = Math.min(1, Math.hypot(v.vx, v.vz) / 1.2), free = a.kind === ActionKind.None && !this.threat && !f.guard && f.react.t > 40 && f.body.stunTicks === 0 && f.crumpleT === 0 && f.mode === Mode.Standing; this.quiet = ease(this.quiet, free ? 1 : 0, free ? 3 : 16); this.keen = ease(this.keen, this.foeHurt, 2); vsub(A, oppPos, vset(B, v.x, oppPos[1], v.z));
+    const moving = Math.min(1, Math.hypot(v.vx, v.vz) / 1.2), free = a.kind === ActionKind.None && !this.threat && !f.guard && f.react.t > 40 && f.body.stunTicks === 0 && f.crumpleT === 0 && (f.mode === Mode.Standing || f.mode === Mode.Walkout && this.mood.set > 0); this.quiet = ease(this.quiet, free ? 1 : 0, free ? 3 : 16); this.keen = ease(this.keen, this.foeHurt, 2); vsub(A, oppPos, vset(B, v.x, oppPos[1], v.z));
     const I = this.idle, beat = (I.at(time, k, heavy, this.keen, this.quiet * (1 - this.relax), 1 - smooth(1.9, 2.8, len(A)), moving), I.beat);
     const bounce = I.bounce * (striking ? 0.2 : 1) * (f.guard ? 0.5 : 1) * (1 - this.relax);
     this.heel[lead] += 0.2 * bounce * (0.5 + 0.5 * beat) + 0.5 * bounce * Math.max(0, -I.step); this.heel[rear] += 0.16 * bounce * (0.5 + 0.5 * beat) + 0.3 * bounce * Math.max(0, I.step) + I.heel;
@@ -314,6 +334,7 @@ export class FighterAnim {
     // shoulders and hips are never quite still; drawn from several slow beats so it does not loop visibly
     const n1 = I.turn * 14, n2 = drift(time * 0.8, 977 + this.roster);
     chYaw += I.turn; pelYaw += 0.45 * I.turn + I.hips; chRoll += I.roll; chPitch += I.pitch; pelPitch += 0.4 * I.pitch;
+    if (f.mode === Mode.Walkout) { const half = 4 * easy * (1 - easy), back = Math.max(0, -this.into) * (1 - 0.6 * easy); chPitch += 0.17 * half + 0.05 * easy + 0.16 * back; pelPitch += 0.07 * half + 0.02 * easy + 0.05 * back; } // knees soft and the chest over them: between standing about and his stance he must not hang back on his heels
     const act = easy > 0.01 ? this.mood.act : null; if (act) { chYaw += act.turn * easy * E; chPitch += act.pitch * easy; pelPitch += act.pitch * 0.35 * easy; }
     chYaw *= 1 - 0.45 * this.guardW;
     const breathe = Math.sin(v.breath * 6.283), bAmp = 0.35 + 0.65 * this.hot;
@@ -367,6 +388,7 @@ export class FighterAnim {
     this.lookAt(oppPos, v, spin !== 0 && Math.abs(tau) < 0.55 ? 0 : 1);
     if (tuck > 0) { vset(E3, 1, 0, 0); qrot(E3, g.headQ, E3); qaxis(Q1, E3[0], E3[1], E3[2], tuck); qmul(g.headQ, Q1, g.headQ); }
     if (easy > 0.01) { const st2 = this.mood.stare; qeuler(Q1, v.yaw + 0.2 * n2 * (1 - st2), 0.06 + (act ? act.nod + act.pitch * 0.5 : 0) + 0.05 * st2, 0); qslerp(g.headQ, g.headQ, Q1, easy * (act ? 0.85 : 0.6) * (1 - 0.7 * this.mood.stare)); }
+    if (this.mood.nod || this.mood.glance) { qaxis(Q1, 0, 1, 0, this.mood.glance); qmul(g.headQ, Q1, g.headQ); vset(E3, 1, 0, 0); qrot(E3, g.headQ, E3); qaxis(Q1, E3[0], E3[1], E3[2], this.mood.nod); qmul(g.headQ, Q1, g.headQ); }
     const nh = neutralHeadY(this.def), nf = neutralHeadForward(this.def), sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), bob = k * 0.017 * bounce * beat + k * (0.005 * walk - 0.009 * this.landed()) * this.feet.walk * Math.min(1, moving * 1.3) + 0.006 * breathe * bAmp - 0.35 * I.sink;
     const ni = nf + 0.012 * k * this.into; vset(D, v.x + sy * (ni + v.hz) - cy * v.hx, nh + v.hy + bob + (spec?.jump ?? 0) * airborne * k, v.z + cy * (ni + v.hz) + sy * v.hx);
     { const w = this.quiet * (1 - this.relax), side = clampN((0.3 * I.sway * E + 0.22 * I.roll * E) * k, -0.035, 0.035) * w, on = clampN(0.3 * I.sway + 0.35 * I.pitch, -0.03, 0.03) * k * w; D[0] += cy * side + sy * on; D[2] += cy * on - sy * side; } // the head rides on the sway while nobody is hitting at it

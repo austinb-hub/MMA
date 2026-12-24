@@ -28,6 +28,7 @@ const slap: Move = (a, t) => { const w = span(t, 1.7, 0.3), k = knock(t - 0.15, 
 const clap: Move = (a, t) => { const w = span(t, 2, 0.35), k = knock(t, 0.4); for (const i of [0, 1]) { hand(a, i, w, mix(0.15, 0.02, k), -0.2, 0.33, 0.12, -1, 0, 0); vset(a.pole[i], (i ? -1 : 1), -0.7, -0.2); } };
 const waist = (len: number): Move => (a, t) => { const w = span(t, len, 0.7); for (const i of [0, 1]) { hand(a, i, w, 0.19, -0.5, 0.02, 0.5, -0.6, 0.2, -0.6); vset(a.pole[i], (i ? -1 : 1), 0, -0.55); } a.nod += 0.1 * w * Math.sin(t * 2.1); };
 const loose: Move = (a, t) => { const w = span(t, 2.2, 0.4), q = Math.sin(t * 24); for (const i of [0, 1]) { hand(a, i, w, 0.27 + 0.02 * q, -0.58, 0.1 + 0.025 * Math.cos(t * 24 + i), 0.12); } a.bounce += 0.8 * w; a.turn += 0.06 * w * Math.sin(t * 5); };
+/** Hands shaken out at his sides. */ const shake: Move = (a, t) => { const w = span(t, 1.7, 0.4), q = Math.sin(t * 24); for (const i of [0, 1]) { hand(a, i, w * 0.9, 0.27 + 0.02 * q, -0.54, 0.12 + 0.025 * Math.cos(t * 24 + i), 0.12); } a.turn += 0.05 * w * Math.sin(t * 5); };
 const open: Move = (a, t) => { const w = span(t, 2.4, 0.6); for (const i of [0, 1]) { hand(a, i, w, 0.44, -0.4, 0.24, 0.06, 0.1, 0.8, 0.6); vset(a.pole[i], (i ? -1 : 1) * 0.3, -1, -0.5); } a.pitch -= 0.07 * w; a.nod -= 0.12 * w; };
 const wrist: Move = (a, t) => { const w = span(t, 2.6, 0.5), q = 0.02 * Math.sin(t * 7); hand(a, 0, w, 0.02, -0.3, 0.3, 0.75, -0.5, -0.8, 0); hand(a, 1, w, -0.03 + q, -0.24, 0.29, 0.6, 0, -1, 0); vset(a.pole[0], 1, -0.7, -0.2); vset(a.pole[1], -1, -0.7, -0.2); a.nod += 0.22 * w; };
 const nod: Move = (a, t) => { a.nod += 0.2 * span(t, 1.1, 0.35); };
@@ -35,6 +36,10 @@ const roll: Move = (a, t) => { const w = span(t, 2.2, 0.5); a.turn += 0.09 * w *
 /** Beaten: he looks at the floor and breathes. */ const down = (len: number): Move => (a, t) => { const w = smooth(0, 1, t); void len; a.nod += 0.42 * w; a.pitch += 0.13 * w; };
 
 type Score = [at: number, m: Move][];
+/** While the referee talks: hands on the hips; a roll of the neck and loose hands; a glove pulled straight. */ export const LISTENING: Score[] = [[[0.2, waist(3.3)]], [[0.3, shake], [1.9, roll]], [[0.5, wrist]], [[0.3, roll], [2, thump(1, 1)]]];
+/** Out of the corner again: the arms loose, then the neck. */ export const LOOSEN: Score = [[0.25, shake], [2, roll]];
+/** 0..1: hands on his face, by the clock of the break in ticks. The cutman works by it (gfx/corners.ts) and the man holds still for it. */
+export const tended = (t: number): number => { const q = t / 60, on = (a: number, b: number): number => smooth(a - 0.5, a, q) * (1 - smooth(b, b + 0.5, q)); return Math.max(on(4.8, 9.4), on(14.2, 18.6)); };
 /** Seconds into the walk-on shot, by roster index. */
 export const INTROS: Score[] = [
   [[0.4, roll], [1.7, box(6)]],                          // Achterberg: loosens up in time, a quick six, done
@@ -46,7 +51,7 @@ export const INTROS: Score[] = [
   [[0.5, nod], [1.6, pump(2, 1)], [3, thump(1, 1)]],     // Rawhiti-Cole
   [[0.4, waist(4)]],                                     // Kobakhia: hands on his hips, waiting for all this to end
 ];
-/** While the other man is being introduced; just before the bell; while the cards are read. */ export const WAITING: Score = [[0.6, roll], [3, loose], [5.6, roll]], READY: Score = [[0, loose]], HEARING: Score = [[0.4, waist(5)]];
+/** While the other man is being introduced; just before the bell; while the cards are read. */ export const WAITING: Score = [[0.5, roll], [2.6, shake], [5.2, roll], [7.6, shake]], HEARING: Score = [[0.4, waist(5)]];
 /** Seconds after the stoppage. */
 export const WINS: Score[] = [
   [[1.1, pump(1, 1)], [2.2, nod], [3.4, clap]], [[0.8, thump(4, 1)], [3.1, pump(3, 1, true)]], [[0.7, pump(3, 0, true)], [2.9, clap]], [[1.2, heart], [4, open]],
