@@ -9,7 +9,7 @@
 import { spawnSync } from 'node:child_process'; import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
 const arg = process.argv.find((a) => a.startsWith('--fighters='))?.slice(11) ?? '0,1;2,3;4,5;6,7', pairs = arg.split(';').map((p) => p.split(',').map(Number));
 /** Metres beyond the outermost joints: a head is 0.2 above its joint, a trunk 0.15 in front of its spine. */ const REACH = 0.35;
-/** Square centimetres of one patch, and share of the garment. */ const PATCH = 6, SHARE = 0.01;
+/** Square centimetres of one patch, and share of the garment. */ const PATCH = 8, SHARE = 0.01;
 const dir = mkdtempSync(join(tmpdir(), 'bodies-')), plan = join(dir, 'plan.mjs'), out = join(dir, 'out.json');
 writeFileSync(plan, `import { writeFileSync } from 'node:fs';
 export default async (shot, lab) => { const rows = [];
