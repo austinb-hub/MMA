@@ -23,8 +23,8 @@ export const ROSTER: readonly FighterDef[] = [
     bio: 'Short, square and always in front of you. Walks men to the fence and takes their ribs apart.',
     strengths: ['Body punching', 'Relentless pace', 'Iron chin'], weaknesses: ['Short reach', 'Eats low kicks on the lead leg'],
     physique: { heightM: 1.70, reachM: 1.74, massKg: 70.3, legM: 0.92, muscle: 0.78, fat: 0.2, shoulders: 0.72, limbLength: 0.3 },
-    attr: attr({ handSpeed: 82, kickSpeed: 52, handPower: 78, kickPower: 48, accuracy: 94, headMovement: 82, blocking: 80, footwork: 84, chin: 84, bodyToughness: 90, legToughness: 62, cardio: 95, recovery: 96, strength: 72, explosiveness: 74, balance: 82, clinch: 78, takedowns: 46, takedownDefense: 92, topControl: 52, guardWork: 47, getUps: 88, submissions: 33, submissionDefense: 84, gnp: 74 }),
-    style: { archetype: 'Pressure boxer', stanceWidth: 0.35, crouch: 0.6, bounce: 0.3, handHeight: 0.85, leadHandExtend: 0.05, bladed: 0.3, rhythm: 1.2, swagger: 0.35, aggression: 0.92, counter: 0.3, clinchBias: 0.2, takedownBias: 0.06, kickBias: 0.08, subBias: 0.03 },
+    attr: attr({ handSpeed: 86, kickSpeed: 36, handPower: 80, kickPower: 34, accuracy: 88, headMovement: 82, blocking: 80, footwork: 84, chin: 84, bodyToughness: 84, legToughness: 62, cardio: 95, recovery: 96, strength: 70, explosiveness: 74, balance: 82, clinch: 72, takedowns: 32, takedownDefense: 92, topControl: 36, guardWork: 36, getUps: 88, submissions: 25, submissionDefense: 84, gnp: 74 }),
+    style: { archetype: 'Pressure boxer', stanceWidth: 0.35, crouch: 0.6, bounce: 0.3, handHeight: 0.85, leadHandExtend: 0.05, bladed: 0.3, rhythm: 1.2, swagger: 0.35, aggression: 0.7, counter: 0.3, clinchBias: 0.2, takedownBias: 0.06, kickBias: 0.08, subBias: 0.03 },
     look: { skin: [0.76, 0.56, 0.42], ethnicity: { african: 0.05, asian: 0.15, caucasian: 0.8 }, age: 32, hair: 'buzz', hairColor: [0.09, 0.07, 0.06], beard: 'full', brokenNose: 0.8, cauliflowerEars: 0.15, tattoo: 'chestBand', shorts: { cut: 'board', main: '#7a1420', trim: '#d9b36a' }, gloves: '#1b1c20', kneeSleeves: false, ankleSupports: false },
   },
   {
