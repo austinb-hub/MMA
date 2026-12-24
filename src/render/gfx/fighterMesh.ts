@@ -161,7 +161,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
       .replace('#include <common>', '#include <common>\nvarying vec3 vHair; uniform vec3 uHair; uniform float uSweat;')
       .replace('#include <map_fragment>', 'diffuseColor.rgb = (uHair * .95 + .004) * vHair.y * mix(.62, 1.12, vHair.x) * (vHair.z > .5 && vHair.z < 1.5 ? 1.5 : 1.) * (vHair.z > 2.5 && vHair.z < 4.5 ? .35 : 1.) * (1. - .3 * uSweat); if (vHair.z > 1.5 && vHair.z < 2.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.17, .105, .07), .38); if (vHair.z > 4.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .20, .14), .55);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); // a ribbon has no back')
-      .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular = min(reflectedLight.directSpecular * (.22 + .35 * uSweat), vec3(.25)); reflectedLight.indirectSpecular *= .3;'), 'dq-strand');
+      .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular = min(reflectedLight.directSpecular * (.22 + .35 * uSweat), uHair * .7 + vec3(.030 + .03 * uSweat)); reflectedLight.indirectSpecular *= .3;'), 'dq-strand');
     const o = this.add(g, m, false); o.renderOrder = 2.5; o.name = 'hair-strands'; o.userData.spare = true; o.onBeforeRender = (_r, _s, cam): void => { const h = this.pose?.P[this.a.rig.id.head]; if (h && cam instanceof THREE.PerspectiveCamera) this.lens(Math.hypot(cam.position.x - h[0], cam.position.y - h[1], cam.position.z - h[2]), cam.fov); }; return o;
   }
   /** 1 solid .. 0 gone. Shadows stay. Referee only. */
@@ -209,7 +209,7 @@ float hsh(float n){ return fract(sin(n) * 43758.5453); } float ray(float a, floa
   /** The wave a blow sends through him: small and quick in a face, large and slow in a belly or a thigh, and more of it where he is soft. */
   private shake(f: FighterState, since: number): void {
     const H = this.u.uHit.value as THREE.Vector4, W = this.u.uWave.value as THREE.Vector4, r = f.react, s = this.a.rig.body.spots[r.spot], head = r.region === Region.Head, arm = r.region >= Region.LeftArm; if (!s || since < 0 || since > 34 || r.mag <= 0) { H.w = 0; return; }
-    const soft = r.result === HitResult.Clean ? 1 : r.result === HitResult.Partial ? 0.6 : 0.25, fat = this.def?.physique.fat ?? 0.2, top = (head ? 0.0042 : arm ? 0.0030 : 0.0062 + 0.012 * fat) * Math.min(1.25, r.mag) * soft; H.set(s.p[0], s.p[1], s.p[2], top * Math.min(1, since / 1.2) * Math.exp(-since / (head ? 5 : 8))); W.set(1 / (head ? 0.055 : 0.12) ** 2, 6.283 / (head ? 0.050 : 0.095), (since / 60) * 6.283 * (head ? 15 : 10), 0);
+    const soft = r.result === HitResult.Clean ? 1 : r.result === HitResult.Partial ? 0.6 : 0.25, fat = this.def?.physique.fat ?? 0.2, top = (head ? 0.0042 : arm ? 0.0030 : 0.0062 + 0.012 * fat) * Math.min(1.25, r.mag) * soft; H.set(s.p[0], s.p[1], s.p[2], top * Math.min(1, since / 1.2) * Math.exp(-since / (head ? 5 : 8))); W.set(1 / (head ? 0.055 : 0.12) ** 2, 6.283 / (head ? 0.050 : 0.095), (since / 60) * 6.283 * (head ? 15 : 10) + 3.1416, 0);
   }
   /** Muscles shorten and stand out when the joint they work closes (biceps) or locks (triceps, thigh). */
   private flex(p: Pose): void {
