@@ -18,6 +18,8 @@ import { meet, type Line, type Meeting } from './meet';
  */
 const KNOCK = '\u0001knock', WELCOME = '\u0001welcome', BYE = '\u0001bye', /** The host has left for good: nobody is coming back to this room. */ GONE = '\u0001gone';
 const KNOCK_MS = 250;
+/** The direct line gets this long before a guest goes through the relay, ms. When a line has just broken he does not wait as long. */
+const DIRECT_FIRST_MS = 3500, SOON_MS = 900;
 const HOSTING = 'headkicked.hosting';
 const bare: Pick<Link, 'control' | 'transport'> = { control: (_: S2C) => {}, transport: () => 'webrtc' };
 
@@ -32,6 +34,7 @@ class Host {
   /** The host's own connection. */
   dial(e: LinkEvents): Link { this.ends.set(LOCAL, e); this.say({ k: 'open', id: LOCAL }); setTimeout(() => e.open(), 0); return { ...bare, ...this.sender(LOCAL), close: () => { this.ends.delete(LOCAL); this.say({ k: 'close', id: LOCAL }); } }; }
   private sender(id: number): { sendText(s: string): void; sendFast(b: Uint8Array): void } { return { sendText: (s) => this.say({ k: 'text', id, s }), sendFast: (b) => this.say({ k: 'fast', id, b: b.slice() }) }; }
+  get helped(): boolean { return this.meeting.helped; }
   private greet(l: Line): void {
     let id = -1, visit = ''; const out = (): void => { if (id < 0) return; this.ends.delete(id); this.say({ k: 'close', id }); id = -1; };
     l.onText = (s) => {
@@ -51,12 +54,12 @@ class Host {
 class Guest {
   private readonly meeting: Meeting; private e: LinkEvents | null = null; private host: Line | null = null; private visits = 0;
   constructor(readonly code: string, trouble: () => void, private readonly gone: () => void) { this.meeting = meet(code, (l) => this.knock(l), trouble); }
-  get connected(): boolean { return this.host !== null; }
+  get connected(): boolean { return this.host !== null; } get helped(): boolean { return this.meeting.helped; }
   private knock(l: Line): void {
     const e = this.e; if (!e) return;
     l.onText = (s) => { if (s === WELCOME) { if (this.host || this.e !== e) return; this.host = l; this.e.open(); } else if (this.host !== l) return; else if (s === GONE) this.gone(); else if (s === BYE) this.lost(l); else this.e?.text(s); };
     l.onFast = (b) => { if (this.host === l) this.e?.binary(b); }; l.onClosed = () => this.lost(l);
-    const again = (): void => { if (this.e !== e || this.host || !l.open) return; l.text(`${KNOCK}${this.visits}`); setTimeout(again, KNOCK_MS); }; again();
+    const again = (): void => { if (this.e !== e || this.host || !l.open) return; l.text(`${KNOCK}${this.visits}`); setTimeout(again, KNOCK_MS); }; if (l.relayed) setTimeout(again, this.visits > 1 ? SOON_MS : DIRECT_FIRST_MS); else again();
   }
   private lost(l: Line): void { if (this.host !== l) return; const e = this.e; this.host = null; this.e = null; e?.closed(); }
   dial(e: LinkEvents): Link {
@@ -87,8 +90,11 @@ export class PeerLobby extends NetLobby {
     this.desk.end = host ? new Host(code, this.short, () => this.blocked(), this.finger(), () => this.emit('error', 'friend-version')) : new Guest(code, () => this.blocked(), () => this.hostLeft());
   }
   private blocked(): void {
-    const end = this.desk.end; if (end instanceof Host) { if (this.view && !this.view.players[1]) this.emit('error', 'path-blocked'); return; }
-    setTimeout(() => { if (this.desk.end === end && end && !end.connected && this.pending) { this.shut(); this.fail('path-blocked'); } }, BLOCKED_MS);
+    const end = this.desk.end; if (end?.helped) return; /* the relay takes over */ 
+    setTimeout(() => {
+      if (this.desk.end !== end || !end || end.helped) return; if (end instanceof Host) { if (this.view && !this.view.players[1]) this.emit('error', 'path-blocked'); return; }
+      if (!end.connected && this.pending) { this.shut(); this.fail('path-blocked'); }
+    }, BLOCKED_MS);
   }
   private hostLeft(): void { this.shut(); this.forget(); this.drop(); this.fail('opponent-left'); }
   private shut(): void { const e = this.desk.end; this.desk.end = null; remember(null); if (e instanceof Host) e.farewell(); /* let the last words out */ if (e) setTimeout(() => e.close(), 200); }

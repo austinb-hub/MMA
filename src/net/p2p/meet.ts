@@ -4,10 +4,11 @@
  * so one that is down does not matter). The notes are encrypted with the code; the fight itself never goes there.
  */
 import { joinRoom } from 'trystero';
+import { relay } from './relay';
 
 /** One direct line. `text` arrives, all of it and in order; `fast` arrives soon or not at all. */
-export interface Line { readonly id: string; text(s: string): void; fast(b: Uint8Array): void; onText: (s: string) => void; onFast: (b: Uint8Array) => void; onClosed: () => void; readonly open: boolean }
-export interface Meeting { readonly lines: ReadonlyMap<string, Line>; leave(): void }
+export interface Line { readonly id: string; text(s: string): void; fast(b: Uint8Array): void; onText: (s: string) => void; onFast: (b: Uint8Array) => void; onClosed: () => void; readonly open: boolean; /** Goes through the relay (relay.ts). */ readonly relayed?: boolean }
+export interface Meeting { readonly lines: ReadonlyMap<string, Line>; leave(): void; /** The relay can be reached, so nobody is ever cut off. */ readonly helped: boolean }
 
 const APP = 'headkicked.fight', STUN = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
 /** More than this waiting to go out and a fight packet is skipped: each repeats what the last ones said. */
@@ -40,5 +41,6 @@ export function meet(code: string, onLine: (l: Line) => void, onBlocked: () => v
   });
   room.onPeerLeave(({ peerId }) => { lines.delete(peerId); const e = ends.get(peerId); ends.delete(peerId); e?.close(); });
   room.onError((e) => { if (e.code === 'peer-connect-failed') onBlocked(); else console.warn('matchmaking:', e.message); });
-  return { lines, leave: () => { for (const e of ends.values()) e.close(); ends.clear(); lines.clear(); void room.leave(); } };
+  const round = relay(code, (l) => { lines.set(l.id, l); onLine(l); }, (id) => lines.delete(id));
+  return { lines, get helped() { return round.up; }, leave: () => { round.leave(); for (const e of ends.values()) e.close(); ends.clear(); lines.clear(); void room.leave(); } };
 }

@@ -7,7 +7,7 @@
 - A quick tunnel comes without any promise from Cloudflare, and its address dies with the window. When it is lost during a fight the fight is lost for the friend, who needs the new link.
 - WebRTC through home routers (STUN) and phone networks is untested. If it fails, play continues over the WebSocket, which stutters more under packet loss.
 - Tested in Chromium only. Safari and Firefox have not been opened.
-- No TURN relay, no spectators, no matchmaking. A server restart ends every fight; both players are told.
+- No spectators, no matchmaking. A server restart ends every fight; both players are told.
 - Above about 150 ms round trip, fast strikes appear on the opponent's screen with little time left to react, the opponent is drawn up to 35 cm from where he is (p95), about one in ten blows changes its result after it was shown (5% at 150 ms, most of them from blocked to landed), and a defence is occasionally overturned (1 of 235 and 3 of 240 blows at 250 ms, none at 150 ms or below). Single corrections still reach 60 to 130 cm at 250 ms when the opponent dashes; they glide at 4 m/s.
 - 2 to 5% of predicted sounds at 250 ms are for something that did not happen.
 - About 30% of your own blows are felt in two parts on a slow link: the touch at once, the snap 5 ticks later at 80 ms and 9 at 150 (`src/net/doubts.ts`). Nobody has felt whether that is better than being told wrong now and then.
@@ -100,7 +100,7 @@ Figures: `tools/grapple-audit.ts` on phase 4's code. All 24 pairings, both sides
 ## Picture levels and the website (December 2026)
 
 - The picture used to be chosen by counting processor cores, and rebuilt at the same level after the graphics driver had stopped it. On a Windows computer the browser then refused 3D altogether. Now (`src/app/graphics.ts`) it starts at Low, times the card while loading, climbs only if that is easy, and goes one level lighter after any failure, for good. New level `lite` (`src/render/gfx/lite.ts`): no shadows, simpler light, painted bruises and blood replaced by simple marks. In software it takes a sixth of the work of the others. **None of this has been seen on the computer that had the problem, or on any real graphics card.**
-- The website was played by two browsers on one machine, over the public relays too. **Two homes with two routers have not been tried.**
+- The website was played by two browsers on one machine, over the public relays too. **Two homes with two routers were tried once, on 2026-12-24, and no direct line opened.** The relay (docs/NETWORKING.md) is for that; it has been tried on one machine with direct lines blocked, not yet between two homes.
 - First report from a real computer (AMD Radeon 740M, Windows, Edge 159, D3D11): the driver goes down at the end of loading, at every level, while the fighters on the menu draw fine. Cause not known yet. `src/render/gfx/probe.ts` now draws one thing at a time on a card that has not proved itself, names the one that stopped the driver in the graphics report, and leaves it out from then on. The browser blocks 3D after each such stop, so each one costs a restart of the browser.
 
 ## Weight and form (December 2026)
