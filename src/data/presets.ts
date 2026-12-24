@@ -4,6 +4,7 @@
  * and what they look like is written here, fitted by numbers to the bodies they first had.
  */
 import { encodeCustom, freshSpec, type CustomSpec, type Field } from '../shared/custom';
+import { faceOf } from '../shared/customFace';
 import { BEARDS, CUTS, HAIRS, SKILLS, STYLES, bodyEffects } from '../shared/customBuild';
 import { Stance } from '../shared/ids';
 import { HOUSE } from './house';
@@ -29,6 +30,8 @@ const LOOKS: readonly (Partial<CustomSpec> & { fat: number })[] = [
   /* Kobakhia: skin 0.9 mm apart in the middle, 4.6 at nine in ten; face 0.3 and 0.9; 122 kg */
   { shoulders: -45, chest: 18, back: 32, waist: -22, hips: 17, neck: 90, traps: 7, arms: 100, forearms: 72, thighs: 58, calves: 5, hands: -19, feet: 41, headw: 41, headh: -13, headd: -16, facefat: 47, foreh: -53, foreslope: 5, temples: -6, browridge: 32, browtilt: -36, eyesize: -1, eyeopen: -13, eyegap: -4, eyeslant: 5, eyedeep: 2, eyebags: 24, nosel: 46, nosew: 10, nosetop: 5, nosemid: 10, nosesize: 29, nosecurve: -1, nosehump: 67, nosetip: -41, tipw: -1, noseout: -7, broken: -3, mouthw: -7, lipup: -8, liplow: -5, mouthtilt: -2, mouthout: -1, jaw: 1, chinw: 50, jawdrop: 5, taper: 4, underchin: 28, cheekv: 41, ears: 13, earwing: 6, cauli: 100, formk: 29, lop: 7, uneven: 67, fat: 27, tone: 25, warmth: 0, eyes: 3, hairy: 95, hair: 2, brows: 2 },
 ];
+/** What the package has for each of the eight beyond what follows from his old face. */
+const FACES: readonly Partial<CustomSpec>[] = [{ cut2: 9 }, { cut2: 1, beardk: 45 }, { cut2: 1 }, { cut2: 3 }, {}, { cut2: 5, beardk: 100 }, { cut2: 10 }, { beardk: 100 }];
 const made = new Map<number, CustomSpec>();
 /** Any of the twenty as a definition of the creator. */
 export function presetOf(i: number): CustomSpec {
@@ -42,6 +45,7 @@ export function presetOf(i: number): CustomSpec {
     euro: pc(l.ethnicity.caucasian), afro: pc(l.ethnicity.african), asia: pc(l.ethnicity.asian), age: l.age, cauli: pc(l.cauliflowerEars), broken: pc(l.brokenNose), hair: HAIRS.findIndex((h) => h.as === l.hair), hairc: byte(l.hairColor), beard: BEARDS.findIndex((b) => b.as === l.beard),
     shorts: CUTS.indexOf(l.shorts.cut), main: num(l.shorts.main), trim: num(l.shorts.trim), gloves: num(l.gloves), knees: l.kneeSleeves ? 3 : 0, ankles: l.ankleSupports ? 3 : 0, ...LOOKS[i],
   };
+  Object.assign(s, faceOf(s), FACES[i]);
   // What the body adds is taken off again, so that he ends up exactly as good as he is.
   const e = bodyEffects(s); for (const k of SKILLS) (s as Record<Field, number>)[k] = f.attr[k] - (e[k] ?? 0);
   made.set(i, s); return { ...s };

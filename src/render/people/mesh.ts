@@ -3,7 +3,7 @@
  * like ours, and its `update` works out shoulders, hair that goes with neck and jaw, and how a ponytail swings. Everything that is drawn is drawn from here.
  */
 import * as THREE from 'three';
-import { skinOf } from '../../shared/customBuild';
+import { hex, skinOf } from '../../shared/customBuild';
 import type { CustomSpec } from '../../shared/custom';
 import type { FighterDef } from '../../shared/fighter';
 import { ActionKind, HitResult, Limb, Mode, Region, Spot, Stance } from '../../shared/ids';
@@ -41,6 +41,7 @@ const shut = (v: number): number => { const s = Math.min(1, v); return s * (0.3 
 const toneOf = (lum: number): THREE.Vector3 => new THREE.Vector3(1.0 - 0.12 * (1 - lum), 0.5 + 0.12 * (1 - lum), 0.46 + 0.1 * (1 - lum));
 /** Nothing bulges, nothing is pressed. three.js starts a Vector4 with w = 1, and w is a height in metres here: whoever is never updated, like the referee, would be blown up. */
 const still = (): THREE.Vector4 => new THREE.Vector4(0, 0, 0, 0);
+const lin = (r: number, g: number, b: number): THREE.Color => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 const Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), M = new THREE.Matrix4(), V = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
 const GLOVE_BLOOD: Extra = { pars: `uniform sampler2D uDetail; uniform vec4 uKitBlood, uKitWet; ${BLOOD_ON}`, surface: /* glsl */`{ float a = vBind.x > 0. ? uKitBlood.x : uKitBlood.y, wt = vBind.x > 0. ? uKitWet.x : uKitWet.y, k = stainOf(a, kn3(vBind * 3.)); ALBEDO = mix(ALBEDO * exp(-k * vec3(.8, 3.2, 3.)), mix(vec3(.085, .014, .010), vec3(.19, .010, .010), wt), k * .8); rough = mix(rough, mix(.75, .22, wt), k * .9); }` };
 const GUARD_BLOOD: Extra = { pars: `uniform sampler2D uDetail; uniform float uGuard; ${BLOOD_ON}`, surface: 'ALBEDO = mix(ALBEDO, vec3(.30, .012, .012) * apart, uGuard * smoothstep(.35, .75, kn3(vBind * 9.) + uGuard * .35) * .85);' };
@@ -69,12 +70,14 @@ export class FighterMesh {
       uKitBlood: { value: still() }, uKitWet: { value: new THREE.Vector4(1, 1, 1, 1) }, uGuard: { value: 0 }, uWaist: { value: a.shorts[0] || 9 }, uSway: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uCorner: { value: new THREE.Color(0.1, 0.1, 0.1) }, uFade: { value: 1 }, uFolds: { value: foldTexture() },
       uLids: { value: new THREE.Vector2() }, uTense: { value: new THREE.Vector4(0.2, 0.2, 0.2, 0.2) }, uCore: { value: new THREE.Vector4(0.2, P('uarmL')[0], P('hips')[1], P('neck')[1]) }, uGrow: { value: p.scene.scale.x }, uHang: { value: new THREE.Matrix4() },
     };
+    // leather in his colour, the tape round the wrist in that of his corner
+    if (def && a.spec) p.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined; if (m?.name !== 'gloves') return; m.uniforms.color.value = new THREE.Color(hex(a.spec!.gloves)); m.uniforms.trim.value = corner === 0 ? lin(0.09, 0.24, 0.62) : corner === 1 ? lin(0.66, 0.07, 0.08) : lin(0.1, 0.1, 0.1); });
     this.build(corner, layers); this.puppet();
     for (const o of this.group.children as THREE.Mesh[]) { const m = o.material as THREE.Material; if (fades) m.transparent = true; this.solid.push({ m, write: m.depthWrite, o, order: o.renderOrder }); }
     this.setLayers(layers);
   }
   private add(g: THREE.BufferGeometry, m: THREE.Material, shadow: boolean, depth?: THREE.Material): THREE.Mesh { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.castShadow = shadow; o.receiveShadow = true; if (depth) { o.customDepthMaterial = depth; this.mats.push(depth); } this.mats.push(m); this.group.add(o); return o; }
-  private depth(cloth: boolean): THREE.MeshDepthMaterial { const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); patch(d, this.u, cloth ? KIT_DEPTH : { pars: BODY_PARS, bind: 'transformed = bodyShape(transformed, bindN);' }, undefined, cloth ? 'people-depth-kit' : 'people-depth'); return d; }
+  private depth(cloth: boolean): THREE.MeshDepthMaterial { const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); patch(d, this.u, cloth ? KIT_DEPTH : { linear: true, pars: BODY_PARS, bind: 'transformed = bodyShape(transformed, bindN);' }, undefined, cloth ? 'people-depth-kit' : 'people-depth'); return d; }
   /** Where the working muscles sit in the bind pose, left side: biceps, triceps, front of the thigh. w = how tight the bulge is. */
   private muscles(P: (n: string) => [number, number, number]): THREE.Vector4[] {
     const [sx, sy, sz] = P('uarmL'), [ex, ey, ez] = P('farmL'), [hx, hy, hz] = P('thighL'), [kx, ky, kz] = P('shinL'), at = (k: number, x: number, y: number, z: number, w: number): THREE.Vector4 => new THREE.Vector4(sx + (ex - sx) * k + x, sy + (ey - sy) * k + y, sz + (ez - sz) * k + z, w);

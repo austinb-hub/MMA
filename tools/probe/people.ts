@@ -5,7 +5,8 @@
 import { DRAFT, putFighter } from '../../src/data/registry';
 import { type CustomSpec, type Field, RANGE, fatRange, freshSpec, weightRange } from '../../src/shared/custom';
 import { buildDef } from '../../src/shared/customBuild';
-import { nodeRig } from '../../src/render/body/loadNode';
+import { codeOf } from '../../src/data/presets';
+import { nodeReady, nodeRig } from '../../src/render/body/loadNode';
 import type { Rig } from '../../src/render/body/rig';
 
 const BODY: readonly Field[] = ['shoulders', 'chest', 'back', 'waist', 'hips', 'neck', 'necklen', 'traps', 'arms', 'forearms', 'thighs', 'calves', 'hands', 'feet'], every = (v: number): Partial<CustomSpec> => Object.fromEntries(BODY.map((f) => [f, v]));
@@ -24,3 +25,5 @@ const known = new Set<number>(), rigs = new Map<number, Rig>();
 export const rigOf = (i: number): Rig => { let r = rigs.get(i); if (!r) rigs.set(i, (r = nodeRig(i))); return r; };
 export const pairOf = (p: string): [number, number] => p.split('-').map(person) as [number, number];
 export const callOf = (i: number): string => (i > DRAFT && i <= DRAFT + names.length ? names[i - DRAFT - 1] : String(i));
+// Whoever is named on the command line is made before anything asks for him.
+for (const n of names) if (process.argv.some((x) => new RegExp(`(^|[-,])${n}($|[-,])`).test(x))) await nodeReady(codeOf(person(n)));

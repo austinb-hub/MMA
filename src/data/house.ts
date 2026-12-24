@@ -5,6 +5,7 @@
  */
 import { freshSpec, type CustomSpec } from '../shared/custom';
 import { STYLES, buildDef } from '../shared/customBuild';
+import { faceOf } from '../shared/customFace';
 import type { FighterDef } from '../shared/fighter';
 
 export interface HouseMan { id: string; record: string; bio: string; spec: CustomSpec }
@@ -27,7 +28,7 @@ const TRAINED: Record<string, Partial<CustomSpec>> = {
   beaumont: { handSpeed: 63, handPower: 77, accuracy: 78, kickSpeed: 83, kickPower: 79, headMovement: 62, blocking: 83, footwork: 62, chin: 82, bodyToughness: 86, legToughness: 92, cardio: 70, recovery: 64, strength: 82, explosiveness: 63, balance: 83, clinch: 82, takedowns: 62, takedownDefense: 91, topControl: 62, gnp: 63, guardWork: 63, getUps: 77, submissions: 44, submissionDefense: 63 },
 };
 /** `arch` first: the way he fights sets how he stands and moves, the rest is his own. */
-const man = (id: string, record: string, bio: string, arch: number, o: Partial<CustomSpec>): HouseMan => { const like = STYLES[arch].like, s: CustomSpec = { ...freshSpec(), arch, moves: like, manner: like, stage: like, ...STYLES[arch].s, ...o }; return { id, record, bio, spec: { ...s, ...TRAINED[id] } }; };
+const man = (id: string, record: string, bio: string, arch: number, o: Partial<CustomSpec>): HouseMan => { const like = STYLES[arch].like, s: CustomSpec = { ...freshSpec(), arch, moves: like, manner: like, stage: like, ...STYLES[arch].s, ...o }; return { id, record, bio, spec: { ...s, ...faceOf(s), ...o, ...TRAINED[id] } }; };
 
 export const HOUSE: readonly HouseMan[] = [
   // ---------------------------------------------------------------- WELTERWEIGHT (170 lb / 77 kg)

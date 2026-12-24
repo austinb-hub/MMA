@@ -41,15 +41,17 @@ mat2x4 dqBlend(){
 }
 vec3 dqRot(vec4 q, vec3 v){ return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec3 dqPt(mat2x4 d, vec3 v){ return dqRot(d[0], v) + 2. * (d[0].w * d[1].xyz - d[1].w * d[0].xyz + cross(d[0].xyz, d[1].xyz)); }
+/** Bones blended in straight lines: what the shapes of the people package were sculpted for. Their skin moves like this, our loose cloth by dual quaternions. */
+vec3 lbPt(vec3 v){ vec3 p = dqPt(dqGet(skI.x), v) * skW.x; if (skW.y > 0.) p += dqPt(dqGet(skI.y), v) * skW.y; if (skW.z > 0.) p += dqPt(dqGet(skI.z), v) * skW.z; if (skW.w > 0.) p += dqPt(dqGet(skI.w), v) * skW.w; return p; }
 `;
-export interface SkinHooks { pars?: string; /** declarations that use the skinning functions */ more?: string; /** edits `transformed` (and may read `objectNormal`) in bind space */ bind?: string; /** edits `bindN`, the normal in bind space, before it is turned; lit materials only */ normal?: string }
+export interface SkinHooks { /** bones blended in straight lines */ linear?: boolean; pars?: string; /** declarations that use the skinning functions */ more?: string; /** edits `transformed` (and may read `objectNormal`) in bind space */ bind?: string; /** edits `bindN`, the normal in bind space, before it is turned; lit materials only */ normal?: string }
 /** Patch a vertex shader so it skins. Works for lit, depth and basic materials. */
 export function skinVertex(src: string, h: SkinHooks = {}): string {
   const lit = src.includes('#include <defaultnormal_vertex>') && !src.includes('#ifdef USE_DISPLACEMENTMAP\n\n\t\t#include <beginnormal_vertex>');
   src = src.replace('#include <common>', `#include <common>\n${h.pars ?? ''}\n${DQ_PARS}\n${h.more ?? ''}`);
   if (lit) src = src.replace('#include <skinnormal_vertex>', 'mat2x4 dqM = dqBlend(); vec3 bindN = objectNormal; ' + (h.normal ?? '') + ' objectNormal = dqRot(dqM[0], objectNormal);');
   else src = src.replace('#include <begin_vertex>', 'mat2x4 dqM = dqBlend(); vec3 bindN = normal;\n#include <begin_vertex>');
-  return src.replace('#include <skinning_vertex>', `${h.bind ?? ''}\ntransformed = dqPt(dqM, transformed) + dent();`);
+  return src.replace('#include <skinning_vertex>', `${h.bind ?? ''}\ntransformed = ${h.linear ? 'lbPt(transformed)' : 'dqPt(dqM, transformed)'} + dent();`);
 }
 export type Uniforms = Record<string, THREE.IUniform>;
 /** Apply hooks to a material; uniforms are shared by reference so one write reaches lit and shadow passes. */

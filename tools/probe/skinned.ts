@@ -1,19 +1,16 @@
-/** The drawn skin of a fighter outside the graphics card: the same points, weights and dual quaternions as the shader, for checks that must not trust capsules. */
-import { codeOf } from '../../src/data/presets';
-import { loadRaw, nodeShape, nodeSkin } from '../../src/render/body/loadNode';
+/** The skin of a fighter outside the graphics card: our points laid on his skin, with his weights, blended like the shader does it, for checks that must not trust capsules. */
+import { nodeRig, nodeTri } from '../../src/render/body/loadNode';
 import type { Pose } from '../../src/render/anim/solver';
-const S = nodeSkin(), RAW = loadRaw(), NP = RAW.positions, TRI = new Uint32Array(RAW.tris * 3), BI = new Uint8Array(NP * 4), BW = new Uint8Array(NP * 4);
-for (let i = 0; i < TRI.length; i++) TRI[i] = S.of[S.index[i]]; for (let v = 0; v < RAW.verts; v++) for (let k = 0; k < 4; k++) { BI[S.of[v] * 4 + k] = S.bi[v * 4 + k]; BW[S.of[v] * 4 + k] = S.bw[v * 4 + k]; }
+const first = nodeRig(0).skin!(), TRI = nodeTri(), NP = first.pos.length / 3, BI = first.bi as Uint8Array, BW = first.bw as Uint8Array; // all fighters are one model
 /** The bone that carries each point most. */ export const HOME = Uint8Array.from({ length: NP }, (_, p) => { let b = 0; for (let k = 1; k < 4; k++) if (BW[p * 4 + k] > BW[p * 4 + b]) b = k; return BI[p * 4 + b]; });
-export const bind = (roster: number): Float32Array => Float32Array.from((nodeShape(codeOf(roster)) as unknown as { pos: Float32Array }).pos);
+export const bind = (roster: number): Float32Array => Float32Array.from(nodeRig(roster).skin!().pos);
 const DQ = new Float64Array(65 * 8);
 /** Bind points to the world. */
 export function skin(p: Pose, b: Float32Array, o: Float64Array): void {
   const R = p.rig.rest, w = p.w, t = p.p, d = DQ; for (let i = 0, n = p.rig.n; i < n; i++) { const a = i * 4, c = i * 3, qx = w[a], qy = w[a + 1], qz = w[a + 2], qw = w[a + 3], x = R[c], y = R[c + 1], z = R[c + 2], ax = 2 * (qy * z - qz * y), ay = 2 * (qz * x - qx * z), az = 2 * (qx * y - qy * x), tx = t[c] - (x + qw * ax + qy * az - qz * ay), ty = t[c + 1] - (y + qw * ay + qz * ax - qx * az), tz = t[c + 2] - (z + qw * az + qx * ay - qy * ax), k = i * 8; d[k] = qx; d[k + 1] = qy; d[k + 2] = qz; d[k + 3] = qw; d[k + 4] = 0.5 * (tx * qw + ty * qz - tz * qy); d[k + 5] = 0.5 * (-tx * qz + ty * qw + tz * qx); d[k + 6] = 0.5 * (tx * qy - ty * qx + tz * qw); d[k + 7] = -0.5 * (tx * qx + ty * qy + tz * qz); }
-  const r = new Float64Array(8); for (let v = 0; v < NP; v++) {
-    r.fill(0); const f = BI[v * 4] * 8; for (let k = 0; k < 4; k++) { const wt = BW[v * 4 + k]; if (!wt) continue; const g = BI[v * 4 + k] * 8, s = d[g] * d[f] + d[g + 1] * d[f + 1] + d[g + 2] * d[f + 2] + d[g + 3] * d[f + 3] < 0 ? -wt : wt; for (let q = 0; q < 8; q++) r[q] += d[g + q] * s; }
-    const l = 1 / Math.hypot(r[0], r[1], r[2], r[3]), x = r[0] * l, y = r[1] * l, z = r[2] * l, W = r[3] * l, dx = r[4] * l, dy = r[5] * l, dz = r[6] * l, dw = r[7] * l, a = b[v * 3], c = b[v * 3 + 1], e = b[v * 3 + 2];
-    const ux = y * e - z * c + W * a, uy = z * a - x * e + W * c, uz = x * c - y * a + W * e; o[v * 3] = a + 2 * (y * uz - z * uy) + 2 * (W * dx - dw * x + y * dz - z * dy); o[v * 3 + 1] = c + 2 * (z * ux - x * uz) + 2 * (W * dy - dw * y + z * dx - x * dz); o[v * 3 + 2] = e + 2 * (x * uy - y * ux) + 2 * (W * dz - dw * z + x * dy - y * dx);
+  for (let v = 0; v < NP; v++) {
+    const a = b[v * 3], c = b[v * 3 + 1], e = b[v * 3 + 2]; let X = 0, Y = 0, Z = 0; for (let k = 0; k < 4; k++) { const wt = BW[v * 4 + k] / 255; if (!wt) continue; const i = BI[v * 4 + k] * 8, x = d[i], y = d[i + 1], z = d[i + 2], W = d[i + 3], dx = d[i + 4], dy = d[i + 5], dz = d[i + 6], dw = d[i + 7], ux = y * e - z * c + W * a, uy = z * a - x * e + W * c, uz = x * c - y * a + W * e; X += wt * (a + 2 * (y * uz - z * uy) + 2 * (W * dx - dw * x + y * dz - z * dy)); Y += wt * (c + 2 * (z * ux - x * uz) + 2 * (W * dy - dw * y + z * dx - x * dz)); Z += wt * (e + 2 * (x * uy - y * ux) + 2 * (W * dz - dw * z + x * dy - y * dx)); }
+    o[v * 3] = X; o[v * 3 + 1] = Y; o[v * 3 + 2] = Z;
   }
 }
 export { NP, TRI, BI, BW };

@@ -4,7 +4,8 @@
  */
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
-import { nodeShape, nodeSkin } from '../../src/render/body/loadNode';
+import { nodeReferee, nodeRig } from '../../src/render/body/loadNode';
+import type { Rig } from '../../src/render/body/rig';
 import type { Pose } from '../../src/render/anim/solver';
 import { codeOf } from '../../src/data/presets';
 import { REFEREE_MAN } from '../../src/data/crew';
@@ -77,8 +78,7 @@ export class Sheet {
   }
 }
 export const BLUE = [150, 185, 235], RED = [240, 165, 140];
-export const meshOf = (roster: number): Mesh => own(codeOf(roster));
-export const refereeMesh = (): Mesh => own(REFEREE_MAN.spec);
-/** Somebody out of the creator. */
-function own(who: string | CustomSpec): Mesh { const code = typeof who === 'string' ? who : 'referee', hit = cache.get(code); if (hit) return hit; const S = nodeSkin(), b = nodeShape(who), of = S.of as Uint16Array, n = of.length, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = b.pos[of[i] * 3 + k]; const m = { pos, index: S.index as Uint16Array, of, bi: S.bi as Uint8Array, bw: S.bw as Uint8Array, n }; cache.set(code, m); return m; }
+export const meshOf = (roster: number): Mesh => own(nodeRig(roster), String(roster));
+export const refereeMesh = (): Mesh => own(nodeReferee(), 'referee');
+function own(g: Rig, key: string): Mesh { const hit = cache.get(key); if (hit) return hit; const k = g.skin!(), n = k.pos.length / 3, m = { pos: Float32Array.from(k.pos), index: Uint16Array.from(k.tri), of: Uint16Array.from({ length: n }, (_, i) => i), bi: k.bi as Uint8Array, bw: k.bw as Uint8Array, n }; cache.set(key, m); return m; }
 export const orbit = (at: number[], yaw: number, pitch: number, d: number, fov = 32): Cam => ({ at, fov, eye: [at[0] + Math.sin(yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(yaw) * Math.cos(pitch) * d] });

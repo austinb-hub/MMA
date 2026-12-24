@@ -48,10 +48,14 @@ class Skin {
     for (let i = 0; i < this.count; i++) { const v = this.live[i], q = v * 3; if (!hot[v]) continue; const l = 1 / (Math.sqrt(N[q] * N[q] + N[q + 1] * N[q + 1] + N[q + 2] * N[q + 2]) || 1); N[q] *= l; N[q + 1] *= l; N[q + 2] *= l; }
   }
   private readonly hot: Uint8Array;
+  /** Bones blended in straight lines, like the skin that is drawn (`lbPt` in gfx/dqs.ts). */
   private point(v: number): void {
-    const d = this.d, BI = this.bi, BW = this.bw, b = this.P, m = this.N, o = this.w, f = BI[v * 4] * 8, B = this.box; let r0 = 0, r1 = 0, r2 = 0, r3 = 0, r4 = 0, r5 = 0, r6 = 0, r7 = 0; for (let k = 0; k < 4; k++) { const wt = BW[v * 4 + k]; if (!wt) continue; const g = BI[v * 4 + k] * 8, s = d[g] * d[f] + d[g + 1] * d[f + 1] + d[g + 2] * d[f + 2] + d[g + 3] * d[f + 3] < 0 ? -wt : wt; r0 += d[g] * s; r1 += d[g + 1] * s; r2 += d[g + 2] * s; r3 += d[g + 3] * s; r4 += d[g + 4] * s; r5 += d[g + 5] * s; r6 += d[g + 6] * s; r7 += d[g + 7] * s; }
-    const l = 1 / Math.sqrt(r0 * r0 + r1 * r1 + r2 * r2 + r3 * r3), x = r0 * l, y = r1 * l, z = r2 * l, W = r3 * l, dx = r4 * l, dy = r5 * l, dz = r6 * l, dw = r7 * l, q = v * 3; let a = b[q], c = b[q + 1], e = b[q + 2], ux = y * e - z * c + W * a, uy = z * a - x * e + W * c, uz = x * c - y * a + W * e; const X = a + 2 * (y * uz - z * uy) + 2 * (W * dx - dw * x + y * dz - z * dy), Y = c + 2 * (z * ux - x * uz) + 2 * (W * dy - dw * y + z * dx - x * dz), Z = e + 2 * (x * uy - y * ux) + 2 * (W * dz - dw * z + x * dy - y * dx); o[q] = X; o[q + 1] = Y; o[q + 2] = Z;
-    a = m[q]; c = m[q + 1]; e = m[q + 2]; ux = y * e - z * c + W * a; uy = z * a - x * e + W * c; uz = x * c - y * a + W * e; const n = this.wn; n[q] = a + 2 * (y * uz - z * uy); n[q + 1] = c + 2 * (z * ux - x * uz); n[q + 2] = e + 2 * (x * uy - y * ux);
+    const d = this.d, BI = this.bi, BW = this.bw, b = this.P, m = this.N, o = this.w, n = this.wn, B = this.box, q = v * 3, a = b[q], c = b[q + 1], e = b[q + 2], f = m[q], g = m[q + 1], h = m[q + 2]; let X = 0, Y = 0, Z = 0, U = 0, V = 0, W = 0;
+    for (let k = 0; k < 4; k++) {
+      const wt = BW[v * 4 + k] / 255; if (!wt) continue; const i = BI[v * 4 + k] * 8, x = d[i], y = d[i + 1], z = d[i + 2], w = d[i + 3], dx = d[i + 4], dy = d[i + 5], dz = d[i + 6], dw = d[i + 7]; let ux = y * e - z * c + w * a, uy = z * a - x * e + w * c, uz = x * c - y * a + w * e;
+      X += wt * (a + 2 * (y * uz - z * uy) + 2 * (w * dx - dw * x + y * dz - z * dy)); Y += wt * (c + 2 * (z * ux - x * uz) + 2 * (w * dy - dw * y + z * dx - x * dz)); Z += wt * (e + 2 * (x * uy - y * ux) + 2 * (w * dz - dw * z + x * dy - y * dx));
+      ux = y * h - z * g + w * f; uy = z * f - x * h + w * g; uz = x * g - y * f + w * h; U += wt * (f + 2 * (y * uz - z * uy)); V += wt * (g + 2 * (z * ux - x * uz)); W += wt * (h + 2 * (x * uy - y * ux));
+    } o[q] = X; o[q + 1] = Y; o[q + 2] = Z; const l = 1 / (Math.sqrt(U * U + V * V + W * W) || 1); n[q] = U * l; n[q + 1] = V * l; n[q + 2] = W * l;
     if (X < B[0]) B[0] = X; if (Y < B[1]) B[1] = Y; if (Z < B[2]) B[2] = Z; if (X > B[3]) B[3] = X; if (Y > B[4]) B[4] = Y; if (Z > B[5]) B[5] = Z; this.live[this.count++] = v; if (this.few[v]) { const h = hash(Math.floor(X / CELL), Math.floor(Y / CELL), Math.floor(Z / CELL)); this.chain[v] = this.head[h]; this.head[h] = v; }
   }
   private readonly rows = new Int32Array(ROW * ROW); private readonly link = new Int32Array(160000); private readonly cell3 = new Int32Array(160000); private ready = false;

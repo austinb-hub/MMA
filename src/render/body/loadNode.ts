@@ -36,10 +36,12 @@ export const loadRaw = (): RawBodies => nodeBase().S.raw;
 const solids = new Map<string, Solid | null>();
 /** Rigs are made afresh for every test, the solid body behind them once. */
 function rigOf(k: Kept, key: string): Rig { const g = new Rig(loadRaw(), k.body), w = nodeFitter().weld; g.skin = () => ({ pos: k.pos, thick: k.thick, tri: w.tri, bi: k.bi, bw: k.bw }); const d = Object.getOwnPropertyDescriptor(Rig.prototype, 'solid')!; Object.defineProperty(g, 'solid', { get(): Solid | null { let s = solids.get(key); if (s === undefined) solids.set(key, (s = d.get!.call(g) as Solid | null)); return s; } }); return g; }
-export const nodeRig = (roster: number): Rig => rigOf(rigs[roster], codeOf(roster));
+const others = new Map<string, Kept>();
+/** Somebody who is not among the twenty has to be made before `nodeRig` can give him out. */
+export async function nodeReady(code: string): Promise<void> { if (!others.has(code)) others.set(code, await kept(code, () => made(decodeCustom(code) as CustomSpec))); }
+export const nodeRig = (roster: number): Rig => { const c = codeOf(roster), k = rigs[roster] ?? others.get(c); if (!k) throw new Error(`nodeReady() first: ${roster}`); return rigOf(k, c); };
 /** The referee, as the game builds him. */ export const nodeReferee = (): Rig => rigOf(official, 'referee');
 /** Skin and rig of a fighter somebody made. */
 export async function nodeShape(c: string | CustomSpec): Promise<{ rig: Rig; pos: Float32Array; body: RawBody }> { const s = typeof c === 'string' ? decodeCustom(c) : c; if (typeof s === 'string') throw new Error(s); const key = JSON.stringify(s), k = await kept(key, () => made(s)); return { rig: rigOf(k, key), pos: k.pos, body: k.body }; }
-/** Triangles and weights by skin point, not by corner of the texture. */
-export const welded = (): { tri: Uint32Array; bi: Uint8Array; bw: Uint8Array } => nodeFitter().weld;
+/** Triangles of our skin by its points. */ export const nodeTri = (): Uint32Array => nodeFitter().weld.tri;
 export const nodeClips = (): ClipLibrary => new ClipLibrary(JSON.parse(readFileSync(`${ASSETS}motion/clips.json`, 'utf8')));
