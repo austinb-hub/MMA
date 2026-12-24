@@ -59,6 +59,7 @@ const REACH: Record<GrappleEntry, number> = { tieUp: 1.2, thaiPlum: 1.1, guillot
 
 export function tryEnterGrapple(s: MatchState, who: number, entry: GrappleEntry, emit: Emit): boolean {
   const a = s.fighters[who], b = s.fighters[1 - who], g = s.grapple;
+  if (s.rules.striking) return false;
   const down = entry === 'knockdownFollow';
   if (g.pos !== P.None || a.mode !== Mode.Standing || (down ? b.mode !== Mode.KnockedDown : b.mode !== Mode.Standing)) return false;
   const dx = b.x - a.x, dz = b.z - a.z, dist = Math.sqrt(dx * dx + dz * dz);

@@ -7,7 +7,7 @@ import type { WeightClass } from '../../shared/ids';
 import { button, h, redrawer } from '../dom';
 
 export interface Side { /** Over the list. */ who: string; pick: number | null; /** This player chooses here. */ mine: boolean; /** Has said that he is ready. */ ready?: boolean }
-export interface Setting { label: string; options: readonly (readonly [number, string])[]; value: number; /** Width of one field. */ wide: number; change(v: number): void }
+export interface Setting { label: string; options: readonly (readonly [number, string])[]; value: number; /** Width of one field, 0: as wide as its words. */ wide: number; change(v: number): void }
 export interface SelectModel {
   weightClass: WeightClass; /** May be changed by this player. */ weights: boolean; /** Choosing somebody of one's own from another class changes it. */ follows?: boolean;
   /** Blue, red. Null: nobody is there yet, and the room's code is. */ sides: [Side | null, Side | null];
@@ -55,7 +55,7 @@ export function selectScreen(first: SelectModel, act: SelectActions): SelectScre
     const none = m.sides.findIndex((s) => !s); shown(none < 0 || !m.room ? 'none' : `${none}${typing}${m.room.code}${m.room.busy}`, () => { if (none >= 0) places[none].replaceChildren(m.room ? room(none) : ''); else typing = false; });
     onClasses(JSON.stringify([m.weightClass, m.weights]), () => keep(classes, () => classes.replaceChildren(...CLASS_ORDER.map((c) => h('button', { type: 'button', data: { k: c }, 'aria-pressed': String(c === m.weightClass), disabled: !m.weights, on: { click: () => { if (c !== m.weightClass) act.weight(c); } } }, WEIGHT_CLASSES[c].name)))));
     onMid(JSON.stringify(m.go), () => { const g = m.go; keep(mid, () => mid.replaceChildren(...(g ? [h('button', { type: 'button', class: `go ${g.colour} ${g.text.length > 8 ? 'two' : ''}`, disabled: !!g.off, data: { k: 'go', first: 1 }, on: { click: act.go } }, g.text)] : []))); });
-    onRow(JSON.stringify([m.settings.map((s) => [s.label, s.value]), m.fixed]), () => keep(row, () => row.replaceChildren(...m.settings.map((s) => h('div', { class: 'set', role: 'group', 'aria-label': s.label }, h('span', {}, s.label), h('div', {}, s.options.map(([v, t]) => h('button', { type: 'button', style: `width:${s.wide}px`, data: { k: `${s.label}${v}` }, 'aria-pressed': String(v === s.value), disabled: !!m.fixed, on: { click: () => s.change(v) } }, t))))))));
+    onRow(JSON.stringify([m.settings.map((s) => [s.label, s.value]), m.fixed]), () => keep(row, () => row.replaceChildren(...m.settings.map((s) => h('div', { class: 'set', role: 'group', 'aria-label': s.label }, h('span', {}, s.label), h('div', {}, s.options.map(([v, t]) => h('button', { type: 'button', style: s.wide ? `--w:${s.wide}px` : 'padding:0 30px', data: { k: `${s.label}${v}` }, 'aria-pressed': String(v === s.value), disabled: !!m.fixed, on: { click: () => s.change(v) } }, t))))))));
     if (m.name !== undefined && document.activeElement !== name) name.value = m.name;
   };
   draw();

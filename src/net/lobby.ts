@@ -77,7 +77,7 @@ export class NetLobby implements LobbyClient {
     this.name = name;
     return this.request({ k: 'join', code: c, name, ...(old?.code === c ? { token: old.token, soft: old.soft } : {}) });
   }
-  configure(o: { weightClass?: WeightClass; rounds?: 1 | 3 | 5; roundSeconds?: number }): void { this.say({ k: 'configure', ...o }); }
+  configure(o: { weightClass?: WeightClass; rounds?: 1 | 3 | 5; roundSeconds?: number; striking?: boolean }): void { this.say({ k: 'configure', ...o }); }
   rename(name: string): void { this.name = name; this.say({ k: 'rename', name }); }
   pickFighter(fighter: number): void { this.say({ k: 'pick', fighter }); }
   pickCustom(custom: string): void { this.say({ k: 'pick', fighter: -1, custom }); }

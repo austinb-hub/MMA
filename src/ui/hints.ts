@@ -56,18 +56,19 @@ export function standingRows(s: MatchState, me: number): HintRow[] {
   const hit = (button: number, mods = 0): HintRow => { const id = strikeFor(s, me, button, button | mods), gives = busy && !out ? flowsInto(f.action.seq, id) : 0; return row(STRIKES[gives || id].name, button | mods, { next: gives > 0, special: isFinisher(gives), later: out || (busy && !gives) }); };
   // What else goes on from here, the special endings first. They stand on top of the list, so that everything below stays where it was.
   const more = (have: HintRow[]): HintRow[] => (busy && !out ? continuations(f.action.seq).map((c) => row(STRIKES[c.gives].name, buttonsFor(c.step), { next: true, special: isFinisher(c.gives) })).filter((r) => !have.some((q) => q.bits === r.bits)).sort((a, b) => Number(b.special) - Number(a.special)).slice(0, 4) : []);
+  const hold = !s.rules.striking; if (!hold && f.mode === Mode.KnockedDown) return [];
   if (f.mode === Mode.KnockedDown) return f.downT > 0 || f.body.stun >= 0.62
     ? [row('Cover up', Btn.Guard, { hold: true, urgent: true }), hit(Btn.RearKick)] : [row('Get up', Btn.Disengage, { urgent: true }), row('Cover up', Btn.Guard, { hold: true }), hit(Btn.RearKick)];
   if (f.mode !== Mode.Standing) return [];
   const near = row('Step in', 0, { mx: 1 });
-  if (o.mode === Mode.KnockedDown) return [...(d > 1.2 ? [near] : []), hit(Btn.RearPunch), row('Follow him down', Btn.Grapple)];
+  if (o.mode === Mode.KnockedDown) return s.rules.striking ? [] : [...(d > 1.2 ? [near] : []), hit(Btn.RearPunch), row('Follow him down', Btn.Grapple)];
   if (o.mode !== Mode.Standing) return [];
   const urgent: HintRow[] = [];
   if (o.action.kind === ActionKind.Shoot) urgent.push(row('Sprawl', Btn.Disengage, { urgent: true }));
-  else if (f.body.stun > 0.45) urgent.push(row('Cover up', Btn.Guard, { hold: true, urgent: true }), row('Tie him up', Btn.Grapple, { urgent: true }));
+  else if (f.body.stun > 0.45) urgent.push(row('Cover up', Btn.Guard, { hold: true, urgent: true }), ...(hold ? [row('Tie him up', Btn.Grapple, { urgent: true })] : []));
   const base = [hit(Btn.LeadPunch), hit(Btn.RearPunch), hit(Btn.LeadPunch, Btn.Mod), hit(Btn.RearKick)];
   return [...urgent, ...(d > FAR ? [near] : []), ...more(base), ...base,
-    ...(urgent.length > 1 ? [] : [row('Guard', Btn.Guard, { hold: true })]), row('Double leg', Btn.Body | Btn.Grapple), ...(d < 1.12 && urgent.length < 2 ? [row('Tie him up', Btn.Grapple)] : [])];
+    ...(urgent.length > 1 ? [] : [row('Guard', Btn.Guard, { hold: true })]), ...(hold ? [row('Double leg', Btn.Body | Btn.Grapple)] : [hit(Btn.LeadKick, Btn.Mod)]), ...(hold && d < 1.12 && urgent.length < 2 ? [row('Tie him up', Btn.Grapple)] : [])];
 }
 
 /** The half dozen things a first fight needs, on the device in his hands. */

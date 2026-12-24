@@ -62,10 +62,10 @@ const PROVEN_MS = 10000;
 interface Pairing extends CpuSetup { fighter: number }
 /** What he chose the last time, or something short and forgiving. */
 function lastPairing(): Pairing {
-  const d: Pairing = { fighter: -1, level: 0, rounds: 3, roundSeconds: 120 };
+  const d: Pairing = { fighter: -1, level: 0, rounds: 3, roundSeconds: 120, striking: false };
   try {
     const v = JSON.parse(localStorage.getItem(LAST_CPU) ?? '{}') as Partial<Pairing>, among = <T>(x: unknown, ok: readonly T[], or: T): T => (ok.includes(x as T) ? (x as T) : or);
-    return { fighter: Number.isInteger(v.fighter) ? v.fighter! : -1, level: among(v.level, [0, 1, 2, 3] as const, d.level), rounds: among(v.rounds, [1, 3, 5] as const, d.rounds), roundSeconds: among(v.roundSeconds, [120, 180, 300], d.roundSeconds) };
+    return { fighter: Number.isInteger(v.fighter) ? v.fighter! : -1, level: among(v.level, [0, 1, 2, 3] as const, d.level), rounds: among(v.rounds, [1, 3, 5] as const, d.rounds), roundSeconds: among(v.roundSeconds, [120, 180, 300], d.roundSeconds), striking: v.striking === true };
   } catch { return d; }
 }
 class PictureLost extends Error {}
@@ -257,11 +257,11 @@ export class App {
     }, notice));
   }
   private cpuSetup(): void {
-    const c = (): Setting[] => [{ label: 'Difficulty', options: LEVELS.map((l, i) => [i, l] as const), value: this.cpu.level, wide: 180, change: (v) => set({ level: v as Pairing['level'] }) }, ...this.clock(this.cpu.rounds, this.cpu.roundSeconds, set)], set = (p: Partial<Pairing>): void => { this.remember(p); again(); };
+    const c = (): Setting[] => [{ label: 'Difficulty', options: LEVELS.map((l, i) => [i, l] as const), value: this.cpu.level, wide: 180, change: (v) => set({ level: v as Pairing['level'] }) }, ...this.clock(this.cpu, set)], set = (p: Partial<Pairing>): void => { this.remember(p); again(); };
     const again = this.pickBoth(() => this.title(), 'CPU', 'Fight', (f) => void this.cpuFight(f, newSeed()), c);
   }
-  private clock(rounds: number, seconds: number, set: (p: Partial<Pick<Pairing, 'rounds' | 'roundSeconds'>>) => void): Setting[] {
-    return [{ label: 'Rounds', options: [[1, '1'], [3, '3'], [5, '5']], value: rounds, wide: 110, change: (v) => set({ rounds: v as 1 | 3 | 5 }) }, { label: 'Round length', options: [[120, '2 min'], [180, '3 min'], [300, '5 min']], value: seconds, wide: 160, change: (v) => set({ roundSeconds: v }) }];
+  private clock(c: Pick<Pairing, 'rounds' | 'roundSeconds' | 'striking'>, set: (p: Partial<Pick<Pairing, 'rounds' | 'roundSeconds' | 'striking'>>) => void): Setting[] {
+    return [{ label: 'Rules', options: [[0, 'MMA'], [1, 'Striking only']], value: c.striking ? 1 : 0, wide: 0, change: (v) => set({ striking: v === 1 }) }, { label: 'Rounds', options: [[1, '1'], [3, '3'], [5, '5']], value: c.rounds, wide: 110, change: (v) => set({ rounds: v as 1 | 3 | 5 }) }, { label: 'Round length', options: [[120, '2 min'], [180, '3 min'], [300, '5 min']], value: c.roundSeconds, wide: 160, change: (v) => set({ roundSeconds: v }) }];
   }
   private remember(p: Partial<Pairing>): void { this.cpu = { ...this.cpu, ...p }; try { localStorage.setItem(LAST_CPU, JSON.stringify(this.cpu)); } catch { /* private mode */ } }
 
@@ -384,7 +384,7 @@ export class App {
   private after(s: ResultsScreen, final: MatchState, me: 0 | 1): Screen { let owed = 0, drawn = -1e9; const f = s.frame; s.frame = (now, dt) => { owed += dt; if (now - drawn >= this.debug.drawGap) { this.cage.stage?.renderer.linger(final, owed, me); owed = 0; drawn = performance.now(); } f?.(now, dt); }; return s; }
   private async cpuFight(f: [number, number], seed: number, o: { auto?: boolean; intro?: boolean; speed?: number; /** False: a stranger, so that a fight can be repeated exactly. */ known?: boolean } = {}): Promise<void> {
     const known = !o.auto && o.known !== false; let other: Cpu | null = null, since = this.forgets;
-    const config: MatchConfig = { seed, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: this.cpu.rounds, roundSeconds: this.cpu.roundSeconds, intro: o.intro ?? true };
+    const config: MatchConfig = { seed, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: this.cpu.rounds, roundSeconds: this.cpu.roundSeconds, intro: o.intro ?? true, striking: this.cpu.striking };
     const make = (): MatchSession => {
       since = this.forgets;
       const red = other = createCpu(1, this.cpu.level, seed ^ 0x5bd1e995, known ? learned() : null);
@@ -413,7 +413,7 @@ export class App {
   }
 
   /** Development and tests: straight into a local fight. See debug.ts. */
-  private debugFight(d: LocalFight): void { this.cpu = { fighter: d.fighters[0], level: d.level, rounds: d.rounds, roundSeconds: d.roundSeconds }; void this.cpuFight(d.fighters, d.seed, { ...d, known: false }); }
+  private debugFight(d: LocalFight): void { this.cpu = { fighter: d.fighters[0], level: d.level, rounds: d.rounds, roundSeconds: d.roundSeconds, striking: d.striking }; void this.cpuFight(d.fighters, d.seed, { ...d, known: false }); }
 
   // ------------------------------------------------------------------------------------ online
   private get peer(): boolean { return SITE || this.debug.p2p; }
@@ -522,7 +522,7 @@ export class App {
       case 'waiting': case 'select': {
         // Somebody is always standing there: on arrival, after the host changes the weight class, in a room that was opened again.
         if (v.players[v.you]?.fighter === -1) { const last = this.stable?.at(this.me), pro = this.me >= 0 && !last && ROSTER[this.me].weightClass === v.weightClass ? this.me : -1; if (last && last.def.weightClass === v.weightClass) this.lobby.pickCustom(last.code); else this.lobby.pickFighter(pro >= 0 ? pro : fightersIn(v.weightClass)[v.you]); }
-        this.meet(v); void this.cage.open(); if (cur?.kind === 'select') { this.wait(false); cur.s.update(this.selectModel(v)); return; }
+        this.meet(v); /* a first picture waits the moment until everybody in the room has somebody: anyone else in it would have to be replaced at once */ if (v.players.every((p) => !p || p.fighter >= 0)) void this.cage.open(); if (cur?.kind === 'select') { this.wait(false); cur.s.update(this.selectModel(v)); return; }
         const s = this.lobbyScreen(); this.online = { kind: 'select', s }; this.show(s); return;
       }
       // Both have said that they are ready. The server asks once more, because it may be talking to older pages; there is nothing left to ask the player.
@@ -550,10 +550,10 @@ export class App {
     });
   }
   private selectModel(v: LobbyView | null): SelectModel {
-    const own = this.own, set = (p: Partial<Pick<Pairing, 'rounds' | 'roundSeconds'>>): void => this.lobby?.configure(p), name = this.settings.name;
-    if (!v) { const me = this.me >= 0 ? this.me : fightersIn(WeightClass.Lightweight)[0]; return { weightClass: ROSTER[me].weightClass, weights: false, sides: [{ who: 'You', pick: me, mine: true }, null], own, settings: this.clock(3, 300, set), fixed: true, go: { text: 'Copy invite link', colour: 'blue', off: true }, room: { code: '', url: '', busy: true }, name }; }
+    const own = this.own, set = (p: Partial<Pick<Pairing, 'rounds' | 'roundSeconds' | 'striking'>>): void => this.lobby?.configure(p), name = this.settings.name;
+    if (!v) { const me = this.me >= 0 ? this.me : fightersIn(WeightClass.Lightweight)[0]; return { weightClass: ROSTER[me].weightClass, weights: false, sides: [{ who: 'You', pick: me, mine: true }, null], own, settings: this.clock({ rounds: 3, roundSeconds: 300, striking: false }, set), fixed: true, go: { text: 'Copy invite link', colour: 'blue', off: true }, room: { code: '', url: '', busy: true }, name }; }
     const me = v.players[v.you], them = v.players[1 - v.you], ready = me?.ready ?? false, side = (i: 0 | 1): Side | null => (i === v.you ? { who: 'You', pick: this.pickOf(v, i), mine: true, ready } : them ? { who: this.called(v, i), pick: this.pickOf(v, i), mine: false, ready: them.ready } : null);
-    return { weightClass: v.weightClass, weights: v.you === 0 && !ready, sides: [side(0), side(1)], own, settings: this.clock(v.rounds, v.roundSeconds, set), fixed: v.you !== 0 || ready, room: { code: v.code, url: v.inviteUrl, busy: false }, name,
+    return { weightClass: v.weightClass, weights: v.you === 0 && !ready, sides: [side(0), side(1)], own, settings: this.clock(v, set), fixed: v.you !== 0 || ready, room: { code: v.code, url: v.inviteUrl, busy: false }, name,
       go: !them ? { text: performance.now() - this.copied < 2500 && this.copied ? 'Copied' : 'Copy invite link', colour: 'blue' } : ready ? { text: 'Not ready', colour: 'ink' } : { text: 'Ready', colour: v.you ? 'red' : 'blue', off: !me || me.fighter < 0 } };
   }
   private called(v: LobbyView, i: 0 | 1): string { const n = this.names(v)[i]; return n === 'Blue corner' || n === 'Red corner' ? 'Friend' : n; }

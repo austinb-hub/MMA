@@ -25,7 +25,7 @@ export function resultsScreen(s: MatchState, act: ResultsActions, first: Results
     h('thead', {}, h('tr', {}, h('th', { style: 'text-align:left' }, names[0]), h('th', {}), h('th', { style: 'text-align:right' }, names[1]))),
     h('tbody', {}, row('Knockdowns', p.knockdowns, q.knockdowns), row('Significant strikes', p.sigLanded, q.sigLanded), row('Total strikes landed', p.landed, q.landed), row('Accuracy', pct(p), pct(q), (v) => `${v}%`),
       row('To the head', p.headLanded, q.headLanded), row('To the body', p.bodyLanded, q.bodyLanded), row('To the legs', p.legLanded, q.legLanded),
-      row('Takedowns', p.tdLanded, q.tdLanded), row('Submission attempts', p.subAttempts, q.subAttempts), row('Control time', p.controlTicks, q.controlTicks, clockText)));
+      s.rules.striking ? null : [row('Takedowns', p.tdLanded, q.tdLanded), row('Submission attempts', p.subAttempts, q.subAttempts), row('Control time', p.controlTicks, q.controlTicks, clockText)]));
   const played = Math.min(s.rounds, Array.from({ length: MAX_ROUNDS }, (_, r) => s.scoreA[r]).filter((v) => v > 0).length);
   // One card, the way a commission prints it: a line per judge, winner's side of each round marked.
   const cell = (x: number, y: number): HTMLElement[] => [h('span', { class: x > y ? 'lead' : '' }, String(x)), h('span', {}, '–'), h('span', { class: y > x ? 'lead' : '' }, String(y))];

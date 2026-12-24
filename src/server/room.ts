@@ -21,6 +21,7 @@ export class Room {
   weightClass: WeightClass = WeightClass.Lightweight;
   rounds: 1 | 3 | 5 = 3;
   roundSeconds = 300;
+  striking = false;
   stage: WireView['stage'] = 'waiting';
   score: [number, number] = [0, 0];
   match: MatchHost | null = null;
@@ -136,6 +137,7 @@ export class Room {
         if (CLASS_ORDER.includes(c.weightClass as WeightClass)) this.weightClass = c.weightClass as WeightClass;
         if (c.rounds === 1 || c.rounds === 3 || c.rounds === 5) this.rounds = c.rounds;
         if (typeof c.roundSeconds === 'number' && Number.isFinite(c.roundSeconds)) this.roundSeconds = Math.round(Math.min(300, Math.max(this.o.minRoundSeconds, c.roundSeconds)));
+        if (typeof c.striking === 'boolean') this.striking = c.striking;
         for (const q of this.players) if (q) { q.ready = false; if (q.fighter >= 0 && ROSTER[q.fighter].weightClass !== this.weightClass) q.fighter = -1; }
         break;
       }
@@ -178,7 +180,7 @@ export class Room {
 
   private start(now: number): void {
     const [a, b] = this.players as [Player, Player];
-    const config: MatchConfig = { seed: this.o.random32(), weightClass: this.weightClass, fighters: [a.fighter, b.fighter], rounds: this.rounds, roundSeconds: this.roundSeconds, intro: this.o.intro };
+    const config: MatchConfig = { seed: this.o.random32(), weightClass: this.weightClass, fighters: [a.fighter, b.fighter], rounds: this.rounds, roundSeconds: this.roundSeconds, intro: this.o.intro, striking: this.striking };
     this.tag = (this.tag + 1) & 0xff; this.matchCount++;
     for (const p of [a, b]) { p.ready = false; p.rematch = false; }
     this.lastResult = undefined; this.decided = null; this.stage = 'fighting';
@@ -222,7 +224,7 @@ export class Room {
   private tell(i: 0 | 1, m: S2C): void { this.players[i]?.member?.send(m); }
   view(you: 0 | 1): WireView {
     const p = (x: Player | null): LobbyPlayer | null => x && { name: x.name, connected: !!x.member, fighter: x.fighter, ready: x.ready, rematch: x.rematch, ping: Math.round(x.member?.ping ?? 0), ...(x.fighter >= PROS ? { custom: ROSTER[x.fighter].code } : {}) };
-    return { code: this.code, you, players: [p(this.players[0]), p(this.players[1])], weightClass: this.weightClass, rounds: this.rounds, roundSeconds: this.roundSeconds, stage: this.stage, score: this.score, lastResult: this.lastResult };
+    return { code: this.code, you, players: [p(this.players[0]), p(this.players[1])], weightClass: this.weightClass, rounds: this.rounds, roundSeconds: this.roundSeconds, striking: this.striking, stage: this.stage, score: this.score, lastResult: this.lastResult };
   }
   broadcast(): void { for (const i of [0, 1] as const) if (this.players[i]?.member) this.tell(i, { k: 'view', view: this.view(i) }); }
 

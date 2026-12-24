@@ -1,6 +1,6 @@
 /** OWNER: Agent 1. Standing combat. Everything other modules may use is exported from here. See docs/COMBAT.md. */
 import type { InputFrame } from '../../shared/input';
-import { NEUTRAL_INPUT } from '../../shared/input';
+import { Btn, NEUTRAL_INPUT } from '../../shared/input';
 import type { Emit, FighterState, MatchState } from '../../shared/state';
 import { ActionKind, MatchPhase, Mode, Phase, Spot } from '../../shared/ids';
 import { ROSTER } from '../../data/roster';
@@ -43,9 +43,25 @@ function afterwards(s: MatchState, i: number): InputFrame {
   const dx = b.x - a.x, dz = b.z - a.z; return dx * dx + dz * dz > 2.1 * 2.1 ? NEUTRAL_INPUT : fenceGap(a) < 0.7 ? OFF_ROUND : OFF;
 }
 
+const tamed: [InputFrame, InputFrame] = [{ b: 0, mx: 0, mz: 0 }, { b: 0, mx: 0, mz: 0 }], NO_HOLDS = ~(Btn.Grapple | Btn.Sub), LEGS = Btn.LeadKick | Btn.RearKick, HITS = Btn.LeadPunch | Btn.RearPunch | LEGS;
+/** Striking only: the buttons that hold do nothing, and while one is down the other is sent away and leaves him alone. */
+function strikingOnly(s: MatchState, inputs: readonly [InputFrame, InputFrame]): readonly [InputFrame, InputFrame] {
+  for (let i = 0; i < 2; i++) {
+    const f = s.fighters[i], o = s.fighters[1 - i], n = inputs[i], t = tamed[i]; t.b = n.b & NO_HOLDS; t.mx = n.mx; t.mz = n.mz;
+    // Pulling a strike back stays; there is nothing to sprawl on.
+    if (f.mode !== Mode.Standing || f.action.kind !== ActionKind.Strike) t.b &= ~Btn.Disengage;
+    if (f.mode === Mode.KnockedDown) t.b &= ~HITS;
+    else if (o.mode === Mode.KnockedDown || o.mode === Mode.GettingUp) {
+      t.b &= Btn.Guard | Btn.Body; if (f.action.kind === ActionKind.Strike && f.action.phase === Phase.Startup) clearAction(f);
+      const dx = o.x - f.x, dz = o.z - f.z, d = dx * dx + dz * dz, go = d < 2.3 * 2.3 ? (fenceGap(f) < 0.7 ? OFF_ROUND : OFF) : null; if (go) { t.mx = go.mx; t.mz = go.mz; } else t.mx = Math.min(d < 2.8 * 2.8 ? 0 : 127, t.mx);
+    }
+  }
+  return tamed;
+}
+
 /** One tick of the fight while the fighters are apart. Order: hurt, input, feet, posture, strikes, contact, breath. */
 export function stepCombat(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit: Emit): void {
-  const live = s.phase === MatchPhase.Fighting;
+  const live = s.phase === MatchPhase.Fighting; if (live && s.rules.striking) inputs = strikingOnly(s, inputs);
   for (let i = 0; i < 2; i++) {
     const f = s.fighters[i], a = f.action; f.modeT++;
     // Waved off: what has not been thrown yet does not get thrown.

@@ -18,10 +18,10 @@ export function cornerAdvice(s: MatchState, me: number): string[] {
   if (acc < 0.28 && a.thrown > 15) tips.push([6.5, 'You are swinging at air. Take half a step in and lead with the jab.']);
   if (a.thrown < 20 && ctl > -60) tips.push([6, 'You have to throw more. The judges cannot score what you do not do.']);
   if (o.body.body > 0.35) tips.push([6, `${od.last} does not like it to the body. Go back there.`]);
-  if (f.stamina < 0.45) tips.push([5.5, 'You are burning too much. Fewer big shots, and breathe in the clinch.']);
+  if (f.stamina < 0.45) tips.push([5.5, s.rules.striking ? 'You are burning too much. Fewer big shots.' : 'You are burning too much. Fewer big shots, and breathe in the clinch.']);
   if (o.staminaMax < 0.7) tips.push([5, `${od.last} is fading. Push the pace now.`]);
   if (a.tdLanded > 0 && od.attr.getUps < 72) tips.push([4.5, 'The takedown is there every time. Keep mixing it in.']);
-  if (fd.attr.takedowns > od.attr.takedownDefense + 6 && a.tdAttempts === 0) tips.push([5.2, 'You can take this one down. Punch your way in and change levels.']);
+  if (fd.attr.takedowns > od.attr.takedownDefense + 6 && a.tdAttempts === 0 && !s.rules.striking) tips.push([5.2, 'You can take this one down. Punch your way in and change levels.']);
   if (fd.physique.reachM > od.physique.reachM + 0.05) tips.push([2, 'Use your length. Make every step in cost something.']);
   if (fd.physique.reachM < od.physique.reachM - 0.05) tips.push([2.2, 'Head movement on the way in, then stay close once you are there.']);
   tips.push([1, 'Good round. Same again, and finish the round strong.']);

@@ -5,7 +5,7 @@ import { button, h } from '../dom';
 import { page, pick } from '../parts';
 
 export type Level = 0 | 1 | 2 | 3;
-export interface CpuSetup { level: Level; rounds: 1 | 3 | 5; roundSeconds: number }
+export interface CpuSetup { level: Level; rounds: 1 | 3 | 5; roundSeconds: number; striking: boolean }
 export const LEVELS = ['Easy', 'Medium', 'Hard', 'Expert'] as const;
 
 /** Something went wrong, in a line, and the ways on. */

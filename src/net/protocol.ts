@@ -31,7 +31,7 @@ export type C2S =
   | { k: 'hello'; v: number; sim: number }
   | { k: 'create'; name: string }
   | { k: 'join'; code: string; name: string; token?: string; /** Only take the seat back if nobody is in it. */ soft?: boolean }
-  | { k: 'configure'; weightClass?: number; rounds?: number; roundSeconds?: number }
+  | { k: 'configure'; weightClass?: number; rounds?: number; roundSeconds?: number; striking?: boolean }
   | { k: 'rename'; name: string }
   /** `custom`: the code of a fighter somebody made; `fighter` is then ignored. */
   | { k: 'pick'; fighter: number; custom?: string }

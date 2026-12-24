@@ -414,7 +414,7 @@ export function stepHurt(s: MatchState, who: number, inp: InputFrame, emit: Emit
     else {
       const wants = inp.mx * inp.mx + inp.mz * inp.mz > 60 * 60 || (inp.b & (Btn.Disengage | Btn.Burst)) !== 0;
       // Staying down is a choice (some men want the fight there), but not for ever.
-      if (f.action.kind === ActionKind.None && ((wants && f.body.stun < 0.62) || f.modeT > 420)) { f.mode = Mode.GettingUp; f.modeT = 0; f.buffer = 0; f.bufferT = 0; f.guard = 0; }
+      if (f.action.kind === ActionKind.None && (((wants || s.rules.striking) && f.body.stun < 0.62) || (f.modeT > 420 && !s.rules.striking))) { f.mode = Mode.GettingUp; f.modeT = 0; f.buffer = 0; f.bufferT = 0; f.guard = 0; }
     }
   } else if (f.mode === Mode.GettingUp) {
     if (f.modeT >= getUpTicks(f, s.weightClass)) { f.mode = Mode.Standing; f.modeT = 0; f.balance = 0.6; clearAction(f); }

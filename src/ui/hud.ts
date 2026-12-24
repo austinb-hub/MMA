@@ -103,6 +103,8 @@ export class Hud {
     // Before a round his lines follow his own clock, so words, voice and hands go together whoever joined late.
     const r = s.ref, line = r.signal === RefSignal.Rules ? THE_RULES[RULES.filter((t) => r.t >= t).length - 1] : r.signal === RefSignal.Ready && r.t < READY.hand ? `${ROSTER[s.fighters[r.t >= READY.ask[1] ? 1 : 0].def].last}, you ready?` : '';
     if (line && s.phase !== MatchPhase.Fighting && !(r.signal === RefSignal.Rules && r.t > RULES[3] + secs(1.6))) { this.ref.textContent = line; this.refT = 0.25; }
+    // Striking only: whoever is down is counted.
+    const low = s.rules.striking && s.phase === MatchPhase.Fighting ? s.fighters.find((f) => f.mode === Mode.KnockedDown && f.modeT >= 60) : undefined; if (low) { this.ref.textContent = String(Math.floor(low.modeT / 60)); this.refT = 0.4; }
     for (const e of events) if (e.type === 'ref') { const t = REF_SAYS[e.signal as RefSignal]; if (t) { this.ref.textContent = t; this.refT = 1.6; } }
       else if (e.type === 'bell' && e.kind === 'tenSeconds') { this.ref.textContent = 'Ten seconds'; this.refT = 1.6; }
     this.refT -= dt; this.ref.classList.toggle('on', this.refT > 0);
@@ -172,7 +174,7 @@ export class Hud {
         this.panel.replaceChildren(
           h('header', {}, h('h2', {}, `End of round ${s.round}`), h('p', {}, 'Next round in ', left)),
           h('table', { class: 'stats' }, h('caption', { class: 'sr' }, `Round ${s.round} statistics`), h('thead', {}, h('tr', {}, h('th', { style: 'text-align:left' }, ROSTER[s.fighters[l].def].last), h('th', {}), h('th', { style: 'text-align:right' }, ROSTER[s.fighters[r].def].last))), h('tbody', {},
-            row('Significant strikes', a.sigLanded, b.sigLanded), row('Strikes thrown', a.thrown, b.thrown), row('Knockdowns', a.knockdowns, b.knockdowns), row('Takedowns', a.tdLanded, b.tdLanded), row('Control time', a.controlTicks, b.controlTicks, t))),
+            row('Significant strikes', a.sigLanded, b.sigLanded), row('Strikes thrown', a.thrown, b.thrown), row('Knockdowns', a.knockdowns, b.knockdowns), s.rules.striking ? null : [row('Takedowns', a.tdLanded, b.tdLanded), row('Control time', a.controlTicks, b.controlTicks, t)])),
           h('div', { class: 'advice' }, h('h3', {}, 'Your corner'), [this.o.advice?.() ?? '', ...cornerAdvice(s, this.me)].filter(Boolean).slice(0, 2).map((x) => h('p', {}, x)), h('p', { class: 'soft' }, 'Hold ', h('kbd', {}, keyFor(this.o.input, 'disengage')), ' to have your corner stop the fight.')));
       }
     }
