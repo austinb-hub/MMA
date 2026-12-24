@@ -6,9 +6,7 @@
  * Only skin near the other man is worked out, and only while they are near each other. The answer is one small shift for each point (`off`), which the graphics card
  * adds to what it has posed (gfx/dqs.ts): the picture and the checks (tools/probe/skin.ts) use the same numbers.
  */
-import { type Quat, type Vec, q4, qrot, v3 } from '../core/q';
 import { Carried } from './skins';
-import { type Part, G, depthAt } from './solid';
 import type { BodySolver } from './solver';
 
 /** How hard each part is: the softer of two gives more. */
@@ -23,12 +21,13 @@ let WEB: Web | null = null; function web(n: number, tri: ArrayLike<number>): Web
   const at = new Uint32Array(n + 1); for (let i = 0; i < n; i++) at[i + 1] = at[i] + S[i].size; const next = new Uint16Array(at[n]); S.forEach((s, i) => { let k = at[i]; for (const v of s) next[k++] = v; }); return (WEB = { n, tri, at, next, tAt, tris });
 }
 const CELL = 0.05, HASH = 1 << 12, hash = (x: number, y: number, z: number): number => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (HASH - 1);
+const ROW = 96;
 /** One man's skin, as far as it is needed. */
 class Skin {
-  readonly n: number; readonly web: Web; readonly P: Float32Array; readonly N: Float32Array; readonly w: Float32Array; readonly wn: Float32Array; readonly off: Float32Array; readonly body: Carried; readonly of: Uint8Array; readonly hard: Float32Array; readonly soft: Float32Array; /** points by part */ readonly own: Uint16Array[]; private readonly few: Uint8Array;
+  readonly n: number; readonly web: Web; readonly P: Float32Array; readonly N: Float32Array; readonly w: Float32Array; readonly wn: Float32Array; readonly off: Float32Array; readonly sum: Float32Array; readonly body: Carried; readonly of: Uint8Array; readonly hard: Float32Array; readonly soft: Float32Array; /** points by part */ readonly own: Uint16Array[]; private readonly few: Uint8Array;
   readonly on: Uint8Array; /** points that are posed this time */ readonly live: Uint16Array; count = 0; readonly box = new Float32Array(6); private readonly bi: ArrayLike<number>; private readonly bw: ArrayLike<number>; private readonly d: Float64Array; private readonly head = new Int32Array(HASH); private readonly chain: Int32Array; readonly thick: Float32Array;
   constructor(readonly S: BodySolver) {
-    const rig = S.rig, s = rig.skin!(), solid = rig.solid!, n = s.pos.length / 3; this.n = n; this.web = web(n, s.tri); this.P = Float32Array.from(s.pos); this.bi = s.bi; this.bw = s.bw; this.N = new Float32Array(n * 3); this.w = new Float32Array(n * 3); this.wn = new Float32Array(n * 3); this.off = new Float32Array(n * 4); this.thick = new Float32Array(n); this.body = new Carried(S, solid); this.of = solid.of; this.on = new Uint8Array(solid.parts.length); this.live = new Uint16Array(n); this.chain = new Int32Array(n); this.d = new Float64Array(rig.n * 8);
+    const rig = S.rig, s = rig.skin!(), solid = rig.solid!, n = s.pos.length / 3; this.n = n; this.web = web(n, s.tri); this.P = Float32Array.from(s.pos); this.bi = s.bi; this.bw = s.bw; this.N = new Float32Array(n * 3); this.w = new Float32Array(n * 3); this.wn = new Float32Array(n * 3); this.off = new Float32Array(n * 4); this.sum = new Float32Array(n * 3); this.thick = new Float32Array(n); this.body = new Carried(S, solid); this.of = solid.of; this.on = new Uint8Array(solid.parts.length); this.live = new Uint16Array(n); this.chain = new Int32Array(n); this.d = new Float64Array(rig.n * 8);
     const P = this.P, N = this.N, T = s.tri; for (let t = 0; t < T.length; t += 3) { const i = T[t] * 3, j = T[t + 1] * 3, k = T[t + 2] * 3, ax = P[j] - P[i], ay = P[j + 1] - P[i + 1], az = P[j + 2] - P[i + 2], cx = P[k] - P[i], cy = P[k + 1] - P[i + 1], cz = P[k + 2] - P[i + 2], x = ay * cz - az * cy, y = az * cx - ax * cz, z = ax * cy - ay * cx; for (const q of [i, j, k]) { N[q] += x; N[q + 1] += y; N[q + 2] += z; } } for (let v = 0; v < n * 3; v += 3) { const l = Math.hypot(N[v], N[v + 1], N[v + 2]) || 1; N[v] /= l; N[v + 1] /= l; N[v + 2] /= l; }
     const pick = (L: [RegExp, number][], name: string): number => L.find((e) => e[0].test(name))![1], names = solid.parts.map((p) => p.name); this.hard = Float32Array.from(names, (x) => pick(HARD, x)); this.soft = Float32Array.from(names, (x) => pick(SOFT, x)); this.own = names.map((_, i) => Uint16Array.from([...this.of.keys()].filter((v) => this.of[v] === i)));
     // one point in two centimetres is enough to start from
@@ -37,13 +36,20 @@ class Skin {
   /** Poses the skin of the parts that are `on`. */
   pose(): void {
     const S = this.S, R = S.rig.rest, w = S.pose.w, t = S.pose.p, d = this.d, B = this.box; B.set([9, 9, 9, -9, -9, -9]); for (let i = 0, n = S.rig.n; i < n; i++) { const a = i * 4, c = i * 3, qx = w[a], qy = w[a + 1], qz = w[a + 2], qw = w[a + 3], x = R[c], y = R[c + 1], z = R[c + 2], ax = 2 * (qy * z - qz * y), ay = 2 * (qz * x - qx * z), az = 2 * (qx * y - qy * x), tx = t[c] - (x + qw * ax + qy * az - qz * ay), ty = t[c + 1] - (y + qw * ay + qz * ax - qx * az), tz = t[c + 2] - (z + qw * az + qx * ay - qy * ax), k = i * 8; d[k] = qx; d[k + 1] = qy; d[k + 2] = qz; d[k + 3] = qw; d[k + 4] = 0.5 * (tx * qw + ty * qz - tz * qy); d[k + 5] = 0.5 * (-tx * qz + ty * qw + tz * qx); d[k + 6] = 0.5 * (tx * qy - ty * qx + tz * qw); d[k + 7] = -0.5 * (tx * qx + ty * qy + tz * qz); }
-    this.count = 0; this.head.fill(-1); for (let p = 0; p < this.own.length; p++) if (this.on[p]) for (const v of this.own[p]) this.point(v);
+    this.count = 0; this.ready = false; this.sum.fill(0); this.head.fill(-1); for (let p = 0; p < this.own.length; p++) if (this.on[p]) for (const v of this.own[p]) this.point(v);
   }
+  again(): void { this.ready = false; }
   private point(v: number): void {
     const d = this.d, BI = this.bi, BW = this.bw, b = this.P, m = this.N, o = this.w, f = BI[v * 4] * 8, B = this.box; let r0 = 0, r1 = 0, r2 = 0, r3 = 0, r4 = 0, r5 = 0, r6 = 0, r7 = 0; for (let k = 0; k < 4; k++) { const wt = BW[v * 4 + k]; if (!wt) continue; const g = BI[v * 4 + k] * 8, s = d[g] * d[f] + d[g + 1] * d[f + 1] + d[g + 2] * d[f + 2] + d[g + 3] * d[f + 3] < 0 ? -wt : wt; r0 += d[g] * s; r1 += d[g + 1] * s; r2 += d[g + 2] * s; r3 += d[g + 3] * s; r4 += d[g + 4] * s; r5 += d[g + 5] * s; r6 += d[g + 6] * s; r7 += d[g + 7] * s; }
     const l = 1 / Math.sqrt(r0 * r0 + r1 * r1 + r2 * r2 + r3 * r3), x = r0 * l, y = r1 * l, z = r2 * l, W = r3 * l, dx = r4 * l, dy = r5 * l, dz = r6 * l, dw = r7 * l, q = v * 3; let a = b[q], c = b[q + 1], e = b[q + 2], ux = y * e - z * c + W * a, uy = z * a - x * e + W * c, uz = x * c - y * a + W * e; const X = a + 2 * (y * uz - z * uy) + 2 * (W * dx - dw * x + y * dz - z * dy), Y = c + 2 * (z * ux - x * uz) + 2 * (W * dy - dw * y + z * dx - x * dz), Z = e + 2 * (x * uy - y * ux) + 2 * (W * dz - dw * z + x * dy - y * dx); o[q] = X; o[q + 1] = Y; o[q + 2] = Z;
     a = m[q]; c = m[q + 1]; e = m[q + 2]; ux = y * e - z * c + W * a; uy = z * a - x * e + W * c; uz = x * c - y * a + W * e; const n = this.wn; n[q] = a + 2 * (y * uz - z * uy); n[q + 1] = c + 2 * (z * ux - x * uz); n[q + 2] = e + 2 * (x * uy - y * ux);
     if (X < B[0]) B[0] = X; if (Y < B[1]) B[1] = Y; if (Z < B[2]) B[2] = Z; if (X > B[3]) B[3] = X; if (Y > B[4]) B[4] = Y; if (Z > B[5]) B[5] = Z; this.live[this.count++] = v; if (this.few[v]) { const h = hash(Math.floor(X / CELL), Math.floor(Y / CELL), Math.floor(Z / CELL)); this.chain[v] = this.head[h]; this.head[h] = v; }
+  }
+  private readonly rows = new Int32Array(ROW * ROW); private readonly link = new Int32Array(60000); private readonly cell3 = new Int32Array(60000); private ready = false;
+  /** Is a place inside this skin? A line through it goes in and comes out again. */
+  inside(x: number, y: number, z: number): boolean {
+    const w = this.w, T = this.web.tri, B = this.box; if (!this.ready) { this.ready = true; this.rows.fill(-1); let n = 0; const c = (v: number): number => Math.max(0, Math.min(ROW - 1, Math.floor(v / 0.025))); for (let t = 0; t < T.length; t += 3) { if (!this.on[this.of[T[t]]] || !this.on[this.of[T[t + 1]]] || !this.on[this.of[T[t + 2]]]) continue; const i = T[t] * 3, j = T[t + 1] * 3, k = T[t + 2] * 3, ya = c(Math.min(w[i + 1], w[j + 1], w[k + 1]) - B[1]), yb = c(Math.max(w[i + 1], w[j + 1], w[k + 1]) - B[1]), za = c(Math.min(w[i + 2], w[j + 2], w[k + 2]) - B[2]), zb = c(Math.max(w[i + 2], w[j + 2], w[k + 2]) - B[2]); for (let q = ya; q <= yb; q++) for (let r = za; r <= zb; r++) { if (n >= this.link.length) break; this.cell3[n] = t; this.link[n] = this.rows[q * ROW + r]; this.rows[q * ROW + r] = n++; } } }
+    const cy = Math.floor((y - B[1]) / 0.025), cz = Math.floor((z - B[2]) / 0.025); if (cy < 0 || cz < 0 || cy >= ROW || cz >= ROW) return false; y += 1.3e-6; z += 0.7e-6; let a = 0, b = 0; for (let n = this.rows[cy * ROW + cz]; n >= 0; n = this.link[n]) { const t = this.cell3[n], i = T[t] * 3, j = T[t + 1] * 3, k = T[t + 2] * 3, y1 = w[i + 1] - y, z1 = w[i + 2] - z, y2 = w[j + 1] - y, z2 = w[j + 2] - z, y3 = w[k + 1] - y, z3 = w[k + 2] - z, p = y2 * z3 - y3 * z2, q = y3 * z1 - y1 * z3, r = y1 * z2 - y2 * z1; if (!(p > 0 && q > 0 && r > 0) && !(p < 0 && q < 0 && r < 0)) continue; const s = p + q + r; if ((w[i] * p + w[j] * q + w[k] * r) / s > x) a += s > 0 ? 1 : -1; else b -= s > 0 ? 1 : -1; } return a > 0 && b > 0;
   }
   /** The point of the skin nearest to a place, or -1. Looks among the few, then walks over the skin. */
   nearest(x: number, y: number, z: number): number {
@@ -53,7 +59,7 @@ class Skin {
   private walk(v: number, best: number, x: number, y: number, z: number): number { const w = this.w, { at, next } = this.web; for (let n = 0; n < 24; n++) { let to = -1; for (let k = at[v]; k < at[v + 1]; k++) { const u = next[k]; if (!this.on[this.of[u]]) continue; const q = u * 3, e = (w[q] - x) ** 2 + (w[q + 1] - y) ** 2 + (w[q + 2] - z) ** 2; if (e < best) { best = e; to = u; } } if (to < 0) break; v = to; } FOUND = best; return v; }
 }
 let FOUND = 0;
-const X = v3(), Q: Quat = q4(), OUT: Vec = v3(), BC = new Float64Array(3);
+const BC = new Float64Array(3);
 /** Most touches at once; there are seldom more than two thousand. */ const MANY = 9000;
 export class Dents {
   readonly skin: readonly [Skin, Skin]; /** something is pressed this time */ on = false; private readonly was = [false, false];
@@ -62,8 +68,11 @@ export class Dents {
   /** Shifts of either man's points that differ from last time: worth sending. */ changed = false;
   update(): void {
     const [A, B] = this.skin, any = this.near(); this.changed = any || this.on; if (this.on) { A.off.fill(0); B.off.fill(0); } this.on = any; if (!any) return; A.pose(); B.pose(); this.count = 0; this.find(0); this.find(1); if (!this.count) { this.on = false; return; }
-    this.press(ROUNDS); this.even(); this.press(3);
+    this.press(ROUNDS); this.even(); this.press(2); this.take(); this.count = 0; this.find(0); this.find(1); this.press(ROUNDS); this.take(); for (const s of this.skin) for (let i = 0; i < s.count; i++) { const v = s.live[i] * 3, o = (v / 3) * 4; s.off[o] = s.sum[v]; s.off[o + 1] = s.sum[v + 1]; s.off[o + 2] = s.sum[v + 2]; }
   }
+  /** What has been found so far is where the skin is now: pressed out of one thing it can be in the next. */
+  private take(): void { for (const s of this.skin) for (let i = 0; i < s.count; i++) { const v = s.live[i], o = v * 4, q = v * 3; for (let k = 0; k < 3; k++) { s.w[q + k] += s.off[o + k]; s.sum[q + k] += s.off[o + k]; s.off[o + k] = 0; } const m = s.soft[s.of[v]] * 1.3, l = Math.hypot(s.sum[q], s.sum[q + 1], s.sum[q + 2]); if (l > m) for (let k = 0; k < 3; k++) { const c = s.sum[q + k] * (1 - m / l); s.sum[q + k] -= c; s.w[q + k] -= c; } } for (const s of this.skin) s.again(); }
+  /** What is known about one point, for the checks. */ about(m: number, v: number): string { const l: string[] = []; for (let n = 0; n < this.count; n++) if (this.who[n] === m && this.pt[n] === v) l.push(`touch ${this.tr[n * 3]}`); return (l.join(' ') || 'no touch') + (this.skin[m].on[this.skin[m].of[v]] ? '' : ', part off'); }
   /** Which parts could touch. */
   private near(): boolean {
     const [A, B] = this.skin; A.on.fill(0); B.on.fill(0); const p = A.S.pose.P[0], q = B.S.pose.P[0]; if ((p[0] - q[0]) ** 2 + (p[2] - q[2]) ** 2 > 6) return false; A.body.begin(); B.body.begin(); const pa = A.body.solid.parts, pb = B.body.solid.parts; let any = false;
@@ -71,19 +80,14 @@ export class Dents {
     // skin across a joint belongs to both sides of it
     for (const s of this.skin) { const L = s.body.solid.parts, add: number[] = []; for (let i = 0; i < L.length; i++) if (!s.on[i]) for (let j = 0; j < L.length; j++) if (s.on[j]) { const u = s.body.mid[i], v = s.body.mid[j], r = L[i].r + 0.03; if ((u[0] - v[0]) ** 2 + (u[1] - v[1]) ** 2 + (u[2] - v[2]) ** 2 < r * r) { add.push(i); break; } } for (const i of add) s.on[i] = 1; } return true;
   }
-  /** How deep a place is in the solid man, metres, negative inside; the way out in OUT. */
-  private solid(o: Skin, x: number, y: number, z: number): number {
-    let best = 1, bi = -1; const C = o.body, L: readonly Part[] = C.solid.parts; for (let i = 0; i < L.length; i++) { if (!o.on[i]) continue; const p = L[i], m = C.mid[i], e = (x - m[0]) ** 2 + (y - m[1]) ** 2 + (z - m[2]) ** 2; if (e > (p.r + LOOK) ** 2) continue; const q = C.q[i], t = C.t[i]; X[0] = x - t[0]; X[1] = y - t[1]; X[2] = z - t[2]; Q[0] = -q[0]; Q[1] = -q[1]; Q[2] = -q[2]; Q[3] = q[3]; qrot(X, Q, X); const d = depthAt(p, X[0], X[1], X[2]); if (d < best) { best = d; bi = i; } }
-    if (bi >= 0 && best < -0.02) { const p = L[bi], q = C.q[bi], t = C.t[bi]; X[0] = x - t[0]; X[1] = y - t[1]; X[2] = z - t[2]; Q[0] = -q[0]; Q[1] = -q[1]; Q[2] = -q[2]; Q[3] = q[3]; qrot(X, Q, X); depthAt(p, X[0], X[1], X[2], true); qrot(OUT, q, G); } return best;
-  }
   /** Points of man m that are inside the other, or about to be: each with the piece of skin it has to stay outside of. */
   private find(m: number): void {
     const A = this.skin[m], B = this.skin[1 - m], b = B.box, w = A.w, u = B.w, un = B.wn, { tri, tAt, tris } = B.web; for (let i = 0; i < A.count; i++) {
-      const v = A.live[i], q = v * 3, x = w[q], y = w[q + 1], z = w[q + 2]; if (x < b[0] - LOOK || y < b[1] - LOOK || z < b[2] - LOOK || x > b[3] + LOOK || y > b[4] + LOOK || z > b[5] + LOOK) continue; const s = this.solid(B, x, y, z); if (s > LOOK) continue; const c = B.nearest(x, y, z); if (c < 0 || FOUND > DEEP * DEEP || this.count >= MANY) continue;
+      const v = A.live[i], q = v * 3, x = w[q], y = w[q + 1], z = w[q + 2]; if (x < b[0] - LOOK || y < b[1] - LOOK || z < b[2] - LOOK || x > b[3] + LOOK || y > b[4] + LOOK || z > b[5] + LOOK) continue; const c = B.nearest(x, y, z); if (c < 0 || FOUND > DEEP * DEEP || this.count >= MANY || FOUND > 4e-4 && (x - u[c * 3]) * un[c * 3] + (y - u[c * 3 + 1]) * un[c * 3 + 1] + (z - u[c * 3 + 2]) * un[c * 3 + 2] > 0.3 * Math.sqrt(FOUND)) continue;
       // the nearest place on the triangles round that point
       let best = 1e9, T = -1, b0 = 0, b1 = 0, b2 = 0; for (let k = tAt[c]; k < tAt[c + 1]; k++) { const t = tris[k]; if (!B.on[B.of[tri[t]]] || !B.on[B.of[tri[t + 1]]] || !B.on[B.of[tri[t + 2]]]) continue; const e = onTri(u, tri[t] * 3, tri[t + 1] * 3, tri[t + 2] * 3, x, y, z); if (e < best) { best = e; T = t; b0 = BC[0]; b1 = BC[1]; b2 = BC[2]; } } if (T < 0) continue;
       const i0 = tri[T] * 3, i1 = tri[T + 1] * 3, i2 = tri[T + 2] * 3; let nx = un[i0] * b0 + un[i1] * b1 + un[i2] * b2, ny = un[i0 + 1] * b0 + un[i1 + 1] * b1 + un[i2 + 1] * b2, nz = un[i0 + 2] * b0 + un[i1 + 2] * b1 + un[i2 + 2] * b2; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l; const cx = u[i0] * b0 + u[i1] * b1 + u[i2] * b2, cy = u[i0 + 1] * b0 + u[i1 + 1] * b1 + u[i2 + 1] * b2, cz = u[i0 + 2] * b0 + u[i1 + 2] * b1 + u[i2 + 2] * b2, side = (x - cx) * nx + (y - cy) * ny + (z - cz) * nz, d = Math.sqrt(best);
-      if (side > 0) { if (d > LOOK * 0.6 || s < -0.025) continue; } else if (s > 0.03) continue; /* far outside by the solid, behind a fold of skin */ else if (d > 0.006) { nx = (cx - x) / d; ny = (cy - y) / d; nz = (cz - z) / d; }
+      if (d > 0.004 && B.inside(x, y, z) !== side < 0) continue; /* behind a fold of skin the nearest place says nothing */ if (side > 0) { if (d > 0.01) continue; } else if (d > 0.006) { nx = (cx - x) / d; ny = (cy - y) / d; nz = (cz - z) / d; }
       const n = this.count++; this.who[n] = m; this.pt[n] = v; this.tr[n * 3] = tri[T]; this.tr[n * 3 + 1] = tri[T + 1]; this.tr[n * 3 + 2] = tri[T + 2]; this.bc[n * 3] = b0; this.bc[n * 3 + 1] = b1; this.bc[n * 3 + 2] = b2; this.nn[n * 3] = nx; this.nn[n * 3 + 1] = ny; this.nn[n * 3 + 2] = nz; this.gap[n] = CLEAR + A.thick[v] + Math.max(B.thick[tri[T]], B.thick[tri[T + 1]], B.thick[tri[T + 2]]);
     }
   }
