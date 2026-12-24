@@ -1,0 +1,11 @@
+/**
+ * Every standing strike of every man, thrown once at a man who stands there: how far the weapon ends from its target when the blow lands, cm.
+ *   npx tsx tools/probe/land.ts [Jab,LeadKnee] [--over 5]
+ */
+import { createMatch, stepMatch } from '../../src/sim'; import { STANDING_STRIKES, STRIKES } from '../../src/sim/combat/strikes'; import { STRIKE_MAP } from '../../src/sim/combat/strikemap'; import { cloneState } from '../../src/shared/stateCodec'; import { ActionKind, StrikeId } from '../../src/shared/ids'; import { ROSTER, fightersIn } from '../../src/data/roster'; import { MatchAnim } from '../../src/render/anim/match'; import { nodeClips, nodeRig } from '../../src/render/body/loadNode';
+const a = process.argv.slice(2), over = a.includes('--over') ? +a[a.indexOf('--over') + 1] : 6, ids = a[0] && !a[0].startsWith('--') ? a[0].split(',').map((n) => StrikeId[n as keyof typeof StrikeId]) : STANDING_STRIKES, clips = nodeClips(), none = { b: 0, mx: 0, mz: 0 }, all: Record<string, [number, number][]> = {};
+for (let who = 0; who < 20; who++) for (const id of ids) {
+  const d = STRIKES[id], e = STRIKE_MAP.find((x) => x.strike === id) ?? STRIKE_MAP.find((x) => x.close === id || x.far === id); if (!e) continue; const foe = fightersIn(ROSTER[who].weightClass).find((x) => x !== who)!, s = createMatch({ seed: 5, weightClass: ROSTER[who].weightClass, fighters: [who, foe], rounds: 3, roundSeconds: 300 }), dist = e.close === id ? 0.7 : e.far === id ? 1.5 : d.bestRange; s.fighters[0].z = -dist / 2; s.fighters[1].z = dist / 2;
+  const an = new MatchAnim([nodeRig(who), nodeRig(foe)], [who, foe], clips); for (let t = -20; t < d.startup + 10; t++) { const p = cloneState(s); stepMatch(s, [t >= 0 && t < 2 ? { b: e.button | e.mods, mx: 0, mz: 0 } : none, none]); an.update(p, s, 1, 1 / 60); const q = s.fighters[0].action; if (q.kind === ActionKind.Strike && q.t === q.startup) (all[StrikeId[q.strike]] ??= []).push([an.f[0].weaponError * 100, who]); }
+}
+for (const k in all) { const v = all[k].sort((x, y) => y[0] - x[0]); if (v[0][0] > over) console.log(k.padEnd(18), 'worst', v[0][0].toFixed(1), ' ', v.filter((x) => x[0] > over).map(([x, w]) => `${ROSTER[w].last} ${x.toFixed(1)}`).join(', ')); }
