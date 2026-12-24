@@ -521,6 +521,8 @@ export class FighterAnim {
    */
   private overHips(): void {
     const g = this.g, id = this.rig.id, r = this.rig.rest, late = (x: number): number => (x <= -0.14 ? 0 : x >= 0.14 ? x : ((x + 0.14) * (x + 0.14)) / 0.56); // begins softly before the end of the range
+    // on one leg, with the other foot held off the canvas by the other man's: his hips go no further past that leg than it can follow
+    for (let i = 0; i < 2; i++) { const f = this.feet.f[i], o = this.feet.f[1 - i], miss = this.joints.over[i] - 6; if (miss <= 0 || !f.down || o.down || o.held || this.flying) continue; const x = f.ankle[0] - g.pelvis[0], z = f.ankle[2] - g.pelvis[2], l = Math.hypot(x, z), m = Math.min(0.16 * this.rig.k, miss * 0.007, l * 0.5) / Math.max(0.01, l); g.pelvis[0] += x * m; g.pelvis[2] += z * m; }
     for (let i = 0; i < 2; i++) {
       const off = 0.8 * (1 - this.bears[i]); const a = this.feet.f[i].ankle, e = i ? -1 : 1; vset(A, r[id[i ? 'thighR' : 'thighL'] * 3], 0, 0); qrot(A, g.pelvisQ, A); vadd(A, A, g.pelvis); vsub(A, a, A); qrotInv(A, g.pelvisQ, A); const l = norm(A), free = l < 0.2 || A[1] > -0.2 || off > 0.79;
       const knee = Math.acos(clampN(l / this.rig.legLen, 0, 1)), back = free ? 0 : late(Math.atan2(-A[2], -A[1]) - knee - 0.42 - off), out = free ? 0 : late(Math.asin(clampN(A[0] * e, -1, 1)) - 0.86 - off); for (let q = 0; q < 2; q++) { const k = i * 2 + q, was = this.tipWas[k], a = clampN(Math.max(0, q ? out : back), Math.max(0, was - 0.03 - this.tipNow[k]), Math.max(0, was + 0.03 - this.tipNow[k])); if (a <= 0) continue; this.tipNow[k] += a; if (q) qaxis(Q1, 0, 0, 1, a * e); else qaxis(Q1, 1, 0, 0, a); qmul(g.pelvisQ, g.pelvisQ, Q1); } // a pelvis is heavy: two degrees a tick, coming and going
