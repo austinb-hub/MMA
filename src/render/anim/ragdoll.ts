@@ -74,7 +74,7 @@ export class Ragdoll {
   /** `was`: heights at the start of the step. A joint that is put right turns the trunk against the limb, and that must not sit him up either. */
   private sink(limp: boolean, h: number): void {
     const { x, o, was } = this, k = this.rig.k, down = limp && x[P.UP][1] < 0.75 * k;
-    for (let i = 0; i < P.N; i++) { if (i > P.UP && (i < P.EL ? !down : i < P.KL ? !down : !this.slack)) continue; const top = was[i] + (i < P.EL ? (limp ? 0.25 : 0.4) : was[i] > 0.34 * k ? 0 : i < P.KL ? 1.1 : 0.7) * h; if (x[i][1] > top) { x[i][1] = top; o[i][1] = i < P.EL ? top : Math.max(o[i][1], top); } }
+    for (let i = 0; i < P.N; i++) { if (i > P.UP && (i < P.EL ? !down : i < P.KL ? !down : !this.slack)) continue; const top = was[i] + (i < P.EL ? (limp ? 0.25 * (1 - 0.92 * this.lain) /* and the longer he has lain the less: a limb caught under him does not lift him */ : 0.4) : was[i] > 0.34 * k ? 0 : i < P.KL ? 1.1 : 0.7) * h; if (x[i][1] > top) { x[i][1] = top; o[i][1] = i < P.EL ? top : Math.max(o[i][1], top); } }
   }
   /** Middle of the hips, and the line of his back from there, flat on the canvas. */
   private spine(p: Vec, a: Vec): void { const x = this.x; vlerp(p, x[P.HL], x[P.HR], 0.5); vsub(a, x[P.UP], p); a[1] = 0; if (norm(a) < 1e-4) a.fill(0); }
