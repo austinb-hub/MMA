@@ -31,7 +31,7 @@ import { SKIN_MARKS } from './skin';
 
 /** Somebody ready to be drawn. Belongs to one FighterMesh, which gives everything back when it goes. */
 export interface PersonAssets {
-  id: string; rig: Rig; /** points of the skin */ points: number; person: Person; fit: Fitted; /** our cloth on him */ kit: THREE.BufferGeometry | null; /** bones and weights of our own skin, as our cloth has them */ ours: { bi: ArrayLike<number>; bw: ArrayLike<number> }; kitMap: THREE.Texture | null; /** waist, hem, fork, metres */ shorts: [number, number, number];
+  id: string; rig: Rig; /** points of the skin */ points: number; person: Person; fit: Fitted; /** our cloth on him */ kit: THREE.BufferGeometry | null; /** how far each point of our skin lies under a sleeve or support */ under: Float32Array | null; /** bones and weights of our own skin, as our cloth has them */ ours: { bi: ArrayLike<number>; bw: ArrayLike<number> }; kitMap: THREE.Texture | null; /** waist, hem, fork, metres */ shorts: [number, number, number];
   spec?: CustomSpec; /** ink and healed skin, painted by ink.ts */ marks?: { head: THREE.Texture | null; body: THREE.Texture | null; /** our anatomy on his sheet (relief.ts), shared */ relief: THREE.Texture | null }; who?: Crew; team?: number; release?(): void;
 }
 export interface Look { sweat: number; flush: number; /** ticks since the last blow, with the part of a tick this picture is at */ since?: number }
@@ -87,15 +87,16 @@ export class FighterMesh {
   private build(corner: number, layers: number): void {
     const { person: p, fit, rig } = this.a, [waist, hem] = this.a.shorts, arm = rig.rest[rig.id.uarmL * 3], geos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>(), heads: THREE.BufferGeometry[] = [], rest: THREE.BufferGeometry[] = []; let faceGeo: THREE.BufferGeometry | null = null; const skins: { u: THREE.IUniform; face: boolean }[] = [], marks = this.a.marks;
     // what our shorts cover: hips and thighs between hem and waist, not the hands that hang beside them
-    const wide = arm * 1.45, covered = (y: number, i: number): number => (waist && y < waist && y > hem && Math.abs(fit.layers[now].pos[i * 3]) < wide ? ease(hem - 0.004, hem + 0.03, y) * ease(waist + 0.005, waist - 0.02, y) : 0); let now = 0;
-    /** Skin under them lies 14 mm deeper than it is, right up to each edge, where the band presses into him. */
-    const tucked = (l: Layer): Float32Array => { const o = l.pos.slice(); for (let i = 0; i < o.length / 3; i++) { const y = l.pos[i * 3 + 1], k = Math.abs(l.pos[i * 3]) < wide ? 0.014 * ease(hem - 0.004, hem + 0.006, y) * ease(waist + 0.007, waist - 0.004, y) : 0; if (k > 0) for (let c = 0; c < 3; c++) o[i * 3 + c] -= l.nor[i * 3 + c] * k; } return o; };
-    fit.layers.forEach((l, li) => { now = li;
+    const wide = arm * 1.45, sleeve = this.a.under, by = (l: Layer, i: number): number => { if (!sleeve) return 0; let v = 0; for (let q = 0; q < 3; q++) v += sleeve[l.at[i * 3 + q]] * l.part[i * 3 + q]; return v; };
+    const covered = (l: Layer) => (y: number, i: number): number => Math.max(by(l, i), waist && y < waist && y > hem && Math.abs(l.pos[i * 3]) < wide ? ease(hem - 0.004, hem + 0.03, y) * ease(waist + 0.005, waist - 0.02, y) : 0);
+    /** Skin under them lies deeper than it is, right up to each edge, where the band presses into him. */
+    const tucked = (l: Layer): Float32Array => { const o = l.pos.slice(); for (let i = 0; i < o.length / 3; i++) { const y = l.pos[i * 3 + 1], k = Math.max(0.010 * by(l, i), Math.abs(l.pos[i * 3]) < wide ? 0.014 * ease(hem - 0.004, hem + 0.006, y) * ease(waist + 0.007, waist - 0.004, y) : 0); if (k > 0) for (let c = 0; c < 3; c++) o[i * 3 + c] -= l.nor[i * 3 + c] * k; } return o; };
+    fit.layers.forEach((l, li) => {
       if (this.a.kit && l.name === 'cloth') return; // he wears our shorts
       const his = l.mesh, old = his.geometry, name = l.name, skin = name === 'skin', hm = his.material as THREE.ShaderMaterial, face = his === p.head || name === 'mane'; let g = geos.get(old);
       if (!g) {
         g = new THREE.BufferGeometry(); const n = l.pos.length / 3; for (const k in old.attributes) if (k !== 'skinIndex' && k !== 'skinWeight' && k !== 'position') g.setAttribute(k, old.attributes[k]); g.setAttribute('position', attr(skin && his !== p.head && waist ? tucked(l) : l.pos, 3)); g.setIndex(old.index); g.morphAttributes = old.morphAttributes; g.morphTargetsRelative = old.morphTargetsRelative;
-        const s = [...weights(l, this.a, covered, this.a.ours), packed(l.at, l.part, n)] as const; g.setAttribute('skI', attr(s[0], 4)); g.setAttribute('skW', attr(s[1], 4, true)); g.setAttribute('aPt', attr(s[2], 4));
+        const s = [...weights(l, this.a, covered(l), this.a.ours), packed(l.at, l.part, n)] as const; g.setAttribute('skI', attr(s[0], 4)); g.setAttribute('skW', attr(s[1], 4, true)); g.setAttribute('aPt', attr(s[2], 4));
         if (skin || face) { const w = new Swell(g, rig); this.swells.push(w); g.setAttribute('aSwell', w.attr); } geos.set(old, g); this.owned.push(g); if (skin) (his === p.head ? heads : rest).push(g); if (his === p.head) faceGeo = g;
       }
       const dmg = { value: null as THREE.Texture | null }, blink = (his.morphTargetDictionary ? old.morphAttributes.position?.findIndex((x) => x.name === 'blink') : -1) ?? -1, x: Extra = skin && this.def ? SKIN_MARKS : name === 'gloves' ? GLOVE_BLOOD : name === 'teeth' ? GUARD_BLOOD : {}; if (skin) skins.push({ u: dmg, face });

@@ -85,17 +85,19 @@ export class Rack {
 }
 const attr = (a: ArrayLike<number> & ArrayBufferView, n: number, norm = false): THREE.BufferAttribute => new THREE.BufferAttribute(a as unknown as Float32Array, n, norm);
 /** What he wears as one mesh. Tells the rig how much thicker than skin he is dressed. */
-export function dress(rack: Rack, f: Fitted, s: CustomSpec): { kit: THREE.BufferGeometry; shorts: [number, number, number] } {
+export function dress(rack: Rack, f: Fitted, s: CustomSpec): { kit: THREE.BufferGeometry; shorts: [number, number, number]; /** 0..1 for each point of our skin: how far under a sleeve or support it lies */ under: Float32Array } {
   const base = rack.base, S = base.S, k = f.rig.height / NORMAL_M, on = wardrobe(s).map((n) => rack.get(n)), nv = on.reduce((a, g) => a + g.v.length / 3, 0), nt = on.reduce((a, g) => a + g.tri.length, 0), v = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), bi = new Uint8Array(nv * 4), bw = new Uint8Array(nv * 4), mat = new Uint8Array(nv * 4), tri = new Uint32Array(nt), span: [number, number, number] = [0, 0, 0]; let o = 0, t = 0;
   for (const g of on) {
     const w = wear(g, base.rest, f, k), n = w.length / 3; v.set(w, o * 3); uv.set(g.uv, o * 2); bi.set(g.bi, o * 4); bw.set(g.bw, o * 4); mat.set(g.mat, o * 4); for (let i = 0; i < g.tri.length; i++) tri[t + i] = g.tri[i] + o;
     // waist, hem and fork have moved with the cloth
     if (g.part.span) g.part.span.forEach((y0, q) => { let a = 0, c = 0; for (let i = 0; i < n; i++) if (Math.abs(g.v[i * 3 + 1] - y0) < 0.004) { a += w[i * 3 + 1]; c++; } span[q] = c ? a / c : y0 * k; }); o += n; t += g.tri.length;
   }
+  // skin under sleeves and supports; towards an opening it comes up again
+  const NP = base.np, under = new Float32Array(NP); for (const g of on) if (!g.part.span && g.skip) { for (let i = 0; i < NP; i++) if (g.skip[i >> 3] & (128 >> (i & 7))) under[i] = 1; } if (on.length > 1) { const T = base.S.index, of = base.S.of; for (let r = 0; r < 2; r++) { const was = under.slice(); for (let t = 0; t < T.length; t += 3) { const p = [of[T[t]], of[T[t + 1]], of[T[t + 2]]], m = Math.max(was[p[0]], was[p[1]], was[p[2]]); for (const q of p) under[q] = Math.max(under[q], m * 0.55); } } }
   const kin = S.raw.bones.map((q) => (/^(hand|f\d\d)L$|^farmT?L$/.test(q.name) ? 1 : /^(hand|f\d\d)R$|^farmT?R$/.test(q.name) ? 2 : /^(shin|foot|toe)/.test(q.name) ? 4 : 3)); for (let i = 0; i < nv; i++) mat[i * 4 + 3] += kin[bi[i * 4]] * 50; // which garment this is; the rest under fifty is how loosely it hangs
-  const NP = base.np, worn = nearSkin(f.pos, NP, v), at = new Float32Array(nv * 4), thick = new Float32Array(NP); for (let i = 0; i < nv; i++) { const p = worn[i]; at[i * 4] = at[i * 4 + 1] = at[i * 4 + 2] = p; at[i * 4 + 3] = 255; thick[p] = Math.max(thick[p], Math.min(0.01, Math.hypot(v[i * 3] - f.pos[p * 3], v[i * 3 + 1] - f.pos[p * 3 + 1], v[i * 3 + 2] - f.pos[p * 3 + 2]))); }
+  const worn = nearSkin(f.pos, NP, v), at = new Float32Array(nv * 4), thick = new Float32Array(NP); for (let i = 0; i < nv; i++) { const p = worn[i]; at[i * 4] = at[i * 4 + 1] = at[i * 4 + 2] = p; at[i * 4 + 3] = 255; thick[p] = Math.max(thick[p], Math.min(0.01, Math.hypot(v[i * 3] - f.pos[p * 3], v[i * 3 + 1] - f.pos[p * 3 + 1], v[i * 3 + 2] - f.pos[p * 3 + 2]))); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', attr(v, 3)); g.setAttribute('normal', attr(weldedNormals(v, tri, weld(v)), 3)); g.setAttribute('uv', attr(uv, 2)); g.setAttribute('mat2p', attr(mat, 4, true)); g.setAttribute('skI', attr(bi, 4)); g.setAttribute('skW', attr(bw, 4, true)); g.setAttribute('aPt', attr(at, 4)); g.setIndex(new THREE.BufferAttribute(tri, 1));
   // leather stands off his hands
   for (const l of f.layers) if (l.name === 'gloves') for (let i = 0; i < l.pos.length / 3; i++) { const p = l.at[i * 3]; thick[p] = Math.max(thick[p], Math.min(0.022, Math.hypot(l.pos[i * 3] - f.pos[p * 3], l.pos[i * 3 + 1] - f.pos[p * 3 + 1], l.pos[i * 3 + 2] - f.pos[p * 3 + 2]))); }
-  const skin = f.rig.skin!; f.rig.skin = () => ({ ...skin(), thick }); return { kit: g, shorts: span };
+  const skin = f.rig.skin!; f.rig.skin = () => ({ ...skin(), thick }); return { kit: g, shorts: span, under };
 }

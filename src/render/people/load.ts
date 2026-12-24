@@ -38,11 +38,11 @@ export function loadStudio(): Promise<Studio> {
   })()); p.catch(() => { if (open === p) open = null; }); return p;
 }
 /** A fighter from his settings. Every call builds one: he belongs to whoever asked and is given back with him. */
-export async function makeFighter(s: CustomSpec, id: string): Promise<PersonAssets> { const b = await loadStudio(), { person, fit } = await buildFighter(b.kit, b.fitter, s), d = dress(b.rack, fit, s); return { id, rig: fit.rig, points: b.fitter.base.np, person, fit, kit: d.kit, ours: b.fitter.weld, kitMap: null, shorts: d.shorts, spec: s }; }
+export async function makeFighter(s: CustomSpec, id: string): Promise<PersonAssets> { const b = await loadStudio(), { person, fit } = await buildFighter(b.kit, b.fitter, s), d = dress(b.rack, fit, s); return { id, rig: fit.rig, points: b.fitter.base.np, person, fit, kit: d.kit, under: d.under, ours: b.fitter.weld, kitMap: null, shorts: d.shorts, spec: s }; }
 export async function loadOwn(code: string): Promise<PersonAssets> { const s = decodeCustom(code); if (typeof s === 'string') throw new Error(s); return makeFighter(s, code); }
 /** Anybody who stands in ROSTER. */ export const loadMan = (i: number): Promise<PersonAssets> => loadOwn(codeOf(i));
 /** Referee and corner teams. `team`: colour of the shirt of those who wear their corner's. */
 export async function loadPerson(id: string, who: Crew, team?: number): Promise<PersonAssets> {
   const b = await loadStudio(), L = b.kit.looks, d = L.plain(who.model); for (const o of L.options(who.model)) { if (o.id in who.look) L.put(d, o, who.look[o.id]); if (o.id === 'shirt' && who.look.shirt === undefined && team !== undefined) L.put(d, o, team.toString(16).padStart(6, '0')); }
-  const { person, fit } = await buildCrew(b.kit, b.fitter, d, who.height); return { id, rig: fit.rig, points: b.fitter.base.np, person, fit, kit: null, ours: b.fitter.weld, kitMap: null, shorts: [0, 0, 0], who, team };
+  const { person, fit } = await buildCrew(b.kit, b.fitter, d, who.height); return { id, rig: fit.rig, points: b.fitter.base.np, person, fit, kit: null, under: null, ours: b.fitter.weld, kitMap: null, shorts: [0, 0, 0], who, team };
 }
