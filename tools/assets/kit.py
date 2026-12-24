@@ -225,18 +225,18 @@ def strands(sid, L, B, J, b, n, A):
     root, off, d, ln, w, cu, sh, kd = (np.concatenate(x) for x in zip(*O)); o = rng.permutation(len(root)); q8 = lambda x, k: np.clip(np.round(x * k), 0, 255).astype(np.uint8)  # shuffled, so that any first part of them is a thinner head of the same hair
     return dict(root=root[o].astype(np.uint16), off=np.clip(np.round(off[o] / .02 * 32767), -32767, 32767).astype(np.int16), dir=np.round(d[o] * 127).astype(np.int8), how=np.stack([q8(ln[o], 255 / .05), q8(w[o], 255 / .4), q8(cu[o], 255 / 1.2), q8(sh[o], 255 / 1.6)], 1), kind=kd[o].astype(np.uint8))
 
-def bun(kit, B, J):
-    """Tied hair at the crown. The hair of the whole head runs up a short cone to the tie; above it three thick locks twist over a ball that sits down into the cone. Hairs run along (v of the swatch is across)."""
-    hi = B['hi']; c = np.array([0, hi[1] - .009, J['head'][2] - .055]); v, t, uv = [], [], []; N, R0, R1 = 36, 7, 16; x0, y0 = 672 + 4 * 64, 400; cs, sn = np.cos(-.75), np.sin(-.75)
-    for i in range(R0 + R1 + 1):
+def bun(kit, B, J, skin=None, up=.80):
+    """Tied hair at the back of the crown, as on the people of MMAnager: a ball of wound locks a good third of which lies in the hair it is tied from."""
+    hi = B['hi']; m0 = np.array([0, hi[1] - .098, J['head'][2] + .012]); d0 = np.array([0, np.sin(up), -np.cos(up)]); q0 = skin[np.abs(skin[:, 0]) < .02] - m0; far = (q0 @ d0)[np.linalg.norm(q0 - (q0 @ d0)[:, None] * d0, axis=1) < .02].max(); c = m0 + d0 * (far + .006); v, t, uv = [], [], []; N, R = 32, 18; x0, y0 = 672 + 4 * 64, 400; cs, sn = np.cos(up - np.pi / 2), np.sin(up - np.pi / 2)
+    for i in range(R + 1):
+        a = np.pi * i / R
         for j in range(N + 1):
-            h = j / N * 2 * np.pi; ridge = np.abs(np.sin(h * 6.5)) ** .6
-            if i <= R0: q = i / R0; r = .036 * (1 - q) ** 1.7 + .0155 + .0010 * ridge; y = -r * r / .150 - .0025 * (1 - q) + .013 * q * q; along, across = q * .5, (j / N * 6) % 2
-            else: a = np.pi * (1 - (i - R0) / R1) * .86; k = h - a * 1.7; r = (.0262 * np.sin(a) ** .8 + .0006) * (.86 + .13 * np.abs(np.sin(k * 1.5)) ** .8 + .06 * np.sin(h * 2 + 1.3) + .04 * np.sin(h * 3 - a * 2)); y = .0225 + .0200 * np.cos(a) * (1 + .06 * np.sin(h * 2 + a)); along, across = .5 + .5 * (i - R0) / R1, (j / N * 3 + (i - R0) / R1 * .9) % 2
-            v.append(c + [r * np.cos(h), y * cs - r * np.sin(h) * sn, y * sn + r * np.sin(h) * cs]); uv.append([(x0 + 3 + 57 * along) / 1024, (y0 + 3 + 49 * abs(across - 1)) / 512])
-    for i in range(R0 + R1):
+            h = j / N * 2 * np.pi; wind = h * 2 + a * 5; r = np.array([.0300, .0265, .0300]) * (1 + .055 * np.sin(wind) + .03 * np.sin(h * 3 - a * 4)); q = np.array([np.sin(a) * np.cos(h), np.cos(a), np.sin(a) * np.sin(h)]) * r + [0, .0085, 0]
+            v.append(c + [q[0], q[1] * cs - q[2] * sn, q[1] * sn + q[2] * cs]); uv.append([(x0 + 3 + 57 * (.5 + .5 * np.sin(a * 1.5))) / 1024, (y0 + 3 + 49 * abs((wind / np.pi) % 2 - 1)) / 512])
+    for i in range(R):
         for j in range(N): a, b_, c_, d = i * (N + 1) + j, i * (N + 1) + j + 1, (i + 1) * (N + 1) + j, (i + 1) * (N + 1) + j + 1; t += [[a, c_, b_], [b_, c_, d]]
-    w = np.zeros((len(v), len(BONES))); w[:, ID['head']] = 1; kit.add(np.array(v), t, w, np.array(uv), .58, .3)
+    P = np.array(v); T = np.array(t); f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); m = P[T].mean(1) - P.mean(0); T = T if (f * m).sum() > 0 else T[:, ::-1]
+    w = np.zeros((len(v), len(BONES))); w[:, ID['head']] = 1; kit.add(P, T.tolist(), w, np.array(uv), .58, .3)
 def locks(im, hh, hc, Q):
     """Hair lying side by side, for the swatch the knot is wrapped in: thin lines of different shade that run a little askew."""
     x, y, w, h = (672 + 4 * 64) * Q, 400 * Q, 64 * Q, 56 * Q; r = np.random.default_rng(8); Y, X_ = np.mgrid[0:h, 0:w]; s = Y + 2.2 * Q * np.sin(X_ / w * 6.28 + Y / h * 9); n = r.random((3, 512)); f = sum(k * np.interp((s * fr) % 511, np.arange(512), n[i]) for i, (fr, k) in enumerate(((.8 / Q, .5), (2.2 / Q, .3), (.25 / Q, .4)))) / 1.2; f = np.clip((f - .5) * 2.4 + .5, 0, 1)
@@ -359,7 +359,7 @@ def main():
                 if L['kneeSleeves'] and s == 'L' or sid == 'kobakhia' and L['kneeSleeves']: y = J['shin' + s][1]; band(kit, J, b, n, s, y + .115, y - .12, ('thigh', 'shin'), .0032, 1)
                 if L['ankleSupports']: y = J['foot' + s][1]; heel = np.hypot(b[:, 1] - (y - .055), b[:, 2] - (J['foot' + s][2] - .058)) - .040; lie_ = np.where(wsum(['shin' + s, 'foot' + s, 'toe' + s]) > .9, np.minimum.reduce([y + .10 - b[:, 1], J['toe' + s][2] - .045 - b[:, 2], heel]), -1.); shell(kit, b, n, lie_ > 0, np.full(NB, .0030), lambda p, nn: np.repeat(swatch(1), len(p), 0), .9, .5, it=1, cuts=(0.,), field=lie_)  # open at heel and toes, every edge a clean curve
             skip |= shorts(kit, B, J, b, n, L['shorts']['cut'], sid)
-            if L['hair'] == 'topknot': bun(kit, B, J)
+            if L['hair'] == 'topknot': bun(kit, B, J, b)
         else: skip |= referee(kit, B, J, b, n)
         meta[sid] = pack(sid, kit, dict(eyes=eyes(B), hair=hair(L or dict(hair='short', beard='none'), B, J, b, n, A), strands=strands(sid, L or dict(hair='short', beard='none'), B, J, b, n, A)), skip); meta[sid]['shorts'] = SPAN.get(sid, [0, 0, 0]); atlas(sid, L); print(sid, meta[sid], os.path.getsize(f'{OUT}/{sid}.bin') // 1024, 'KB')
     if len(sys.argv) == 1: json.dump(meta, open(f'{OUT}/kit.json', 'w'), separators=(',', ':'))

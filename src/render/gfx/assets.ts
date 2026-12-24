@@ -6,6 +6,7 @@ import type { CustomSpec } from '../../shared/custom';
 import { type RawBodies, type RawBody, Rig } from '../body/rig';
 import { ClipLibrary } from '../anim/clips';
 import { fetchAsset } from './download';
+import { isLite } from './lite';
 
 export const REFEREE = 'referee';
 export interface KitMeta { kv: number; kt: number; ev: number; et: number; hv: number; ht: number; drop: number; /** single hairs */ sn: number; /** heights of waist, hem and fork of the shorts, 0 without */ shorts: [number, number, number] }
@@ -81,6 +82,34 @@ function poreScale(pos: Float32Array, uv: Uint16Array, index: ArrayLike<number>)
     A[r] += Math.hypot(y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2); U[r] += Math.abs((uv[b * 2] - uv[a * 2]) * (uv[c * 2 + 1] - uv[a * 2 + 1]) - (uv[c * 2] - uv[a * 2]) * (uv[b * 2 + 1] - uv[a * 2 + 1])) / 65535 / 65535;
   } const o = new Float32Array(V); for (let i = 0; i < V; i++) { const r = find(i); o[i] = Math.round(Math.sqrt(A[r] / Math.max(1e-12, U[r])) / 0.048); } return o;
 }
+/** Which edges of the shared mesh get a point in the middle: those along which the skin curves so much that a straight line shows as a corner in the outline. The same for every man, so that sliders can move him without changing his mesh. */
+interface Finer { edges: Uint16Array; /** for every triangle of the mesh, the new point on each side of it, or -1 */ mid: Int32Array }
+let finer: Finer | null = null;
+function finerOf(S: Shared, pos: Float32Array, nor: Float32Array, hairy: (v: number) => boolean): Finer {
+  if (finer) return finer; const V = S.raw.verts, I = S.index, mid = new Int32Array(I.length).fill(-1), at = new Map<number, number>(), edges: number[] = [];
+  for (let t = 0; t < I.length; t++) { const a = I[t], b = I[t - (t % 3) + ((t + 1) % 3)], k = Math.min(a, b) * 65536 + Math.max(a, b); let m = at.get(k); if (m === undefined) { const d = [0, 1, 2].map((c) => pos[b * 3 + c] - pos[a * 3 + c]), bend = Math.abs(d[0] * (nor[a * 3] - nor[b * 3]) + d[1] * (nor[a * 3 + 1] - nor[b * 3 + 1]) + d[2] * (nor[a * 3 + 2] - nor[b * 3 + 2])) / 8; m = bend > 0.00045 && !hairy(a) && !hairy(b) ? V + edges.length / 2 : -1; if (m >= 0) edges.push(Math.min(a, b), Math.max(a, b)); at.set(k, m); } mid[t] = m; }
+  return (finer = { edges: Uint16Array.from(edges), mid });
+}
+/** The skin with those points put in, each lifted onto the curve its two neighbours describe. The points of the plain mesh stay where they are and come first. */
+function refine(g: THREE.BufferGeometry, F: Finer, keepTri: (t: number) => boolean, S: Shared): void {
+  const V = S.raw.verts, n = F.edges.length / 2, E = F.edges; if (V + n > 65535) return; const P0 = g.attributes.position.array, N0 = g.attributes.normal.array;
+  for (const name in g.attributes) {
+    const A = g.attributes[name] as THREE.BufferAttribute, c = A.itemSize, old = A.array, o = new (old.constructor as new (n: number) => Float32Array)((V + n) * c); o.set(old as Float32Array); if (name === 'skI') continue;
+    if (name === 'skW') { // at most four bones for the point between two, the strongest of both
+      const B = g.attributes.skI.array, bo = new Uint8Array((V + n) * 4); bo.set(B as Uint8Array); for (let e = 0; e < n; e++) { const w = new Map<number, number>(); for (const v of [E[e * 2], E[e * 2 + 1]]) for (let k = 0; k < 4; k++) if (old[v * 4 + k]) w.set(B[v * 4 + k], (w.get(B[v * 4 + k]) ?? 0) + old[v * 4 + k]); const top = [...w].sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, 4), sum = top.reduce((s, x) => s + x[1], 0); let left = 255; top.forEach(([b, x], k) => { const q = k ? Math.round((x / sum) * 255) : 0; if (k) { bo[(V + e) * 4 + k] = b; o[(V + e) * 4 + k] = q; left -= q; } }); bo[(V + e) * 4] = top[0][0]; o[(V + e) * 4] = left; }
+      g.setAttribute('skI', attr(bo, 4));
+    } else for (let e = 0; e < n; e++) for (let k = 0; k < c; k++) { const a = old[E[e * 2] * c + k], b = old[E[e * 2 + 1] * c + k]; o[(V + e) * c + k] = name === 'aPt' ? 0 : A.normalized || name !== 'aTan' || k < 3 ? (a + b) / 2 : a; }
+    if (name === 'position') for (let e = 0; e < n; e++) { const a = E[e * 2] * 3, b = E[e * 2 + 1] * 3, h = [0, 1, 2].map((k) => (P0[b + k] - P0[a + k]) / 2), da = h[0] * N0[a] + h[1] * N0[a + 1] + h[2] * N0[a + 2], db = -(h[0] * N0[b] + h[1] * N0[b + 1] + h[2] * N0[b + 2]); for (let k = 0; k < 3; k++) o[(V + e) * 3 + k] -= 0.36 * (da * N0[a + k] + db * N0[b + k]); }
+    else if (name === 'normal') for (let e = V; e < V + n; e++) { const l = Math.hypot(o[e * 3], o[e * 3 + 1], o[e * 3 + 2]) || 1; for (let k = 0; k < 3; k++) o[e * 3 + k] /= l; }
+    g.setAttribute(name, attr(o, c, A.normalized));
+  }
+  const pt = new Uint16Array((V + n) * 2); for (let i = 0; i < V; i++) pt[i * 2] = S.of[i]; for (let e = 0; e < n; e++) { pt[(V + e) * 2] = S.of[E[e * 2]]; pt[(V + e) * 2 + 1] = S.of[E[e * 2 + 1]] + 1; } g.setAttribute('aPt', attr(pt, 2));
+  const out: number[] = [], I = S.index; for (let t = 0; t < I.length; t += 3) { if (!keepTri(t / 3)) continue; const p = [I[t], I[t + 1], I[t + 2]], m = [F.mid[t], F.mid[t + 1], F.mid[t + 2]], k = m.filter((x) => x >= 0).length;
+    if (!k) out.push(...p); else if (k === 3) out.push(p[0], m[0], m[2], m[0], p[1], m[1], m[2], m[1], p[2], m[0], m[1], m[2]);
+    else if (k === 1) { const s = m.findIndex((x) => x >= 0), a = p[s], b = p[(s + 1) % 3], c = p[(s + 2) % 3]; out.push(a, m[s], c, m[s], b, c); }
+    else { const s = m.findIndex((x) => x < 0), a = p[s], b = p[(s + 1) % 3], c = p[(s + 2) % 3], x = m[(s + 1) % 3], y = m[(s + 2) % 3]; out.push(x, c, y, a, b, x, a, x, y); } }
+  g.setIndex(new THREE.BufferAttribute(Uint16Array.from(out), 1));
+}
 const attr = (a: ArrayLike<number> & ArrayBufferView, n: number, norm = false): THREE.BufferAttribute => new THREE.BufferAttribute(a as unknown as Float32Array, n, norm);
 const bones = (g: THREE.BufferGeometry, bi: Uint8Array, bw: Uint8Array): void => { g.setAttribute('skI', attr(bi, 4)); g.setAttribute('skW', attr(bw, 4, true)); };
 const big = new THREE.Sphere(new THREE.Vector3(), 50);
@@ -130,6 +159,7 @@ export function assemble(S: Shared, id: string, p: Parts, tex: Pictures, keepPor
   eyes.setAttribute('position', attr(E.v, 3)); eyes.setAttribute('normal', attr(weldedNormals(E.v, E.tri), 3)); eyes.setAttribute('uv', attr(E.uv, 2)); bones(eyes, eb, ew); eyes.setIndex(new THREE.BufferAttribute(E.tri, 1)); eyes.boundingSphere = big;
   // every corner of every mesh knows which point of the skin it goes with: that is how it hears where the other man presses (anim/dent.ts)
   const pt = (n: number, of: (i: number) => number): Uint16Array => Uint16Array.from({ length: n }, (_, i) => of(i)), NP = S.raw.positions, thick = new Float32Array(NP), worn = nearSkin(skinOf, NP, K.v); body.setAttribute('aPt', attr(pt(V, (i) => S.of[i]), 1)); kit.setAttribute('aPt', attr(worn, 1)); if (hair) hair.setAttribute('aPt', attr(pt(roots!.length, (i) => S.of[roots![i]]), 1)); strands.setAttribute('aPt', inst(pt(sn, (i) => S.of[sr[i]]), 1));
+  if (!isLite()) refine(body, finerOf(S, pos, nor, () => false), (t) => !(drop[(t >> 1) >> 3] & (128 >> ((t >> 1) & 7))), S);
   { const ball = [0, 1].map((side) => { const c = [0, 0, 0]; let n = 0; for (let i = 0; i < en; i++) if (!!E.right[i] === !!side) { n++; for (let k = 0; k < 3; k++) c[k] += E.v[i * 3 + k]; } return nearSkin(skinOf, NP, Float32Array.from(c, (q) => q / Math.max(1, n)))[0]; }); eyes.setAttribute('aPt', attr(pt(en, (i) => ball[E.right[i] ? 1 : 0]), 1)); }
   for (let i = 0; i < kn; i++) { const v = worn[i], d = Math.hypot(K.v[i * 3] - skinOf[v * 3], K.v[i * 3 + 1] - skinOf[v * 3 + 1], K.v[i * 3 + 2] - skinOf[v * 3 + 2]), glove = kin[K.bi[i * 4]] < 3; if (km[i * 4 + 2] < 128) thick[v] = Math.max(thick[v], Math.min(d, glove ? 0.022 : 0.01)); }
   rig.skin = () => ({ pos: skinOf, ...weldSkin(S), thick });

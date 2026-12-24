@@ -6,7 +6,7 @@ import json, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mh
-import bodies as B
+import bodies as B, mmanager as MM
 from bodies import ID, NB, NAMES, ROOT, TMP, WEIGHTS
 from shapes import SHAPES
 if TMP == '/tmp': raise SystemExit('set HEADKICKED_TMP to a directory of your own and run bodies.py first: what lies in /tmp may be from older shapes')
@@ -59,7 +59,9 @@ def full(mus=.9, wt=.4, hgt=0., ideal=0., old=.08, eth=EVEN, uleg=0., arm=0., ad
     v = mh.macro(eth, old, mus, wt, hgt, ideal); mh.pair(v, 'armslegs/upperlegs-height', uleg); mh.pair(v, 'armslegs/lowerlegs-height', uleg * .8)
     for n, k in add: mh.add(v, n, k)
     v = B.stretch_arms(v, 1 + arm, WEIGHTS); b = v[:NB]; k = size[0] if size else 1.8 / np.ptp(b[:, 1]); v = v * k; v[:, 1] -= (dy := size[1] if size else v[:NB, 1].min()); _h['size'] = (k, dy); v[:, 2] -= mh.joint(v, 'upperleg01.L')[2]
-    v = head_size(v, head); v = B.traps(B.vault(v, SKULL), trap); v = B.define(v, sharp); v = B.cauliflower(v, ear, 5) if ear else v; v = B.delts(v); return v
+    v = head_size(v, head); v = B.traps(B.vault(v, SKULL), trap); v = B.define(v, sharp * .5); v = B.cauliflower(v, ear, 5) if ear else v; v = B.delts(v)
+    # muscle as it was sculpted for MMAnager (mmanager.py): all of it on a trained, lean man, less on a slight or a heavy one
+    v[:NB] += mh.vnormals(v[:NB], Q) * (MM.height() * (sharp / .9) * (.25 + .75 * min(1, mus / .9)) * float(np.interp(wt, [0, .4, 1], [1.1, 1, .45])))[:, None]; return v
 _h = {}
 def head_size(v, f):
     """As in bodies.py, but by a given factor: a longer face must stay longer."""
@@ -186,19 +188,20 @@ def garments():
             keep = tv[q][:, :, 2].min(1) > tv[:, 2].max() - (.034 if 'upper' in p else .020); q = q[keep]; u2, inv = np.unique(q, return_inverse=True); q = inv.reshape(-1, 4); tv = tv[u2]
             k.add(tv, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), np.eye(len(NAMES))[[ID['jaw' if 'lower' in p else 'head']] * len(u2)], K.swatch(3 if sw == 0 else 9), .45, 0, 1)
     part('mouth', mouth)
-    def low(k): y = M['hi'][1] - .060; K.bun(k, M, J); k.v[-1] = (k.v[-1] - k.v[-1].mean(0)) * .82 + np.array([0, y, b[(np.abs(b[:, 0]) < .012) & (np.abs(b[:, 1] - y) < .010)][:, 2].min() - .014])
-    part('bun0', lambda k: K.bun(k, M, J)); part('bun1', low)
+    part('bun0', lambda k: K.bun(k, M, J, b, 1.05)); part('bun1', lambda k: K.bun(k, M, J, b, .45))
     A = S.landmarks(v, J); size = P.save('kit.hkz'); print('garments', size // 1024, 'KB')
     marks = dict(mouth=A['mouth'].round(5).tolist(), chin=A['chin'].round(5).tolist(), ear=A['ear'].round(5).tolist(), mouthW=round(A['mouthW'], 5)); return dict(parts=meta, marks=marks)
 def growth():
-    K, S = styles(); v, b, n, M, J = base_man(); A = S.landmarks(v, J); hi = np.array(M['hi']); K.CHEST['base'] = 1500; out = dict(hair={}, beard={}, brow={}); total = 0
+    K, S = styles(); v, b, n, M, J = base_man(); A = S.landmarks(v, J); hi = np.array(M['hi']); K.CHEST['base'] = 1500; line, chin = MM.at_verts(S); out = dict(hair={}, beard={}, brow={}); total = 0
     def lengths(P, L):
         h = K.hair(L, M, J, b, n, A)
         if h is None: return dict(n=0)
         ln = np.zeros(NB); kd = np.zeros(NB); used = {}; # back from drawn vertices to skin points
         key = np.round(h['v'] * 1e6).astype(np.int64); bk = {tuple(x): i for i, x in enumerate(np.round(b * 1e6).astype(np.int64))}; ix = np.array([bk[tuple(x)] for x in key]); ln[ix] = h['len']; kd[ix] = h['kind']; on = np.unique(ix); return dict(at=P.put(on.astype(np.uint16)), len=P.put(np.clip(np.round(ln[on] / .05 * 65535), 0, 65535).astype(np.uint16)), kind=int(np.median(kd[on][ln[on] > 1e-4])) if (ln[on] > 1e-4).any() else 0)
     def hairs(P, sid, L, kinds):
-        s = K.strands(sid, L, M, J, b, n, A); m = np.isin(s['kind'], kinds); return dict(n=int(m.sum()), root=P.put(s['root'][m]), off=P.put(s['off'][m]), dir=P.put(s['dir'][m]), how=P.put(s['how'][m]), kind=P.put(s['kind'][m]))
+        s = K.strands(sid, L, M, J, b, n, A); m = np.isin(s['kind'], kinds)
+        if 0 in kinds or 1 in kinds: m &= (chin if 1 in kinds else line)[s['root']] > (.55 if 1 in kinds else .6) if L['beard'] not in ('long', 'sideburns') else True
+        return dict(n=int(m.sum()), root=P.put(s['root'][m]), off=P.put(s['off'][m]), dir=P.put(s['dir'][m]), how=P.put(s['how'][m]), kind=P.put(s['kind'][m]))
     for i, h in enumerate(HAIRS):
         P = Pack(); L = dict(hair=h, beard='none'); out['hair'][str(i)] = dict(shell=lengths(P, L), strands=hairs(P, 'x', L, [0]) if K.GROW[h][0] else dict(n=0)); total += P.save(f'hair{i}.bin') if P.n else 0; print(h, P.n // 1024, 'KB', out['hair'][str(i)]['strands']['n'])
     for i, h in enumerate(BEARDS):
@@ -246,18 +249,22 @@ def layers():
     m = np.zeros((sz, sz), np.float32); m[S.YS, S.XS] = 1; m = np.clip(gaussian_filter(m, 3) * 2 - 1, 0, 1)
     def slope(x, b_): gx = (np.roll(x, -1, 1) - np.roll(x, 1, 1)) * .5 * sz * uvm; gy = (np.roll(x, -1, 0) - np.roll(x, 1, 0)) * .5 * sz * uvm; return np.stack([np.clip(-gx * m * .8, -.5, .5) + .5, np.clip(-gy * m * .8, -.5, .5) + .5, np.clip(b_, 0, 1)], -1)
     def save(name, im, to=1024, quality=80): f = f'{OUT}/skin_{name}.webp'; x = Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)); (x if to == sz else x.resize((to, to), Image.LANCZOS)).save(f, quality=quality, method=6); print(f, os.path.getsize(f) // 1024, 'KB')
-    save('a', size(np.stack([val / 1.3, (red + .4) / 1.8, mole], 1)), sz, 82); save('f', size(np.stack([palms, lip, nip], 1))); save('g', size(np.stack([nail, bag, lid], 1))); save('h', size(np.stack([np.clip(cav * 1.15, 0, 1), oil, cavity], 1))); save('i', size(np.stack([fur, vein, ridge * .5 + .5], 1)), 1024, 76); save('n', slope(hi, grooves), 1024, 88); save('o', slope(extra, 0 * extra), 1024, 82)
+    # ---- the skin itself is MMAnager's (mmanager.py): a: tone, blood, roughness; its shading, oil, palms and body hair; its relief at full size. Ours stay what the sliders need apart: nails, tired eyes, lids, the inside of the mouth, lines of age
+    C = MM.carry(S); fine = size(C['slope']); gm = size(I(vs / np.maximum(vc, 1))); m2 = np.zeros((sz, sz), np.float32); m2[S.YS, S.XS] = 1; edge = np.clip(gaussian_filter(m2, 1.2) * 2 - 1, 0, 1)[..., None]
+    fine = np.clip(fine * edge * .8, -.5, .5) + .5; hd = size(C['head'].astype(np.float32)); dip = np.clip((gaussian_filter(size(C['ao']), 14) - size(C['ao'])) * 2.2, 0, 1)
+    shade = np.clip(np.minimum(C['ao'] * 1.06, 1), 0, 1) * np.where(cavity > .3, np.clip(cav * 1.15, 0, 1), 1); slick = np.clip(.62 - (C['rough'] - .5) * 1.5, .1, .98) * (1 - .55 * C['palm'])
+    save('a', size(np.stack([C['tone'], C['blood'], C['rough']], 1)), sz, 86); save('f', size(np.stack([C['palm'], lip * .4, 0 * lip], 1))); save('g', size(np.stack([nail * .7, bag, lid * .6], 1))); save('h', size(np.stack([shade, slick, cavity], 1)), sz, 80); save('i', size(np.stack([np.maximum(C['fur'], fur * .5), vein, ridge * .2 + .5], 1)), 1024, 76); save('n', np.concatenate([fine, dip[..., None]], -1), sz, 90); save('o', slope(extra, 0 * extra) * hd[..., None] + np.array([.5, .5, 0]) * (1 - hd[..., None]), 1024, 82)
 def masks():
     """Where hair is dense, one small picture per cut, on the same atlas. Smooth: the painter in ownPaint.ts dissolves the edges into single hairs."""
     K, S = styles(); from PIL import Image; v, b, n, M, J = base_man(); I, fbm, sm, size = S.interp, S.fbm, S.sm, S.image; W = S.W; P = I(b); w = lambda *ns: I(sum(W[:, ID[x]] for x in ns)); A = S.landmarks(v, J); head = w('head', 'jaw', 'eyeL', 'eyeR')
     H = I(W[:, [ID['head'], ID['jaw'], ID['neck']]].sum(1)); near = H > .02; hx = np.array(M['hi']); PP = P[near]; ear = 1 - S.earzone(PP, J, hx); hd = w('head', 'neck')[near]; fd = head[near]
     def mask(name, val_): x = np.zeros(len(P)); x[near] = val_; f = f'{OUT}/{name}.webp'; Image.fromarray((np.clip(size(x), 0, 1) * 255 + .5).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f, quality=70, method=6); return os.path.getsize(f)
-    tot = 0
+    tot = 0; C = MM.carry(S); line, chin = C['scalp'][near], C['beard'][near]  # hairline and the edge of the beard as MMAnager has them; what is left of either is up to the cut
     for i, s in enumerate(HAIRS):
-        d = S.coverage(PP, J, hx, s) * hd * ear
+        d = np.minimum(S.coverage(PP, J, hx, s) * hd * ear, sm(.0, .8, line))
         if s == 'cornrows': rw = np.abs((S.rows(PP, J, hx)[0] + .5) % 1 - .5) * 2; d = d * (.22 + .78 * sm(.86, .62, rw))
         tot += mask(f'hair{i}', d)
-    for i, s in enumerate(BEARDS[1:]): tot += mask(f'beard{i + 1}', np.clip(S.beard_region(PP, J, hx, A)[s] * (1.08 - .26 * fbm(PP, 60, 3, 21)) * fd, 0, 1))
+    for i, s in enumerate(BEARDS[1:]): tot += mask(f'beard{i + 1}', np.minimum(np.clip(S.beard_region(PP, J, hx, A)[s] * (1.08 - .26 * fbm(PP, 60, 3, 21)) * fd, 0, 1), sm(.0, .7, chin) if s not in ('long', 'sideburns') else 1))
     for i, s in enumerate(BROWS): tot += mask(f'brow{i}', S.brow_shape(s, PP, J, M, dict())[0] * fd)
     print('masks', tot // 1024, 'KB')
 def relief(S, P, N, J, b, n, w, body, seed):

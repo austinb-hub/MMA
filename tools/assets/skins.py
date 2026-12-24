@@ -26,8 +26,8 @@ def texels(S):
     A, B, C = (p[TUV[t, k]] for k in range(3)); P = np.stack([xs, ys], 1).astype(float)
     v0, v1, v2 = B - A, C - A, P - A; den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]; den[np.abs(den) < 1e-9] = 1e-9
     b = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / den; c = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / den; w = np.clip(np.stack([1 - b - c, b, c], 1), 0, 1); w /= w.sum(1, keepdims=True)
-    return ys, xs, TRI[t], w.astype(np.float32)
-YS, XS, TV, TW = texels(SIZE)
+    return ys, xs, TRI[t], w.astype(np.float32), t
+YS, XS, TV, TW, texel_tri = texels(SIZE)
 interp = lambda a: (a[TV] * (TW[..., None] if a.ndim == 2 else TW)).sum(1)
 def image(vals, S=SIZE):
     """Texel values -> image with colours bled past the island edges, so mipmaps never pull in black."""
