@@ -85,11 +85,16 @@ export class Fitter {
   }
   private over(lay: Lay, skins: readonly { pos: Float32Array }[], pts: Float32Array): Float32Array { const np = this.base.np, pos = new Float32Array(np * 3), of = this.row(skins); for (let i = 0; i < np; i++) { if (lay.on[i * 3] < 0) continue; for (let c = 0; c < 3; c++) { let v = 0; for (let q = 0; q < 3; q++) v += of[lay.on[i * 3 + q] * 3 + c] * lay.share[i * 3 + q]; pos[i * 3 + c] = v; } } this.fill(lay, pts, pos); return pos; }
   /** Everything the game wants to know about somebody the package has built. */
-  fit(p: Person): Fitted {
+  /** Flesh laid on or taken off, metres, everywhere but on head, hands and feet: for builds beyond the ends of the package's sliders. */
+  private pad(l: { mesh: THREE.SkinnedMesh; pos: Float32Array; nor: Float32Array }, p: Person, by: number): void {
+    const g = l.mesh.geometry, I = g.attributes.skinIndex, W = g.attributes.skinWeight, of = l.mesh.skeleton.bones.map((b) => (/^(head|neck|jaw|eye|hand|thumb|index|middle|ring|pinky|foot|toes)/.test(Object.keys(p.bones).find((k) => p.bones[k] === b) ?? b.name) ? 0 : 1)), n = new THREE.Vector3();
+    for (let i = 0; i < I.count; i++) { let k = 0; for (let c = 0; c < 4; c++) k += of[I.getComponent(i, c)] * W.getComponent(i, c); if (k < 0.01) continue; n.fromBufferAttribute(g.attributes.normal as THREE.BufferAttribute, i).normalize(); l.pos[i * 3] += n.x * by * k; l.pos[i * 3 + 1] += n.y * by * k; l.pos[i * 3 + 2] += n.z * by * k; }
+  }
+  fit(p: Person, pad = 0): Fitted {
     p.group.updateMatrixWorld(true); const S = this.base, NJ = S.S.raw.bones.length, carry: Record<string, THREE.Matrix4> = {}; for (const n in p.bones) carry[n] = p.bones[n].matrixWorld.clone().multiply(p.rest[n].clone().invert());
     const pts = this.pointsOf(p), all = this.meshes(p).map((mesh): Omit<Layer, 'at' | 'part' | 'tri'> => ({ mesh, name: (mesh.material as THREE.Material).name, pos: this.stand(mesh), nor: mesh.geometry.attributes.normal.array as Float32Array })), layers = all.filter((l) => l.name !== 'mane');
     { const e = layers.find((l) => l.name === 'eyes'); let r = 0.012; if (e) { let a = 9, b = -9; for (let i = 0; i < e.pos.length; i += 3) if (e.pos[i] > 0) { a = Math.min(a, e.pos[i]); b = Math.max(b, e.pos[i]); } r = (b - a) / 2; } pts[(NJ + 6) * 3] = pts[(NJ + 6) * 3 + 1] = r; }
-    const skins = layers.filter((l) => BARE.test(l.name)), key = this.keyOf(p); let lay = this.lays.get(key); if (!lay) this.lays.set(key, (lay = this.lay(layers, skins, pts)));
+    if (pad) for (const l of layers) if (l.name === 'skin' && l.mesh !== p.head) this.pad(l, p, pad); const skins = layers.filter((l) => BARE.test(l.name)), key = this.keyOf(p); let lay = this.lays.get(key); if (!lay) this.lays.set(key, (lay = this.lay(layers, skins, pts)));
     // our points on his skin; under his clothes they keep the shape of ours and go with the skin round them
     const pos = this.over(lay, skins, pts), nor = S.normals(pos), body = S.read(pos, pts, nor), rig = new Rig(S.S.raw, body); rig.skin = () => ({ pos, tri: this.tri, bi: lay!.bi, bw: lay!.bw });
     return { rig, body, pos, nor, carry, kg: S.kilos(pos), layers: all.map((l) => { const twin = l.name === 'mane' ? layers.findIndex((x) => x.mesh.geometry === l.mesh.geometry) : layers.indexOf(l); return { ...l, ...lay!.layers[twin] }; }) };

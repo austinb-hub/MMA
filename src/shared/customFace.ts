@@ -4,6 +4,14 @@
  */
 import type { CustomSpec } from './custom';
 
+/** What there is to choose from, in the order of the package (tests/unit/people.test.ts compares). Of the parts, 0 is none in particular. */
+export const PART_NAMES = {
+  pnose: ['As it is', 'Straight', 'Hooked', 'Bony', 'Fleshy', 'Broad', 'Firm', 'Short', 'Crooked'], pmouth: ['As it is', 'Even', 'Full', 'Wide', 'Downturned', 'Thin-lipped', 'Pout', 'Small', 'Thin'],
+  peye: ['As they are', 'Deep-set', 'Heavy-lidded', 'Smooth', 'Round', 'Long', 'Drooping', 'Puffy'], pbrow: ['As it is', 'Low', 'High', 'Arched', 'Angled', 'Falling', 'Heavy'], pear: ['As they are', 'Average', 'Narrow', 'Large', 'Small', 'Attached', 'Long-lobed'],
+} as const;
+export const HAIRCUTS = ['Shaved', 'Buzz cut', 'Crop', 'Curls', 'Mohawk', 'Swept back', 'Tied back', 'Cornrows', 'Afro', 'Side quiff', 'High knot'] as const;
+export const BEARD_CUTS = ['Full', 'Goatee', 'No moustache', 'Moustache', 'Long'] as const;
+
 /** Haircut of the package for each of ours, in the order of HAIRS: which, and where the hairline sits. */
 const CUT: readonly (readonly [cut: number, line: number])[] = [[0, 0], [0, 0], [1, 0], [2, 0], [9, 0], [2, 100], [1, 100], [5, 0], [3, 0], [8, 0], [7, 0], [6, 0], [10, 0], [4, 0], [4, 40], [2, -60]];
 /** Beard of the package for each of ours, in the order of BEARDS: how much, and its cut. */
