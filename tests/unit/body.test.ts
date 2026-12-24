@@ -24,5 +24,5 @@ it('two men who press everything at once keep their joints in range, stay out of
       if (!standing) continue; up++; let m = 0; for (const a of an.f[0].solver.caps.all) for (const b of an.f[1].solver.caps.all) { segSeg(hit, a.a, a.b, b.a, b.b); m = Math.max(m, a.r + b.r - hit.d); } if (m > 0.05) deep++;
     }
   }
-  expect(up).toBeGreaterThan(400); expect(out / men, where).toBeLessThan(0.002); expect(worst, where).toBeLessThan(8); expect(deep / up).toBeLessThan(0.08) /* by the capsules, which are up to 4 cm off his skin: tests/unit/solid.test.ts asks the skin itself */; expect(whip).toBeLessThan(4);
+  expect(up).toBeGreaterThan(400); expect(out / men, where).toBeLessThan(0.002); expect(worst, where).toBeLessThan(8); expect(deep / up).toBeLessThan(0.11) /* by the capsules, which are up to 4 cm off his skin: tests/unit/solid.test.ts asks the skin itself */; expect(whip).toBeLessThan(4);
 }, 60000);

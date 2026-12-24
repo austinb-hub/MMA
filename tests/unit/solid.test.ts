@@ -14,7 +14,7 @@ it('standing, in the clinch and on the ground no skin is inside the other man, b
   for (const [F, seed] of [[[2, 3], 3], [[4, 5], 3]] as [[number, number], number][]) {
     const s = createMatch({ seed, weightClass: ROSTER[F[0]].weightClass, fighters: F, rounds: 3, roundSeconds: 300 }), who = [masher(seed), masher(seed + 7)], an = new MatchAnim([nodeRig(F[0]), nodeRig(F[1])], F, nodeClips()), B = F.map(bind), W = F.map(() => new Float64Array(NP * 3)); s.phase = MatchPhase.Fighting;
     for (let t = 0; t < 1500 && s.phase === MatchPhase.Fighting; t++) {
-      const p = cloneState(s); stepMatch(s, [who[0](), who[1]()]); an.update(p, s, 1, 1 / 60); if (t % 12) continue; const D = an.dent()!; let worst = 0; const O = W.map((_, i) => D.on ? D.skin[i].off : null);
+      const p = cloneState(s); stepMatch(s, [who[0](), who[1]()]); an.update(p, s, 1, 1 / 60); if (t % 12) continue; const D = an.dent(1)!; let worst = 0; const O = W.map((_, i) => D.on ? D.skin[i].drawn : null);
       for (const pressed of [false, true]) {
         for (const i of [0, 1]) { skin(an.pose(i), B[i], W[i]); const o = O[i]; if (pressed && o) for (let v = 0; v < NP; v++) for (let k = 0; k < 3; k++) { W[i][v * 3 + k] += o[v * 4 + k]; far = Math.max(far, Math.abs(o[v * 4 + k])); } }
         for (const i of [0, 1]) { inn.build(W[1 - i]); for (let v = 0; v < NP; v++) { const d = inn.at(W[i][v * 3], W[i][v * 3 + 1], W[i][v * 3 + 2]); if (d < 0.003) continue; if (pressed) { points++; worst = Math.max(worst, d); } else before++; } }

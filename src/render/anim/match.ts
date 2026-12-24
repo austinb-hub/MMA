@@ -62,7 +62,7 @@ export class MatchAnim {
   }
   /** Solve a few pair poses ahead of time. */
   warm(n: number): void { for (let i = 0; i < n; i++) this.pair.prepare(); }
-  /** Where the skin of the two gives way to each other, for the picture (dent.ts). Null for bodies that have not been measured. */ dent(): Dents | null { if (this.dents === undefined) this.dents = this.f.every((f) => f.pose.rig.skin) ? new Dents(this.f[0], this.f[1]) : null; this.dents?.update(); return this.dents; } private dents: Dents | null | undefined;
+  /** Where the skin of the two gives way to each other, for the picture (dent.ts). Null for bodies that have not been measured. */ dent(dt?: number): Dents | null { if (this.dents === undefined) this.dents = this.f.every((f) => f.pose.rig.skin) ? new Dents(this.f[0], this.f[1]) : null; this.dents?.update(dt); return this.dents; } private dents: Dents | null | undefined;
   pose(i: number): Pose { return this.f[i].pose; }
   /**
    * One picture. The bodies are solved once for every tick of the simulation, from the states both screens share, and only the finished
