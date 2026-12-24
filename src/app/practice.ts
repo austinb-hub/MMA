@@ -44,7 +44,7 @@ export function openGym(host: PracticeHost): void {
       session = new LocalSession(config, {
         opponent: (s) => partner(mode, (x) => cpu.think(x))(s),
         afterTick: (s) => {
-          s.clock = s.rules.roundTicks; s.grapple.stall = s.grapple.clinchT = 0; s.fighters[0].taken = s.fighters[1].taken = 0;
+          s.clock = s.rules.roundTicks; s.grapple.stall = s.grapple.clinchT = 0; for (const f of s.fighters) f.taken = f.storm = f.beaten = 0;
           // Nobody finishes anybody in here. Give the moment a second to be seen, then go again.
           if (s.phase !== MatchPhase.Fighting) { if (s.phaseT > secs(2.5)) reset(); return; }
           still = s.fighters.every((x) => x.react.t > 240) ? still + 1 : 0;

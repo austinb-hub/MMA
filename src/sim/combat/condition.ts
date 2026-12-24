@@ -303,7 +303,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
   if (result !== HitResult.Parried && mag >= live) {
     r.t = 0; r.dur = Math.round(14 + 26 * mag); r.region = region; r.spot = spot; r.strike = strike; r.result = result; r.mag = mag; r.dx = dx; r.dy = dy; r.dz = dz;
   }
-  countUnanswered(s, victim, def, zone, result, mag);
+  countUnanswered(s, attacker, victim, def, zone, result, mag);
   // He went down from this one, so it is this one that says which way and how hard. Written here because only now is it known.
   if (v.fall.n !== falls) { const f = v.fall; f.region = region; f.mag = mag; f.dx = dx; f.dy = dy; f.dz = dz; }
   emit({ type: 'contact', tick: s.tick, who: attacker, victim, strike, result, region, spot, power: result === HitResult.Blocked ? e * 0.7 : impact, x: pt.x, y: pt.y, z: pt.z, dx, dy, dz, cut });
@@ -325,16 +325,19 @@ function wearGuard(s: MatchState, who: number, absorbed: number, emit: Emit): vo
  * What a strike adds to `taken`, the count of unanswered strikes. Heads count in full, legs hardly; what the arms take counts a little, what comes through
  * them half; on a man who is hurt or down every one counts more. match/index.ts takes away again, for whatever he does about it, and stops the fight.
  */
+export const BEATING = { /** Taken off his own barrage, and off his own beating, by each one he lands. */ back: 1, even: 0.75 };
 export const UNANSWERED = {
   head: 1, body: 0.7, legs: 0.35, tap: 0.5, blocked: 0.2, through: 0.75, hurt: 1.5, down: 1.5, under: 1.1,
   /** Made to miss, caught or checked: that is an answer. */ defended: 3,
   /** What each one before it adds to a blow on the head of somebody who is doing nothing about them, and up to how many. */ open: 0.05, openMost: 7,
 };
-function countUnanswered(s: MatchState, who: number, def: StrikeDef, zone: number, result: number, mag: number): void {
+function countUnanswered(s: MatchState, by: number, who: number, def: StrikeDef, zone: number, result: number, mag: number): void {
   const f = s.fighters[who], U = UNANSWERED;
   if (result === HitResult.Parried || result === HitResult.Checked || result === HitResult.Caught || result === HitResult.Slipped) { f.taken = Math.max(0, f.taken - U.defended); return; }
   if (result === HitResult.Miss) return;
   const base = result === HitResult.Blocked ? U.blocked : (zone === Zone.Head ? U.head : zone === Zone.Body ? U.body : U.legs) * (def.damage < 0.3 ? U.tap : 1) * (0.8 + 0.3 * Math.min(1.5, mag)) * (f.guard !== Guard.None ? U.through : 1);
+  // One man's barrage is the end of the other's: what he lands himself is the only thing that turns it round.
+  const a = s.fighters[by]; f.storm += base; f.beaten += base; a.storm = Math.max(0, a.storm - base * BEATING.back); a.beaten = Math.max(0, a.beaten - base * BEATING.even);
   f.taken += base * (f.mode === Mode.KnockedDown ? U.down : f.body.stun > 0.5 ? U.hurt : onCanvas(s, who) ? U.under : 1);
 }
 

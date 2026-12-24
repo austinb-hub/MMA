@@ -97,6 +97,8 @@ export interface FighterState {
   guardWear: number;   // 0..1 guard beaten open by recent blocked shots
   guardCd: number;     // ticks until another guard tap can parry or catch
   taken: number;       // strikes landed on him since he last answered one, weighted: the referee counts along, and a man who is not defending himself does not see them coming
+  storm: number;       // the barrage he is in: what has landed on him in the last seconds, less what he has landed. Swinging does not take it away, hitting does
+  beaten: number;      // the beating so far: what has landed on him all fight, less most of what he has landed; 0 = he gives as good as he gets
   guardOut: number;    // ticks his guard stays broken: beaten open, his arms do not come up; 0 = he can cover
   offbeat: number;     // ticks in which he cannot strike: what he pressed did not follow from what he had thrown
   evade: number;       // 0..1 head movement overuse: slower, shallower, readable
@@ -181,6 +183,7 @@ export interface RulesState {
   mark: number[];      // stats at the start of the round, MARKS per fighter
   towel: number[];     // ticks the fighter has asked their corner to stop it, between rounds
   doctor: number;      // break: 0 not needed, 1 checked and cleared, 2 will stop it, +4 = fighter 1 is the patient
+  told: number;        // ticks until the referee asks a man who is taking a beating to show him something again
   warned: number;      // referee has told the grapplers to work
   idle: number;        // ticks since either standing fighter threw anything
   stopIn: number;      // referee is on the way in to stop it: ticks until the wave-off, 0 = not stopping

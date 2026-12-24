@@ -4,7 +4,7 @@
  */
 import type { InputFrame } from '../../shared/input';
 import { Btn, held } from '../../shared/input';
-import type { Emit, MatchState } from '../../shared/state';
+import type { Emit, FighterState, MatchState } from '../../shared/state';
 import { JUDGES, MAX_ROUNDS } from '../../shared/state';
 import { ActionKind, Finish, Guard, MatchPhase, Mode, Phase, Region, RefSignal, Spot } from '../../shared/ids';
 import { DT, ROUND_BREAK_SECONDS, TICK_RATE, secs } from '../../shared/constants';
@@ -35,7 +35,7 @@ export function createMatchFields(c: MatchConfig): Omit<MatchState, 'fighters' |
     finish: 0, finishStrike: 0, finishSub: 0, winner: -1,
     scoreA: new Array(JUDGES * MAX_ROUNDS).fill(0), scoreB: new Array(JUDGES * MAX_ROUNDS).fill(0),
     intelligentDefense: 0, readyMask: 0,
-    rules: { roundTicks, intro: c.intro ? 1 : 0, worry: [0, 0], sigSeen: [0, 0], hurtTicks: [0, 0], subThreat: [0, 0], mark: new Array(2 * MARKS).fill(0), towel: [0, 0], doctor: 0, warned: 0, idle: 0, stopIn: 0 },
+    rules: { roundTicks, intro: c.intro ? 1 : 0, worry: [0, 0], sigSeen: [0, 0], hurtTicks: [0, 0], subThreat: [0, 0], mark: new Array(2 * MARKS).fill(0), towel: [0, 0], doctor: 0, told: 0, warned: 0, idle: 0, stopIn: 0 },
   };
 }
 /** Called once by createMatch, when the fighters exist. */
@@ -53,8 +53,8 @@ function startRound(s: MatchState, emit: Emit): void {
   go(s, MatchPhase.Fighting);
   s.clock = s.rules.roundTicks;
   const r = s.rules;
-  for (let i = 0; i < 2; i++) { settle(s.fighters[i], Mode.Standing); r.worry[i] = 0; s.fighters[i].taken = 0; r.sigSeen[i] = s.fighters[i].stats.sigLanded; r.towel[i] = 0; }
-  r.warned = r.idle = r.stopIn = r.doctor = 0;
+  for (let i = 0; i < 2; i++) { settle(s.fighters[i], Mode.Standing); r.worry[i] = 0; s.fighters[i].taken = s.fighters[i].storm = 0; r.sigSeen[i] = s.fighters[i].stats.sigLanded; r.towel[i] = 0; }
+  r.told = r.warned = r.idle = r.stopIn = r.doctor = 0;
   s.intelligentDefense = 0;
   markRound(s);
   signal(s, RefSignal.Fight);
@@ -89,7 +89,21 @@ export const ENOUGH = 4;
  * Seven to ten strikes in a row without an answer and it is over, as in life: `taken` (combat/condition.ts) reaches `most`. Throwing something, a move of his own or
  * a defence that is timed answers them all; walking away and covering only win time; standing there wins none. A second figures per second.
  */
-export const ANSWER = { most: 7.5, moving: 0.35, covering: 0.05, nothing: 0, /** A badly hurt man who swings wildly keeps this share of the count per tick. */ wild: 0.97 };
+export const ANSWER = { most: 7.5, moving: 0.35, covering: 0.05, nothing: 0, rush: 4.2, /** A badly hurt man who swings wildly keeps this share of the count per tick. */ wild: 0.97 };
+/**
+ * A man can be fighting back and still have to be saved. Two things the referee weighs then, measured on real stoppages (docs/RULES.md): the barrage of the last seconds
+ * (`storm`; it halves every `half` seconds), and the beating the whole fight has been (`beaten`). `most` is what a fresh man in an even fight may take in one go; a beating
+ * takes up to `beating` off that, being badly hurt and being down take off more. It never needs less than `least`, and it is always a blow that ends it.
+ */
+export const STORM = { half: 6, most: 9, beating: 2.2, hurt: 1.6, /** A beaten man who is hurt as well: that is the moment. */ moment: 3.2, down: 1, least: 2.4, /** `beaten` at which he starts to look for a reason, and at which he only needs one. */ from: 10, full: 34, /** What a second, and the minute between rounds, give back. */ fades: 0.03, corner: 0.85 };
+/** 0 an even fight .. 1 nobody should have to take more of this. */
+export const beating = (f: FighterState): number => clamp01((f.beaten - STORM.from) / (STORM.full - STORM.from) + 0.25 * Math.max(0, f.body.trauma - 0.5));
+const stormLimit = (f: FighterState, badly: boolean, down: boolean): number => Math.max(STORM.least, STORM.most - STORM.beating * beating(f) - (badly ? STORM.hurt + STORM.moment * beating(f) : 0) - (down ? STORM.down : 0));
+/** How close it is to being stopped, for the warning. */
+const stormShare = (f: FighterState): number => f.storm / stormLimit(f, f.body.stun > 0.5, f.mode === Mode.KnockedDown);
+const unanswered = (s: MatchState, i: number): number => { const f = s.fighters[i], g = s.grapple; return (f.taken / ANSWER.most) * (isGround(g.pos) && g.top !== i ? Math.min(1, f.storm / ANSWER.rush) : 1); };
+/** What is left of a barrage after one tick: halves in STORM.half seconds. Written out, because powers may round differently from one browser to the next. */
+const HALF = 0.9980764;
 /** Judged by the referee: is this fighter still defending himself? Returns true when he has seen enough. */
 function watchFighter(s: MatchState, i: number): boolean {
   const f = s.fighters[i], o = s.fighters[1 - i], r = s.rules, g = s.grapple;
@@ -111,7 +125,11 @@ function watchFighter(s: MatchState, i: number): boolean {
   // Nobody has to be hurt first: somebody who only gets hit is not in a fight any more.
   if (fighting) f.taken = badly ? f.taken * ANSWER.wild : 0;
   else f.taken = Math.max(0, f.taken - DT * (covering ? ANSWER.covering : f.mode === Mode.Standing && hypot2(f.vx - f.kx, f.vz - f.kz) > 0.4 ? ANSWER.moving : ANSWER.nothing));
-  if (f.taken >= ANSWER.most) r.worry[i] = Math.max(1, r.worry[i]);
+  // Held down and tapped is not a beating: on the canvas it has to come in a rush as well.
+  if (f.taken >= ANSWER.most && (!under || f.storm >= ANSWER.rush)) r.worry[i] = Math.max(1, r.worry[i]);
+  // Fighting back or not: is he still in this, or is he only being hit?
+  if (landed > 0 && f.storm >= stormLimit(f, badly, down)) r.worry[i] = Math.max(1, r.worry[i]);
+  f.storm *= HALF; f.beaten = Math.max(0, f.beaten - STORM.fades * DT);
   return r.worry[i] >= 1;
 }
 
@@ -135,7 +153,7 @@ function stepFighting(s: MatchState, emit: Emit): void {
   for (let i = 0; i < 2; i++) if (s.fighters[i].mode === Mode.KnockedDown && s.fighters[i].modeT > secs(0.8) && roundWork(s, 1 - i).knockdowns >= ENOUGH) return finish(s, Finish.TKO, 1 - i, emit);
   // --- intelligent defence
   const stop0 = watchFighter(s, 0), stop1 = watchFighter(s, 1);
-  s.intelligentDefense = clamp01(Math.max(r.worry[0], r.worry[1], a.taken / ANSWER.most, b.taken / ANSWER.most));
+  s.intelligentDefense = clamp01(Math.max(r.worry[0], r.worry[1], unanswered(s, 0), unanswered(s, 1), stormShare(a), stormShare(b)));
   if (r.stopIn > 0) {
     r.stopIn--;
     const loser = r.worry[0] >= r.worry[1] ? 0 : 1, v = s.fighters[loser];
@@ -145,7 +163,9 @@ function stepFighting(s: MatchState, emit: Emit): void {
     r.stopIn = secs(0.6);
     signal(s, RefSignal.Stop);
     emit({ type: 'ref', tick: s.tick, signal: RefSignal.Stop });
-  } else if (s.intelligentDefense > 0.62 && s.ref.signal !== RefSignal.FightBack) {
+  } else if (r.told > 0) r.told--;
+  else if (s.intelligentDefense > 0.7) {
+    r.told = secs(25);
     signal(s, RefSignal.FightBack);
     emit({ type: 'ref', tick: s.tick, signal: RefSignal.FightBack });
   }
@@ -175,7 +195,7 @@ function stepFighting(s: MatchState, emit: Emit): void {
   emit({ type: 'bell', tick: s.tick, kind: 'end' });
   judgeRound(s);
   for (const f of s.fighters) settle(f, Mode.Walkout);
-  r.stopIn = 0; r.worry[0] = r.worry[1] = 0; a.taken = b.taken = 0; s.intelligentDefense = 0;
+  r.stopIn = 0; r.worry[0] = r.worry[1] = 0; for (const f of s.fighters) { f.taken = f.storm = 0; f.beaten *= STORM.corner; } s.intelligentDefense = 0;
   signal(s, RefSignal.Stop);
   if (s.round >= s.rounds) { go(s, MatchPhase.Decision); const d = decide(totals(s)); s.finish = d.finish; s.winner = d.winner; }
   else { go(s, MatchPhase.RoundBreak); r.doctor = examine(s); }
@@ -187,15 +207,17 @@ function examine(s: MatchState): number {
   let who = -1, worst = 0;
   for (let i = 0; i < 2; i++) {
     const c = s.fighters[i].cuts, w = s.fighters[i].swelling, cut = Math.max(c[Spot.LeftEye], c[Spot.RightEye], c[Spot.Forehead] * 0.85), shut = Math.max(w[Spot.LeftEye], w[Spot.RightEye]);
-    if (cut < 0.75 && shut < 0.85) continue;
-    const need = 1 + danger(s, i) + 0.01 * (cut + shut); if (need > worst) { worst = need; who = i; }
+    if (cut < 0.75 && shut < 0.85 && beating(s.fighters[i]) < 0.8) continue;
+    const need = 1 + danger(s, i) + 0.01 * (cut + shut + beating(s.fighters[i])); if (need > worst) { worst = need; who = i; }
   }
   return who < 0 ? 0 : (chance(s, danger(s, who)) ? 2 : 1) + who * 4;
 }
 /** Chance that he is stopped. Rare on purpose: a bad cut is usually worked on and sent back out; one he cannot see through is not. */
 function danger(s: MatchState, i: number): number {
   const f = s.fighters[i], c = f.cuts, w = f.swelling, cut = Math.max(c[Spot.LeftEye], c[Spot.RightEye], c[Spot.Forehead] * 0.85), both = Math.min(w[Spot.LeftEye], w[Spot.RightEye]);
-  return clamp01(clamp01((cut - 0.88) * 2.4) * (0.35 + 0.65 * f.body.bleed) + clamp01((both - 0.82) * 2.5));
+  // He has seen the round too. Somebody who has only been hit for a whole round is not always sent out for another.
+  const beat = 0.22 * clamp01((beating(f) - 0.8) * 5);
+  return clamp01(beat + clamp01((cut - 0.88) * 2.4) * (0.35 + 0.65 * f.body.bleed) + clamp01((both - 0.82) * 2.5));
 }
 
 function takeReady(s: MatchState, inputs: readonly [InputFrame, InputFrame]): boolean {

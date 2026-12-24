@@ -98,7 +98,7 @@ export function stepReferee(s: MatchState): void {
   const now = yawTo(mx, mz, ref.x, ref.z), turn = angleDelta(now, ref.goal);
   const step = now + clamp(turn, -0.6, 0.6), rr = Math.abs(turn) > 0.6 ? Math.max(r, 1.8) : r;
   const crowd = Math.min(hypot2(ref.x - a.x, ref.z - a.z), hypot2(ref.x - b.x, ref.z - b.z));
-  const worried = Math.max(s.rules.worry[0], s.rules.worry[1]);
+  const worried = s.intelligentDefense; // the closer it is, the closer he stands
   move(s, mx + dsin(step) * rr, mz + dcos(step) * rr, crowd < 1.4 ? 3 : 1.35 + worried * 1.8, crowd < 1.4 ? 9 : 4, down ? CLEAR_DOWN : CLEAR_UP, crowd < 1.4 || worried > 0.3 ? 0.12 : 0.65);
   face(s, mx, mz, 0.16);
   if (ref.signal !== RefSignal.None && ref.signal !== RefSignal.Watching && ref.t > secs(1.4)) signal(s, down ? RefSignal.Watching : RefSignal.None);
