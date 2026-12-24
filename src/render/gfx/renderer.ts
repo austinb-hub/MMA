@@ -90,7 +90,7 @@ class Renderer implements MatchRenderer {
   frame(view: FightView, events: SimEvent[], dt: number, local: 0 | 1): void {
     const A = this.arena; if (!this.anim || !A) return; if (this.probe.on && this.seen++ >= CHECKED) { this.probe.on = false; this.note('first pictures checked', { things: this.probe.draws }); } this.gl.info.reset(); if (!this.skipDraw && !this.probe.left('portraits')) { this.photo.take(this.meshes, (view.conf ?? view.curr).fighters, this.op.cam, A.key, () => { this.probe.at('portraits'); return !this.probe.fell; }); } const night = this.night ?? this.keepNight(view.curr, events); this.onEvents(events, view.curr); if (!view.reel) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
     if (again) this.anim.update(view.prev, view.curr, view.alpha, dt); an.update(prev, curr, alpha, again ? dt * TAKES[again.take].speed : dt);
-    let ground = 0; const D = this.skipDraw ? null : an.dent();
+    let ground = 0; const D = this.skipDraw || this.q === 'lite' ? null : an.dent();
     for (let i = 0; i < 2; i++) {
       const f = curr.fighters[i], a = an.f[i], s = this.sub[i], p = a.pose, id = p.rig.id, v = an.v[i]; let top = p.P[id.head][1] + 0.2; for (const n of ['upper', 'shinL', 'shinR', 'handL', 'handR']) top = Math.max(top, p.P[id[n]][1]);
       s.x = (v.x + p.P[id.upper][0]) / 2; s.z = (v.z + p.P[id.upper][2]) / 2; s.top = top; s.yaw = v.yaw; s.sx = p.P[id.head][0] - p.P[id.hips][0]; s.sz = p.P[id.head][2] - p.P[id.hips][2]; outline(s, p, v.x, v.z); ground = Math.max(ground, 1 - Math.min(1, Math.max(0, (p.P[id.hips][1] - 0.45) / 0.3)));
