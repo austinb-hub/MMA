@@ -1,8 +1,11 @@
 import type { NavIntent } from '../input';
+import type { MenuShot } from '../shared/renderer';
 
 /** One full-window view. The shell shows exactly one at a time and always disposes the old one. */
 export interface Screen {
   readonly el: HTMLElement;
+  /** Where the camera goes behind it. Missing: this screen has the picture itself, or needs none. */
+  readonly shot?: MenuShot;
   /** After the element is in the page. */
   enter?(): void;
   /** Every animation frame while shown. */

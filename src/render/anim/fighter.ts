@@ -40,9 +40,9 @@ import { type Beat, arc, beat as beatOf, ease as letGo, filmed, homeward, throug
 export interface FView {
   s: FighterState; x: number; z: number; yaw: number; vx: number; vz: number; hx: number; hy: number; hz: number;
   /** Fractional ticks into the action, reaction, mode, guard. */
-  t: number; reactT: number; modeT: number; breath: number; tick: number; tx: number; ty: number; tz: number;
+  t: number; reactT: number; modeT: number; breath: number; /** What sways goes by this. */ tick: number; /** How much of it is left over from the menu; the fight's own tick is without it. */ ahead: number; tx: number; ty: number; tz: number;
 }
-export const newView = (): FView => ({ s: null as unknown as FighterState, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, hx: 0, hy: 0, hz: 0, t: 0, reactT: 0, modeT: 0, breath: 0, tick: 0, tx: 0, ty: 0, tz: 0 });
+export const newView = (): FView => ({ s: null as unknown as FighterState, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, hx: 0, hy: 0, hz: 0, t: 0, reactT: 0, modeT: 0, breath: 0, tick: 0, ahead: 0, tx: 0, ty: 0, tz: 0 });
 
 const A = v3(), B = v3(), C = v3(), D = v3(), E3 = v3(), F3 = v3(), N3 = v3(), Q1 = q4(), Q2 = q4(), QH = q4(), QE = q4();
 
@@ -834,7 +834,7 @@ export class FighterAnim {
   private readonly idle: Idle; private quiet = 0; private keen = 0; /** 0..1 the other man is in trouble */ foeHurt = 0; /** he has just been hit and is still reeling from it: the next blow goes for where his head really is, and not where he would hold it */ shaken = false; /** the other man is throwing something: be where the simulation hits him */ threat = false; /** how he covers up: a blow is thrown at his arms then, before anybody says that they have stopped it */ foeGuard = 0;
   readonly shock = new Shock(); private readonly armKick = [v3(), v3()]; private readonly kneeKick = [v3(), v3()];
   private reactTrunk(v: FView, standing: boolean): void {
-    const q = this.shock, g = this.g, k = this.rig.k; q.step(v.s, Math.round(v.tick), v.yaw, DT, this.stunW); this.inertia.jolt = q.jolt;
+    const q = this.shock, g = this.g, k = this.rig.k; q.step(v.s, Math.round(v.tick - v.ahead), v.yaw, DT, this.stunW); this.inertia.jolt = q.jolt;
     if (standing) { vcopy(this.live.twist, q.trunk.x); vmul(E3, q.over, 0.62 * q.fold); } else vmad(E3, q.trunk.x, q.over, 0.62 * q.fold); qexp(Q1, E3); qmul(g.chestQ, Q1, g.chestQ); vmul(E3, E3, 0.3); qexp(Q1, E3); qmul(g.pelvisQ, Q1, g.pelvisQ); // the hips tip a little with the trunk
     g.d[HUNCH] += 0.42 * q.fold; vadd(g.pelvis, g.pelvis, q.hips.x); cross(C, q.over, UP); vmad(g.pelvis, g.pelvis, C, -0.1 * k * q.fold); g.pelvis[1] -= Math.max(-0.015, q.give) + 0.1 * k * q.fold; // folding forward sends the hips back and the knees give
     vset(A, 0, 0.13 * k, 0); cross(D, q.neck.x, A);

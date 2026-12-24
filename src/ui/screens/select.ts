@@ -1,104 +1,67 @@
+/** Choosing: the two men stand on the mat, the lists lie beside them. Against the computer, in the gym, and online with whoever is on the other end. */
 import type { Screen } from '../../app/screen';
-import { ROSTER, WEIGHT_CLASSES, fightersIn } from '../../data/roster';
 import type { Own } from '../../app/stable';
+import { ROSTER, WEIGHT_CLASSES, fightersIn } from '../../data/roster';
 import { CLASS_ORDER } from '../../shared/custom';
 import type { WeightClass } from '../../shared/ids';
 import { button, h, redrawer } from '../dom';
-import { cornerPanel, mat, pick } from '../parts';
-import type { PreviewHost } from '../previewHost';
 
+export interface Side { /** Over the list. */ who: string; pick: number | null; /** This player chooses here. */ mine: boolean; /** Has said that he is ready. */ ready?: boolean }
+export interface Setting { label: string; options: readonly (readonly [number, string])[]; value: number; /** Width of one field. */ wide: number; change(v: number): void }
 export interface SelectModel {
-  weightClass: WeightClass;
-  /** Roster index per corner, null while undecided. */
-  picks: [number | null, number | null];
-  /** Which corner this player is choosing for right now; null when waiting for the other player. */
-  active: 0 | 1 | null;
-  /** Name shown on tiles for each side. */
-  who: [string, string];
-  /** What an empty corner says. */
-  empty: [string, string];
-  heading: string;
-  canChangeWeight: boolean;
-  /** Fighters made in this browser. Whoever does not make this weight is shown all the same, with the reason. */
-  own?: readonly Own[];
-  /** Label of the confirm button; null disables it. */
-  confirm: string | null;
-  status?: string;
-  back: string;
+  weightClass: WeightClass; /** May be changed by this player. */ weights: boolean; /** Choosing somebody of one's own from another class changes it. */ follows?: boolean;
+  /** Blue, red. Null: nobody is there yet, and the room's code is. */ sides: [Side | null, Side | null];
+  own: readonly Own[]; settings: Setting[]; /** The settings are somebody else's to change. */ fixed?: boolean;
+  /** What is written in the middle. Null: nothing to do there. */ go: { text: string; colour: 'red' | 'blue' | 'ink'; off?: boolean } | null;
+  room?: { code: string; url: string; busy: boolean }; name?: string;
 }
-export interface SelectActions { weight(w: WeightClass): void; choose(index: number): void; confirm(): void; back(): void }
-
+export interface SelectActions { weight(w: WeightClass): void; choose(slot: 0 | 1, index: number): void; go(): void; back(): void; make?(): void; code?(c: string): void; name?(n: string): void }
 export interface SelectScreen extends Screen { update(m: SelectModel): void }
-/** `more`: other things to decide on the same screen. */
-export function selectScreen(first: SelectModel, act: SelectActions, preview: PreviewHost, more?: HTMLElement): SelectScreen {
-  let model = { ...first };
-  const stage = h('div', { class: 'stage' }), root = h('main', { class: 'screen select' });
-  const tiles = new Map<number, HTMLButtonElement>();
-  let builtFor = ''; const roll = (): string => JSON.stringify([model.weightClass, model.own?.map((o) => o.code)]);
-  const top = h('div', { class: 'top' }), corners = h('div'), strip = h('div', { class: 'strip' }), bar = h('div', { class: 'tiles', role: 'group', 'aria-label': 'Fighters' }), foot = h('div', { class: 'foot2 row' });
-  root.append(mat(), stage, top, corners, h('div', { style: 'grid-row:3;z-index:2' }, strip, h('div', { class: 'under' }, more, foot)));
 
-  const buildTiles = (): void => {
-    tiles.clear();
-    const own = model.own ?? [], tag = new Map(own.map((o) => [o.index, o.tag])), out = new Map(own.filter((o) => o.wrong !== null || o.def.weightClass !== model.weightClass).map((o) => [o.index, o.wrong ? 'Has to be changed first' : `Fights at ${WEIGHT_CLASSES[o.def.weightClass].name.toLowerCase()}`])), /* his own come first: behind the four of the game they would be off the screen */ men = [...own.filter((o) => !out.has(o.index)).map((o) => o.index), ...fightersIn(model.weightClass), ...out.keys()];
-    const alike = (f: { last: string }): boolean => men.filter((i) => ROSTER[i].last === f.last).length > 1; // brothers: with the first letter of the other name
-    bar.classList.toggle('many', men.length > 4); bar.scrollLeft = 0; bar.replaceChildren(...men.map((i) => {
-      const f = ROSTER[i], no = out.get(i);
-      const t = h('button', { type: 'button', class: `tile ${no ? 'out' : ''}`, disabled: !!no, title: no ? `${no}. This is ${WEIGHT_CLASSES[model.weightClass].name.toLowerCase()}.` : undefined, style: `--main:${f.look.shorts.main};--trim:${f.look.shorts.trim}`, 'aria-label': `${f.first} ${f.last}${tag.get(i) ?? ''}, ${no ?? f.style.archetype}`,
-        on: {
-          // Focus alone previews a fighter. Enter on him confirms; a mouse has the button for that, and people click twice.
-          click: (e) => { if (model.active === null) return; if (model.picks[model.active] !== i) act.choose(i); else if (e.detail === 0) act.confirm(); },
-          focus: () => { if (model.active !== null && model.picks[model.active] !== i) act.choose(i); },
-        } },
-        h('span', { class: 'trunks' }), h('span', { class: 'body' }, h('strong', {}, alike(f) && f.first ? `${[...f.first][0]}. ` : '', f.last, tag.get(i)), h('span', {}, no ?? f.style.archetype)), h('span', { class: 'marks' }));
-      if (!no) tiles.set(i, t); return t;
-    }));
-    builtFor = roll(); requestAnimationFrame(edges);
+/** One man's list. Rows stay the same elements while the choice moves, so the chosen one can open. */
+function roll(slot: 0 | 1, act: SelectActions): { el: HTMLElement; draw(s: Side, m: SelectModel): void } {
+  const head = h('h2', {}), men = h('div', { class: 'men', role: 'group' }), more = h('div', {}), el = h('section', { class: `roll ${slot ? 'red' : 'blue'}` }, head, men, more); let mine = false, listed = redrawer(), rows = new Map<number, HTMLElement>(), first = true, key = '';
+  const draw = (s: Side, m: SelectModel): void => {
+    head.textContent = s.who; men.setAttribute('aria-label', s.who); const own = new Map(m.own.map((o) => [o.index, o])); if (first && s.mine && s.pick !== null) { mine = own.has(s.pick); first = false; }
+    if (key !== '' && key !== String(m.weightClass) && s.pick !== null) mine = own.has(s.pick); key = String(m.weightClass);
+    const fits = (o: Own): boolean => !o.wrong && o.def.weightClass === m.weightClass, all = !s.mine ? (s.pick === null ? [] : [s.pick]) : mine ? [...m.own.filter(fits), ...m.own.filter((o) => !fits(o))].map((o) => o.index) : fightersIn(m.weightClass);
+    listed(JSON.stringify([s.mine, m.follows, mine, m.weightClass, all.map((i) => ROSTER[i].id), m.own.map((o) => o.code)]), () => {
+      const had = men.contains(document.activeElement); rows = new Map(all.map((i) => {
+        const f = ROSTER[i], o = own.get(i), other = s.mine && o && !fits(o), no = other && (!!o.wrong || !m.follows), name = `${f.last || f.first}${o?.tag ?? ''}`, under = other ? (o.wrong ? 'Needs editing' : WEIGHT_CLASSES[f.weightClass].name) : f.style.archetype;
+        const inner = [h('span', { class: name.length > 11 ? 'long' : '' }, name), h('small', {}, under)]; return [i, s.mine ? h('button', { type: 'button', class: `man ${other ? 'no' : ''}`, disabled: no, data: { out: no ? 1 : 0 }, 'aria-label': `${name}, ${under}`, on: { click: () => act.choose(slot, i) } }, inner) : h('div', { class: 'man' }, inner)];
+      })); men.replaceChildren(...rows.values()); if (had) men.querySelector<HTMLElement>('button')?.focus();
+      more.replaceChildren(...(!s.mine ? [] : mine ? [button('All fighters', () => { mine = false; draw(s, last); men.querySelector<HTMLElement>('button')?.focus(); }, { class: 'man turn' })] : m.own.length ? [button('My fighters', () => { mine = true; draw(s, last); men.querySelector<HTMLElement>('button:not([disabled])')?.focus(); }, { class: 'man turn' })] : act.make ? [button('Create fighter', act.make, { class: 'man turn' })] : []));
+    });
+    last = m; for (const [i, e] of rows) { const on = i === s.pick; e.classList.toggle('on', on); if (s.mine) { e.setAttribute('aria-pressed', String(on)); (e as HTMLButtonElement).disabled = !!s.ready && !on || e.dataset.out === '1'; } }
+    el.classList.toggle('ready', !!s.ready);
   };
-  // More fighters than fit: the ends fade out and carry an arrow, a wheel moves the row, and nobody is left half cut off.
-  const step = (d: number): void => { bar.scrollBy({ left: d * Math.max(200, bar.clientWidth * 0.8), behavior: document.documentElement.classList.contains('calm') ? 'auto' : 'smooth' }); }, arrow = (d: -1 | 1): HTMLButtonElement => h('button', { type: 'button', class: `slip ${d < 0 ? 'back' : 'on'}`, tabindex: -1, 'aria-hidden': 'true', title: 'More fighters', hidden: true, on: { click: () => step(d) } }, d < 0 ? '‹' : '›'), back = arrow(-1), on = arrow(1);
-  const edges = (): void => { back.hidden = bar.scrollLeft < 4; on.hidden = bar.scrollLeft > bar.scrollWidth - bar.clientWidth - 4; };
-  bar.addEventListener('scroll', edges, { passive: true }); bar.addEventListener('wheel', (e) => { if (bar.scrollWidth <= bar.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; e.preventDefault(); bar.scrollLeft += e.deltaY; }, { passive: false }); strip.append(bar, back, on);
-  const show = (i: number): void => tiles.get(i)?.scrollIntoView({ block: 'nearest', inline: 'center' });
-  const onTop = redrawer(), onCorners = redrawer(), onTiles = redrawer(), onFoot = redrawer();
+  let last: SelectModel; return { el, draw: (s, m) => { last = m; draw(s, m); } };
+}
+
+export function selectScreen(first: SelectModel, act: SelectActions): SelectScreen {
+  let m = first; const lists = [roll(0, act), roll(1, act)] as const, places = [h('div', { class: 'place blue' }), h('div', { class: 'place red' })], mid = h('div', { class: 'middle' }), row = h('div', { class: 'front' }), classes = h('nav', { class: 'weights', 'aria-label': 'Weight class' }), name = h('input', { class: 'yourname', maxlength: 18, autocomplete: 'nickname', spellcheck: 'false', placeholder: 'Your name', 'aria-label': 'Your name' });
+  name.addEventListener('change', () => act.name?.(name.value.trim())); name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); name.blur(); } });
+  // ---- the room's code, or somebody else's typed in its place
+  let typing = false; const shown = redrawer();
+  const room = (slot: number): HTMLElement => {
+    const r = m.room!; if (!typing) return h('section', { class: `roll room ${slot ? 'red' : 'blue'}` }, h('h2', {}, 'Room code'), h('p', { class: `roomcode ${r.busy ? 'busy' : ''}`, data: { url: r.url } }, r.code || '·····'), button('Enter a code', () => { typing = true; draw(); places[slot].querySelector('input')?.focus(); }, { class: 'line' }));
+    const i = h('input', { class: 'code', id: 'code', maxlength: 5, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Room code' }), go = (): void => { if (i.value.length === 5) act.code?.(i.value); else i.focus(); };
+    i.addEventListener('input', () => { i.value = i.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); if (i.value.length === 5) go(); }); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    return h('section', { class: `roll room ${slot ? 'red' : 'blue'}` }, h('h2', {}, 'Enter a code'), i, button('Cancel', () => { typing = false; draw(); places[slot].querySelector<HTMLElement>('button')?.focus(); }, { class: 'line', data: { back: 1 } }));
+  };
+  const onClasses = redrawer(), onMid = redrawer(), onRow = redrawer(), keep = (box: HTMLElement, f: () => void): void => { const a = document.activeElement, k = box.contains(a) ? (a as HTMLElement).dataset.k : undefined; f(); if (k !== undefined) (box.querySelector<HTMLElement>(`[data-k="${k}"]:not([disabled])`) ?? box.querySelector<HTMLElement>('button:not([disabled])'))?.focus(); };
   const draw = (): void => {
-    onTop(JSON.stringify([model.heading, model.weightClass, model.canChangeWeight, model.back]), () => {
-      const wc = WEIGHT_CLASSES[model.weightClass];
-      top.replaceChildren(h('div', { class: 'row', style: 'gap:1.5rem;align-items:baseline' }, button(model.back, act.back, { class: 'plain', data: { back: 1 } }), h('h1', {}, model.heading)),
-        model.canChangeWeight
-          ? pick('Weight class', CLASS_ORDER.map((c) => [c, WEIGHT_CLASSES[c].name] as const), model.weightClass, act.weight)
-          : h('p', { style: 'font-weight:620' }, `${wc.name}, ${wc.limit}`));
-    });
-    const tagOf = (i: number | null): string => model.own?.find((o) => o.index === i)?.tag ?? ''; onCorners(JSON.stringify([model.picks, model.empty, model.own?.map((o) => o.code)]), () => corners.replaceChildren(cornerPanel('blue', model.picks[0], model.empty[0], tagOf(model.picks[0])), cornerPanel('red', model.picks[1], model.empty[1], tagOf(model.picks[1]))));
-    if (builtFor !== roll()) buildTiles();
-    onTiles(JSON.stringify([builtFor, model.picks, model.active, model.who]), () => {
-      for (const [i, t] of tiles) {
-        t.querySelector('.marks')!.replaceChildren(...([0, 1] as const).filter((c) => model.picks[c] === i).map((c) => h('em', { class: c ? 'red' : 'blue' }, model.who[c])));
-        t.setAttribute('aria-pressed', String(model.active !== null && model.picks[model.active] === i));
-        t.disabled = model.active === null;
-      }
-    });
-    onFoot(JSON.stringify([model.status, model.confirm]), () => {
-      const had = foot.contains(document.activeElement);
-      foot.replaceChildren(h('p', { class: 'soft', role: 'status' }, model.status ?? ''), button(model.confirm ?? 'Waiting', act.confirm, { class: 'main', disabled: model.confirm === null, data: { confirm: 1 } }));
-      if (had || model.active === null) foot.querySelector<HTMLElement>('button')?.focus();
-    });
-    preview.show(0, model.picks[0]); preview.show(1, model.picks[1]);
+    m.sides.forEach((s, i) => { if (s) { if (lists[i].el.parentElement !== places[i]) places[i].replaceChildren(lists[i].el); lists[i].draw(s, m); } });
+    const none = m.sides.findIndex((s) => !s); shown(none < 0 || !m.room ? 'none' : `${none}${typing}${m.room.code}${m.room.busy}`, () => { if (none >= 0) places[none].replaceChildren(m.room ? room(none) : ''); else typing = false; });
+    onClasses(JSON.stringify([m.weightClass, m.weights]), () => keep(classes, () => classes.replaceChildren(...CLASS_ORDER.map((c) => h('button', { type: 'button', data: { k: c }, 'aria-pressed': String(c === m.weightClass), disabled: !m.weights, on: { click: () => { if (c !== m.weightClass) act.weight(c); } } }, WEIGHT_CLASSES[c].name)))));
+    onMid(JSON.stringify(m.go), () => { const g = m.go; keep(mid, () => mid.replaceChildren(...(g ? [h('button', { type: 'button', class: `go ${g.colour} ${g.text.length > 8 ? 'two' : ''}`, disabled: !!g.off, data: { k: 'go', first: 1 }, on: { click: act.go } }, g.text)] : []))); });
+    onRow(JSON.stringify([m.settings.map((s) => [s.label, s.value]), m.fixed]), () => keep(row, () => row.replaceChildren(...m.settings.map((s) => h('div', { class: 'set', role: 'group', 'aria-label': s.label }, h('span', {}, s.label), h('div', {}, s.options.map(([v, t]) => h('button', { type: 'button', style: `width:${s.wide}px`, data: { k: `${s.label}${v}` }, 'aria-pressed': String(v === s.value), disabled: !!m.fixed, on: { click: () => s.change(v) } }, t))))))));
+    if (m.name !== undefined && document.activeElement !== name) name.value = m.name;
   };
-  return {
-    el: root,
-    enter() { preview.attach(stage); draw(); const p = model.active === null ? null : model.picks[model.active]; (p === null ? undefined : tiles.get(p))?.focus({ preventScroll: true }); if (p !== null) show(p); },
-    update(m) {
-      // Copied, because callers keep editing the object they pass in.
-      const mine = (x: SelectModel): number | null => (x.active === null ? null : x.picks[x.active]), turn = m.active !== model.active || (mine(model) === null && mine(m) !== null); model = { ...m, picks: [...m.picks] }; draw();
-      if (turn && m.active !== null) { const p = m.picks[m.active]; (p === null ? [...tiles.values()][0] : tiles.get(p))?.focus({ preventScroll: true }); if (p !== null) show(p); }
-    },
-    nav(n) {
-      if (n !== 'tabPrev' && n !== 'tabNext') return false;
-      if (model.canChangeWeight) act.weight(CLASS_ORDER[(CLASS_ORDER.indexOf(model.weightClass) + (n === 'tabNext' ? 1 : CLASS_ORDER.length - 1)) % CLASS_ORDER.length]);
-      return true;
-    },
-    frame: (_n, dt) => preview.frame(dt),
-    resize: () => { preview.fit(); edges(); },
-  };
+  draw();
+  return { shot: 'face', update(n) { m = n; draw(); },
+    // Enter on whoever is chosen already means: him.
+    nav(n, repeat) { const e = document.activeElement; if (n === 'confirm' && !repeat && e instanceof HTMLElement && e.matches('.man.on')) { act.go(); return true; }
+      if (n !== 'tabPrev' && n !== 'tabNext') return false; if (m.weights && !(e instanceof HTMLInputElement)) { const k = CLASS_ORDER.length, i = CLASS_ORDER.indexOf(m.weightClass); act.weight(CLASS_ORDER[(i + (n === 'tabNext' ? 1 : -1) + k) % k]); } return true; },
+    el: h('main', { class: 'screen select' }, h('header', { class: 'bar' }, button('Back', act.back, { class: 'back', data: { back: 1 } }), classes, act.name && name), h('div', { class: 'floor' }, places, mid, row)) };
 }

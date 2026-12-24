@@ -122,10 +122,10 @@ export function seal(bytes: readonly number[]): string {
 export type CustomError = 'not-a-code' | 'damaged' | 'newer' | 'out-of-range' | 'no-name' | 'bad-name' | 'wrong-weight' | 'impossible-body' | 'over-budget' | 'wrong-class';
 /** What to tell the player. */
 export const CUSTOM_TEXT: Record<CustomError, string> = {
-  'not-a-code': 'That is not a fighter code. Codes begin with HK.', damaged: 'Part of that code is missing or changed. Copy it again, all of it.', newer: 'That fighter was made in a newer version of the game. Reload the page and try again.',
-  'out-of-range': 'That fighter has settings the game does not allow.', 'no-name': 'He needs a last name.', 'bad-name': 'That name is not allowed here. Choose another one.',
-  'wrong-weight': 'That weight does not go with his height.', 'impossible-body': 'That much or that little body fat does not go with his height and weight.',
-  'over-budget': 'He has more skill points spent than his weight class allows.', 'wrong-class': 'He is in another weight class than this room.',
+  'not-a-code': 'Not a fighter code', damaged: 'The code is incomplete', newer: 'Made in a newer version. Reload the page.',
+  'out-of-range': 'Settings not allowed', 'no-name': 'Last name missing', 'bad-name': 'Name not allowed',
+  'wrong-weight': 'Weight does not fit his height', 'impossible-body': 'Body fat does not fit his height and weight',
+  'over-budget': 'Too many skill points', 'wrong-class': 'Wrong weight class',
 };
 /** Reads a code of this or any earlier version. Never throws. The result is well-formed, not necessarily allowed: see `checkCustom` in customBuild.ts. */
 export function decodeCustom(code: unknown): CustomSpec | CustomError {

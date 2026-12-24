@@ -11,6 +11,7 @@ import type { GameAudio } from './deps';
 export interface FightHooks {
   onFrame(curr: MatchState, events: SimEvent[], dt: number): void;
   onOver(final: MatchState): void;
+  /** Online: the other side is not there yet, and the two stand as the menu had them. */ onWait?(on: boolean): void;
 }
 /** Which shot the broadcast would be on. */
 export function cameraFor(s: MatchState): CameraMode {
@@ -47,12 +48,15 @@ export class FightRunner {
     this.owed += dt;
     if (!renderer) { this.owed = 0; this.undrawn = []; }
     // A frame's own time can lie before the end of the last, slow one. Without a gap to keep, every frame is drawn.
-    else if (!this.drawGap || nowMs - this.drawn >= this.drawGap) { this.shown = v.curr.phase === MatchPhase.Fighting; renderer.frame(v, this.undrawn.length ? this.undrawn.concat(events) : events, this.owed, me); this.drawn = performance.now(); this.owed = 0; this.undrawn = []; }
+    else if (!this.drawGap || nowMs - this.drawn >= this.drawGap) { const early = this.waits(v.curr); this.shown = v.curr.phase === MatchPhase.Fighting; if (early && renderer.waiting) renderer.idle(this.owed); else renderer.frame(v, this.undrawn.length ? this.undrawn.concat(events) : events, this.owed, me); this.drawn = performance.now(); this.owed = 0; this.undrawn = []; }
     else this.undrawn.push(...events);
+    const waits = this.waits(v.curr); if (waits !== this.waited) { this.waited = waits; this.hooks.onWait?.(waits); }
     const audio = this.audio(); if (audio) audio.night = session.night;
     audio?.update(v.prev, v.curr, events, dt, me);
     this.hooks.onFrame(v.curr, events, dt);
     if (!this.over && v.curr.phase === MatchPhase.Over) { this.over = true; this.hooks.onOver(cloneState(v.curr)); }
   }
+  private waited = false;
+  private waits(s: MatchState): boolean { const st = this.session.status; return st.online && s.tick === 0 && (st.phase === 'loading' || st.phase === 'countdown') && st.opponent === 'ok'; }
   dispose(): void { this.session.dispose(); }
 }

@@ -1,7 +1,7 @@
-/** Select screen: one or two fighters breathing in studio light on a transparent background. */
+/** For the offline tools: one or two fighters breathing in studio light on a transparent background. The game itself shows everybody in the cage. */
 import * as THREE from 'three';
 import { ROSTER } from '../../data/roster';
-import { PREVIEW_STAGE, type FighterPreview, type Quality } from '../../shared/renderer';
+import type { Quality } from '../../shared/renderer';
 import type { FighterState } from '../../shared/state';
 import { createFighterState } from '../../sim/combat';
 import { FighterAnim, newView } from '../anim/fighter';
@@ -13,8 +13,10 @@ import { dressed } from './dress';
 import { FighterMesh } from './fighterMesh';
 import { LEVELS, makeGL } from './renderer';
 
+/** Metres: each stands `stand` either side of the middle, and the picture is `headroom` times the taller one high. */
+const PREVIEW_STAGE = { stand: 0.62, headroom: 1.12, shortest: 1.8 } as const;
 interface Slot { mesh: FighterMesh; anim: FighterAnim; face: Face; state: FighterState; roster: number; id: string; t: number }
-class Preview implements FighterPreview {
+class Preview {
   private readonly gl: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.PerspectiveCamera(24, 1, 0.1, 30); private readonly env: THREE.Texture;
   private readonly slots: (Slot | null)[] = [null, null]; private readonly want: (number | null)[] = [null, null]; private readonly v = newView(); private readonly look = v3(); private dead = false;
   constructor(canvas: HTMLCanvasElement, private readonly o: { quality: Quality }) {
@@ -43,4 +45,4 @@ class Preview implements FighterPreview {
   get debug(): { cam: THREE.PerspectiveCamera; scene: THREE.Scene; gl: THREE.WebGLRenderer; slots: (Slot | null)[] } { return { cam: this.cam, scene: this.scene, gl: this.gl, slots: this.slots }; }
   dispose(): void { this.dead = true; for (const s of this.slots) s?.mesh.dispose(); this.env.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
 }
-export const createPreview = (canvas: HTMLCanvasElement, opts: { quality: Quality }): FighterPreview => new Preview(canvas, opts);
+export const createPreview = (canvas: HTMLCanvasElement, opts: { quality: Quality }): Preview => new Preview(canvas, opts);

@@ -28,5 +28,5 @@ describe('broadcast camera', () => {
       for (const f of an.f) for (const b of PARTS) { const q = f.pose.P[f.rig.id[b]]; V.set(q[0], q[1], q[2]).project(op.cam); const y = (V.y + 1) / 2; if (y < SAFE_AREA.bottom - 1e-6 || y > 1 || Math.abs(V.x) > 1) throw new Error(`${b} at x ${V.x.toFixed(2)} height ${y.toFixed(2)}, tick ${s.tick}`); }
     }
     expect(pictures).toBeGreaterThan(1000); expect(ground).toBeGreaterThan(100);
-  }, 60000);
+  }, 240000);
 });

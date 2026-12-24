@@ -1,6 +1,7 @@
 /** Page half of tools/assets/shot.mjs: puts the real renderer in any situation the sim can reach and draws exact frames. */
 import * as THREE from 'three';
-import { createPreview, createRenderer } from '../../../src/render';
+import { createRenderer } from '../../../src/render';
+import { createPreview } from '../../../src/render/gfx/preview';
 import { createMatch, stepMatch } from '../../../src/sim';
 import { createCpu, type Cpu, type Level } from '../../../src/sim/ai';
 import { cameraFor } from '../../../src/app/fight';
@@ -33,6 +34,12 @@ const lab = {
   async match(f: [number, number], quality: Quality, o: any = {}): Promise<void> {
     cpus = null; camMode = ''; mr?.dispose(); mr = createRenderer(fresh(), { quality }) as any; mr!.auto = false; mr!.resize(w, h, 1); await mr!.load(f); s = createMatch({ seed: o.seed ?? 7, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: 3, roundSeconds: 300, intro: !!o.intro, ...(o.config ?? {}) }); if (o.dist) { s.fighters[0].z = -o.dist / 2; s.fighters[1].z = o.dist / 2; } prev = cloneState(s); (mr as any).night = night = new Night(o.seed ?? 7);
   },
+  /** The menus: both men and nothing else loaded, `shot` for `t` seconds, last picture drawn. */
+  async menu(f: [number, number] | null, quality: Quality, shot: 'top' | 'face' | 'blue' | 'red', t: number): Promise<number[]> { if (f) { mr?.dispose(); mr = createRenderer(fresh(), { quality }) as any; mr!.auto = false; mr!.resize(w, h, 1); await mr!.load(f, undefined, true); } mr!.shot(shot); return lab.wait(t); },
+  wait(t: number): number[] { (mr as any).skipDraw = true; for (let i = 0; i < Math.round(t * 60) - 1; i++) mr!.idle(1 / 60); (mr as any).skipDraw = false; mr!.idle(1 / 60); return mr!.floor([]); },
+  async put(slot: 0 | 1, i: number | null): Promise<boolean> { return mr!.put(slot, i); },
+  /** A fight that goes on from the menu. */
+  async enter(f: [number, number]): Promise<void> { await mr!.rest(); mr!.shot(null); s = createMatch({ seed: 7, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: 3, roundSeconds: 300, intro: true }); prev = cloneState(s); (mr as any).night = night = new Night(7); mr!.setCamera(camMode = 'intro'); },
   /** A CPU fight without pictures, for its damage: plays to round `r` (or the end) and returns what each man looks like. */
   age(ticks: number, level: Level = 2): any { const c: [Cpu, Cpu] = [createCpu(0, level, 11), createCpu(1, level, 23)]; for (let i = 0; i < ticks && s!.phase < 3; i++) { const ev: SimEvent[] = []; stepMatch(s!, [c[0].think(s!), c[1].think(s!)], (e) => ev.push(e)); night!.step(s!, ev); } prev = cloneState(s!); return { tick: s!.tick, round: s!.round, phase: s!.phase, men: s!.fighters.map((f, i) => ({ cuts: f.cuts.map((v) => +v.toFixed(2)), swell: f.swelling.map((v) => +v.toFixed(2)), bruise: f.bruises.map((v) => +v.toFixed(2)), bleed: +f.body.bleed.toFixed(2), runs: [...night!.wear.men[i].runMm].filter((x) => x), soil: [...night!.wear.men[i].soil] })) }; },
   /** Stand them back up in their corners' marks with whatever damage they have. */

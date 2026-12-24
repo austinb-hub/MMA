@@ -4,7 +4,6 @@ import { MAX_ROUNDS } from '../../shared/state';
 import { Stance } from '../../shared/ids';
 import { ROSTER } from '../../data/roster';
 import { button, fitType, h, redrawer } from '../dom';
-import { mat } from '../parts';
 import { condition, conditionNote, type Photograph } from '../condition';
 import { JUDGE_NAMES } from '../officials';
 import { clockText, isDecision } from '../text';
@@ -30,7 +29,7 @@ export function resultsScreen(s: MatchState, act: ResultsActions, first: Results
   const played = Math.min(s.rounds, Array.from({ length: MAX_ROUNDS }, (_, r) => s.scoreA[r]).filter((v) => v > 0).length);
   // One card, the way a commission prints it: a line per judge, winner's side of each round marked.
   const cell = (x: number, y: number): HTMLElement[] => [h('span', { class: x > y ? 'lead' : '' }, String(x)), h('span', {}, '–'), h('span', { class: y > x ? 'lead' : '' }, String(y))];
-  const cards = played > 0 && h('section', { class: 'cards' }, h('h2', { style: 'font-size:1.4rem' }, isDecision(s.finish) ? 'Scorecards' : 'Scorecards when it was stopped'),
+  const cards = played > 0 && h('section', { class: 'cards' }, h('h2', {}, isDecision(s.finish) ? 'Scorecards' : 'Scorecards at the stoppage'),
     h('table', { class: 'num' }, h('thead', {}, h('tr', {}, h('th', {}, `${names[0]} – ${names[1]}`), Array.from({ length: played }, (_, r) => h('th', {}, `R${r + 1}`)), h('th', {}, 'Total'))),
       h('tbody', {}, JUDGE_NAMES.map((n, j) => {
         const get = (arr: number[]): number[] => Array.from({ length: played }, (_, r) => arr[j * MAX_ROUNDS + r]), x = get(s.scoreA), y = get(s.scoreB), sum = (v: number[]): number => v.reduce((m, k) => m + k, 0);
@@ -47,9 +46,9 @@ export function resultsScreen(s: MatchState, act: ResultsActions, first: Results
     if (had) foot.querySelector<HTMLElement>('button:not([disabled])')?.focus();
   });
   draw(first);
-  const el = h('main', { class: 'screen scroll results' }, mat(),
+  const el = h('main', { class: 'screen results' }, h('div', { class: 'body' },
     h('header', { class: `verdict ${side}` }, h('p', { class: 'how' }, said.how), h('h1', { class: 'fit', data: { max: 6.2 } }, said.name), h('p', { class: 'num' }, said.detail)),
-    stats, h('div', { class: 'aside' }, cards, wear), foot);
+    stats, h('div', { class: 'aside' }, cards, wear)), foot);
   return {
     el,
     enter() { fitType(el); void document.fonts.ready.then(() => fitType(el)); },

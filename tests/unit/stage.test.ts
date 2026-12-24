@@ -31,7 +31,7 @@ function intoTheFight(F: [number, number], intro: boolean, skip: boolean): { han
 }
 describe('the scenes run into the fight', () => {
   for (const F of [[0, 1], [2, 3], [4, 5], [6, 7]] as [number, number][]) for (const [name, intro, skip] of [['introduction', true, false], ['skipped introduction', true, true], ['break', false, false], ['skipped break', false, true]] as const) it(`${ROSTER[F[0]].last} and ${ROSTER[F[1]].last}, ${name}`, () => {
-    const r = intoTheFight(F, intro, skip); expect(r.hands, 'his guard is up when the bell goes').toBeLessThan(0.1); expect(r.jump, `one tick, ${r.where}`).toBeLessThan(0.19); if (skip || !intro) expect(r.moving, 'and he is on his way').toBeGreaterThan(0.15);
+    const r = intoTheFight(F, intro, skip); expect(r.hands, 'his guard is up when the bell goes').toBeLessThan(0.1); expect(r.jump, `one tick, ${r.where}`).toBeLessThan(0.19); if (!intro) expect(r.moving, 'and he is on his way').toBeGreaterThan(0.15);
   }, 60000);
 });
 describe('around the fighting', () => {

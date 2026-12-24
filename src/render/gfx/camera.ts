@@ -5,7 +5,8 @@
  */
 import * as THREE from 'three';
 import type { Pose } from '../anim/solver';
-import { type CameraMode, SAFE_AREA } from '../../shared/renderer';
+import { type CameraMode, type MenuShot, SAFE_AREA } from '../../shared/renderer';
+import { MENU_SHOTS, shotDistance } from '../../shared/menuShots';
 import type { MatchState } from '../../shared/state';
 import { MatchPhase } from '../../shared/ids';
 import { DECISION, INTRO, introBeat } from '../../sim/match/timing';
@@ -28,6 +29,11 @@ export function outline(s: Subject, p: Pose, x: number, z: number): void {
 }
 /** A shot that is placed rather than solved: what it looks at, from which way and how far. Follows from the fight's clock alone, so it is the same on both screens. */
 interface Shot { /** A change of name is a cut. */ id: string; /** The man it is about, if one. */ who?: number; x: number; y: number; z: number; /** Look direction. */ yaw: number; /** Height of the lens. */ high: number; d: number; fov: number; soft: number; open?: boolean; /** House lights as this camera is exposed for them. */ bright?: number; dim?: number; /** How far a hand-held camera wanders, metres. */ hand?: number }
+/** Where a camera is, told the way it moves: what it looks at, from which way, how far. `side`: how far to the right of the middle that stands, shares of half the picture. */
+interface Seen { x: number; y: number; z: number; yaw: number; pitch: number; d: number; fov: number; soft: number; side: number }
+const seen = (): Seen => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, d: 1, fov: 30, soft: 0.0085, side: 0 });
+/** Seconds a move takes: from menu to menu, into the introduction, from one man to the other, and in to the middle. */
+const MOVE = { menu: 1.15, hero: 2.5, next: 2.1, centre: 2.4 } as const;
 const smooth = (a: number, b: number, t: number): number => { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); }, mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 /** Seconds into the break at which each picture of the running order begins. From above while they walk to their corners, in once they sit. `own`: the corner of whoever sits at this screen. */
 const BREAK_ORDER: [number, 'own' | 'own2' | 'other' | 'house' | 'board' | 'crowd' | 'upOther' | 'rise' | 'ref'][] = [[1.5, 'house'], [5.4, 'own'], [11.4, 'other'], [16, 'own2'], [20.7, 'crowd'], [22.2, 'rise'], [25.4, 'upOther'], [27.15, 'ref']]; // while the house is on, the corner goes; then he gets up, on his own
@@ -46,6 +52,23 @@ export class Operator {
   /** Seconds this player's man has been on the wrong side, and since a tie-up ended (counting down). */ private wrong = 0; private wasTied = 0; private settled = 0; private fitD = 6; private readonly fitAt = new THREE.Vector3();
 
   /** Which showing of the finish is on, -1 for none. */ take = -1; private shotId = '';
+  /** Which menu it stands behind, or null. */ menu: MenuShot | null = null;
+  /** What was last shown, and the move that is on: from there to wherever the picture should be now, however that moves meanwhile. Before a fight begins nothing cuts. */
+  private readonly now = seen(); private readonly from = seen(); private moveT = 1; private moveD = 0; private turn = 0; private any = false;
+  private move(seconds: number): void { if (!this.any) return; Object.assign(this.from, this.now); this.moveT = 0; this.moveD = this.reduced ? 0.01 : seconds; this.turn = NaN; }
+  /** Points the lens, on its way there if a move is on. */
+  private point(x: number, y: number, z: number, yaw: number, pitch: number, d: number, fov: number, soft: number, side: number, dt: number): void {
+    const n = this.now, a = this.from; Object.assign(n, { x, y, z, yaw, pitch, d, fov, soft, side });
+    if (this.moveT < this.moveD) {
+      this.moveT += dt; const t = Math.min(1, this.moveT / this.moveD), u = t * t * t * (10 - 15 * t + 6 * t * t); let turn = wrap(yaw - a.yaw); if (Number.isNaN(this.turn)) this.turn = turn; turn += 2 * Math.PI * Math.round((this.turn - turn) / (2 * Math.PI)); this.turn = turn; // the same way round all the time, also when the target wanders past the far side
+      const over = Math.max(0, Math.abs(turn) - 1.9) * 0.75 * Math.sin(Math.PI * u) ** 2; // half way round the cage goes over their heads and not through them
+      n.x = mix(a.x, x, u); n.y = mix(a.y, y, u); n.z = mix(a.z, z, u); n.yaw = a.yaw + turn * u; n.pitch = Math.min(1.5692, mix(a.pitch, pitch, u) + over); n.d = Math.exp(mix(Math.log(a.d), Math.log(d), u)) * (1 + 0.18 * over); n.fov = mix(a.fov, fov, u); n.soft = mix(a.soft, soft, u); n.side = mix(a.side, side, u);
+    }
+    this.any = true; const cam = this.cam; this.basis(n.yaw, n.pitch); cam.fov = n.fov; cam.position.set(n.x, n.y, n.z).addScaledVector(this.F, -n.d); this.M.makeBasis(this.R, this.U, this.want.copy(this.F).negate()); cam.quaternion.setFromRotationMatrix(this.M); this.soft = n.soft;
+    cam.updateProjectionMatrix(); if (n.side) { cam.projectionMatrix.elements[8] = -n.side; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); } cam.updateMatrixWorld();
+  }
+  show(m: MenuShot | null): void { if (m === this.menu) return; if (m) { this.move(MOVE.menu); this.first = true; } this.menu = m; }
+  /** Straight to it. */ jump(): void { this.moveT = this.moveD; }
   set(mode: CameraMode): void { if (mode === this.mode) return; this.mode = mode; this.modeT = 0; this.first = true; }
   shake(p: number): void { this.kick = Math.min(1, this.kick + p); }
   /** Something heavy has happened over there: the operator goes with it a little, the way it went, and settles. Metres a second in the cage. A jolt has a direction; only trembling has none, and trembling looks cheap. */
@@ -76,10 +99,10 @@ export class Operator {
   private script(S: [Subject, Subject], local: 0 | 1, st: MatchState, t: number): Shot | null {
     const hall = 0.0085, man = (i: number, id: string, turn: number, d: number, y: number, high: number, fov: number, soft = hall): Shot => { const s = S[i]; return { id, who: i, x: s.x, y, z: s.z, yaw: s.yaw + Math.PI + turn, high, d, fov, soft, hand: 0.012 }; };
     if (st.phase === MatchPhase.Intro) {
-      const beat = introBeat(st.phaseT); if (beat !== 'blue' && beat !== 'red') return null; const i = beat === 'blue' ? 0 : 1, q = t - (i ? INTRO.red : INTRO.blue) / 60, side = i ? -1 : 1, k = S[i].top / 2;
-      // from the roof down to the cage, then the man; between the two men, the people who came to see them
-      const end = (i ? INTRO.centre - INTRO.red : INTRO.red) / 60; if (!i && q < 1.6) { const u = smooth(-0.6, 2.3, q); return { id: 'crane', x: 0, y: 0.4, z: 0, yaw: 1.38 + 0.24 * u, high: mix(11.2, 8.2, u), d: mix(21.5, 16.5, u), fov: 40, soft: 0.0012, open: true, dim: smooth(0, 0.7, q) }; }
-      if (i && q < 1) return this.people(q, 0); const u = smooth(i ? 1 : 1.6, end, q); return man(i, `hero${i}`, (0.62 - 0.8 * u) * side, mix(3.9, 3.1, u), mix(1.36, 1.46, u) * k, 1.12 * k, 27);
+      const beat = introBeat(st.phaseT); if (beat !== 'blue' && beat !== 'red') return null; const i = beat === 'blue' ? 0 : 1, q = t - (i ? INTRO.red : INTRO.blue) / 60, side = (i ? 1 : -1) * (local ? -1 : 1), k = S[i].top / 2;
+      // They stand face to face in the middle, as the menu had them. Round to the front of the one, along the line between them to the other, all from the side this player will see the fight from. Only a page that opens in the middle of it starts at the roof.
+      const end = (i ? INTRO.centre - INTRO.red : INTRO.red) / 60; if (!i && q < 1.6 && (!this.any || this.shotId === 'crane')) { const u = smooth(-0.6, 2.3, q); return { id: 'crane', x: 0, y: 0.4, z: 0, yaw: 1.38 + 0.24 * u, high: mix(11.2, 8.2, u), d: mix(21.5, 16.5, u), fov: 40, soft: 0.0012, open: true, dim: smooth(0, 0.7, q) }; }
+      const u = smooth(0.4, end, q); return man(i, `hero${i}`, (1.0 - 0.14 * u) * side, mix(3.5, 2.9, u), mix(1.36, 1.46, u) * k, 1.12 * k, 27);
     }
     if (st.phase === MatchPhase.RoundBreak && this.mode === 'corner') {
       let n = 0; while (n + 1 < BREAK_ORDER.length && t >= BREAK_ORDER[n + 1][0]) n++; const [from, what] = BREAK_ORDER[n], q = t - from, id = `break${n}`; if (what === 'crowd') return { ...this.people(q, 1), id };
@@ -103,17 +126,20 @@ export class Operator {
   }
   /** Along the front rows, from just inside the barrier. */
   private people(q: number, n: number): Shot { const a = [5.44, 3.08][n] + q * 0.018; return { id: 'people', x: Math.sin(a) * 21, y: 1.5, z: Math.cos(a) * 21, yaw: a, high: 1.9, d: 14, fov: 27, soft: 0.0036, open: true, bright: 2.1, hand: 0.03 }; }
-  private place(h: Shot, dt: number, t: number): void {
-    const cut = this.first || h.id !== this.shotId, e = 1 - Math.exp(-dt * 6), at = this.want.set(h.x, h.y, h.z); this.shotId = h.id; if (cut) this.at.copy(at); else this.at.lerp(at, e);
-    const j = this.reduced ? 0 : (h.hand ?? 0) / h.d, w = (f: number, p: number): number => Math.sin(t * f + p) * 0.6 + Math.sin(t * f * 2.17 + p * 1.7) * 0.3 + Math.sin(t * f * 4.9 + p * 2.9) * 0.1, cam = this.cam;
-    this.basis(h.yaw + j * w(1.1, 1), Math.atan2(h.high - this.at.y, h.d) + j * w(1.4, 4)); cam.fov = h.fov; cam.position.copy(this.at).addScaledVector(this.F, -Math.hypot(h.d, h.high - this.at.y)); this.M.makeBasis(this.R, this.U, this.want.copy(this.F).negate()); cam.quaternion.setFromRotationMatrix(this.M);
-    cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.open = !!h.open; this.who = h.who ?? -1; this.soft = h.soft; this.dim = h.dim ?? 1; this.bright = h.bright ?? 1; this.cutNow = cut; this.first = false;
+  private place(h: Shot, dt: number, t: number, flows: boolean): void {
+    const change = this.first || h.id !== this.shotId, moves = flows && this.any && change; if (moves) this.move(h.id === 'hero1' ? MOVE.next : MOVE.hero); const cut = change, e = 1 - Math.exp(-dt * 6), at = this.want.set(h.x, h.y, h.z); this.shotId = h.id; if (cut) this.at.copy(at); else this.at.lerp(at, e);
+    const j = this.reduced ? 0 : (h.hand ?? 0) / h.d, w = (f: number, p: number): number => Math.sin(t * f + p) * 0.6 + Math.sin(t * f * 2.17 + p * 1.7) * 0.3 + Math.sin(t * f * 4.9 + p * 2.9) * 0.1;
+    this.point(this.at.x, this.at.y, this.at.z, h.yaw + j * w(1.1, 1), Math.atan2(h.high - this.at.y, h.d) + j * w(1.4, 4), Math.hypot(h.d, h.high - this.at.y), h.fov, h.soft, this.lean, dt);
+    this.open = !!h.open; this.who = h.who ?? -1; this.dim = h.dim ?? 1; this.bright = h.bright ?? 1; this.cutNow = cut && !moves; this.first = false; this.yaw = this.now.yaw;
   }
 
+  private lens = 30; /** The last picture belonged to a menu. */ private left = false;
+  private behind(k: MenuShot, dt: number): void { const m = MENU_SHOTS[k], was = this.any; this.point(m.x, m.y, m.z, m.yaw, m.pitch, shotDistance(m, this.cam.aspect), m.fov, m.soft, m.side, dt); this.open = false; this.who = -1; this.dim = this.bright = 1; this.shotId = ''; this.yaw = m.yaw; this.vYaw = 0; this.left = true; this.cutNow = !was; this.first = true; }
+  /** 0..1: the picture stands beside a page of text (results), the man it is about right of the middle. Eased. */ aside = 0; private lean = 0;
   /** `part`: how far the picture is into the present tick, 0..1. */
   update(dt: number, S: [Subject, Subject], local: 0 | 1, st: MatchState, ground: number, part = 1): void {
-    this.t += dt; this.modeT += dt; if (dt > 0.35) this.first = true; /* so long without a picture is a cut: easing on from an old one would show the wrong side for many pictures */ dt = Math.min(dt, 0.3); const clock = (st.phaseT - 1 + part) / 60, placed = this.mode === 'overhead' ? null : this.script(S, local, st, clock);
-    if (placed) { this.place(placed, dt, clock); return; } if (this.shotId) { this.shotId = ''; this.first = true; } this.open = false; this.who = -1; this.dim = this.bright = 1; this.soft = 0.0085;
+    this.t += dt; this.modeT += dt; if (dt > 0.35 && st.phase !== MatchPhase.Intro) this.first = true; /* so long without a picture is a cut: easing on from an old one would show the wrong side for many pictures */ dt = Math.min(dt, 0.3); if (this.menu) { this.behind(this.menu, dt); return; } this.lean += (this.aside * 0.6 - this.lean) * (1 - Math.exp(-dt * 3.2)); const flows = st.phase === MatchPhase.Intro || this.left || this.aside > 0, clock = (st.phaseT - 1 + part) / 60, placed = this.mode === 'overhead' ? null : this.script(S, local, st, clock);
+    if (placed) { this.place(placed, dt, clock, flows); return; } if (this.shotId) { this.shotId = ''; this.first = true; } this.open = false; this.who = -1; this.dim = this.bright = 1; this.soft = 0.0085;
     const a = S[local], b = S[1 - local], cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2, dx = b.x - a.x, dz = b.z - a.z, sep = Math.hypot(dx, dz), cam = this.cam, top = Math.max(a.top, b.top), n = Math.max(1, Math.ceil(dt * 60 - 0.01)), h = dt / n;
     // Side-on to the pair. In a clinch or on the floor side-on stops meaning much, so the angle is held more loosely,
     // and it never whips round to the far side because two men rolled over.
@@ -144,10 +170,10 @@ export class Operator {
     } else if (st.phase === MatchPhase.Stopped) min -= 0.8 * smooth(0.3, 1.8, clock);
     // once they have settled on the floor the operator comes down to them
     if (ground > 0.5 && st.phase === MatchPhase.Fighting) this.settled = Math.min(1, this.settled + dt / 7); else this.settled = Math.max(0, this.settled - dt / 1.5); pitch -= 0.13 * this.settled * ground * this.settled;
-    if (this.first) { this.pitch = pitch; cam.fov = fov; this.shot = yaw; }
-    const e = (r: number): number => 1 - Math.exp(-dt * r); this.pitch += (pitch - this.pitch) * e(2.4); cam.fov += (fov - cam.fov) * e(2); this.shot = yaw;
+    if (this.first) { this.pitch = pitch; this.lens = fov; this.shot = yaw; }
+    const e = (r: number): number => 1 - Math.exp(-dt * r); this.pitch += (pitch - this.pitch) * e(2.4); this.lens += (fov - this.lens) * e(2); this.shot = yaw;
     this.basis(this.shot, this.pitch);
-    if (solve) { this.fit(S, false, free, cam.fov, min, 11, null); this.want.copy(this.fitAt); d = this.fitD; } else this.want.set(x, ty, z);
+    if (solve) { this.fit(S, false, free, this.lens, min, 11, null); this.want.copy(this.fitAt); d = this.fitD; } else this.want.set(x, ty, z);
     if (this.first) { this.at.copy(this.want); this.vAt.set(0, 0, 0); this.was.copy(this.want); this.flow.set(0, 0, 0); this.d = d; this.vd = 0; }
     // The spring is told how fast the action is moving, so in a steady chase it keeps up instead of trailing by its own lag.
     this.R.subVectors(this.want, this.was).multiplyScalar(1 / Math.max(dt, 1e-3)).clampLength(0, 3); this.flow.lerp(this.R, e(9)); this.was.copy(this.want);
@@ -158,14 +184,14 @@ export class Operator {
     if (solve) {
       // A limb near the edge draws the picture after it; nothing is ever allowed under the graphics or off the side.
       this.basis(this.shot, this.pitch); const soft: Frame = { l: 0.03, r: 0.03, t: top0 * 0.7, b: bot + 0.01 }, hard: Frame = { l: 0.004, r: 0.004, t: top0 * 0.35, b: bot };
-      this.fit(S, true, soft, cam.fov, 0, 0, { at: this.at, d: this.d }); this.at.lerp(this.fitAt, e(8)); // recentre only: zooming out for every kick would leave the picture wide for good
-      this.fit(S, true, hard, cam.fov, 0, 0, { at: this.at, d: this.d }); this.at.copy(this.fitAt); this.d = this.fitD;
+      this.fit(S, true, soft, this.lens, 0, 0, { at: this.at, d: this.d }); this.at.lerp(this.fitAt, e(8)); // recentre only: zooming out for every kick would leave the picture wide for good
+      this.fit(S, true, hard, this.lens, 0, 0, { at: this.at, d: this.d }); this.at.copy(this.fitAt); this.d = this.fitD;
     }
     { const W = 12, q = Math.max(1, Math.ceil(dt * 120)), e2 = dt / q; for (let i = 0; i < q; i++) for (const k of ['x', 'y', 'z'] as const) { this.give[k] += (-W * W * this.gone[k] - 0.9 * W * this.give[k]) * e2; this.gone[k] += this.give[k] * e2; } if (this.first || this.reduced) { this.give.set(0, 0, 0); this.gone.set(0, 0, 0); } }
     // hands on the camera: slow drift, a nudge on a big shot
     this.kick *= Math.exp(-dt * 7); const j = this.reduced ? 0 : 1, nz = (f: number, p: number): number => Math.sin(this.t * f + p) * 0.6 + Math.sin(this.t * f * 2.17 + p * 1.7) * 0.4, far = 1 / Math.max(3, this.d);
-    this.basis(this.shot + (0.011 * nz(0.7, 3) + this.kick * 0.03 * Math.sin(this.t * 71)) * far * j, this.pitch + (0.01 * nz(1.1, 5) + this.kick * 0.026 * Math.sin(this.t * 83 + 1)) * far * j);
-    cam.position.copy(this.at).add(this.gone).addScaledVector(this.F, -this.d); this.M.makeBasis(this.R, this.U, this.want.copy(this.F).negate()); cam.quaternion.setFromRotationMatrix(this.M);
-    cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.cutNow = this.first; this.first = false;
+    const moves = this.first && flows && this.any; if (moves) this.move(st.phaseT < INTRO.marks && st.phase === MatchPhase.Intro ? MOVE.centre : 1.6); this.left = false; if (this.first && !moves) this.jump();
+    this.point(this.at.x + this.gone.x, this.at.y + this.gone.y, this.at.z + this.gone.z, this.shot + (0.011 * nz(0.7, 3) + this.kick * 0.03 * Math.sin(this.t * 71)) * far * j, this.pitch + (0.01 * nz(1.1, 5) + this.kick * 0.026 * Math.sin(this.t * 83 + 1)) * far * j, this.d, this.lens, this.soft, this.lean, dt);
+    this.cutNow = this.first && !moves; this.first = false;
   }
 }
