@@ -16,9 +16,9 @@ export const STAFF: Readonly<Record<string, Person>> = {
   duda: person('d3a78a', '6a4526', 184, 100, 41, { Square: 1, Battered: 0.9, 'Heavy brow': 0.8 }, { hair: HAIR.buzz, beard: BEARD.full, euro: 100, afro: 0, asia: 0, eyes: 7, fat: 24 }),
   rosa: person('b98a68', '1c1613', 168, 62, 38, { Long: 0.5, 'Big nose': 0.3 }, { femme: 1, hair: HAIR.tied, beard: 0, brows: 1, euro: 75, afro: 0, asia: 25, eyes: 1, hairy: 0, fat: 20 }),
   amado: person('8d5f42', '14100e', 166, 61, 33, { Round: 0.3, 'Full lips': 0.5 }, { femme: 1, hair: HAIR.tied, beard: 0, brows: 1, euro: 50, afro: 50, asia: 0, eyes: 0, hairy: 0, fat: 20 }),
-  marsh: person('c08a68', 'a5642c', 186, 86, 36, { Long: 0.6, 'Heavy brow': 0.5 }, { hair: HAIR.back, beard: BEARD.stubble, euro: 100, afro: 0, asia: 0, eyes: 5, freckles: 40 }),
+  marsh: person('c08a68', '7d4a26', 186, 86, 36, { Long: 0.6, 'Heavy brow': 0.5 }, { hair: HAIR.back, beard: BEARD.stubble, euro: 100, afro: 0, asia: 0, eyes: 5, freckles: 40 }),
   cho: { ...person('d9b08c', '120f0e', 167, 60, 34, {}, { femme: 1, hair: HAIR.tied, beard: 0, brows: 1, euro: 0, afro: 0, asia: 100, eyes: 0, hairy: 0, fat: 19 }), latex: true },
-  lou: { ...person('c79a7c', '6d655e', 176, 76, 58, { Long: 0.9, 'Big nose': 0.8 }, { hair: HAIR.crop, beard: BEARD.stubble, euro: 100, afro: 0, asia: 0, eyes: 7, fat: 17 }), latex: true },
+  lou: { ...person('c79a7c', '6d655e', 176, 76, 58, { Long: 0.9, 'Big nose': 0.8 }, { hair: HAIR.back, beard: BEARD.stubble, euro: 100, afro: 0, asia: 0, eyes: 7, fat: 17 }), latex: true },
 };
 void EYES;
 /** Who stands in each corner: coach, cutman, second. The same on both screens, another pair of teams with other fighters. */

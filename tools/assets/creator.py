@@ -164,8 +164,23 @@ def styles():
         for k, f in (('full', .62), ('long', .7), ('boxed', .55), ('stubble', .75), ('sideburns', .8), ('strap', .5)): out[k] = np.maximum(out[k], f * burn)
         return out
     S.beard_region = K.beard_region = beard_region
+    coverage_ = S.coverage
+    grows = []
+    def coverage(P, J, hi, style, *a, **k):
+        """The cut, on the hairline of temples(); back and sides of a short one are clipped down to MMAnager's hairline, not bare."""
+        d = coverage_(temples(S, P, J), J, hi, style, *a, **k); c = CLIP.get(style, 0)
+        if not c: return d
+        if not grows: grows.append((base_man()[1][K.RV_POS], MM.at_verts(S)[0]))
+        at, line = grows[0]; e = at[:, 1] > 1.55; return np.maximum(d, c * S.sm(.2, .9, lookup(at[e], line[e], temples(S, P, J))) * (P[:, 1] > 1.55))
+    S.coverage = K.coverage = coverage
     S.BROWS.update(natural=(.002, .0042), thin=(.0028, .0031), thick=(.0004, .0060), arched=(.0050, .0043), straight=(-.0012, .0046))
     return K, S
+CLIP = dict(short=.62, buzz=.85, receding=.60, curly=.62, afro=.90, tied=.90, flattop=.50, fade=.22, undercut=.30, topknot=.35, horseshoe=.75)  # how dense the clipped sides are
+def temples(S, P, J):
+    """Where to look up whether hair grows at P: at the temples a little further back, which brings the line forward there. Left alone it turned back so early that a short cut looked like a cap from the side."""
+    y, z = P[:, 1] - J['eyeL'][1], P[:, 2] - J['eyeL'][2]; o = P.copy(); o[:, 2] -= .022 * S.sm(.004, .030, y) * S.sm(.092, .060, y) * S.sm(-.100, -.066, z) * S.sm(.025, .045, np.abs(P[:, 0])); return o
+def lookup(P, val, at):
+    from scipy.spatial import cKDTree; d, i = cKDTree(P).query(at, k=4); w = 1 / (d + 5e-4); return (val[i] * w).sum(1) / w.sum(1)
 def garments():
     K, S = styles(); v, b, n, M, J = base_man(); F = mh.base()[2]; P = Pack(); meta = {}
     def part(name, make):
@@ -204,7 +219,7 @@ def crew():
         meta[name] = dict(lo=lo.round(5).tolist(), hi=hi.round(5).tolist(), pos=P.put(np.round((vv - lo) / np.maximum(hi - lo, 1e-6) * 65535).astype(np.uint16)), uv=P.put(np.round(np.clip(g['uv'], 0, 1.999) * 32768).astype(np.uint16)), bi=P.put(i.astype(np.uint8)), bw=P.put(np.clip(qi, 0, 255).astype(np.uint8)), mat=P.put(mt), tri=P.put(g['t'].astype(np.uint16)), skip=P.put(np.packbits(g['cover'])))
     print('crew', P.save('crew.hkz') // 1024, 'KB'); f = f'{OUT}/crew.webp'; Image.fromarray((np.clip(MM.crew_sheet(got), 0, 1) * 255 + .5).astype(np.uint8)).save(f, quality=86, method=6); print(f, os.path.getsize(f) // 1024, 'KB'); return dict(parts=meta)
 def growth():
-    K, S = styles(); v, b, n, M, J = base_man(); A = S.landmarks(v, J); hi = np.array(M['hi']); K.CHEST['base'] = 1500; line, chin = MM.at_verts(S); out = dict(hair={}, beard={}, brow={}); total = 0
+    K, S = styles(); v, b, n, M, J = base_man(); A = S.landmarks(v, J); hi = np.array(M['hi']); K.CHEST['base'] = 1500; line, chin = MM.at_verts(S); at = b[K.RV_POS]; up = at[:, 1] > J['head'][1] - .06; line[up] = lookup(at[up], line[up], temples(S, at[up], J)); out = dict(hair={}, beard={}, brow={}); total = 0
     def lengths(P, L):
         h = K.hair(L, M, J, b, n, A)
         if h is None: return dict(n=0)
@@ -271,7 +286,7 @@ def masks():
     K, S = styles(); from PIL import Image; v, b, n, M, J = base_man(); I, fbm, sm, size = S.interp, S.fbm, S.sm, S.image; W = S.W; P = I(b); w = lambda *ns: I(sum(W[:, ID[x]] for x in ns)); A = S.landmarks(v, J); head = w('head', 'jaw', 'eyeL', 'eyeR')
     H = I(W[:, [ID['head'], ID['jaw'], ID['neck']]].sum(1)); near = H > .02; hx = np.array(M['hi']); PP = P[near]; ear = 1 - S.earzone(PP, J, hx); hd = w('head', 'neck')[near]; fd = head[near]
     def mask(name, val_): x = np.zeros(len(P)); x[near] = val_; f = f'{OUT}/{name}.webp'; Image.fromarray((np.clip(size(x), 0, 1) * 255 + .5).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f, quality=70, method=6); return os.path.getsize(f)
-    tot = 0; C = MM.carry(S); line, chin = C['scalp'][near], C['beard'][near]  # hairline and the edge of the beard as MMAnager has them; what is left of either is up to the cut
+    tot = 0; C = MM.carry(S); line, chin = C['scalp'][near], C['beard'][near]; pick = slice(None, None, 7); line = lookup(PP[pick], line[pick], temples(S, PP, J))  # hairline and the edge of the beard as MMAnager has them; what is left of either is up to the cut
     for i, s in enumerate(HAIRS):
         d = np.minimum(S.coverage(PP, J, hx, s) * hd * ear, sm(.0, .8, line))
         if s == 'cornrows': rw = np.abs((S.rows(PP, J, hx)[0] + .5) % 1 - .5) * 2; d = d * (.22 + .78 * sm(.86, .62, rw))

@@ -94,9 +94,17 @@ def clothes(v, WR, names):
                 tri.append(j)
             T.append(tri)
         V = np.array(V); p = p[V]; at = at[V]; T = np.array(T); d, i = tree.query(p, k=10); w = 1 / (d + .008) ** 2; w[np.sign(b[i][:, :, 0]) * np.sign(p[:, None, 0]) * (np.abs(p[:, None, 0]) > .012) < 0] *= .01; w /= w.sum(1, keepdims=True); W = np.einsum('nk,nkj->nj', w, WR[i])
+        if name == 'shirt': # loose cloth bends over a wide stretch, not from one point to the next: a raised arm crumpled it at the shoulder
+            import scipy.sparse as sp; n0 = F2.max() + 1; e = np.concatenate([F2[:, [0, 1]], F2[:, [1, 2]], F2[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); A = sp.csr_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n0, n0)); A.data[:] = 1; A = sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+            G = np.zeros((n0, W.shape[1])); G[V] = W
+            for _ in range(14): G = .5 * G + .5 * (A @ G)
+            W = G[V]
         out[name] = dict(v=p, uv=np.array(U), t=T, w=W, at=at, cover=cover, slack=slack, lo=lo, hi=hi); print(name, len(p), 'points', len(T), 'triangles')
     T_ = arm(b); aw = sum(WR[:, i] for i, x in enumerate(names) if x[:-1] in ('uarm', 'uarmT', 'farm', 'farmT', 'hand') or x[0] == 'f' and x[1].isdigit()); ny = sh.R[P.BI['neck'], 1, 3]
-    pos, F, W, rp = P.shirt(sh, sleeve=.62, hem=.95, loose=True); piece('shirt', pos, F, rp, 7600, (0, 0, .5, .62), lambda a: np.abs(a[:, 0]) > .205, np.where(aw > .5, T_ < .53, (b[:, 1] < ny - .075) & (b[:, 1] > .97 * H)), .55)
+    def under(cloth, F, rough):
+        """Skin that lies well inside the openings of a garment: nearest to cloth that is not at an edge, and a finger away from every edge."""
+        e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); u, c = np.unique(e, axis=0, return_counts=True); rim = np.zeros(len(cloth), bool); rim[np.unique(u[c == 1])] = True; print('  openings:', rim.sum(), 'points'); _, i = cKDTree(cloth).query(b); d = cKDTree(cloth[rim]).query(b)[0]; return rough | (~rim[i] & (d > .016) & (T_ < .57) & (b[:, 1] < ny + .015) & ((np.hypot(b[:, 0], b[:, 2] - sh.R[P.BI['neck'], 2, 3]) > .105) | (b[:, 1] < ny - .085)) & (b[:, 1] > .9 * H))
+    pos, F, W, rp = P.shirt(sh, sleeve=.62, hem=.95, loose=True); piece('shirt', pos, F, rp, 7600, (0, 0, .5, .62), lambda a: np.abs(a[:, 0]) > .205, under(np.asarray(pos(sh.v)), F, np.where(aw > .5, T_ < .57, (b[:, 1] < ny - .075) & (b[:, 1] > .97 * H))), .55)
     pos, F, W, rp = P.pants(sh); piece('trousers', pos, F, rp, 5400, (.5, 0, 1, .62), None, (b[:, 1] < 1.02 * H) & (b[:, 1] > .10) & (aw < .3), .45)
     s = P.shoes(sh); piece('shoes', s.pos, s.f, s.rp, 2600, (0, .66, .5, 1), None, b[:, 1] < .115, 0.)
     return out

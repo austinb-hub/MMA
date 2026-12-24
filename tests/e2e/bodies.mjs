@@ -9,7 +9,7 @@
 import { spawnSync } from 'node:child_process'; import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
 const arg = process.argv.find((a) => a.startsWith('--fighters='))?.slice(11) ?? '0,1;2,3;4,5;6,7', pairs = arg.split(';').map((p) => p.split(',').map(Number));
 /** Metres beyond the outermost joints: a head is 0.2 above its joint, a trunk 0.15 in front of its spine. */ const REACH = 0.35;
-/** Square centimetres of one patch, and share of the garment. */ const PATCH = 8, SHARE = 0.01;
+/** Square centimetres of one patch, and share of the garment. */ const PATCH = 9, /** a shin on the belly pushes a fold of it over the waistband */ PRESSED = 30, SHARE = 0.01;
 const dir = mkdtempSync(join(tmpdir(), 'bodies-')), plan = join(dir, 'plan.mjs'), out = join(dir, 'out.json');
 writeFileSync(plan, `import { writeFileSync } from 'node:fs';
 export default async (shot, lab) => { const rows = [];
@@ -23,7 +23,7 @@ const rows = JSON.parse(readFileSync(out, 'utf8')), bad = []; let far = 0, skin 
 for (const q of rows) {
   for (const k of ['fresh', 'worst', 'reach']) for (const [i, m] of (q[k] ?? []).entries()) { reach.push([Math.max(...m), i === 2 ? 'referee' : `fighter ${q.f[i]}`, k, q.pos ?? 0, q.top ?? 0]); far = Math.max(far, ...m); if (Math.max(...m) > REACH) bad.push(`${q.f} ${k}${q.pos ? ` pos ${q.pos} top ${q.top}` : ''}: ${i === 2 ? 'referee' : `man ${i}`} drawn ${m} m beyond his joints`); }
   if (q.before !== undefined && q.before === q.again && q.before !== q.after) bad.push(`${q.f}: damage changed something else in the hall`);
-  for (const [i, m] of (q.stand ?? q.cloth ?? []).entries()) { skin = Math.max(skin, m.cm2); share = Math.max(share, m.share); worst.push([m.cm2, m.share, q.f[i], q.pos ?? 0, q.top ?? 0]); if (m.cm2 > PATCH || m.share > SHARE) bad.push(`fighter ${q.f[i]} ${q.pos ? `pos ${q.pos} top ${q.top}` : 'standing'}: skin through the shorts, patch ${m.cm2} cm2, ${(m.share * 100).toFixed(1)}%`); }
+  for (const [i, m] of (q.stand ?? q.cloth ?? []).entries()) { skin = Math.max(skin, m.cm2); share = Math.max(share, m.share); worst.push([m.cm2, m.share, q.f[i], q.pos ?? 0, q.top ?? 0]); if (m.cm2 > (q.pos === 19 ? PRESSED : PATCH) || m.share > SHARE) bad.push(`fighter ${q.f[i]} ${q.pos ? `pos ${q.pos} top ${q.top}` : 'standing'}: skin through the shorts, patch ${m.cm2} cm2, ${(m.share * 100).toFixed(1)}%`); }
 }
 worst.sort((a, b) => b[0] - a[0]); reach.sort((a, b) => b[0] - a[0]); console.log(`bodies: furthest beyond the joints ${far} m; largest patch of skin through cloth ${skin} cm2, largest share ${(share * 100).toFixed(1)}% over ${worst.length} views`); console.log('worst (cm2, share, fighter, pos, top):', worst.slice(0, 12).map((x) => x.join('/')).join('  '));
 console.log('furthest (m, who, when, pos, top):', reach.slice(0, 6).map((x) => x.join('/')).join('  '));

@@ -93,13 +93,14 @@ def shorts(kit, B, J, b, n, cut, sid):
         """Radius of the body round c at this height, in M directions, hollows bridged: cloth does not go into them."""
         q = b[body]; q = q[np.abs(q[:, 1] - y) < h]; q = q[q[:, 0] * side > -.004] if side else q; a = np.arctan2(q[:, 0] - c[0], q[:, 2] - c[1]); r = np.hypot(q[:, 0] - c[0], q[:, 2] - c[1]); th = np.linspace(-np.pi, np.pi, M, endpoint=False); R = np.array([(r * np.where(np.cos(a - t) > near, np.cos(a - t), 0)).max() if len(r) else .1 for t in th]); R = np.interp(th, th[R > .02], R[R > .02], period=2 * np.pi)
         D = np.cos(th[:, None] - th[None]); R2 = np.min(np.where(D > .15, R[None] / np.maximum(D, .15), 9), 1); R2 = R if fit else R2; R2 = (np.roll(R2, 1) + 2 * R2 + np.roll(R2, -1)) / 4; return lambda t: np.interp((t + np.pi) % (2 * np.pi), np.append(th + np.pi, 2 * np.pi), np.append(R2, R2[0]))
+    mids = [(lambda q: (q[:, 2].min() + q[:, 2].max()) / 2)(b[tor & (np.abs(b[:, 1] - y) < .014)]) for y in ys[:nc + 1]]; mids = np.polyval(np.polyfit(ys[:nc + 1], mids, 2), ys[:nc + 1])  # one even line, or the side seam steps from row to row
     for sd, e in (('L', 1), ('R', -1)):
         rows_o, rows_i, hang = [], [], None; phase = 1.3 if e > 0 else 4.1
         for r_, y in enumerate(ys):
             u = np.clip((waist - y) / (waist - hem), 0, 1); s_ = np.linspace(0, 1, K); proud = .0050 if y > waist - band_ - .002 else .0022; low = np.clip((crotch - y) / (crotch - hem), 0, 1); off = proud + (gap - proud) * (low ** .7 if not tight else 0) + (.006 * np.clip((waist - band_ - y) / .12, 0, 1) if not tight else 0)
             fold = deep * u ** 1.3 * (.6 * np.sin(s_ * 2 * np.pi * 3.2 + phase) + .4 * np.sin(s_ * 2 * np.pi * 5.7 + phase * 2.1 + u * 1.5)) * np.sin(np.pi * np.clip(s_ * 1.02, 0, 1)) ** .5
             if r_ <= nc:  # above the fork both sides share one outline round the hips
-                q = b[tor & (np.abs(b[:, 1] - y) < .014)]; c = np.array([0, (q[:, 2].min() + q[:, 2].max()) / 2]); f = outline(y, 0, c); th = e * s_ * np.pi; R = f(th) + off + fold; hang = None
+                c = np.array([0, mids[r_]]); f = outline(y, 0, c); th = e * s_ * np.pi; R = f(th) + off + fold; hang = None
                 P = np.stack([c[0] + np.sin(th) * R, np.full(K, y), c[1] + np.cos(th) * R], 1); P[0, 0] = P[-1, 0] = 0
                 if r_ == nc: fork = P; I = np.stack([np.zeros(KI), y - .004 * np.sin(np.linspace(0, np.pi, KI)), np.linspace(P[-1, 2], P[0, 2], KI)], 1); rows_i.append(I)
                 rows_o.append(P); continue
