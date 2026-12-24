@@ -170,7 +170,7 @@ AGE = {}
 # ------------------------------------------------------------------ one fighter
 def paint(sid, f, ao, v):
     B = META['bodies'][sid]; J = {n: np.array(B['joints'][i]) for i, n in enumerate(BONES)}; b = v[:NB]; n = mh.vnormals(b, QUADS); hi = np.array(B['hi']); A = landmarks(v, J); L = f['l'] if f else dict(skin=[.74, .56, .45], ethnicity=dict(african=.3, asian=.1, caucasian=.6), hair='short', hairColor=[.12, .1, .09], beard='none', tattoo='none', age=46); ph = f['p'] if f else dict(muscle=.4, fat=.4)
-    P = interp(b); N = interp(n); N /= np.linalg.norm(N, axis=1, keepdims=True); w = lambda *ns: interp(sum(W[:, ID[x]] for x in ns)); base = np.array(L['skin']); base = base * (1 - .15 * np.clip((base.mean() - .45) / .3, 0, 1)) * (1 + .22 * np.clip((.36 - base.mean()) / .16, 0, 1)); dark = 1 - base.mean();  # pale skin gives back about 0.6 of red light, not 0.8: brighter than that it burns out under the rig
+    P = interp(b); N = interp(n); N /= np.linalg.norm(N, axis=1, keepdims=True); w = lambda *ns: interp(sum(W[:, ID[x]] for x in ns)); base = np.array(L['skin']); base = base * (1 - .15 * np.clip((base.mean() - .45) / .3, 0, 1)); dark = 1 - base.mean();  # pale skin gives back about 0.6 of red light, not 0.8: brighter than that it burns out under the rig
     seed = sum(map(ord, sid)) % 97
     lum = base.mean(); pale = np.clip((lum - .45) / .3, 0, 1); red = np.zeros(len(P)); val = np.ones(len(P)); head = w('head', 'jaw', 'eyeL', 'eyeR'); body = 1 - head
     AGE[sid] = L.get('age', 30); crease = relief(sid, P, N, J, b, n, ph, w, body)

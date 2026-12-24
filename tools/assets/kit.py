@@ -194,7 +194,7 @@ def strands(sid, L, B, J, b, n, A):
         den = coverage(b, J, hi, st) * head * noear; r = sow(cnt, den ** .5)
         P, N, D, root, v0 = r; sc, az, el = scalp(P, J, hi, st); top = sm(.1, .95, el); ln = (h['side'] + (h['top'] - h['side']) * top) * (.18 + .82 * np.clip(D * 1.25, 0, 1)); away = unit(flat(P - crown, N))
         if st == 'mohawk': ln = np.maximum(h['side'], h['top'] * sm(.050, .012, np.abs(P[:, 0])) * np.interp(az, [0, 1.5, 3.1], [.95, 1, .7]) * sm(-.5, .1, el)) * (.35 + .65 * D); away = unit(flat(np.array([[0, .3, -1.]]) + 0 * P, N))
-        if st in ('topknot', 'long-tied'): away = -unit(flat(P - np.array([0, hi[1] - .012, J['head'][2] - .055]), N))
+        if st in ('topknot', 'long-tied'): knot = P - np.array([0, hi[1] - .012, J['head'][2] - .055]); away = -unit(flat(knot, N)); ln = ln * (1 + 1.3 * np.exp(-(np.linalg.norm(knot, axis=1) / .05) ** 2))
         if st == 'short': away = unit(flat(np.stack([P[:, 0] * 3, 0 * el - .15, .10 + .25 * sm(.2, .9, el) + 0 * el], 1), N) + .5 * away)
         if st == 'cornrows': edge = sm(.35, .05, sc); keep = rng.random(len(P)) < .15 + .85 * edge; P, N, D, root, v0, ln, away = (x[keep] for x in (P, N, D, root, v0, ln, away)); ln = ln * .7
         keep = (ln * kl > (.0014 if st in ('topknot', 'long-tied') else .0024)) & (D > (.5 if st == 'cornrows' else .15)) if st != 'cornrows' else np.ones(len(P), bool); P, N, D, root, v0, ln, away = (x[keep] for x in (P, N, D, root, v0, ln, away)); jit = rng.normal(size=(len(P), 3)) * (.5 if st == 'curly' else .22); d = N * (1 - lie) + away * lie + jit * (1 - .6 * lie); put(P, root, b[v0], d, ln * kl * rng.uniform(.7, 1.15, len(P)), wd * (.42 + .58 * np.clip(D * 1.6, 0, 1)) * rng.uniform(.8, 1.2, len(P)), curl * rng.uniform(.6, 1.2, len(P)), rng.uniform(.75, 1.3, len(P)), 0)
@@ -226,16 +226,17 @@ def strands(sid, L, B, J, b, n, A):
     return dict(root=root[o].astype(np.uint16), off=np.clip(np.round(off[o] / .02 * 32767), -32767, 32767).astype(np.int16), dir=np.round(d[o] * 127).astype(np.int8), how=np.stack([q8(ln[o], 255 / .05), q8(w[o], 255 / .4), q8(cu[o], 255 / 1.2), q8(sh[o], 255 / 1.6)], 1), kind=kd[o].astype(np.uint8))
 
 def bun(kit, B, J):
-    """Tied hair wound round itself at the crown: three thick locks that twist over a ball from the tie to the top, and no two sit the same. The hairs run along them (v of the swatch is across)."""
-    hi = B['hi']; c = np.array([0, hi[1] - .005, J['head'][2] - .055]); v, t, uv = [], [], []; N, R = 36, 18; x0, y0 = 672 + 4 * 64, 400; cs, sn = np.cos(-.75), np.sin(-.75)
-    for i in range(R + 1):
-        a = i / R * np.pi
+    """Tied hair at the crown. The hair of the whole head runs up a short cone to the tie; above it three thick locks twist over a ball that sits down into the cone. Hairs run along (v of the swatch is across)."""
+    hi = B['hi']; c = np.array([0, hi[1] - .009, J['head'][2] - .055]); v, t, uv = [], [], []; N, R0, R1 = 36, 7, 16; x0, y0 = 672 + 4 * 64, 400; cs, sn = np.cos(-.75), np.sin(-.75)
+    for i in range(R0 + R1 + 1):
         for j in range(N + 1):
-            h = j / N * 2 * np.pi; k = h + a * 2.6; coil = np.abs(np.sin(k * 1.5)) ** .8; lump = .06 * np.sin(h * 2 + 1.3) + .04 * np.sin(h * 3 - a * 2); r = (.86 + .13 * coil + lump) * .0300 * (np.sin(a) ** .85 + .02); y = .0250 * np.cos(a) * (1 + .06 * np.sin(h * 2 + a)) + .002 * np.sin(h + .6)
-            v.append(c + [r * np.cos(h), y * cs - r * np.sin(h) * sn, y * sn + r * np.sin(h) * cs]); uv.append([(x0 + 3 + 57 * i / R) / 1024, (y0 + 3 + 49 * abs((j / N * 3 + i / R * 1.24) % 2 - 1)) / 512])
-    for i in range(R):
-        for j in range(N): a, b_, c_, d = i * (N + 1) + j, i * (N + 1) + j + 1, (i + 1) * (N + 1) + j, (i + 1) * (N + 1) + j + 1; t += [[a, b_, c_], [b_, d, c_]]
-    w = np.zeros((len(v), len(BONES))); w[:, ID['head']] = 1; kit.add(np.array(v), t, w, np.array(uv), .46, .3)
+            h = j / N * 2 * np.pi; ridge = np.abs(np.sin(h * 6.5)) ** .6
+            if i <= R0: q = i / R0; r = .036 * (1 - q) ** 1.7 + .0155 + .0010 * ridge; y = -r * r / .150 - .0025 * (1 - q) + .013 * q * q; along, across = q * .5, (j / N * 6) % 2
+            else: a = np.pi * (1 - (i - R0) / R1) * .86; k = h - a * 1.7; r = (.0262 * np.sin(a) ** .8 + .0006) * (.86 + .13 * np.abs(np.sin(k * 1.5)) ** .8 + .06 * np.sin(h * 2 + 1.3) + .04 * np.sin(h * 3 - a * 2)); y = .0225 + .0200 * np.cos(a) * (1 + .06 * np.sin(h * 2 + a)); along, across = .5 + .5 * (i - R0) / R1, (j / N * 3 + (i - R0) / R1 * .9) % 2
+            v.append(c + [r * np.cos(h), y * cs - r * np.sin(h) * sn, y * sn + r * np.sin(h) * cs]); uv.append([(x0 + 3 + 57 * along) / 1024, (y0 + 3 + 49 * abs(across - 1)) / 512])
+    for i in range(R0 + R1):
+        for j in range(N): a, b_, c_, d = i * (N + 1) + j, i * (N + 1) + j + 1, (i + 1) * (N + 1) + j, (i + 1) * (N + 1) + j + 1; t += [[a, c_, b_], [b_, c_, d]]
+    w = np.zeros((len(v), len(BONES))); w[:, ID['head']] = 1; kit.add(np.array(v), t, w, np.array(uv), .58, .3)
 def locks(im, hh, hc, Q):
     """Hair lying side by side, for the swatch the knot is wrapped in: thin lines of different shade that run a little askew."""
     x, y, w, h = (672 + 4 * 64) * Q, 400 * Q, 64 * Q, 56 * Q; r = np.random.default_rng(8); Y, X_ = np.mgrid[0:h, 0:w]; s = Y + 2.2 * Q * np.sin(X_ / w * 6.28 + Y / h * 9); n = r.random((3, 512)); f = sum(k * np.interp((s * fr) % 511, np.arange(512), n[i]) for i, (fr, k) in enumerate(((.8 / Q, .5), (2.2 / Q, .3), (.25 / Q, .4)))) / 1.2; f = np.clip((f - .5) * 2.4 + .5, 0, 1)
@@ -323,7 +324,8 @@ def referee(kit, B, J, b, n):
     drape_split = -1.; y = b[:, 1]; k = B['hi'][1] / 1.8; waist = J['spine1'][1] + .02; sw = lambda i: (lambda p, nn: np.repeat(swatch(i), len(p), 0)); arm = np.zeros(NB); reach = np.full(NB, 1.)
     for s in 'LR': a, c = J['uarm' + s], J['farm' + s]; L = np.linalg.norm(c - a); t = (b - a) @ (c - a) / L; on = wsum([x + s for x in ('uarm', 'uarmT', 'farm', 'farmT', 'hand')] + fingers(s)); reach = np.where(on > .5, L * .80 - t, reach); arm = np.maximum(arm, on)
     nk = J['neck'][1]; line = nk + .004 - .30 * (b[:, 2] - J['neck'][2]) - y  # the neckline drops toward the throat
-    F = np.minimum(np.minimum(y - (waist - .05), line), reach); shirt = F > 0; loose = .0075 + .010 * sm(J['chest'][1] + .06, waist, y) + 0.0135 * (arm > .5); shell(kit, b, n, shirt, loose, sw(8), .92, .8, it=8, cuts=(0.,), field=F, drape=40)
+    F = np.minimum(np.minimum(y - (waist - .012), line), reach); shirt = F > 0; loose = np.where(arm > .5, .0145 + .012 * sm(.075, .0, reach), .0065 + .011 * np.exp(-((y - waist - .085) / .055) ** 2)) * np.where(arm > .5, 1, sm(waist + .005, waist + .045, y) * .82 + .18);  # tucked in and a little full over the belt; the sleeve opens toward its hem
+    shell(kit, b, n, shirt, loose, sw(8), .92, .8, it=8, cuts=(0.,), field=F, drape=24)
     collar(kit, B, J, b); shirt_ = shirt & (line > .02); legs_ = shorts(kit, B, J, b, n, 'slacks', 'referee')
     foot = (y < .125) & (arm < .1); hands = np.zeros(NB, bool)
     for s in 'LR':

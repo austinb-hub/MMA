@@ -100,7 +100,7 @@ class Renderer implements MatchRenderer {
     this.ref!.update(prev, curr, alpha, dt, an.head, an.liftBy >= 0 ? an.lifted : null); this.refFace.update(this.ref!.solver.pose, null, 0, dt, this.eyesOn(an), 0); this.refMesh!.update(this.ref!.solver.pose, dt, null, { sweat: 0.1, flush: 0.1 }, this.refFace);
     const op = this.op, mx = (this.sub[0].x + this.sub[1].x) / 2, mz = (this.sub[0].z + this.sub[1].z) / 2, tick = curr.tick - 1 + alpha; op.take = again?.take ?? -1; op.update(dt, this.sub, local, again ? view.curr : curr, ground, view.alpha);
     for (let i = 0; i < 2; i++) { const p = an.f[i].pose, id = p.rig.id; for (const [k, b, r] of [[0, 'upper', 0.15], [1, 'hips', 0.16]] as const) A.cage.lean(i * 2 + k, p.P[id[b]][0], p.P[id[b]][1], p.P[id[b]][2], r * p.rig.k, op.cutNow ? 1 : dt); }
-    A.drops.update(dt, night, tick, (x, z) => this.wound(an, curr, x, z));
+    A.drops.update(night, tick, (x, z) => this.wound(an, curr, x, z));
     A.hall.focus = op.soft; A.hall.bright = op.bright; if (curr.rounds !== this.billed) this.bill(curr.rounds); A.update(op.cutNow ? 1 : dt, curr, tick, op.cam, mx, mz, night, op.open, op.dim);
     this.refMesh!.remember(null, 0, this.night, 2); this.refMesh!.fade = this.refFade = this.clearOfLens(dt, local, curr.phase);
     this.governor(dt); /* before drawing: a change of resolution wipes the canvas, and wiping it afterwards showed an empty picture */ if (this.skipDraw) return; A.before(op.cam, [an.f[0].solver.caps, an.f[1].solver.caps, this.ref!.solver.caps], mx, mz, op.open); this.gl.render(this.scene, op.cam);
@@ -149,7 +149,7 @@ class Renderer implements MatchRenderer {
     for (const e of ev) {
       if (e.type === 'contact') {
         if (e.result !== HitResult.Clean && e.result !== HitResult.Partial) continue; { const p = Math.min(1.6, e.power) * (e.result === HitResult.Clean ? 1 : 0.6), k = 0.05 + 0.24 * p * p; this.op.bump(e.dx * k, e.dy * k * 0.5, e.dz * k); if (p > 1) this.op.shake(0.12 * (p - 0.8)); } const v = s.fighters[e.victim];
-        if (e.region === Region.Head) A.drops.burst(e.x, e.y, e.z, e.dx, e.dy, e.dz, e.power, Math.min(1, (flow(v) * 1.1 + (e.cut ? 0.4 : 0)) * (0.3 + 0.7 * Math.min(1, e.power))), e.power > 0.4 && e.result === HitResult.Clean ? this.sweat[e.victim] : 0, e.tick * 2 + e.victim);
+        if (e.region === Region.Head) A.drops.burst(e.x, e.y, e.z, e.dx, e.dy, e.dz, e.power, Math.min(1, (flow(v) * 1.1 + (e.cut ? 0.4 : 0)) * (0.3 + 0.7 * Math.min(1, e.power))), e.power > 0.4 && e.result === HitResult.Clean ? this.sweat[e.victim] : 0, e.tick, e.victim);
       } else if (e.type === 'fence') { const f = s.fighters[e.who]; A.cage.hit(f.x, 1.05, f.z, e.power); }
       else if (e.type === 'slam') { this.op.bump(0, -0.35 - 0.55 * e.power, 0); this.op.shake(0.22 * e.power); } else if (e.type === 'knockdown') this.lands = s.tick + Math.round(fallTime(s.fighters[e.who]) * 60);
     }

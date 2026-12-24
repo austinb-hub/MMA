@@ -47,7 +47,7 @@ uniform sampler2D A, F, G, H, I, hairT, beardT, stubT, browT; uniform vec3 skin,
 vec3 toLinear(vec3 c){ return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }
 void main(){
   vec3 a = texture(A, vUv).rgb, f = texture(F, vUv).rgb, g = texture(G, vUv).rgb, h = texture(H, vUv).rgb, i = texture(I, vUv).rgb; float f0 = f.r, val = a.r * 1.3, red = a.g * 1.8 - .4, mean = (skin.r + skin.g + skin.b) / 3.;
-  vec3 base = skin * (1. - .15 * sat((mean - .45) / .3)) * (1. + .22 * sat((.36 - mean) / .16)); float lum = (base.r + base.g + base.b) / 3., dark = 1. - lum, pale = sat((lum - .45) / .3), fair = smoothstep(.2, .4, pale), ridge = i.b * 2. - 1.;
+  vec3 base = skin * (1. - .15 * sat((mean - .45) / .3)); float lum = (base.r + base.g + base.b) / 3., dark = 1. - lum, pale = sat((lum - .45) / .3), fair = smoothstep(.2, .4, pale), ridge = i.b * 2. - 1.;
   val *= 1. - .07 * pale * hd.x * .7; val *= 1. + ridge * (ridge < 0. ? 1.25 : .55) * .28 * max(.02, .20 - .22 * fatK);
   vec3 col = base * val; col *= 1. + (mix(vec3(1.04, .92, .90), vec3(1.05, .86, .84), fair) - 1.) * clamp(red, -.4, 1.4);
   vec3 palm = mix(base * vec3(1.04, .97, .95), vec3(.80, .58, .50), smoothstep(.45, .58, dark)); col = mix(col, palm * (.92 + .16 * fbm(P * 60.)), .62 * f.r);

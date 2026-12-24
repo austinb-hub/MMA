@@ -86,7 +86,7 @@ export class Shade {
   readonly target: THREE.WebGLRenderTarget; readonly map: THREE.Texture; readonly centre = new THREE.Vector2(); private readonly scene = new THREE.Scene(); private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private readonly geo = quad(); private readonly mat: THREE.ShaderMaterial; private readonly seg: Float32Array; private readonly dim: Float32Array;
   /** Shadows of the other lamps too, or only contact. */ lamps = true;
   constructor() {
-    this.target = new THREE.WebGLRenderTarget(320, 320, { depthBuffer: false }); this.map = this.target.texture; const N = MOST * (1 + LAMPS.length); this.seg = attribute(this.geo, 'seg', N, 4); this.dim = attribute(this.geo, 'dim', N, 4);
+    this.target = new THREE.WebGLRenderTarget(320, 320, { depthBuffer: false }); this.map = this.target.texture; const N = MOST * (2 + LAMPS.length); this.seg = attribute(this.geo, 'seg', N, 4); this.dim = attribute(this.geo, 'dim', N, 4);
     this.mat = new THREE.ShaderMaterial({
       name: 'floor-shade', side: THREE.DoubleSide, forceSinglePass: true, depthTest: false, depthWrite: false, transparent: true, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcColorFactor, uniforms: { uC: { value: this.centre } },
       vertexShader: `attribute vec4 seg, dim; uniform vec2 uC; varying vec2 vP; varying vec4 vS, vD; void main(){ vec2 d = seg.zw - seg.xy; float l = length(d); d = l > 1e-4 ? d / l : vec2(1., 0.); vec2 n = vec2(-d.y, d.x), m = (seg.xy + seg.zw) * .5; vP = m + d * position.x * (l * .5 + dim.x) + n * position.y * dim.x; vS = seg; vD = dim; gl_Position = vec4((vP - uC) / ${(SHADE_SPAN / 2).toFixed(2)} * vec2(1., -1.), 0., 1.); }`,
@@ -98,7 +98,7 @@ export class Shade {
     // Moves in whole texels, or the edges would crawl while the men walk.
     const T = SHADE_SPAN / 320; this.centre.set(Math.round(x / T) * T, Math.round(z / T) * T); let n = 0; const S = this.seg, D = this.dim, put = (ax: number, az: number, bx: number, bz: number, reach: number, core: number, touch: number, lamp: number): void => { const o = n++ * 4; S[o] = ax; S[o + 1] = az; S[o + 2] = bx; S[o + 3] = bz; D[o] = reach; D[o + 1] = core; D[o + 2] = touch; D[o + 3] = lamp; };
     let bodies = 0; for (const c of sets) for (const q of c.all) {
-      if (bodies >= MOST) break; bodies++; const low = Math.max(0, Math.min(q.a[1], q.b[1]) - q.r), mid = (q.a[1] + q.b[1]) / 2; if (low < 0.5) put(q.a[0], q.a[2], q.b[0], q.b[2], q.r * 1.25 + 0.05 + low * 0.7, 0.1, 0.80 * Math.exp(-low * 8) + 0.14 * Math.exp(-low * 2), 0);
+      if (bodies >= MOST) break; bodies++; const low = Math.max(0, Math.min(q.a[1], q.b[1]) - q.r), mid = (q.a[1] + q.b[1]) / 2; if (low < 0.5) put(q.a[0], q.a[2], q.b[0], q.b[2], q.r * 1.25 + 0.05 + low * 0.7, 0.1, 0.80 * Math.exp(-low * 8) + 0.14 * Math.exp(-low * 2), 0); if (low < 0.09) put(q.a[0], q.a[2], q.b[0], q.b[2], q.r + 0.022 + low * 0.5, 0.45, 0.85 * Math.exp(-low * 26), 0); /* the dark line where a sole meets the cloth */
       if (this.lamps && mid < 2) for (const [u, v] of LAMPS) put(q.a[0] + q.a[1] * u, q.a[2] + q.a[1] * v, q.b[0] + q.b[1] * u, q.b[2] + q.b[1] * v, q.r * 1.1 + 0.03 + mid * 0.16, 0.25, 0, 0.17 * (1 - mid * 0.25));
     }
     for (const a of ['seg', 'dim']) (this.geo.attributes[a] as THREE.BufferAttribute).needsUpdate = true; this.geo.instanceCount = n;
