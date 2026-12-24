@@ -22,17 +22,18 @@ interface Part { v: Uint16Array; h: Float32Array; n: Float32Array }
 
 export class Swell {
   readonly attr: THREE.BufferAttribute; private readonly d: Int16Array; private readonly parts: Part[] = []; private readonly now = new Float32Array(Spot.COUNT); private readonly hF: Float32Array; private readonly nF: Float32Array;
-  constructor(geo: THREE.BufferGeometry, rig: Rig) {
+  /** `lids`: where each corner is with the eyes shut, which is how a swollen eye is, and how much of the lump is left there: the edge of a lid stays thin */
+  constructor(geo: THREE.BufferGeometry, rig: Rig, lids?: { shut: Float32Array; edge: Float32Array }) {
     const P = geo.attributes.position.array, N = geo.attributes.normal.array, V = geo.attributes.position.count; this.d = new Int16Array(V * 4); this.hF = new Float32Array(V); this.nF = new Float32Array(V * 3); this.attr = new THREE.BufferAttribute(this.d, 4, true); this.attr.setUsage(THREE.DynamicDrawUsage);
     for (let s = 0; s < Spot.COUNT; s++) {
-      const c = rig.body.spots[s].p, sg = Math.sign(c[0]) || 1, v: number[] = [], h: number[] = [], n: number[] = [];
+      const c = rig.body.spots[s].p, sg = Math.sign(c[0]) || 1, eye = lids && (s === Spot.LeftEye || s === Spot.RightEye) ? lids : null, A = eye?.shut ?? P, v: number[] = [], h: number[] = [], n: number[] = [];
       for (let i = 0; i < V; i++) {
         let H = 0, a = 0, b = 0, g = 0; const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
         for (const [ox, oy, oz, r, top, w] of LUMPS[s]) {
-          const x = (P[i * 3] - c[0] - sg * ox) / w, y = P[i * 3 + 1] - c[1] - oy, z = P[i * 3 + 2] - c[2] - oz, q = (x * x + y * y + z * z) / (r * r); if (q > 5) continue;
+          const x = (A[i * 3] - c[0] - sg * ox) / w, y = A[i * 3 + 1] - c[1] - oy, z = A[i * 3 + 2] - c[2] - oz, q = (x * x + y * y + z * z) / (r * r); if (q > 5) continue;
           // the skin wraps round the skull: only what faces the same way as the spot belongs to the lump
-          const k = nx * rig.body.spots[s].n[0] + ny * rig.body.spots[s].n[1] + nz * rig.body.spots[s].n[2], face = Math.min(1, Math.max(0, (k + 0.1) / 0.5)), e = top * Math.exp(-q) * face, d = (x / w) * nx + y * ny + z * nz, m = (2 * e) / (r * r); H += e; a += m * (x / w - nx * d); b += m * (y - ny * d); g += m * (z - nz * d);
-        } if (H > 2e-5) { v.push(i); h.push(H); n.push(a, b, g); }
+          const k = nx * rig.body.spots[s].n[0] + ny * rig.body.spots[s].n[1] + nz * rig.body.spots[s].n[2], face = eye ? 1 : Math.min(1, Math.max(0, (k + 0.1) / 0.5)), e = top * Math.exp(-q) * face, d = (x / w) * nx + y * ny + z * nz, m = (2 * e) / (r * r); H += e; a += m * (x / w - nx * d); b += m * (y - ny * d); g += m * (z - nz * d);
+        } if (eye) { const e = eye.edge[i]; H *= e; a *= e; b *= e; g *= e; } if (H > 2e-5) { v.push(i); h.push(H); n.push(a, b, g); }
       } this.parts.push({ v: Uint16Array.from(v), h: Float32Array.from(h), n: Float32Array.from(n) });
     }
   }

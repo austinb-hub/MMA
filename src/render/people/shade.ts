@@ -29,8 +29,8 @@ export function vertexOf(src: string, kind: Kind): string {
   let s = src; const strands = kind === 'strands', skin = kind === 'skin', head = src.includes('scalp_d');
   s = must(s, '#include <common>', `#include <common>
 #include <shadowmap_pars_vertex>
-varying vec3 vViewPosition; uniform float uGrow; uniform vec2 uLids; uniform int uBlink;
-${strands ? 'uniform mat4 uHang;' : `${DQ_PARS} ${BODY_PARS}${skin || head ? SWELL_PARS : ''} varying vec3 vBind; ${skin ? 'varying float vTense; uniform vec4 uTense, uCore;' : ''}`}
+varying vec3 vViewPosition; uniform float uGrow; uniform vec2 uLids; uniform vec3 uSkull; uniform int uBlink;
+${strands ? 'uniform mat4 uHang;' : `${DQ_PARS} ${BODY_PARS}${skin || head || kind === 'lashes' ? SWELL_PARS : ''} varying vec3 vBind; ${skin ? 'varying float vTense; uniform vec4 uTense, uCore;' : ''}`}
 #ifdef USE_MORPHTARGETS
 float shapeOf(int i);
 #endif`, 'common');
@@ -45,7 +45,7 @@ float shapeOf(int i){ float w = morphTargetInfluences[i]; return i == uBlink ? m
 #endif
 void main() {`, 'main of the vertex shader');
   s = must(s, 'VERTEX = transformed; NORMAL = normalize(objectNormal); TANGENT = normalize(objectTangent);', `vBind = position; ${skin ? '{ float l = step(0., position.x), arm = smoothstep(uCore.y - .02, uCore.y + .06, abs(position.x)), leg = smoothstep(uCore.z + .02, uCore.z - .10, position.y) * (1. - arm); vTense = mix(mix(uCore.x * (1. - smoothstep(uCore.w, uCore.w + .05, position.y)), mix(uTense.y, uTense.x, l), arm), mix(uTense.w, uTense.z, l), leg); }' : ''} objectNormal = normalize(objectNormal);
-	${skin || head ? 'transformed += objectNormal * aSwell.x * SWELL_MAX; objectNormal = normalize(objectNormal + aSwell.yzw * 2.);' : ''}
+	${skin || head ? `transformed += ${head ? 'normalize(transformed - uSkull)' : 'objectNormal'} * aSwell.x * SWELL_MAX; objectNormal = normalize(objectNormal + aSwell.yzw * 2.);` : kind === 'lashes' ? 'transformed += aSwell.xyz * SWELL_MAX;' : ''}
 	objectNormal = hitNormal(transformed, objectNormal); transformed = bodyShape(transformed, objectNormal);
 	mat2x4 dqM = dqBlend(); transformed = lbPt(transformed) + dent(); objectNormal = dqRot(dqM[0], objectNormal); objectTangent = dqRot(dqM[0], objectTangent);
 	VERTEX = transformed; NORMAL = normalize(objectNormal); TANGENT = normalize(objectTangent);`, 'where bones move a corner');

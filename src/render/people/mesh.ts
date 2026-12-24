@@ -22,6 +22,7 @@ import { foldTexture } from '../gfx/folds';
 import { isLite } from '../gfx/lite';
 import { SkinPaint } from '../gfx/skinPaint';
 import { Swell } from '../gfx/swell';
+import { Lashes, rootsOf } from './lids';
 import { BLOOD_ON, KIT_DEPTH, kitMaterial } from './cloth';
 import { BONE, four, ourWeights, type Fitted, type Layer } from './fit';
 import { BODY_PARS } from './flesh';
@@ -69,7 +70,7 @@ export class FighterMesh {
       dqT: { value: this.bones.tex }, dentT: { value: this.dents.tex }, uDent: this.dents.on, uDetail: { value: detail }, uTone: { value: toneOf(lum) }, uSweat: { value: 0 }, uFlush: { value: 0 }, uInkC: { value: new THREE.Vector3(...INK[a.spec?.inkc ?? 0]) }, uTime: { value: 0 }, uScatter: { value: new THREE.Vector3(0.150, 0.088, 0.070).multiplyScalar(0.55 + 0.75 * lum) },
       uFlexAt: { value: this.muscles(P) }, uFlex: { value: still() }, uFlexLeg: { value: new THREE.Vector2() }, uHit: { value: still() }, uWave: { value: still() }, uPress: { value: Array.from({ length: 10 }, still) }, uPressN: { value: Array.from({ length: 10 }, still) }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
       uKitBlood: { value: still() }, uKitWet: { value: new THREE.Vector4(1, 1, 1, 1) }, uGuard: { value: 0 }, uWaist: { value: a.shorts[0] || 9 }, uSway: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uCorner: { value: new THREE.Color(0.1, 0.1, 0.1) }, uFade: { value: 1 }, uFolds: { value: foldTexture() },
-      uLids: { value: new THREE.Vector2() }, uTense: { value: new THREE.Vector4(0.2, 0.2, 0.2, 0.2) }, uCore: { value: new THREE.Vector4(0.2, P('uarmL')[0], P('hips')[1], P('neck')[1]) }, uGrow: { value: p.scene.scale.x }, uHang: { value: new THREE.Matrix4() },
+      uLids: { value: new THREE.Vector2() }, uSkull: { value: new THREE.Vector3(0, P('eyeL')[1], P('head')[2]) }, uTense: { value: new THREE.Vector4(0.2, 0.2, 0.2, 0.2) }, uCore: { value: new THREE.Vector4(0.2, P('uarmL')[0], P('hips')[1], P('neck')[1]) }, uGrow: { value: p.scene.scale.x }, uHang: { value: new THREE.Matrix4() },
     };
     // leather in his colour, the tape round the wrist in that of his corner
     if (def && a.spec) p.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined; if (m?.name !== 'gloves') return; m.uniforms.color.value = new THREE.Color(hex(a.spec!.gloves)); m.uniforms.trim.value = corner === 0 ? lin(0.09, 0.24, 0.62) : corner === 1 ? lin(0.66, 0.07, 0.08) : lin(0.1, 0.1, 0.1); });
@@ -84,8 +85,9 @@ export class FighterMesh {
     const [sx, sy, sz] = P('uarmL'), [ex, ey, ez] = P('farmL'), [hx, hy, hz] = P('thighL'), [kx, ky, kz] = P('shinL'), at = (k: number, x: number, y: number, z: number, w: number): THREE.Vector4 => new THREE.Vector4(sx + (ex - sx) * k + x, sy + (ey - sy) * k + y, sz + (ez - sz) * k + z, w);
     return [at(0.6, 0, 0, 0.05, 330), at(0.5, 0, 0.01, -0.05, 260), new THREE.Vector4(hx + (kx - hx) * 0.5, hy + (ky - hy) * 0.5, hz + (kz - hz) * 0.5 + 0.08, 60)];
   }
+  private lashes: Lashes | null = null; private lidSwell: Swell | null = null;
   private build(corner: number, layers: number): void {
-    const { person: p, fit, rig } = this.a, [waist, hem] = this.a.shorts, arm = rig.rest[rig.id.uarmL * 3], geos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>(), heads: THREE.BufferGeometry[] = [], rest: THREE.BufferGeometry[] = []; let faceGeo: THREE.BufferGeometry | null = null; const skins: { u: THREE.IUniform; face: boolean }[] = [], marks = this.a.marks;
+    const { person: p, fit, rig } = this.a, [waist, hem] = this.a.shorts, arm = rig.rest[rig.id.uarmL * 3], geos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>(), heads: THREE.BufferGeometry[] = [], rest: THREE.BufferGeometry[] = []; let faceGeo: THREE.BufferGeometry | null = null; const swollen: { g: THREE.BufferGeometry; name: string; head: boolean }[] = [], skins: { u: THREE.IUniform; face: boolean }[] = [], marks = this.a.marks;
     // what our shorts cover: hips and thighs between hem and waist, not the hands that hang beside them
     const wide = arm * 1.45, sleeve = this.a.under, by = (l: Layer, i: number): number => { if (!sleeve) return 0; let v = 0; for (let q = 0; q < 3; q++) v += sleeve[l.at[i * 3 + q]] * l.part[i * 3 + q]; return v; };
     const covered = (l: Layer) => (y: number, i: number): number => Math.max(by(l, i), waist && y < waist && y > hem && Math.abs(l.pos[i * 3]) < wide ? ease(hem - 0.004, hem + 0.03, y) * ease(waist + 0.005, waist - 0.02, y) : 0);
@@ -97,11 +99,13 @@ export class FighterMesh {
       if (!g) {
         g = new THREE.BufferGeometry(); const n = l.pos.length / 3; for (const k in old.attributes) if (k !== 'skinIndex' && k !== 'skinWeight' && k !== 'position') g.setAttribute(k, old.attributes[k]); g.setAttribute('position', attr(skin && his !== p.head && waist ? tucked(l) : l.pos, 3)); g.setIndex(old.index); g.morphAttributes = old.morphAttributes; g.morphTargetsRelative = old.morphTargetsRelative;
         const s = [...weights(l, this.a, covered(l), this.a.ours), packed(l.at, l.part, n)] as const; g.setAttribute('skI', attr(s[0], 4)); g.setAttribute('skW', attr(s[1], 4, true)); g.setAttribute('aPt', attr(s[2], 4));
-        if (skin || face) { const w = new Swell(g, rig); this.swells.push(w); g.setAttribute('aSwell', w.attr); } geos.set(old, g); this.owned.push(g); if (skin) (his === p.head ? heads : rest).push(g); if (his === p.head) faceGeo = g;
+        if (skin || face || name === 'lashes') swollen.push({ g, name, head: his === p.head }); geos.set(old, g); this.owned.push(g); if (skin) (his === p.head ? heads : rest).push(g); if (his === p.head) faceGeo = g;
       }
       const dmg = { value: null as THREE.Texture | null }, blink = (his.morphTargetDictionary ? old.morphAttributes.position?.findIndex((x) => x.name === 'blink') : -1) ?? -1, x: Extra = skin && this.def ? SKIN_MARKS : name === 'gloves' ? GLOVE_BLOOD : name === 'teeth' ? GUARD_BLOOD : {}; if (skin) skins.push({ u: dmg, face });
       const m = adopt(hm, { ...this.u, uBlink: { value: blink }, uDmg: dmg, ...(skin && { uInk: { value: (face ? marks?.head : marks?.body) ?? NOTHING }, uRelief: { value: (face ? null : marks?.relief) ?? LEVEL }, uCut: { value: this.cutOf() } }) }, x), o = this.add(g, m, his.castShadow, his.castShadow ? this.depth(false) : undefined); o.name = name; if (his.morphTargetInfluences) o.morphTargetInfluences = his.morphTargetInfluences; if (skin || name === 'cloth') this.bodies.push(o); if (name === 'lashes') o.renderOrder = 2;
     });
+    { const lash = swollen.find((x) => x.name === 'lashes'), face = swollen.find((x) => x.head), lid = lash && face ? rootsOf(face.g, lash.g, p.scene.scale.x) : null;
+      for (const x of swollen) if (x !== lash) { const w = new Swell(x.g, rig, x === face && lid ? lid : undefined); this.swells.push(w); x.g.setAttribute('aSwell', w.attr); if (x === face && lid) { this.lashes = new Lashes(lid.shut, lid.root, this.u.uSkull.value as THREE.Vector3); this.lidSwell = w; lash!.g.setAttribute('aSwell', this.lashes.attr); } } }
     // hair: ribbons that hang on his head
     p.group.traverse((o) => { const h = o as THREE.Mesh, g = h.geometry as THREE.InstancedBufferGeometry; if (!h.isMesh || (h as THREE.SkinnedMesh).isSkinnedMesh || !g.isInstancedBufferGeometry) return; const hm = h.material as THREE.ShaderMaterial, m = this.add(g, adopt(hm, this.u), false); m.name = 'strands'; m.renderOrder = 1; this.hairs.push({ geo: g, rows: g.instanceCount, wide: hm.uniforms.fuller, full: hm.uniforms.fuller.value as number }); m.onBeforeRender = (_r, _s, cam): void => { const q = this.pose?.P[rig.id.head]; if (q && cam instanceof THREE.PerspectiveCamera) this.lens(Math.hypot(cam.position.x - q[0], cam.position.y - q[1], cam.position.z - q[2]), cam.fov); }; });
     if (this.a.kit && this.a.kitMap) this.add(this.a.kit, kitMaterial(this.a.kitMap, this.u), true, this.depth(true)).name = 'kit';
@@ -133,7 +137,7 @@ export class FighterMesh {
   update(p: Pose, dt: number, f: FighterState | null, look: Look, face: Face): void {
     this.bones.update(p); this.clock += dt; this.pose = p; const u = this.u, me = this.a.person; u.uTime.value = this.clock; const sweat = Math.pow(Math.min(1, Math.max(0, (look.sweat - 0.14) / 0.8)), 1.25); /* he walks in dry */ u.uSweat.value = sweat; for (const m of me.skins) m.uniforms.sweat.value = sweat; u.uFlush.value = look.flush;
     let sl = 0, sr = 0; const br = Math.sin(((f?.breath ?? this.clock * 0.25) % 1) * 6.283), hard = f ? Math.min(1, 0.25 + f.body.wind + (1 - f.stamina) * 0.8) : 0.25, B = u.uBreath.value as THREE.Vector4[]; B[0].w = 0.0045 * hard * br + 0.002; B[1].w = 0.007 * hard * -br;
-    if (f) { for (const s of this.swells) s.update(f); sl = shut(f.swelling[Spot.LeftEye]); sr = shut(f.swelling[Spot.RightEye]); this.flex(p); this.strain(f, dt); this.shake(f, look.since ?? f.react.t); this.swing(p, dt); }
+    if (f) { for (const s of this.swells) if (s.update(f) && s === this.lidSwell) this.lashes!.follow(s); sl = shut(f.swelling[Spot.LeftEye]); sr = shut(f.swelling[Spot.RightEye]); this.flex(p); this.strain(f, dt); this.shake(f, look.since ?? f.react.t); this.swing(p, dt); }
     me.update(Math.max(dt, 1e-4)); const l = Math.max(face.lidL - 0.16, 0, sl * 0.95), r = Math.max(face.lidR - 0.16, 0, sr * 0.95), open = Math.min(1, face.gape * 1.1 + face.blow * 0.25), grit = Math.min(1, face.lips * 1.1 + face.pain * 0.45), angry = Math.min(1, face.brow * 0.9 + face.pain * 0.5);
     (u.uLids.value as THREE.Vector2).set(l, r); for (const [k, v] of [['blink', 1], ['open', open], ['grit', grit * (1 - open * 0.6)], ['angry', angry * (1 - face.raise)], ['swell', 0]] as const) { me.shape(k, v); const i = me.kit.data.grown.indexOf(k); if (i >= 0) for (const m of me.strands) m.uniforms.face.value[i] = k === 'blink' ? 0 : v; }
     for (const m of me.teeth) m.uniforms.apart.value = Math.min(1, Math.max(0, (open + grit - 0.08) / 0.27)); me.face.uniforms.pull.value.set(Math.max(0, (angry - 0.3) / 0.7), Math.max(0, (grit - 0.3) / 0.7));
