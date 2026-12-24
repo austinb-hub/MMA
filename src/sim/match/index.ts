@@ -102,6 +102,8 @@ export const STORM = { half: 6, most: 9, beating: 2.2, hurt: 1.6, /** A beaten m
 /** 0 an even fight .. 1 nobody should have to take more of this. */
 export const beating = (f: FighterState): number => clamp01((f.beaten - STORM.from) / (STORM.full - STORM.from) + 0.25 * Math.max(0, f.body.trauma - 0.5));
 const stormLimit = (f: FighterState, badly: boolean, down: boolean): number => Math.max(STORM.least, STORM.most - STORM.beating * beating(f) - (badly ? STORM.hurt + STORM.moment * beating(f) : 0) - (down ? STORM.down : 0));
+/** `worry` of the man the referee is on his way to. Far above anything blows add, so that nothing on the way changes his mind. */
+const SAVED = 20;
 /** How close it is to being stopped, for the warning. */
 const stormShare = (f: FighterState): number => f.storm / stormLimit(f, f.body.stun > 0.5, f.mode === Mode.KnockedDown);
 const unanswered = (s: MatchState, i: number): number => { const f = s.fighters[i], g = s.grapple; return (f.taken / ANSWER.most) * (isGround(g.pos) && g.top !== i ? Math.min(1, f.storm / ANSWER.rush) : 1); };
@@ -159,10 +161,12 @@ function stepFighting(s: MatchState, emit: Emit): void {
   s.intelligentDefense = clamp01(Math.max(r.worry[0], r.worry[1], unanswered(s, 0), unanswered(s, 1), stormShare(a), stormShare(b)));
   if (r.stopIn > 0) {
     r.stopIn--;
-    const loser = r.worry[0] >= r.worry[1] ? 0 : 1, v = s.fighters[loser];
+    const loser = r.worry[1] >= SAVED / 2 ? 1 : 0, v = s.fighters[loser];
     const dx = s.ref.x - v.x, dz = s.ref.z - v.z;
     if (r.stopIn === 0 || dx * dx + dz * dz < 0.85 * 0.85) return finish(s, Finish.TKO, 1 - loser, emit);
   } else if (stop0 || stop1) {
+    // He goes in for one man, and it stays that man whatever the last blows on the way do. Both at once: the one in deeper trouble, never simply the blue corner.
+    const who = stop0 && stop1 ? (stormShare(a) + unanswered(s, 0) >= stormShare(b) + unanswered(s, 1) ? 0 : 1) : stop0 ? 0 : 1; r.worry[who] = SAVED; r.worry[1 - who] = Math.min(1, r.worry[1 - who]);
     r.stopIn = secs(0.6);
     signal(s, RefSignal.Stop);
     emit({ type: 'ref', tick: s.tick, signal: RefSignal.Stop });
@@ -195,6 +199,7 @@ function stepFighting(s: MatchState, emit: Emit): void {
   if (s.clock === secs(10) && r.roundTicks > secs(20)) emit({ type: 'bell', tick: s.tick, kind: 'tenSeconds' });
   if (s.clock > 0) return;
   s.clock = 0;
+  if (r.stopIn > 0) return finish(s, Finish.TKO, r.worry[1] >= SAVED / 2 ? 0 : 1, emit); // he was already stepping in: the bell does not undo it
   emit({ type: 'bell', tick: s.tick, kind: 'end' });
   judgeRound(s);
   for (const f of s.fighters) settle(f, Mode.Walkout);

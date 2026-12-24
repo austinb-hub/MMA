@@ -30,6 +30,8 @@ export function stepTruth(s: MatchState, night: Night, inputs: readonly [InputFr
 }
 
 const HOLDABLE = Btn.Body | Btn.Mod | Btn.Power | Btn.Guard;
+/** Held for a glove touch before the fight; a held punch does nothing in one. */
+const GLOVE = Btn.LeadPunch | Btn.RearPunch;
 const TAP_TICKS = 6;
 const MOVE_TICKS = 24;
 const HOLD_TICKS = 60;
@@ -40,8 +42,8 @@ const HOLD_TICKS = 60;
  */
 export function guessInput(last: InputFrame, age: number): InputFrame {
   let { b, mx, mz } = last;
-  if (age > TAP_TICKS) b &= HOLDABLE;
-  if (age > MOVE_TICKS) { mx = 0; mz = 0; }
+  if (age > TAP_TICKS) b &= HOLDABLE | GLOVE;
+  if (age > MOVE_TICKS) { mx = 0; mz = 0; b &= HOLDABLE; }
   if (age > HOLD_TICKS) b = 0;
   return { b, mx, mz };
 }
