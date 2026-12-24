@@ -15,9 +15,9 @@ import type { Part as SkinPart } from './solid';
 import type { BodySolver, WorldCapsule } from './solver';
 
 /** Skin and muscle give this much before one body is visibly inside the other, metres. */ const GIVE = 0.012, LANDS = 0.03;
-/** Most a limb is turned out of the way, and most of that in one tick, radians. */ const MOST = 1.1, RATE = 0.2, FADE = 0.86, ROUNDS = 6;
+/** Most a limb is turned out of the way, and most of that in one tick, radians. */ const MOST = 1.1, RATE = 0.14, FADE = 0.86, ROUNDS = 6;
 const PATIENCE = 8; const NEAR = 0.3; const REACH = 0.1; const HIT = closest(), A = v3(), B = v3(), C = v3(), W3 = v3(), X = v3(), Q = q4(), QA = q4(), QB = q4(), D = v3(), F = v3(), J = v3();
-/** Bodies have weight: they start to give way, they do not switch. */ const SOFT = 0.7;
+/** Bodies have weight: they start to give way, they do not switch. */ const SOFT = 0.5;
 function ease(o: Vec, was: Vec, v: Vec, most: number): void { vsub(X, o, was); const m = len(X), k = m > most ? most / m : 1; for (let i = 0; i < 3; i++) { v[i] += (X[i] * k - v[i]) * SOFT; o[i] = was[i] + v[i]; } }
 class Part { readonly a = v3(); readonly b = v3(); readonly a0 = v3(); readonly b0 = v3(); constructor(readonly cap: WorldCapsule, /** 0 upper bone, 1 beyond the hinge */ readonly low: number, readonly r = cap.r) {} }
 class Limb {
@@ -105,7 +105,7 @@ const joined = (limb: number, part: number, c: string): boolean => (limb < 2 ? p
 const apart = (a: Vec, b: Vec, c: Vec, d: Vec, r: number): boolean => { const x = a[0] + b[0] - c[0] - d[0], y = a[1] + b[1] - c[1] - d[1], z = a[2] + b[2] - c[2] - d[2], u = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) + Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) + Math.abs(c[2] - d[2]) + 2 * r; return x * x + y * y + z * z > u * u; };
 interface Side { n: Vec; at: number; /** ticks he has been on the wrong side of it without a way back */ stuck: number }
 interface Touch { a: Limb | null; p: Part | null; b: Limb | null; q: Part | null; c: WorldCapsule | null; e: WorldCapsule | null; /** trunks concerned: 0, 1 or -1 */ ta: number; tb: number; m: number; wa: number; wb: number; /** on which side of the other he was */ side: Vec }
-/** Skin on skin: how far it gives before a body has to, metres. */ const SOFT_SKIN = 0.004;
+/** Skin on skin: how far it gives before a body has to, metres. */ const SOFT_SKIN = 0.006;
 export class Flesh {
   /** The two of them by their real skins, when they have been measured (`rig.solid`). Else the capsules do. */ private readonly skins: Skins | null;
   /** What was left between them after the last tick because no limb could get out of the way: then the man himself has to. */ private readonly still = [v3(), v3()];
@@ -137,7 +137,7 @@ export class Flesh {
     if (N.length || low.length || K) for (let it = 0; it < ROUNDS; it++) { let any = K && meet ? this.limbs(K, lands, stands, corner) : false; for (const a of low) any = a.rise() || any; for (const n of N) { const d = this.depth(n); if (d <= 0) continue; any = true; if (n.wa > 0) { n.a!.push(n.p!, AT, NN, d * n.wa); n.a!.lay(); } if (n.b && n.wb > 0) { for (let k = 0; k < 3; k++) NN[k] *= -1; n.b.push(n.q!, BT, NN, d * n.wb); n.b.lay(); } } if (!any) break; }
     for (const a of low) { for (let it = 0; it < 4 && a.rise(); it++); if (a.dry()) for (const p of a.parts) { this.sides.delete(p.cap); for (const t of this.sides.values()) t.delete(p.cap); } } // held between the other man and the canvas a limb is squeezed against him: flesh gives, the canvas does not
     for (const m of L) for (const x of m) x.settle();
-    if (K && meet) { for (let m = 0; m < 2; m++) for (const a of L[m]) a.carry(K.men[m]); for (let it = 0; it < 4; it++) { let any = this.limbs(K, lands, stands, corner); for (const a of low) any = a.rise() || any; if (!any) break; } for (const m of L) for (const x of m) x.hold(0.16); }
+    if (K && meet) { for (let m = 0; m < 2; m++) for (const a of L[m]) a.carry(K.men[m]); for (let it = 0; it < 4; it++) { let any = this.limbs(K, lands, stands, corner); for (const a of low) any = a.rise() || any; if (!any) break; } for (const m of L) for (const x of m) x.hold(0.03); }
     for (const m of L) for (const x of m) x.finish(); for (const s of this.S) s.caps.update(); if (K && meet) { for (let m = 0; m < 2; m++) K.men[m].begin(); this.left(K, lands, corner); this.grasp(K); } else for (const s of this.still) s.fill(0);
     // two men who stand on each other's feet shuffle off them
     for (const m of this.shove) for (const v of m) v.fill(0); if (meet) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (stands[0][i] || stands[1][j]) for (const [p, q] of [['foot', 'foot'], ['shin', 'foot'], ['foot', 'shin'], ['shin', 'shin']]) {
