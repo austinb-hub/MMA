@@ -5,7 +5,8 @@ import { GUARDS, INKS, MOTIFS, PATTERNS, PRINTS, SCARS, SITES } from '../../shar
 import type { StudioFocus, StudioMove } from '../../shared/renderer';
 import { button, h } from '../dom';
 import { choice, colour, group, select, slider, ticks, type Bench, type Control, type SliderOptions } from './controls';
-import { settle, type Page } from './random';
+import { PAGES, settle, type Page } from './random';
+import { HEADS } from '../../data/faces';
 
 export interface Section { id: string; name: string; focus: StudioFocus; relax: boolean; /** What "Shuffle" deals again here. */ page?: Page; build(b: Bench, look: (f: StudioFocus) => void, play: (m: StudioMove) => void): { el: HTMLElement[]; controls: Control[] } }
 type Row = readonly [field: Field, name: string, ends?: readonly [string, string]];
@@ -48,7 +49,9 @@ export const SECTIONS: readonly Section[] = [
     const seen: readonly StudioFocus[] = ['torso', 'torso', 'arms', 'legs']; show(look, g.flatMap((x, i) => x.controls.map((c, k) => [c, i === 0 && k === 4 ? 'body' : seen[i]] as const))); return { el: g.map((x) => x.el), controls: g.flatMap((x) => x.controls) };
   } },
   { id: 'face', name: 'Face', focus: 'face', relax: true, page: 'face', build(b, look) {
-    const g = [group('Origin and age', [...rows(b, [['euro', 'European'], ['afro', 'African'], ['asia', 'Asian']]), slider(b, 'age', 'Age', { text: (v) => `${v}` })]),
+    /** The heads of MMAnager, each a place to start from: everything on this page but origin and age is set to it. */
+    const heads: Control = { el: h('div', { class: 'choice', role: 'group', 'aria-label': 'Ready heads' }, h('span', { class: 'n' }, 'Start from'), h('div', {}, [['Even', {}] as const, ...HEADS].map(([name, set]) => h('button', { type: 'button', class: 'btn', on: { click: () => { const zero = Object.fromEntries(PAGES.face.filter((k) => !['euro', 'afro', 'asia', 'age', 'lop', 'uneven'].includes(k)).map((k) => [k, RANGE[k][2]])); b.set({ ...zero, ...set }, `head-${name}`); look('face'); } } }, name)))), sync: () => {} };
+    const g = [group('Ready heads', [heads]), group('Origin and age', [...rows(b, [['euro', 'European'], ['afro', 'African'], ['asia', 'Asian']]), slider(b, 'age', 'Age', { text: (v) => `${v}` })]),
       group('Head', [choice(b, 'form', 'Shape', ['Oval', 'Round', 'Square', 'Long', 'Wide below', 'Wide above', 'Diamond']), ...rows(b, [['formk', 'How strongly'], ['headw', 'Width', ['narrow', 'wide']], ['headh', 'Height', ['low', 'high']], ['headd', 'Depth', ['shallow', 'deep']], ['facefat', 'Fullness', ['drawn', 'full']], ['foreh', 'Forehead', ['low', 'high']], ['foreslope', 'Forehead curve', ['flat', 'round']], ['temples', 'Temples', ['hollow', 'full']]])], false),
       group('Brow and eyes', rows(b, [['browridge', 'Brow ridge', ['flat', 'heavy']], ['browh', 'Brow height', ['low', 'high']], ['browtilt', 'Brow angle', ['falling', 'rising']], ['eyesize', 'Eye size', ['small', 'big']], ['eyeopen', 'Lids', ['narrow', 'open']], ['eyegap', 'Distance', ['close', 'apart']], ['eyeslant', 'Outer corners', ['down', 'up']], ['eyedeep', 'Depth', ['forward', 'deep-set']], ['eyefold', 'Inner fold', ['open', 'folded']], ['eyebags', 'Bags', ['none', 'heavy']]]), false),
       group('Nose', rows(b, [['nosel', 'Length', ['short', 'long']], ['nosesize', 'Overall width', ['narrow', 'wide']], ['nosetop', 'Between the eyes', ['narrow', 'wide']], ['nosemid', 'Bridge', ['narrow', 'wide']], ['nosew', 'Base', ['narrow', 'wide']], ['nosehump', 'Hump', ['hollow', 'high']], ['nosecurve', 'Profile', ['dished', 'arched']], ['nosetip', 'Tip', ['down', 'up']], ['tipw', 'Tip width', ['fine', 'broad']], ['flare', 'Nostrils', ['tight', 'flared']], ['noseout', 'Stands out', ['little', 'far']], ['broken', 'Broken to', ['his left', 'his right']]]), false),

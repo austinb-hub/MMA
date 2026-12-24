@@ -69,7 +69,7 @@ export function sew(name: string, part: Part, b: ArrayBuffer, shape: ShapeKit, b
 function unwrap(g: Garment): Garment {
   const ONCE = 640 / 1024, low = (p: number): boolean => g.uv[p * 2] > 1.5, tri = g.tri.slice(), from: number[] = [], to = new Map<number, number>(), n = g.v.length / 3;
   for (let t = 0; t < tri.length; t += 3) if (low(tri[t]) || low(tri[t + 1]) || low(tri[t + 2])) for (let c = 0; c < 3; c++) { const p = g.tri[t + c]; let q = to.get(p); if (q === undefined) { q = n + from.length; to.set(p, q); from.push(p); } tri[t + c] = q; }
-  insideLegs(g.v, g.uv, g.tri);
+  if (g.part.hem !== undefined) insideLegs(g.v, g.uv, g.tri);
   if (!from.length) return g; const more = <T extends Float32Array | Uint8Array | Uint16Array>(a: T, k: number): T => { const o = new (a.constructor as new (n: number) => T)(a.length + from.length * k); o.set(a); from.forEach((p, i) => { for (let c = 0; c < k; c++) o[a.length + i * k + c] = a[p * k + c]; }); return o; };
   const uv = more(g.uv, 2); for (let i = 0; i < from.length; i++) uv[(n + i) * 2] += low(from[i]) ? ONCE - 2 : ONCE;
   return { ...g, tri, uv, v: more(g.v, 3), bi: more(g.bi, 4), bw: more(g.bw, 4), mat: more(g.mat, 4), near: more(g.near, g.k), share: more(g.share, g.k), off: more(g.off, 1) };
@@ -134,7 +134,7 @@ export function buildOwn(b: Kitbag, s: CustomSpec, grown: Grown, id: string, who
     // waist, hem and fork have moved with the cloth
     if (g.part.span) g.part.span.forEach((y0, q) => { let a = 0, c = 0; for (let i = 0; i < n; i++) if (Math.abs(g.v[i * 3 + 1] - y0) < 0.004) { a += v[i * 3 + 1]; c++; } span[q] = c ? a / c : y0 * k; }); o += n; t += g.tri.length;
   }
-  if (who) fitShirt(kit, m.pos, b.S, new Rig(b.S.raw, m.body));
+  if (who) fitShirt(kit, m.pos.slice(), b.S, new Rig(b.S.raw, m.body));
   const quads = raw(b.S), drop = new Uint8Array(Math.ceil(quads / 8)); for (let q = 0; q < quads; q++) { let all = 1; for (const c of [0, 1, 2, 5]) all &= hidden[b.S.of[b.S.index[q * 6 + c]]]; if (all) drop[q >> 3] |= 128 >> (q & 7); }
   const a = assemble(b.S, id, { rb: m.body, pos: m.pos, face: m.face, lift: m.lift, liftN: m.liftN, kit, eyes: eyeballs(m), hair: coat(s, b, grown), drop, strands: threads(s, b, grown), shorts: span }, { albedo: blank, masks: blank, relief: blank, kitMap: blank }, true), [, r, g, bl] = EYES[s.eyes];
   return { ...a, spec: s, who, iris: [r, g, bl], lids: 0.12 + 0.05 * Math.max(0, -s.eyeopen / 100) };

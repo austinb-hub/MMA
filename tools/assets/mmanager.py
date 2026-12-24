@@ -95,8 +95,8 @@ def clothes(v, WR, names):
             T.append(tri)
         V = np.array(V); p = p[V]; at = at[V]; T = np.array(T); d, i = tree.query(p, k=10); w = 1 / (d + .008) ** 2; w[np.sign(b[i][:, :, 0]) * np.sign(p[:, None, 0]) * (np.abs(p[:, None, 0]) > .012) < 0] *= .01; w /= w.sum(1, keepdims=True); W = np.einsum('nk,nkj->nj', w, WR[i])
         out[name] = dict(v=p, uv=np.array(U), t=T, w=W, at=at, cover=cover, slack=slack, lo=lo, hi=hi); print(name, len(p), 'points', len(T), 'triangles')
-    T_ = arm(b); aw = sum(WR[:, names.index(x + s)] for s in 'LR' for x in ('uarm', 'uarmT', 'farm', 'farmT', 'hand')); ny = sh.R[P.BI['neck'], 1, 3]
-    pos, F, W, rp = P.shirt(sh, sleeve=.62, hem=.95, loose=True); piece('shirt', pos, F, rp, 7600, (0, 0, .5, .62), lambda a: np.abs(a[:, 0]) > .205, np.where(aw > .5, T_ < .46, (b[:, 1] < ny - .075) & (b[:, 1] > .97 * H)), .55)
+    T_ = arm(b); aw = sum(WR[:, i] for i, x in enumerate(names) if x[:-1] in ('uarm', 'uarmT', 'farm', 'farmT', 'hand') or x[0] == 'f' and x[1].isdigit()); ny = sh.R[P.BI['neck'], 1, 3]
+    pos, F, W, rp = P.shirt(sh, sleeve=.62, hem=.95, loose=True); piece('shirt', pos, F, rp, 7600, (0, 0, .5, .62), lambda a: np.abs(a[:, 0]) > .205, np.where(aw > .5, T_ < .53, (b[:, 1] < ny - .075) & (b[:, 1] > .97 * H)), .55)
     pos, F, W, rp = P.pants(sh); piece('trousers', pos, F, rp, 5400, (.5, 0, 1, .62), None, (b[:, 1] < 1.02 * H) & (b[:, 1] > .10) & (aw < .3), .45)
     s = P.shoes(sh); piece('shoes', s.pos, s.f, s.rp, 2600, (0, .66, .5, 1), None, b[:, 1] < .115, 0.)
     return out
