@@ -62,7 +62,7 @@ def scalp(P, J, hi, style):
     c = np.array([0, hi[1] - .098, J['head'][2] + .012]); d = P - c; az = np.abs(np.arctan2(d[:, 0], d[:, 2])); el = np.arctan2(d[:, 1], np.hypot(d[:, 0], d[:, 2]))
     recess = RECESS.get(style, 0)
     # forehead, receding corner, temple point, sideburn in front of the ear, over the ear, nape. A smooth curve: straight pieces read as a cut-out.
-    line = _hairline(recess)(np.clip(az, 0, 3.15)); wob = (.26 * (fbm(P, 30, 3, 51) - .5) + .34 * (fbm(P, 170, 3, 52) - .5))
+    line = _hairline(recess)(np.clip(az, 0, 3.15)); wob = (.12 * (fbm(P, 30, 3, 51) - .5) + .34 * (fbm(P, 170, 3, 52) - .5))
     return el - line - wob, az, el
 @functools.lru_cache(None)
 def _hairline(recess): return PchipInterpolator([0, .30, .56, .74, .88, .98, 1.06, 1.14, 1.22, 1.30, 1.38, 1.62, 1.80, 2.15, 2.7, 3.15], [.36, .39 + recess * .8, .42 + recess, .38 + recess * .8, .24 + recess * .3, .08, -.06, -.17, -.30, -.40, -.12, -.12, -.36, -.54, -.62, -.60])

@@ -175,7 +175,7 @@ export class SkinPaint {
       const put = (j: number, share: number, strike: number, shape: number, age: number, force: number): void => {
         const wp = STRIKES[strike]?.weapon ?? Weapon.Fist, [r0, l0] = PRINT[wp], limb = s >= Spot.LeftThigh, head = s < HEAD, r = r0 * (0.85 + 0.4 * Math.min(1.3, force)) * (head ? 1.0 : 1.35), a = ((shape & 31) / 31 - 0.5) * (head ? 0.02 : 0.055), b = (((shape >> 5) & 31) / 31 - 0.5) * (head ? 0.016 : limb ? 0.09 : 0.06), an = (((shape * 7) & 63) / 63 - 0.5) * 0.7;
         at[j].set(S[s].p[0] + sd.x * a + dn.x * b, S[s].p[1] + sd.y * a + dn.y * b, S[s].p[2] + sd.z * a + dn.z * b, r); ax[j].set(sd.x * Math.cos(an) + dn.x * Math.sin(an), sd.y * Math.cos(an) + dn.y * Math.sin(an), sd.z * Math.cos(an) + dn.z * Math.sin(an), l0 * (head ? 0.4 : 1));
-        const v = 1 - Math.pow(1 - Math.min(0.985, Math.pow(B, 0.7) * 1.12), share * 1.9), sec = age / TICKS, fresh = 1 - 0.6 * ease(20, 330, sec), old = ease(25, 260, sec); // red at once; the colour sinks in over the following minutes
+        const v = 1 - Math.pow(1 - Math.min(0.985, Math.pow(B, 0.55) * 1.22), share * 1.9), sec = age / TICKS, fresh = 1 - 0.6 * ease(20, 330, sec), old = ease(25, 260, sec); // red at once; the colour sinks in over the following minutes
         how[j].set(v * fresh, v * (0.22 + 0.78 * old) * (0.5 + 0.5 * B), 1 - ease(40, 240, sec), Math.min(1, force) * v);
       };
       if (mine.length) mine.slice(0, 8).forEach((k, j) => put(j, w!.blowForce[k] / sum, blowStrike(w!.blow[k]), blowShape(w!.blow[k]), Math.max(0, now - w!.blowTick[k]), w!.blowForce[k] / 100)); else put(0, 1, 1, (s * 211 + this.id * 97) & 1023, 90 * TICKS, B);

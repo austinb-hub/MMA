@@ -154,7 +154,7 @@ def hair(L, B, J, b, n, A):
     """Scalp and beard patches with length per vertex. Drawn as shells."""
     hi = np.array(B['hi']); h = HAIR[L['hair']]; ln = np.zeros(NB); kind = np.zeros(NB); head = wsum(['head', 'neck', 'jaw']); noear = 1 - earzone(b, J, hi)
     if h:
-        sc, az, el = scalp(b, J, hi, L['hair']); den = coverage(b, J, hi, L['hair']) * head * noear; top = sm(.1, .95, el); ln = den ** .8 * (h['side'] + (h['top'] - h['side']) * top); kind[:] = h['kind']  # hair starts at nothing on the hairline and gains its length inside it, so there is no step
+        sc, az, el = scalp(b, J, hi, L['hair']); den = coverage(b, J, hi, L['hair']) * head * noear; top = sm(.1, .95, el); ln = den ** .3 * (h['side'] + (h['top'] - h['side']) * top); kind[:] = h['kind']  # length comes quickly: where the hair ends is drawn by the fine picture of its density, not by the coarse corners of the mesh
         if L['hair'] == 'mohawk': strip = sm(.050, .012, np.abs(b[:, 0])) * sm(0, .25, sc) * sm(-.5, .1, el) * head; ln = np.maximum(den * h['side'], strip * h['top'] * np.interp(az, [0, 1.5, 3.1], [.95, 1, .7]))
         if L['hair'] == 'short': ln *= np.interp(az, [0, .6, 1.4, 3.1], [1.0, .95, .8, .75])
     if L['hair'] in LENGTH: ln = LENGTH[L['hair']](b, n, hi, ln, den, sc, az, el, head)
@@ -197,7 +197,7 @@ def strands(sid, L, B, J, b, n, A):
         if st in ('topknot', 'long-tied'): away = -unit(flat(P - np.array([0, hi[1] - .012, J['head'][2] - .055]), N))
         if st == 'short': away = unit(flat(np.stack([P[:, 0] * 3, 0 * el - .15, .10 + .25 * sm(.2, .9, el) + 0 * el], 1), N) + .5 * away)
         if st == 'cornrows': edge = sm(.35, .05, sc); keep = rng.random(len(P)) < .15 + .85 * edge; P, N, D, root, v0, ln, away = (x[keep] for x in (P, N, D, root, v0, ln, away)); ln = ln * .7
-        keep = (ln * kl > .0014) & (D > (.5 if st == 'cornrows' else .07)) if st != 'cornrows' else np.ones(len(P), bool); P, N, D, root, v0, ln, away = (x[keep] for x in (P, N, D, root, v0, ln, away)); jit = rng.normal(size=(len(P), 3)) * (.5 if st == 'curly' else .22); d = N * (1 - lie) + away * lie + jit * (1 - .6 * lie); put(P, root, b[v0], d, ln * kl * rng.uniform(.7, 1.15, len(P)), wd * (.42 + .58 * np.clip(D * 1.6, 0, 1)) * rng.uniform(.8, 1.2, len(P)), curl * rng.uniform(.6, 1.2, len(P)), rng.uniform(.75, 1.3, len(P)), 0)
+        keep = (ln * kl > (.0014 if st in ('topknot', 'long-tied') else .0024)) & (D > (.5 if st == 'cornrows' else .15)) if st != 'cornrows' else np.ones(len(P), bool); P, N, D, root, v0, ln, away = (x[keep] for x in (P, N, D, root, v0, ln, away)); jit = rng.normal(size=(len(P), 3)) * (.5 if st == 'curly' else .22); d = N * (1 - lie) + away * lie + jit * (1 - .6 * lie); put(P, root, b[v0], d, ln * kl * rng.uniform(.7, 1.15, len(P)), wd * (.42 + .58 * np.clip(D * 1.6, 0, 1)) * rng.uniform(.8, 1.2, len(P)), curl * rng.uniform(.6, 1.2, len(P)), rng.uniform(.75, 1.3, len(P)), 0)
     br = L['beard']; R = beard_region(b, J, hi, A)
     if br != 'none':
         q = R[br] * noear; c, l0 = WHISKERS[br]; P, N, D, root, v0 = sow(c, np.clip(q, 0, 1)); low = sm(A['jawY'] + .02, A['jawY'] - .004, P[:, 1]); lipy = np.exp(-((P[:, 1] - A['mouth'][1] - .012) / .012) ** 2) * (np.abs(P[:, 0]) < .03) * (P[:, 1] > A['mouth'][1])
@@ -323,7 +323,7 @@ def referee(kit, B, J, b, n):
     drape_split = -1.; y = b[:, 1]; k = B['hi'][1] / 1.8; waist = J['spine1'][1] + .02; sw = lambda i: (lambda p, nn: np.repeat(swatch(i), len(p), 0)); arm = np.zeros(NB); reach = np.full(NB, 1.)
     for s in 'LR': a, c = J['uarm' + s], J['farm' + s]; L = np.linalg.norm(c - a); t = (b - a) @ (c - a) / L; on = wsum([x + s for x in ('uarm', 'uarmT', 'farm', 'farmT', 'hand')] + fingers(s)); reach = np.where(on > .5, L * .80 - t, reach); arm = np.maximum(arm, on)
     nk = J['neck'][1]; line = nk + .004 - .30 * (b[:, 2] - J['neck'][2]) - y  # the neckline drops toward the throat
-    F = np.minimum(np.minimum(y - (waist - .05), line), reach); shirt = F > 0; loose = .0075 + .010 * sm(J['chest'][1] + .06, waist, y) + .0085 * (arm > .5); shell(kit, b, n, shirt, loose, sw(8), .92, .8, it=8, cuts=(0.,), field=F, drape=20)
+    F = np.minimum(np.minimum(y - (waist - .05), line), reach); shirt = F > 0; loose = .0075 + .010 * sm(J['chest'][1] + .06, waist, y) + 0.0135 * (arm > .5); shell(kit, b, n, shirt, loose, sw(8), .92, .8, it=8, cuts=(0.,), field=F, drape=20)
     collar(kit, B, J, b); shirt_ = shirt & (line > .02); legs_ = shorts(kit, B, J, b, n, 'slacks', 'referee')
     foot = (y < .125) & (arm < .1); hands = np.zeros(NB, bool)
     for s in 'LR':
