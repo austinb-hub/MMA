@@ -1,4 +1,4 @@
-type Child = Node | string | number | null | undefined | false | readonly Child[];
+export type Child = Node | string | number | null | undefined | false | readonly Child[];
 type Props = { class?: string; style?: string; data?: Record<string, string | number>; on?: { [K in keyof HTMLElementEventMap]?: (e: HTMLElementEventMap[K]) => void } } & Record<string, unknown>;
 
 const add = (el: Element, c: Child): void => {

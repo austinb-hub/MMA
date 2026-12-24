@@ -18,9 +18,9 @@ const press = (p, t) => p.getByRole('button', { name: t, exact: true }).first().
 export const nameIs = async (p, n) => { const f = p.getByLabel('Your name'); await f.fill(n); await f.press('Enter'); };
 /** From two fresh pages to both players ready: one click, one link. Returns the room code and the invite link. */
 export async function together(A, B, urlA, urlB, names = ['Marit', 'Jonas']) {
-  await A.goto(urlA); await A.getByRole('button', { name: 'Play a friend' }).click(); await A.waitForSelector('.roomcode', { timeout: 20000 }); await nameIs(A, names[0]);
-  const code = await A.locator('.roomcode').innerText(), invite = await A.getByLabel('Invite link').inputValue(); await B.goto(urlB(code));
-  await Promise.all([A, B].map((p) => p.waitForSelector('.select', { timeout: 30000 }))); await nameIs(B, names[1]); await A.waitForTimeout(700); return { code, invite };
+  await A.goto(urlA); await A.getByRole('button', { name: 'Play online' }).click(); await A.waitForSelector('.roomcode:not(.busy)', { timeout: 20000 }); await nameIs(A, names[0]);
+  const code = await A.locator('.roomcode').innerText(), invite = await A.locator('.roomcode').getAttribute('data-url'); await B.goto(urlB(code));
+  await Promise.all([A, B].map((p) => p.waitForSelector('.select .roll.red .man.on', { timeout: 30000 }))); await nameIs(B, names[1]); await A.waitForTimeout(700); return { code, invite };
 }
 export const bothReady = async (A, B) => { await press(A, 'Ready'); await press(B, 'Ready'); };
 export const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? '1']));

@@ -1,9 +1,11 @@
 /** createRenderer: state in, picture out. */
 import * as THREE from 'three';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
-import { ActionKind, HitResult, MatchPhase, Region, Spot } from '../../shared/ids';
+import { ActionKind, HitResult, MatchPhase, Mode, Region, Spot } from '../../shared/ids';
 import type { CameraMode, FightView, MatchRenderer, MenuShot, PortraitKind, Quality } from '../../shared/renderer';
 import type { MatchState, SimEvent } from '../../shared/state';
+import { cloneState } from '../../shared/stateCodec';
+import { matMatrix } from '../../shared/menuShots';
 import { createMatch } from '../../sim';
 import { Night, bleedWeight, flow } from '../../sim/night';
 import type { ClipLibrary } from '../anim/clips';
@@ -108,7 +110,7 @@ class Renderer implements MatchRenderer {
   private menu: { a: MatchState; b: MatchState; t: number; owed: number; up: number } | null = null;
   /** Which shot the menus want, null to leave them. */
   shot(m: MenuShot | null): void {
-    this.op.show(m); if (!m || this.menu || !this.pair) return; const f = this.pair, make = (): MatchState => createMatch({ seed: 1, weightClass: ROSTER[f[0]].weightClass, fighters: [f[0], f[1]], rounds: 3, roundSeconds: 300, intro: true });
+    this.op.show(m); this.op.aside = 0; this.last = null; if (!m || this.menu || !this.pair) return; const f = this.pair, make = (): MatchState => createMatch({ seed: 1, weightClass: ROSTER[f[0]].weightClass, fighters: [f[0], f[1]], rounds: 3, roundSeconds: 300, intro: true });
     this.menu = { a: make(), b: make(), t: 0, owed: 0, up: 1 }; this.own = null; this.night = null; this.sweat.fill(0); this.again = null; this.take = -1; this.tape = new Tape(); this.anim!.menu = true; if (this.pic) this.anim = this.anew(); this.op.set('intro');
   }
   /** The two after a fight, as they were before it: nothing they did is left in them. */
@@ -121,12 +123,18 @@ class Renderer implements MatchRenderer {
     for (const i of [0, 1] as const) m.a.fighters[i].def = m.b.fighters[i].def = this.pair![i]; this.anim.menu = true; this.frame({ prev: m.a, curr: m.b, alpha: m.owed }, [], dt, 0);
   }
   /** Leaves the menus for a fight that has just begun. */
-  private enter(s: MatchState): void { this.pic = true; if (this.menu) { this.menu = null; this.op.show(null); this.anim!.begin(s.tick); this.tape = new Tape(); this.own = null; } else if (s.tick < this.lastTick - 120) { this.anim = this.anew(); this.anim.menu = false; this.tape = new Tape(); this.sweat.fill(0); this.own = null; } this.lastTick = s.tick; }
+  private enter(s: MatchState): void { this.pic = true; if (s !== this.last?.b) { this.last = null; this.op.aside = 0; } if (this.menu) { this.menu = null; this.op.show(null); this.anim!.begin(s.tick); this.tape = new Tape(); this.own = null; } else if (s.tick < this.lastTick - 120) { this.anim = this.anew(); this.anim.menu = false; this.tape = new Tape(); this.sweat.fill(0); this.own = null; } this.lastTick = s.tick; }
   private lastTick = 0;
-  /** Where a point of the mat is on the screen: a matrix for CSS that lays a flat element on the canvas, its x along the line from blue to red, its y towards the camera, 300 to the metre, the middle of the cage at (1200, 480). */
-  floor(out: number[]): number[] {
-    const e = this.V4.multiplyMatrices(this.op.cam.projectionMatrix, this.op.cam.matrixWorldInverse).elements, S = 1 / 300, X = 1.6, Z = -4, w = this.w / 2, h = this.h / 2, col = (k: number, ax: number, ay: number, az: number, aw: number): void => { const cx = e[0] * ax + e[4] * ay + e[8] * az + e[12] * aw, cy = e[1] * ax + e[5] * ay + e[9] * az + e[13] * aw, cw = e[3] * ax + e[7] * ay + e[11] * az + e[15] * aw; out[k] = w * (cx + cw); out[k + 1] = h * (cw - cy); out[k + 2] = 0; out[k + 3] = cw; };
-    col(0, 0, 0, S, 0); col(4, -S, 0, 0, 0); out[8] = out[9] = out[11] = 0; out[10] = 1; col(12, X, 0, Z, 1); return out;
+  /** See matMatrix in shared/menuShots.ts. */
+  floor(out: number[]): number[] { return matMatrix(this.V4.multiplyMatrices(this.op.cam.projectionMatrix, this.op.cam.matrixWorldInverse).elements, this.w, this.h, out); }
+  get waiting(): boolean { return this.menu !== null; }
+  /** The picture as it is, once more, for whoever wants to fade out of it. */
+  still(into: HTMLCanvasElement): void { if (!this.arena || this.gl.getContext().isContextLost()) return; this.gl.render(this.scene, this.op.cam); const c = this.gl.domElement; into.width = c.width; into.height = c.height; into.getContext('2d')?.drawImage(c, 0, 0); }
+  private last: { a: MatchState; b: MatchState; of: MatchState; owed: number; t: number } | null = null;
+  /** After the end: the two of them where it left them, breathing, beside what there is to read. */
+  linger(s: MatchState, dt: number, local: 0 | 1): void {
+    const l = (this.last = this.last?.of === s ? this.last : { a: cloneState(s), b: cloneState(s), of: s, owed: 0, t: 0 }); this.op.aside = 1; l.owed = Math.min(10, l.owed + dt * 60);
+    while (l.owed >= 1) { l.owed--; l.t++; l.a.tick = l.b.tick; l.b.tick++; for (const i of [0, 1]) { l.a.fighters[i].breath = l.b.fighters[i].breath; if (l.b.fighters[i].mode !== Mode.Unconscious) l.b.fighters[i].breath = (l.b.fighters[i].breath + 0.006) % 1; } } this.frame({ prev: l.a, curr: l.b, alpha: l.owed }, [], dt, local);
   }
   private readonly V4 = new THREE.Matrix4();
   /** Compile every shader and send every texture before the first picture, the ones that only appear later included: a referee fading, a stool, a fence giving way. */

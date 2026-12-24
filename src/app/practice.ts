@@ -9,7 +9,7 @@ import { createCpu } from '../sim/ai';
 import { POSITIONS } from '../sim/grapple';
 import { createMatch, type MatchConfig } from '../sim';
 import { button, h } from '../ui/dom';
-import { header, mat, pick } from '../ui/parts';
+import { page, pick } from '../ui/parts';
 import type { PracticeHost } from './app';
 import { LocalSession } from './localSession';
 import { LESSONS, runLesson } from './lessons';
@@ -54,16 +54,13 @@ export function openGym(host: PracticeHost): void {
       reset();
       return session;
     };
-    void host.fight(f, make, (el) => {
-      const box = h('section', { class: 'lesson gymbox' }, h('p', {}, 'Open gym. No clock, no judges. Press Esc to change your partner or the starting position.'));
-      el.append(box); const t = window.setTimeout(() => box.remove(), 7000);
+    void host.fight(f, make, () => {
       return {
-        dispose: () => clearTimeout(t),
-        menu: [['Start again from here', reset]],
+        menu: [['Restart', reset]],
         settings: () => h('div', { class: 'stack' },
-          h('p', { style: 'font-weight:620' }, 'Partner'), pick('Partner', PARTNERS, mode, (v) => { mode = v; }),
-          h('p', { style: 'font-weight:620;margin-top:0.6rem' }, 'Start from'), h('div', { class: 'grid2' }, STARTS.map(([p, n]) => button(n, () => { start = p; reset(); }))),
-          pick('Your place', [[0, 'You on top'], [1, 'You underneath']] as const, top, (v) => { top = v as 0 | 1; if (start !== Pos.None && !POSITIONS[start].neutral) reset(); })),
+          h('p', { class: 'label' }, 'Partner'), pick('Partner', PARTNERS, mode, (v) => { mode = v; }),
+          h('p', { class: 'label' }, 'Start from'), h('div', { class: 'grid2' }, STARTS.map(([p, n]) => button(n, () => { start = p; reset(); }))),
+          pick('Your place', [[0, 'You on top'], [1, 'You on the bottom']] as const, top, (v) => { top = v as 0 | 1; if (start !== Pos.None && !POSITIONS[start].neutral) reset(); })),
       };
     });
   });
@@ -83,7 +80,5 @@ export function openLessons(host: PracticeHost): void {
       list: () => openLessons(host),
     });
   };
-  host.show({ el: h('main', { class: 'screen scroll' }, mat(), header('Learn to fight', () => host.title()),
-    h('p', { class: 'note', style: 'margin-bottom:1.4rem' }, 'Six short sessions. Each one gives you a partner, a few things to do and the keys to do them with. Take them in order the first time.'),
-    h('ol', { class: 'lessonlist' }, LESSONS.map((l, i) => h('li', {}, h('button', { type: 'button', class: 'btn lessonbtn', data: l === next ? { first: 1 } : {}, on: { click: () => start(i) } }, h('strong', {}, l.title), h('span', {}, l.about), h('em', {}, done.includes(l.id) ? 'Done' : '')))))) });
+  host.show({ shot: 'red', el: page('Learn to fight', () => host.title(), h('ol', { class: 'lessonlist' }, LESSONS.map((l, i) => h('li', {}, h('button', { type: 'button', class: `btn lessonbtn ${done.includes(l.id) ? 'done' : ''}`, data: l === next ? { first: 1 } : {}, on: { click: () => start(i) } }, h('strong', {}, l.title), done.includes(l.id) && h('em', {}, 'Done')))))) });
 }

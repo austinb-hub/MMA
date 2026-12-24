@@ -2,7 +2,7 @@
 import type { Screen } from '../../app/screen';
 import type { Card } from '../../app/graphics';
 import { button, h } from '../dom';
-import { header, mat } from '../parts';
+import { page } from '../parts';
 
 const RECHECK_MS = 4000;
 interface Browser { name: string; settings: string; steps: string }
@@ -14,21 +14,20 @@ function browser(): Browser {
   return { name: 'your browser', settings: '', steps: 'update it to the newest version' };
 }
 /** `check` asks the browser again; `go` continues with what the player was about to do. */
-export function graphicsScreen(card: Card, check: () => Card, go: () => void, back: () => void, report: () => Promise<boolean>, found: boolean): Screen {
+export function graphicsScreen(card: Card, check: () => Card, go: () => void, back: () => void, report: () => Promise<boolean>): Screen {
   const copy = button('Copy report', () => { void report().then((ok) => { copy.textContent = ok ? 'Copied' : 'Could not copy'; }); });
   const b = browser(), why = h('p', { class: 'soft' }, card.name), status = h('p', { role: 'status' });
   const copyable = (text: string): HTMLElement => { const c = button('Copy', () => { void navigator.clipboard?.writeText(text).then(() => { c.textContent = 'Copied'; }, () => {}); }, { class: 'plain' }); return h('span', { class: 'row', style: 'display:inline-flex;gap:0.6rem' }, h('kbd', { style: 'user-select:all' }, text), c); };
   let done = false, at = performance.now();
-  const look = (asked: boolean): void => { if (done) return; const c = check(); if (c.ok) { done = true; go(); return; } why.textContent = c.name; if (asked) status.textContent = 'Still blocked. Try the next step.'; };
+  const look = (asked: boolean): void => { if (done) return; const c = check(); if (c.ok) { done = true; go(); return; } why.textContent = c.name; if (asked) status.textContent = 'Still off'; };
   return {
-    el: h('main', { class: 'screen scroll' }, mat(), header(`${b.name[0].toUpperCase()}${b.name.slice(1)} has turned 3D graphics off`, back, 'Main menu'),
-      h('p', { class: 'note' }, found ? 'The game has found what your graphics driver trips over, and leaves it out from now on. The browser only has to be restarted once more. ' : '', 'The game itself is fine. After a graphics driver has crashed, or on a driver it does not trust, the browser refuses to draw 3D. One of these brings it back, quickest first:'),
+    el: page('3D is turned off', back,
       h('ol', { class: 'steps' },
-        h('li', {}, h('strong', {}, 'Restart the browser. '), `Close every ${b.name === 'your browser' ? 'browser' : b.name} window, open it again and come back here.`),
-        h('li', {}, h('strong', {}, 'Check one setting. '), b.settings ? ['Open ', copyable(b.settings), ` in a new tab, ${b.steps}.`] : `If that is not enough, ${b.steps}.`),
-        h('li', {}, h('strong', {}, 'Try another browser. '), /Edge/.test(b.name) ? 'Chrome or Firefox: ' : b.name === 'Chrome' ? 'Edge is already on every Windows computer: ' : 'Chrome or Edge: ', copyable(location.href)),
-        h('li', {}, h('strong', {}, 'Update the graphics driver '), 'from the website of Intel, AMD or NVIDIA, then restart the computer.')),
-      h('div', { class: 'row', style: 'margin-top:1.4rem' }, button('Check again', () => look(true), { class: 'main', data: { first: 1 } }), copy, status), why),
+        h('li', {}, `Close every ${b.name === 'your browser' ? 'browser' : b.name} window and open it again`),
+        h('li', {}, b.settings ? ['Open ', copyable(b.settings), `, ${b.steps}`] : b.steps),
+        h('li', {}, /Edge/.test(b.name) ? 'Try Chrome or Firefox: ' : b.name === 'Chrome' ? 'Try Edge: ' : 'Try Chrome or Edge: ', copyable(location.href)),
+        h('li', {}, 'Update the graphics driver')),
+      h('div', { class: 'row ways' }, button('Check again', () => look(true), { class: 'main', data: { first: 1 } }), copy, status), why),
     // Some blocks run out by themselves after a minute or two.
     frame: (now) => { if (now - at > RECHECK_MS) { at = now; look(false); } },
   };

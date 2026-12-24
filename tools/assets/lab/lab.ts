@@ -1,6 +1,7 @@
 /** Page half of tools/assets/shot.mjs: puts the real renderer in any situation the sim can reach and draws exact frames. */
 import * as THREE from 'three';
-import { createPreview, createRenderer } from '../../../src/render';
+import { createRenderer } from '../../../src/render';
+import { createPreview } from '../../../src/render/gfx/preview';
 import { createMatch, stepMatch } from '../../../src/sim';
 import { createCpu, type Cpu, type Level } from '../../../src/sim/ai';
 import { cameraFor } from '../../../src/app/fight';

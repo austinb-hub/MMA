@@ -33,8 +33,11 @@ export interface MatchRenderer {
   put(slot: 0 | 1, rosterIndex: number | null, before?: () => void): Promise<boolean>;
   /** The menus: which shot (the camera glides there), and one picture of the two men waiting. A fight begins from exactly that picture, with the first `frame`. */
   shot(m: MenuShot | null): void; idle(dtSeconds: number): void;
-  /** CSS matrix (matrix3d, column by column) that lays an element on the mat: x from blue to red, y towards the camera, 300 px a metre, the middle of the cage at (1200, 480). */
+  /** CSS matrix that lays the menus' drawing on the mat as the camera sees it now (shared/menuShots.ts). */
   floor(out: number[]): number[];
+  /** Still in the menus: no fight has been drawn since `shot`. */ readonly waiting: boolean;
+  /** Copies the picture as it is now, to fade out of it. */ still(into: HTMLCanvasElement): void;
+  /** The end of a fight behind the results: both where it left them, the camera a little aside. */ linger(final: MatchState, dtSeconds: number, localIndex: 0 | 1): void;
   /**
    * Draw one frame. `localIndex` keeps the player's fighter on screen-left.
    * `events` come early and are sometimes withdrawn: use them for what is gone within half a second. Whatever stays on
@@ -65,13 +68,6 @@ export interface MatchRenderer {
   readonly replaying: boolean;
   dispose(): void;
 }
-/** One or two fighters idling in the select screen. */
-export interface FighterPreview {
-  show(slot: 0 | 1, rosterIndex: number | null): Promise<void>;
-  frame(dtSeconds: number): void;
-  resize(w: number, h: number, dpr: number): void;
-  dispose(): void;
-}
 export type StudioFocus = 'body' | 'face' | 'profile' | 'torso' | 'back' | 'arms' | 'shorts' | 'legs' | 'hands';
 export type StudioMove = 'combo' | 'uppercut' | 'lowkick' | 'headkick' | 'knee' | 'teep' | 'guard' | 'move' | 'intro' | 'win';
 /** The creator's picture of the man being made (src/render/gfx/studio.ts). */
@@ -86,12 +82,6 @@ export interface StudioView {
   play(m: StudioMove): void; readonly playing: boolean; /** He is there. */ readonly ready: boolean; /** What was asked for last is not in the picture yet. */ readonly working: boolean;
   frame(dtSeconds: number): void; resize(w: number, h: number, dpr: number): void; dispose(): void;
 }
-/**
- * How the preview stages its fighters, in metres: each stands `stand` either side of the middle, and the picture is
- * `headroom` times the taller one high (never framed for anyone shorter than `shortest`). The renderer draws to this
- * and the menus cut posters out of the picture by it, so it is written down once.
- */
-export const PREVIEW_STAGE = { stand: 0.62, headroom: 1.12, shortest: 1.8 } as const;
 /**
  * Where broadcast graphics may sit during a round, as shares of the picture HEIGHT (type scales with height, so these
  * hold from 1280x720 to ultra-wide). The camera keeps both fighters, soles and raised hands included, between `top`
