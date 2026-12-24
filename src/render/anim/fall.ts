@@ -10,7 +10,7 @@ import { CAGE_NORMALS_X, CAGE_NORMALS_Z } from '../../sim/cage';
 import { type FallStyle, behind, fallStyle, landsAway } from '../../sim/combat/falling';
 import { type Vec, mix, norm, qrot, qrotInv, sat, smooth, v3, vadd, vcopy, vlerp, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
-import { CURL, type Goals, L_QW, THUMB, lo } from './goals';
+import { CLAV, CURL, type Goals, L_QW, THUMB, lo } from './goals';
 import { MASSES, Ragdoll, STEP, type Solid, type Will } from './ragdoll';
 import type { BodySolver, Pose } from './solver';
 
@@ -43,12 +43,12 @@ export class Fall {
   private readonly will: Will = { hold: [1, 1, 1, 1], trunk: 0, arms: 0, legs: 0, home: 0, to: v3(), limp: false, buckle: 0, calm: 0, tip: null, sag: 0, lock: [0, 0], into: 0 };
   private one(T: number): void {
     const f = this.f, out = f.out === 1, body = f.region === Region.Body, W = this.will, how = this.how, stiff = how === 'stiff', H = W.hold;
-    W.limp = out; W.to = this.lands; W.tip = null; W.sag = out && !stiff ? 16 * smooth(0.04, 0.15, T) * (1 - smooth(0.5, 0.7, T)) : 0; W.calm = out ? smooth(1.05, 2.1, T) : 0; W.buckle = stiff || body ? 0 : (out ? 22 : 12) * (1 - smooth(0.1, 0.3, T));
+    W.limp = out; W.to = this.lands; W.tip = null; W.sag = out && !stiff ? 30 * smooth(0, 0.12, T) * (1 - smooth(0.3, 0.6, T)) : 0; /* the guard is the first thing that goes */ W.calm = out ? smooth(1.05, 2.1, T) : 0; W.buckle = stiff || body ? 0 : (out ? 22 : 12) * (1 - smooth(0.1, 0.3, T));
     // what lets go, and when: a man who locks up keeps his shape until he lands; else the legs are the first to go and the arms fall out of the guard at once
     if (stiff) { W.lock[0] = 0.9 * (1 - smooth(0.62, 0.85, T)); W.lock[1] = 0.9 * (1 - smooth(0.75, 1.15, T)); W.into = smooth(0, 0.22, T); }
     H[0] = stiff ? 1 - smooth(0.5, 0.75, T) : 0.5 * (1 - smooth(0, out ? 0.06 : 0.12, T)); H[1] = stiff ? 1 - smooth(0.45, 0.7, T) : out ? 0 : 0.6 * (1 - smooth(0.05, 0.25, T)); H[2] = 1 - smooth(stiff ? 0.6 : 0.2, stiff ? 0.9 : 0.6, T); H[3] = stiff ? 1 - smooth(0.4, 0.7, T) : 0.7 * (1 - smooth(0.02, 0.2, T));
     if (out) { // whatever is still up when he is down goes over
-      W.home = 34 * smooth(0.05, 0.2, T) * (1 - smooth(0.45, 0.7, T)) + (this.fenced ? 9 * smooth(0.4, 0.7, T) * (1 - smooth(1.4, 1.8, T)) : 0); /* down the fence he slides, not along it */ const x = this.doll.x, high = Math.max(x[2][1], x[3][1], (x[0][1] + x[1][1]) / 2), w = smooth(0.34, 0.52, high) * (how === 'face' ? smooth(0.06, 0.2, T) : smooth(0.3, 0.5, T)) * (1 - 0.6 * smooth(1, 1.4, T)); W.calm *= 1 - smooth(0.26, 0.36, high); if (w > 0 && !stiff) { const q = (how === 'face' ? 6 : 7.5) * w; vset(TIP, this.tip[0] * q, 0, this.tip[2] * q); W.tip = TIP; }
+      W.home = 34 * smooth(0.05, 0.2, T) * (1 - smooth(0.45, 0.7, T)) + (this.fenced ? 9 * smooth(0.4, 0.7, T) * (1 - smooth(1.4, 1.8, T)) : 0); /* down the fence he slides, not along it */ const x = this.doll.x, high = Math.max(x[2][1], x[3][1], (x[0][1] + x[1][1]) / 2), w = smooth(0.34, 0.52, high) * (how === 'face' ? smooth(0.06, 0.2, T) : smooth(0.3, 0.5, T)) * (1 - smooth(1, 1.5, T)) /* what has not gone over by then lies as it lies: a push that goes on lifts him */; W.calm *= 1 - smooth(0.26, 0.36, high); if (w > 0 && !stiff) { const q = (how === 'face' ? 6 : 7.5) * w; vset(TIP, this.tip[0] * q, 0, this.tip[2] * q); W.tip = TIP; }
       this.doll.step(this.start, this.solids, W); return;
     }
     // a man who is still there falls no less, but he sees the canvas coming: hands and feet go where they will catch him, and his back stays off it if it can
@@ -69,7 +69,7 @@ export class Fall {
   }
   /** The limbs as the masses have them, moved along by (dx, dz): all four, or only the legs. */
   limbs(s: BodySolver, g: Goals, dx: number, dz: number, legs = false): void { const x = this.shown; for (let l = legs ? 2 : 0; l < 4; l++) { const r = x[(l < 2 ? 5 : 0) + (l & 1)], m = x[(l < 2 ? 7 : 11) + (l & 1)], e = x[(l < 2 ? 9 : 13) + (l & 1)]; s.lay3(l, vset(LR, r[0] + dx, r[1], r[2] + dz), vset(LM, m[0] + dx, m[1], m[2] + dz), vset(LE, e[0] + dx, e[1], e[2] + dz), this.pole[l], g); } s.caps.update(); }
-  goals(g: Goals, t: number): void { const x = this.at(t); this.doll.goals(g, this.f.out ? 1 : 0.4 * (1 - smooth(0.4, 1.4, t)), x, this.pole); }
+  goals(g: Goals, t: number): void { const x = this.at(t); this.doll.goals(g, this.f.out ? 1 : 0.4 * (1 - smooth(0.4, 1.4, t)), x, this.pole); for (let i = 0; i < 4; i++) g.d[CLAV + i] = this.poses.guard.d[CLAV + i] * (1 - smooth(0, 0.35, t)); /* his shoulders come down with the rest of him, and do not hang where this screen last saw them */ }
 }
 /** Sines differ in the last digit from one browser to the next; rounded to a micrometre the start is the same in all of them, and from there on it is only sums, products and roots. */ const round = (v: number): number => Math.round(v * 1e6) / 1e6;
 /** A point in a bone's own frame. */ const from = (o: Vec, p: Pose, bone: number, at: Vec): void => { vsub(o, at, p.P[bone]); qrotInv(o, p.W[bone], o); };

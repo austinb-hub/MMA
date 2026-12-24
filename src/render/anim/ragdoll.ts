@@ -36,7 +36,7 @@ export class Ragdoll {
   shape(p: readonly Vec[]): void { this.to.length = 0; for (const [a, b] of LOCKED) { vsub(A, p[a], p[b]); this.to.push(len(A)); } }
   /** Start from a pose at rest; push = the blow, m/s at the head. */
   start(p: readonly Vec[], push: Vec, atHead: number, /** rad/s round the upright through his hips: a hook turns a man */ spin = 0, /** he goes over in one piece, round his feet */ stiff = false): void {
-    const h = STEP; for (let i = 0; i < P.N; i++) { vcopy(this.x[i], p[i]); vcopy(this.o[i], p[i]); const w = stiff ? (1.9 * p[i][1]) / (1.6 * this.rig.k) : i === P.HD ? 1.6 : i === P.UP || i === P.SL || i === P.SR ? 0.8 : i === P.SP ? 0.5 : i <= P.HR ? 0.36 : i === P.KL || i === P.KR ? 0.12 : i >= P.AL ? 0 : 0.74; vmad(this.o[i], this.o[i], push, -h * (atHead ? w : i <= P.UP ? 0.7 : 0.4)); if (spin && i < P.AL) { const cx = (p[P.HL][0] + p[P.HR][0]) / 2, cz = (p[P.HL][2] + p[P.HR][2]) / 2, u = i === P.HD || i >= P.UP && i <= P.WR ? 1 : i >= P.KL ? 0.25 : 0.6; this.o[i][0] -= h * spin * u * (p[i][2] - cz); this.o[i][2] += h * spin * u * (p[i][0] - cx); } }
+    this.lain = 0; const h = STEP; for (let i = 0; i < P.N; i++) { vcopy(this.x[i], p[i]); vcopy(this.o[i], p[i]); const w = stiff ? (1.9 * p[i][1]) / (1.6 * this.rig.k) : i === P.HD ? 1.6 : i === P.UP || i === P.SL || i === P.SR ? 0.8 : i === P.SP ? 0.5 : i <= P.HR ? 0.36 : i === P.KL || i === P.KR ? 0.12 : i >= P.AL ? 0 : 0.74; vmad(this.o[i], this.o[i], push, -h * (atHead ? w : i <= P.UP ? 0.7 : 0.4)); if (spin && i < P.AL) { const cx = (p[P.HL][0] + p[P.HR][0]) / 2, cz = (p[P.HL][2] + p[P.HR][2]) / 2, u = i === P.HD || i >= P.UP && i <= P.WR ? 1 : i >= P.KL ? 0.25 : 0.6; this.o[i][0] -= h * spin * u * (p[i][2] - cz); this.o[i][2] += h * spin * u * (p[i][0] - cx); } }
     this.rest.length = 0; for (const [a, b] of LINKS) { vsub(A, this.x[a], this.x[b]); this.rest.push(len(A)); } this.held.length = 0; for (const [a, b] of HOLD) { vsub(A, this.x[a], this.x[b]); this.held.push(len(A)); } this.from.length = 0; for (const [a, b] of LOCKED) { vsub(A, this.x[a], this.x[b]); this.from.push(len(A)); } for (let i = 0; i < 4; i++) { this.pole[i].fill(0); this.roll[i] = 0; this.bend(i, 9); }
   }
   step(aim: Vec[], others: readonly Solid[], will: Will): void {
@@ -74,7 +74,7 @@ export class Ragdoll {
   /** `was`: heights at the start of the step. A joint that is put right turns the trunk against the limb, and that must not sit him up either. */
   private sink(limp: boolean, h: number): void {
     const { x, o, was } = this, k = this.rig.k, down = limp && x[P.UP][1] < 0.75 * k;
-    for (let i = 0; i < P.N; i++) { if (i > P.UP && (i < P.EL ? !down : i < P.KL ? !down : !this.slack)) continue; const top = was[i] + (i < P.EL ? (limp ? 0.25 : 0.4) : was[i] > 0.34 * k ? 0 : i < P.KL ? 1.1 : 0.7) * h; if (x[i][1] > top) { x[i][1] = top; o[i][1] = i < P.EL ? top : Math.max(o[i][1], top); } }
+    for (let i = 0; i < P.N; i++) { if (i > P.UP && (i < P.EL ? !down : i < P.KL ? !down : !this.slack)) continue; const top = was[i] + (i < P.EL ? (limp ? 0.25 * (1 - 0.92 * this.lain) /* and the longer he has lain the less: a limb caught under him does not lift him */ : 0.4) : was[i] > 0.34 * k ? 0 : i < P.KL ? 1.1 : 0.7) * h; if (x[i][1] > top) { x[i][1] = top; o[i][1] = i < P.EL ? top : Math.max(o[i][1], top); } }
   }
   /** Middle of the hips, and the line of his back from there, flat on the canvas. */
   private spine(p: Vec, a: Vec): void { const x = this.x; vlerp(p, x[P.HL], x[P.HR], 0.5); vsub(a, x[P.UP], p); a[1] = 0; if (norm(a) < 1e-4) a.fill(0); }

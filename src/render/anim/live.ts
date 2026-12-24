@@ -60,14 +60,16 @@ export class Live {
     const left = [Math.cos(yaw), -Math.sin(yaw)], fwd = [Math.sin(yaw), Math.cos(yaw)], side = n[0] * left[0] + n[2] * left[1], on = n[0] * fwd[0] + n[2] * fwd[1];
     const spin = (w: number): void => { for (const [i, e] of [[M.SL, 1], [M.SR, -1]] as const) { V[i][0] += fwd[0] * w * e * m; V[i][2] += fwd[1] * w * e * m; } };
     if (b.region === Region.Head) {
-      push(M.HD, 4.2); push(M.UP, 1.9); push(M.SL, 1.75); push(M.SR, 1.75); push(M.SP, 1.05); push(M.HL, 0.6); push(M.HR, 0.6); spin(-side * 2 + (b.spot === Spot.LeftCheek || b.spot === Spot.LeftEye || b.spot === Spot.LeftEar ? on * 0.5 : b.spot === Spot.RightCheek || b.spot === Spot.RightEye || b.spot === Spot.RightEar ? -on * 0.5 : 0));
+      push(M.HD, 4.4); push(M.UP, 1.95); push(M.SL, 1.6); push(M.SR, 1.6); push(M.SP, 0.5); push(M.HL, 0.22); push(M.HR, 0.22); /* it is spent in neck and upper back before it gets to the hips */ spin(-side * 2 + (b.spot === Spot.LeftCheek || b.spot === Spot.LeftEye || b.spot === Spot.LeftEar ? on * 0.5 : b.spot === Spot.RightCheek || b.spot === Spot.RightEye || b.spot === Spot.RightEar ? -on * 0.5 : 0));
+      // the arms go with the shoulders they hang on, and what holds them up is gone for a moment: they are carried back and drop, they do not stay where the head was
+      for (let i = 0; i < 2; i++) { const s = V[M.SL + i], drop = smooth(0.25, 0.9, m); for (const [q, part, down] of [[M.EL + i, 0.8, 0.7], [M.WL + i, 0.72, 1.7]] as const) { V[q][0] += s[0] * part; V[q][2] += s[2] * part; V[q][1] -= down * m * drop * (i === 0 ? 1 : 0.8); } }
       this.slack = Math.min(1, Math.max(this.slack, 0.72 * m));
     } else if (b.region === Region.Body) { // the middle goes, head, shoulders and hands are left where they were
       push(M.SP, 3.1); push(M.HL, 1.7); push(M.HR, 1.7); push(M.UP, 0.7); push(M.HD, -0.7); push(M.WL, -0.8); push(M.WR, -0.8); if (flat > 0.2) spin(-side * 0.7); this.slack = Math.min(1, Math.max(this.slack, 0.5 * m));
     } else if (b.region === Region.LeftLeg || b.region === Region.RightLeg) { // the support goes from under him and the rest follows late
       const i = b.region === Region.LeftLeg ? M.HL : M.HR, s = b.result === HitResult.Checked ? 0.5 : 1; push(i, 1.9 * s); push(i === M.HL ? M.HR : M.HL, 1.1 * s); push(M.SP, 0.35 * s); push(M.HD, -0.5 * s); V[i][1] -= 0.55 * m * s; this.slack = Math.min(1, Math.max(this.slack, 0.3 * m));
     } else { // on the arms: they are driven into him and he goes with them
-      const i = b.region === Region.LeftArm ? 0 : 1; push(M.WL + i, 5.5); push(M.EL + i, 4.2); push(M.WL + 1 - i, 2.6); push(M.EL + 1 - i, 1.8); push(M.UP, 1.1); push(M.SL, 1.2); push(M.SR, 1.2); push(M.HD, 1.2); push(M.SP, 0.8); push(M.HL, 0.5); push(M.HR, 0.5); spin(-side * 0.8); this.slack = Math.min(1, Math.max(this.slack, 0.25 * m));
+      const i = b.region === Region.LeftArm ? 0 : 1; push(M.WL + i, 5.5); push(M.EL + i, 4.2); push(M.WL + 1 - i, 2.6); push(M.EL + 1 - i, 1.8); push(M.UP, 1.6); push(M.SL, 1.7); push(M.SR, 1.7); push(M.HD, 2.1); push(M.SP, 1.05); push(M.HL, 0.5); push(M.HR, 0.5); spin(-side * 0.8); this.slack = Math.min(1, Math.max(this.slack, 0.25 * m));
     }
   }
   /** What hitting somebody does to the man who hits: the arm is stopped, the shoulder behind it is not. */
@@ -122,6 +124,7 @@ export class Live {
     for (let i = 0; i < 4; i++) { const l = i < 2 ? R.arm[i] : R.leg[i - 2]; vcopy(this.end[i], P.P[l.end]); S.kneeOf(this.mid[i], A, i); if (i < 2) qrel(this.turn[i], S.fore[i], W[l.end]); else qcopy(this.turn[i], W[l.end]); }
     vlerp(A, T[M.HL], T[M.HR], 0.5); vlerp(B, x[M.HL], x[M.HR], 0.5); this.delta(QP, this.frame(QA, T[M.HL], T[M.HR], A, T[M.SP]), this.frame(QB, x[M.HL], x[M.HR], B, x[M.SP])); this.delta(QC, this.frame(QA, T[M.SL], T[M.SR], T[M.SP], T[M.UP]), this.frame(QB, x[M.SL], x[M.SR], x[M.SP], x[M.UP]));
     vsub(A, T[M.HD], T[M.UP]); norm(A); vsub(B, x[M.HD], x[M.UP]); norm(B); qarc(QH, A, B); // the head keeps looking where it looked as well as it can
+    if (this.slack > 0.01) { qslerp(QA, QI0, QP, 1 - 0.55 * Math.min(1, this.slack * 1.6)); qcopy(QP, QA); } // a blow to the head bends him from the top: neck, then upper back; the pelvis under it hardly tips
     qexp(QI, this.twist); qmul(QA, QI, QC); qcopy(QC, QA); qexp(QS, this.snap); vmul(A, this.snap, 0.5); qexp(QN, A);
     vlerp(A, this.d[M.HL], this.d[M.HR], 0.5); vadd(hips, hips, A); vadd(hips, hips, G); this.thrust(P); this.hold(P, planted);
     qcopy(this.head0, W[id.head]);
