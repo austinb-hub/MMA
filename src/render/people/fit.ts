@@ -61,7 +61,15 @@ class Near {
 interface Lay { /** corners of his skin (all bare meshes in a row) each point lies between, or -1 */ on: Int32Array; share: Float32Array; /** for the points under his clothes: neighbours to go by */ blind: number[]; /** bones and weights of our points on this model */ bi: Uint8Array; bw: Uint8Array; layers: Pick<Layer, 'at' | 'part' | 'tri'>[]; /** our points about as he stands */ rough: Float32Array }
 export class Fitter {
   private readonly tri: Uint32Array; private readonly next: number[][]; private readonly lays = new Map<string, Lay>(); readonly weld: { tri: Uint32Array; bi: Uint8Array; bw: Uint8Array };
-  constructor(readonly base: BaseSkin) { this.weld = weldSkin(base.S); this.tri = this.weld.tri; const n = base.np, S = Array.from({ length: n }, () => new Set<number>()); for (let t = 0; t < this.tri.length; t += 3) for (let k = 0; k < 3; k++) { S[this.tri[t + k]].add(this.tri[t + (k + 1) % 3]); S[this.tri[t + k]].add(this.tri[t + (k + 2) % 3]); } this.next = S.map((x) => [...x]); }
+  constructor(readonly base: BaseSkin) { this.weld = weldSkin(base.S); this.tri = this.weld.tri; const n = base.np, S = Array.from({ length: n }, () => new Set<number>()); for (let t = 0; t < this.tri.length; t += 3) for (let k = 0; k < 3; k++) { S[this.tri[t + k]].add(this.tri[t + (k + 1) % 3]); S[this.tri[t + k]].add(this.tri[t + (k + 2) % 3]); } this.next = S.map((x) => [...x]);
+    // mouth, nostrils and eye sockets, from the rim inwards
+    const left = new Set(base.S.raw.skin.inner); this.isInner = new Uint8Array(n); for (const v of left) this.isInner[v] = 1; let edge = [...left].filter((v) => this.next[v].some((q) => !left.has(q))); while (edge.length) { this.inner.push(...edge); for (const v of edge) left.delete(v); edge = [...new Set(edge.flatMap((v) => this.next[v].filter((q) => left.has(q))))]; }
+  }
+  private readonly inner: number[] = []; private readonly isInner: Uint8Array;
+  /** Nobody can touch the inside of a head: its skin is drawn across the openings like that of a drum, or a glove that sinks in would be pushed further in, towards the skin of the throat. */
+  private close(p: Float32Array): void {
+    const set = this.isInner.map((v) => 1 - v); for (let round = 0; round < 40; round++) for (const v of this.inner) { let x = 0, y = 0, z = 0, w = 0; for (const q of this.next[v]) if (set[q]) { x += p[q * 3]; y += p[q * 3 + 1]; z += p[q * 3 + 2]; w++; } if (w) { p[v * 3] = x / w; p[v * 3 + 1] = y / w; p[v * 3 + 2] = z / w; set[v] = 1; } }
+  }
 
   private readonly at = new THREE.Vector3();
   /** One of his meshes as he stands, at his own size. */
@@ -83,7 +91,7 @@ export class Fitter {
     for (const [s, S1] of [['l', 'L'], ['r', 'R']]) { put(id['delt' + S1], J('uarm_' + s)); put(id['glute' + S1], J('thigh_' + s)); const off = (e: number, bone: string, his: string): void => put(NJ + e, B(NJ + e).sub(B(bone)).multiplyScalar(k).add(J(his))), r = S1 === 'R' ? 1 : 0; put(NJ + r, J('eye_' + s)); off(2 + r, 'f33' + S1, 'middle3_' + s); off(4 + r, 'toe' + S1, 'toes_' + s); }
     return pts;
   }
-  private over(lay: Lay, skins: readonly { pos: Float32Array }[], pts: Float32Array): Float32Array { const np = this.base.np, pos = new Float32Array(np * 3), of = this.row(skins); for (let i = 0; i < np; i++) { if (lay.on[i * 3] < 0) continue; for (let c = 0; c < 3; c++) { let v = 0; for (let q = 0; q < 3; q++) v += of[lay.on[i * 3 + q] * 3 + c] * lay.share[i * 3 + q]; pos[i * 3 + c] = v; } } this.fill(lay, pts, pos); return pos; }
+  private over(lay: Lay, skins: readonly { pos: Float32Array }[], pts: Float32Array): Float32Array { const np = this.base.np, pos = new Float32Array(np * 3), of = this.row(skins); for (let i = 0; i < np; i++) { if (lay.on[i * 3] < 0) continue; for (let c = 0; c < 3; c++) { let v = 0; for (let q = 0; q < 3; q++) v += of[lay.on[i * 3 + q] * 3 + c] * lay.share[i * 3 + q]; pos[i * 3 + c] = v; } } this.fill(lay, pts, pos); this.close(pos); return pos; }
   /** Everything the game wants to know about somebody the package has built. */
   /** Flesh laid on or taken off, metres, everywhere but on head, hands and feet: for builds beyond the ends of the package's sliders. */
   private pad(l: { mesh: THREE.SkinnedMesh; pos: Float32Array; nor: Float32Array }, p: Person, by: number): void {
@@ -122,12 +130,12 @@ export class Fitter {
     // where that leaves a fold (between toes, round an ear, at the edge of a glove) the points give up their places and go with the skin round them
     for (let round = 0; round < 6; round++) {
       blind.length = 0; for (let i = 0; i < n; i++) if (on[i * 3] < 0) blind.push(i); pos.fill(0); for (let i = 0; i < n; i++) if (on[i * 3] >= 0) for (let c = 0; c < 3; c++) for (let q = 0; q < 3; q++) pos[i * 3 + c] += his[on[i * 3 + q] * 3 + c] * share[i * 3 + q]; this.fill(lay, pts, pos); if (round === 5) break;
-      let bad = 0; for (let t = 0; t < T.length; t += 3) { const a = face(pos, t, A), b = face(rough, t, C), k = a / b; if ((A[0] * C[0] + A[1] * C[1] + A[2] * C[2]) / (a * b) > 0.25 && k < 4 && k > 0.15) continue; for (let c = 0; c < 3; c++) for (const v of round ? [T[t + c], ...this.next[T[t + c]]] : [T[t + c]]) if (on[v * 3] >= 0) { on[v * 3] = -1; bad++; } } if (!bad) break;
+      let bad = 0; for (let t = 0; t < T.length; t += 3) { if (this.isInner[T[t]] || this.isInner[T[t + 1]] || this.isInner[T[t + 2]]) continue; const a = face(pos, t, A), b = face(rough, t, C), k = a / b; if ((A[0] * C[0] + A[1] * C[1] + A[2] * C[2]) / (a * b) > 0.25 && k < 4 && k > 0.15) continue; for (let c = 0; c < 3; c++) for (const v of round ? [T[t + c], ...this.next[T[t + c]]] : [T[t + c]]) if (on[v * 3] >= 0) { on[v * 3] = -1; bad++; } } if (!bad) break;
     }
     // our points bend as his skin does there: each takes the weights of the corner it lies nearest to
     { const from: [(i: number, y: number, o: Map<number, number>) => void, number][] = [], sum = new Map<number, number>(); let o = 0; for (const l of skins) { from.push([ourWeights(l.mesh, pts, S.id), o]); o += l.pos.length / 3; } for (let i = 0; i < n; i++) { if (on[i * 3] < 0) continue; let q = 0; for (let c = 1; c < 3; c++) if (share[i * 3 + c] > share[i * 3 + q]) q = c; const v = on[i * 3 + q]; let m = from.length - 1; while (from[m][1] > v) m--; from[m][0](v - from[m][1], his[v * 3 + 1], sum); four(sum, lay.bi, lay.bw, i); } }
     // and the other way round: which of our points each corner of his meshes goes with
-    const M = new Near(pos, this.tri), wide = new Near(pos, this.tri, 0.05); for (const l of layers) { const V = l.pos.length / 3, at = new Uint16Array(V * 3), part = new Float32Array(V * 3), from = new Uint32Array(V); for (let i = 0; i < V; i++) { const x = l.pos[i * 3], y = l.pos[i * 3 + 1], z = l.pos[i * 3 + 2], a = l.nor[i * 3], b = l.nor[i * 3 + 1], c = l.nor[i * 3 + 2]; const near = M.find(x, y, z, a, b, c, 0.022, 0.1) ? M : wide.find(x, y, z, a, b, c, 0.14, -2) ? wide : null; if (!near) throw new Error(`${l.name}: a corner lies nowhere near him`); const h = near.hit; from[i] = h.t; for (let q = 0; q < 3; q++) at[i * 3 + q] = this.tri[h.t + q]; part[i * 3] = h.a; part[i * 3 + 1] = h.b; part[i * 3 + 2] = h.c; } lay.layers.push({ at, part, tri: from }); }
+    this.close(pos); const M = new Near(pos, this.tri), wide = new Near(pos, this.tri, 0.05); for (const l of layers) { const V = l.pos.length / 3, at = new Uint16Array(V * 3), part = new Float32Array(V * 3), from = new Uint32Array(V); for (let i = 0; i < V; i++) { const x = l.pos[i * 3], y = l.pos[i * 3 + 1], z = l.pos[i * 3 + 2], a = l.nor[i * 3], b = l.nor[i * 3 + 1], c = l.nor[i * 3 + 2]; const near = M.find(x, y, z, a, b, c, 0.022, 0.1) ? M : wide.find(x, y, z, a, b, c, 0.14, -2) ? wide : null; if (!near) throw new Error(`${l.name}: a corner lies nowhere near him`); const h = near.hit; from[i] = h.t; for (let q = 0; q < 3; q++) at[i * 3 + q] = this.tri[h.t + q]; part[i * 3] = h.a; part[i * 3 + 1] = h.b; part[i * 3 + 2] = h.c; } lay.layers.push({ at, part, tri: from }); }
     return lay;
   }
 }
