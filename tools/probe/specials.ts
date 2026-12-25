@@ -2,8 +2,8 @@
  * Do the special strikes of the combo book land? Every combination typed at a man who stands there, his distance held until the special starts.
  *   npx tsx tools/probe/specials.ts [--n 12] [--guard]     % that land (clean or partly), then what a clean one does to a fresh head or body
  */
-import { createMatch, stepMatch } from '../../src/sim'; import { COMBO_BOOK, STRIKES } from '../../src/sim/combat'; import { Btn } from '../../src/shared/input'; import { HitResult, MatchPhase, StrikeId as S } from '../../src/shared/ids'; import { ROSTER, fightersIn } from '../../src/data/roster'; import { STRIKE_MAP } from '../../src/sim/combat/strikemap';
-const a = process.argv.slice(2), N = +(a[a.indexOf('--n') + 1] && a.includes('--n') ? a[a.indexOf('--n') + 1] : 12), D = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3], keyOf = (id: number): number => { const e = STRIKE_MAP.find((x) => (x.strike === id || x.close === id || x.far === id) && !(x.mods & Btn.Burst))!; return e.button | e.mods; };
+import { createMatch, stepMatch } from '../../src/sim'; import { COMBO_BOOK, STRIKES, buttonsFor } from '../../src/sim/combat'; import { Btn } from '../../src/shared/input'; import { HitResult, MatchPhase, StrikeId as S } from '../../src/shared/ids'; import { ROSTER, fightersIn } from '../../src/data/roster'; import { STRIKE_MAP } from '../../src/sim/combat/strikemap';
+const a = process.argv.slice(2), N = +(a[a.indexOf('--n') + 1] && a.includes('--n') ? a[a.indexOf('--n') + 1] : 12), D = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3], keyOf = buttonsFor;
 const why: Record<number, number> = {};
 console.log('combination'.padEnd(24) + D.map((d) => `${d.toFixed(1)} m`.padStart(7)).join('') + '   got there   damage of the clean ones');
 for (const b of COMBO_BOOK) if (b.ends !== undefined) {

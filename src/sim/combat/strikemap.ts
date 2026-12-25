@@ -8,6 +8,7 @@
  */
 import { Btn } from '../../shared/input';
 import { StrikeId as S } from '../../shared/ids';
+import { endingButtons } from './comboBook';
 
 export interface StrikeMapEntry {
   /** One of LeadPunch / RearPunch / LeadKick / RearKick. */
@@ -89,7 +90,7 @@ export function mapStrike(button: number, buttons: number, dist: number, ducked:
   if (e.far !== undefined && dist > e.farOver!) return e.far;
   return e.strike;
 }
-/** The buttons for a step of a combination (comboBook.ts), without Burst and with as little else as possible. */
+/** The buttons for a strike, without Burst and with as little else as possible. */
 export function buttonsFor(step: S): number {
-  const own = STRIKE_MAP.find((e) => e.strike === step && !(e.mods & X)) ?? STRIKE_MAP.find((e) => (e.close === step || e.far === step) && !(e.mods & X)); return own ? own.button | own.mods : 0;
+  const own = STRIKE_MAP.find((e) => e.strike === step && !(e.mods & X)) ?? STRIKE_MAP.find((e) => (e.close === step || e.far === step) && !(e.mods & X)); return own ? own.button | own.mods : endingButtons(step);
 }

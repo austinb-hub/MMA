@@ -5,7 +5,7 @@ import { button, h } from '../dom';
 import { page, pick } from '../parts';
 
 export type Level = 0 | 1 | 2 | 3;
-export interface CpuSetup { level: Level; rounds: 1 | 3 | 5; roundSeconds: number }
+export interface CpuSetup { level: Level; rounds: 1 | 3 | 5; roundSeconds: number; striking: boolean }
 export const LEVELS = ['Easy', 'Medium', 'Hard', 'Expert'] as const;
 
 /** Something went wrong, in a line, and the ways on. */
@@ -16,6 +16,8 @@ async function goFull(): Promise<void> {
   await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
   await (navigator as unknown as { keyboard?: { lock?(k: string[]): Promise<void> } }).keyboard?.lock?.(['Escape']).catch(() => {});
 }
+/** A phone, once: all of its screen, and lying on its side. Only a touch may ask for that. */
+export async function wide(): Promise<void> { try { await goFull(); await (screen.orientation as unknown as { lock?(o: string): Promise<void> }).lock?.('landscape'); } catch { /* An iPhone does not let a page do it. */ } }
 export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => void, back: () => void, report: () => Promise<boolean>, memory?: { any(): boolean; clear(): void }): Screen {
   const copy = button('Copy', () => { void report().then((ok) => { copy.textContent = ok ? 'Copied' : 'Could not copy'; }); });
   const slider = (name: string, v: number, f: (v: number) => void): HTMLElement => {
@@ -36,4 +38,4 @@ export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => vo
     one('Units', [['metric', 'Metric'], ['imperial', 'Imperial']] as const, s.units, (v) => change({ units: v })),
     memory && line('CPU memory', forgotten), line('Graphics report', copy))) };
 }
-export const touchScreen = (proceed: () => void): Screen => ({ shot: 'blue', el: page('Connect a keyboard or gamepad', null, h('div', { class: 'row ways' }, button('Continue', proceed, { class: 'main' }))) });
+export const touchScreen = (proceed: () => void): Screen => ({ shot: 'blue', el: page('Connect a keyboard or controller', null, h('div', { class: 'row ways' }, button('Continue', proceed, { class: 'main' }))) });

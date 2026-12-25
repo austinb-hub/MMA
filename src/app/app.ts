@@ -1,7 +1,7 @@
 /** The shell: which screen is showing, who owns the GPU and the sound, and how a fight starts and ends. */
-import { InputManager, learnKeyboardLayout, type NavIntent } from '../input';
+import { InputManager, learnKeyboardLayout, menuButtons, sameSource, type NavIntent, type Seat, type Source } from '../input';
 import { EIGHT, ROSTER, fightersIn } from '../data/roster';
-import { freshSpec, type CustomSpec } from '../shared/custom';
+import { CLASS_ORDER, freshSpec, type CustomSpec } from '../shared/custom';
 import { Finish, WeightClass } from '../shared/ids';
 import type { LobbyClient, LobbyError, LobbyView } from '../shared/lobby';
 import type { MatchRenderer, Quality, StudioView } from '../shared/renderer';
@@ -15,12 +15,14 @@ import { adjust, focusFirst, moveFocus } from '../ui/focus';
 import type { Photograph } from '../ui/condition';
 import { Hud } from '../ui/hud';
 import { controlsScreen } from '../ui/screens/controls';
+import { glyph, menuGlyphs } from '../ui/glyphs';
+import { osk, type Osk } from '../ui/osk';
 import { graphicsScreen } from '../ui/screens/graphics';
 import { creditsScreen } from '../ui/screens/credits';
 import { codeScreen, waitScreen, type WaitScreen } from '../ui/screens/online';
 import { resultsScreen, type ResultsModel, type ResultsScreen } from '../ui/screens/results';
 import { selectScreen, type SelectModel, type SelectScreen, type Setting, type Side } from '../ui/screens/select';
-import { LEVELS, failScreen, settingsScreen, touchScreen, type CpuSetup } from '../ui/screens/simple';
+import { LEVELS, failScreen, settingsScreen, touchScreen, wide, type CpuSetup } from '../ui/screens/simple';
 import { titleScreen } from '../ui/screens/title';
 import { whyNot } from '../ui/whyNot';
 import { SITE, makeAudio, makeLobby, makeStudio, warmLobby, warmStudio, makeRenderer, type GameAudio } from './deps';
@@ -37,7 +39,7 @@ import { bloodAmount, loadSettings, reducedMotion, saveSettings, type HintLevel,
 const LOBBY_TEXT: Record<LobbyError, string> = {
   'room-not-found': 'Room not found', 'room-full': 'Room is full', 'server-unreachable': 'The game server is not answering', 'version-mismatch': 'There is a newer version. Reload the page.',
   'friend-version': 'Your friend has to reload the page', 'kicked-idle': 'Room closed', 'opponent-left': 'Your friend left', 'bad-fighter': 'That fighter is not allowed. Both reload the page.',
-  'path-blocked': 'Your networks block a direct connection. Try another network.', 'server-full': 'The server is full', replaced: 'Room opened in another tab', 'server-restarted': 'The server was restarted',
+  'path-blocked': 'Still connecting to your friend', 'server-full': 'The server is full', replaced: 'Room opened in another tab', 'server-restarted': 'The server was restarted',
 };
 /** The same, when there is no server and the room is in the other player's browser. */
 const PEER_TEXT: Partial<Record<LobbyError, string>> = { 'server-unreachable': 'Your friend is not answering' };
@@ -54,7 +56,7 @@ function learned(now?: Learned): Learned | null {
   try { if (now) localStorage.setItem(LEARNED, JSON.stringify(now)); return JSON.parse(localStorage.getItem(LEARNED) ?? 'null') as Learned | null; } catch { return now ?? null; }
 }
 const forget = (): void => { try { localStorage.removeItem(LEARNED); } catch { /* private mode: there is nothing */ } };
-interface FightExtras { tags?: [string, string]; /** What the corner has noticed about how the other man reads you. */ advice?: () => string | null; onOver(final: MatchState): void; quit(): void; /** Where its menu is, for when it cannot begin. */ overlay?: (el: HTMLElement) => { frame?(s: MatchState, events: SimEvent[], dt: number): void; dispose?(): void; menu?: [string, () => void][]; settings?: () => HTMLElement }; practice?: boolean; /** Overrides the player's setting: a lesson shows its own keys. */ hints?: HintLevel }
+interface FightExtras { tags?: [string, string]; /** Two people at this screen. */ players?: readonly [Seat, Seat]; /** What the corner has noticed about how the other man reads you. */ advice?: () => string | null; onOver(final: MatchState): void; quit(): void; /** Where its menu is, for when it cannot begin. */ overlay?: (el: HTMLElement) => { frame?(s: MatchState, events: SimEvent[], dt: number): void; dispose?(): void; menu?: [string, () => void][]; settings?: () => HTMLElement }; practice?: boolean; /** Overrides the player's setting: a lesson shows its own keys. */ hints?: HintLevel }
 
 const FOUGHT = 'headkicked.fought.v1', LAST_CPU = 'headkicked.cpu.v1';
 /** Has to draw for this long, ms, before the level counts as one this computer can take. */
@@ -62,10 +64,10 @@ const PROVEN_MS = 10000;
 interface Pairing extends CpuSetup { fighter: number }
 /** What he chose the last time, or something short and forgiving. */
 function lastPairing(): Pairing {
-  const d: Pairing = { fighter: -1, level: 0, rounds: 3, roundSeconds: 120 };
+  const d: Pairing = { fighter: -1, level: 0, rounds: 3, roundSeconds: 120, striking: false };
   try {
     const v = JSON.parse(localStorage.getItem(LAST_CPU) ?? '{}') as Partial<Pairing>, among = <T>(x: unknown, ok: readonly T[], or: T): T => (ok.includes(x as T) ? (x as T) : or);
-    return { fighter: Number.isInteger(v.fighter) ? v.fighter! : -1, level: among(v.level, [0, 1, 2, 3] as const, d.level), rounds: among(v.rounds, [1, 3, 5] as const, d.rounds), roundSeconds: among(v.roundSeconds, [120, 180, 300], d.roundSeconds) };
+    return { fighter: Number.isInteger(v.fighter) ? v.fighter! : -1, level: among(v.level, [0, 1, 2, 3] as const, d.level), rounds: among(v.rounds, [1, 3, 5] as const, d.rounds), roundSeconds: among(v.roundSeconds, [120, 180, 300], d.roundSeconds), striking: v.striking === true };
   } catch { return d; }
 }
 class PictureLost extends Error {}
@@ -117,13 +119,19 @@ export class App {
     this.applyMotion();
     void learnKeyboardLayout();
     { const c = this.graphics.read(); this.report.add('page opened', { at: new Date().toISOString(), build: ME, card: c.name, ok: c.ok, chosen: this.settings.picture, memory: this.graphics.memory }); }
-    this.input.onNav = (n, r) => this.nav(n, r);
+    this.input.onNav = (n, r, from) => this.nav(n, r, from);
+    const hands = (): void => { document.documentElement.dataset.device = this.input.device; menuGlyphs(document.documentElement); }; hands(); this.input.onDevice = hands;
+    // The hands are off it, so nothing may go on happening to him that he could still stop.
+this.input.onPad = (here, index) => {
+      const seat = this.input.seats?.findIndex((x) => x.source.kind === 'pad' && x.source.index === index) ?? -1, whose = seat >= 0 ? `Player ${seat + 1}: controller` : 'Controller';
+      this.say(`${whose} ${here ? 'connected' : 'disconnected'}`); if (!here && this.input.fighting && (this.input.seats ? seat >= 0 : this.input.device === 'gamepad' && this.input.last === index)) this.screen?.away?.();
+    };
     addEventListener('resize', () => this.resize());
     // Dragging the window to a screen with another pixel density does not count as a resize everywhere.
     const density = (): void => { matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.('change', () => { this.resize(); density(); }, { once: true }); }; density();
     addEventListener('blur', () => this.screen?.away?.());
     // A hidden page gets no frames, so whatever was sounding would hang there: breathing, a roar. Silence it until he is back.
-    document.addEventListener('visibilitychange', () => { this.applyVolume(); if (document.hidden) this.screen?.away?.(); else void this.audio?.resume(); });
+    document.addEventListener('visibilitychange', () => { this.applyVolume(); if (document.hidden) this.screen?.away?.(); else { void this.audio?.resume(); if (this.waking) { this.lock = null; this.awake(true); } } });
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) this.screen?.away?.(); });
     // Browsers only allow sound after the player has done something.
     const wake = (): void => { void this.audio?.resume(); };
@@ -136,6 +144,10 @@ export class App {
       requestAnimationFrame(tick);
       const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now;
       this.input.poll(now);
+      // A page that redraws itself can take the cursor away with the button it stood on. With a mouse nobody notices.
+      if (this.input.device === 'gamepad' && !this.input.fighting && (!document.activeElement || document.activeElement === document.body)) { const p = this.letters?.el.isConnected ? this.letters.el : this.pauseEl ?? this.screen?.el; if (p) focusFirst(p.querySelector('[role=dialog]:not([hidden])') ?? p); }
+      if (this.input.turn) this.screen?.turn?.(this.input.turn * dt * 2.8);
+      if (this.input.scroll) this.scroller()?.scrollBy(0, -this.input.scroll * dt * innerHeight * 1.6);
       this.cage.frame(dt); this.screen?.frame?.(now, dt);
     };
     requestAnimationFrame(tick);
@@ -147,7 +159,7 @@ export class App {
       else this.title();
     };
     const touchOnly = matchMedia('(hover: none) and (pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
-    if (touchOnly && !navigator.getGamepads?.().some(Boolean)) this.show(touchScreen(enter)); else enter();
+    if (touchOnly && !navigator.getGamepads?.().some(Boolean)) this.show(touchScreen(() => { void wide(); enter(); })); else enter();
     // Somebody on his way into a room is told in a moment who has to stand there: loading two others first would only cost him time.
     if (room || this.debug.fight) setTimeout(() => void this.cage.open(), 4000); else void this.cage.open();
   }
@@ -156,7 +168,7 @@ export class App {
   /** `held`: this screen draws the cage itself. */
   private show(s: Screen, held = false, bench = false): void {
     this.trip++; if (performance.now() - this.saidAt > 1200) this.toast.hidden = true; // it was about the last screen
-    this.pauseEl = null; this.input.capture = null; this.input.setFighting(false); this.wait(false);
+    this.pauseEl = null; this.sub = null; this.letters = null; this.input.capture = null; this.input.setFighting(false); this.input.seats = null; this.wait(false); this.awake(false);
     const old = this.screen; old?.dispose?.(); if (!bench) { this.closeBench(); this.cage.unpark(); }
     if (held) this.cage.held = true; else if (s.shot) { this.cage.shot(s.shot); this.cage.release(); } this.screen = s;
     // The old one fades where it is, on the mat or beside it, while the camera is already leaving.
@@ -185,9 +197,18 @@ export class App {
   private saidAt = 0;
   private say(text: string): void { this.saidAt = performance.now(); this.toast.textContent = text; this.toast.hidden = false; clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => { this.toast.hidden = true; }, 6000); }
 
-  private nav(n: NavIntent, repeat: boolean): boolean {
+  private letters: Osk | null = null;
+  /** A page opened from the pause menu. */
+  private sub: Screen | null = null;
+  /** The part of the page that is longer than its window. */
+  private scroller(): Element | null { const p = this.pauseEl ?? this.screen?.el; return p ? [...p.querySelectorAll('.body, .panel'), p].find((e) => e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'hidden') ?? null : null; }
+  private nav(n: NavIntent, repeat: boolean, from: Source): boolean {
     const page = this.pauseEl ?? this.screen?.el;
     if (!page) return false;
+    if (this.letters && !this.letters.el.isConnected) this.letters = null;
+    if (this.letters && this.input.device === 'gamepad') return this.letters.nav(n, repeat);
+    if (n === 'erase') return false;
+    if (!this.pauseEl && !this.input.fighting && this.screen?.before?.(n, repeat, from)) return true;
     // A question laid over a page is all there is until it is answered.
     const root = page.querySelector<HTMLElement>('[role=dialog]:not([hidden])') ?? page;
     if (n === 'pause' && !this.pauseEl) return this.screen?.nav?.(n, repeat) ?? false;
@@ -198,19 +219,22 @@ export class App {
       this.audio?.ui('back'); b.click(); return true;
     }
     if (this.input.fighting) return false;
-    if (!this.pauseEl && root === page && this.screen?.nav?.(n, repeat)) return true;
+    if (root === page && (this.pauseEl ? this.sub?.el === page ? this.sub : null : this.screen)?.nav?.(n, repeat)) return true;
     if (n === 'confirm') {
       const e = document.activeElement;
       if (repeat || !(e instanceof HTMLElement) || !root.contains(e)) return false;
       // Text fields handle their own Enter key.
+      if (e instanceof HTMLInputElement && e.matches('input:not([type=range]):not([readonly])') && this.input.device === 'gamepad') { this.audio?.ui('confirm'); this.letters = osk(e, page, (x) => this.audio?.ui(x), () => { this.letters = null; }); return true; }
       if (e.matches('input:not([type=range])')) return false;
       this.audio?.ui('confirm'); e.click(); return true;
     }
     if (n === 'tabPrev' || n === 'tabNext') return false;
     if (adjust(n, repeat)) return true;
+    // Reading further down with the cursor still at the top: up means back up the page before it means the next button.
+    const long = this.scroller(), step = innerHeight * 0.25; if (n === 'up' && long && long.scrollTop > 0 && (document.activeElement?.getBoundingClientRect().bottom ?? 0) < long.getBoundingClientRect().top + 4) { long.scrollBy({ top: -step }); return true; }
     if (moveFocus(root, n)) { if (!repeat) this.audio?.ui('move'); return true; }
     // Nothing further that way: long pages scroll instead.
-    if (n === 'up' || n === 'down') { root.scrollBy({ top: (n === 'down' ? 1 : -1) * innerHeight * 0.25 }); return true; }
+    if (n === 'up' || n === 'down') { (long ?? root).scrollBy({ top: (n === 'down' ? 1 : -1) * step }); return true; }
     return false;
   }
 
@@ -252,16 +276,70 @@ export class App {
   private title(notice?: string): void {
     this.closeRoom(); this.two();
     this.show(titleScreen({
-      online: () => this.friend(), cpu: () => this.cpuSetup(), make: () => void this.create(), lessons: () => void this.lessons(), practice: () => void this.gym(), controls: () => this.show(controlsScreen(this.input, () => this.title())),
+      online: () => this.friend(), cpu: () => this.cpuSetup(), local: () => void this.localSetup(), make: () => void this.create(), lessons: () => void this.lessons(), practice: () => void this.gym(), controls: () => this.show(controlsScreen(this.input, () => this.title())),
       settings: () => this.show(settingsScreen(this.settings, (p) => this.change(p), () => this.title(), () => this.report.copy(), this.memory)), credits: () => this.show(creditsScreen(() => this.title())),
     }, notice));
   }
   private cpuSetup(): void {
-    const c = (): Setting[] => [{ label: 'Difficulty', options: LEVELS.map((l, i) => [i, l] as const), value: this.cpu.level, wide: 180, change: (v) => set({ level: v as Pairing['level'] }) }, ...this.clock(this.cpu.rounds, this.cpu.roundSeconds, set)], set = (p: Partial<Pairing>): void => { this.remember(p); again(); };
+    const c = (): Setting[] => [{ label: 'Difficulty', options: LEVELS.map((l, i) => [i, l] as const), value: this.cpu.level, wide: 180, change: (v) => set({ level: v as Pairing['level'] }) }, ...this.clock(this.cpu, set)], set = (p: Partial<Pairing>): void => { this.remember(p); again(); };
     const again = this.pickBoth(() => this.title(), 'CPU', 'Fight', (f) => void this.cpuFight(f, newSeed()), c);
   }
-  private clock(rounds: number, seconds: number, set: (p: Partial<Pick<Pairing, 'rounds' | 'roundSeconds'>>) => void): Setting[] {
-    return [{ label: 'Rounds', options: [[1, '1'], [3, '3'], [5, '5']], value: rounds, wide: 110, change: (v) => set({ rounds: v as 1 | 3 | 5 }) }, { label: 'Round length', options: [[120, '2 min'], [180, '3 min'], [300, '5 min']], value: seconds, wide: 160, change: (v) => set({ roundSeconds: v }) }];
+  /** Two people, one screen. What they play with and the rules, for as long as the page is open. */
+  private readonly pair = { seats: [null, null] as [Source | null, Source | null], rules: { rounds: 3 as 1 | 3 | 5, roundSeconds: 180, striking: false }, picks: null as [number, number] | null, score: [0, 0] };
+  /** First each takes a controller or a side of the keyboard, then each chooses his man with it. `again`: they have done the first already. */
+  private async localSetup(again = false): Promise<void> {
+    try { if (localStorage.getItem('headkicked.fighters')) await this.mine(); } catch { /* private mode */ }
+    const p = this.pair, picks: [number, number] = p.picks?.every((i) => ROSTER[i]) ? [...p.picks] : [...this.two()], ready: [boolean, boolean] = [false, false]; let picking = again && p.seats.every(Boolean), begun = false;
+    const touch = matchMedia('(hover: none) and (pointer: coarse)').matches, yes = (index = -1): HTMLElement => glyph(`${menuButtons(index < 0 ? undefined : this.input.brandAt(index)).yes}${index < 0 ? '' : `@${this.input.brandAt(index)}`}`), key = (t: string): HTMLElement => h('kbd', {}, t);
+    const keyed = (side: 'left' | 'right'): boolean => p.seats.some((x) => x?.kind === 'keys' && x.side === side), sides = (): boolean => keyed('left') && keyed('right');
+    const card = (i: 0 | 1): HTMLElement => { const x = p.seats[i]; return x ? h('div', { class: 'with on' }, x.kind === 'pad' ? 'Controller' : sides() ? (x.side === 'left' ? 'Left side of the keyboard' : 'Right side of the keyboard') : 'Keyboard') : h('div', { class: 'with' }, 'Press', h('span', {}, yes(), !touch && !keyed('left') && key('Space'), !touch && !keyed('right') && key('Enter'))); };
+    const press = (i: 0 | 1) => (): HTMLElement => { const x = p.seats[i]; return x?.kind === 'pad' ? yes(x.index) : key(x?.kind === 'keys' && x.side === 'right' ? 'Enter' : 'Space'); };
+    const set = (c: Partial<typeof p.rules>): void => { Object.assign(p.rules, c); draw(); };
+    const model = (): SelectModel => ({ weightClass: ROSTER[picks[0]].weightClass, weights: picking && !ready[0] && !ready[1], own: this.own, sides: picking ? [0, 1].map((i) => ({ who: `Player ${i + 1}`, pick: picks[i], mine: true, ready: ready[i], press: press(i as 0 | 1) })) as SelectModel['sides'] : [null, null],
+      join: picking ? undefined : { key: JSON.stringify([p.seats, this.input.version]), card }, settings: picking ? [] : this.clock(p.rules, set), go: picking ? { text: 'Fight', colour: 'red' } : p.seats.every(Boolean) ? { text: 'Continue', colour: 'ink' } : null });
+    const draw = (): void => { this.cage.put(0, picks[0]); this.cage.put(1, picks[1]); s.update(model()); s.el.classList.toggle('pairing', picking); };
+    const begin = (): void => { if (begun) return; begun = true; p.picks = [...picks]; void this.localFight([...picks]); }, next = (): void => { picking = true; ready[0] = ready[1] = false; draw(); }, undo = (): void => { picking = false; draw(); };
+    const weight = (w: WeightClass): void => { const l = fightersIn(w); picks[0] = l[0]; picks[1] = l[1] ?? l[0]; draw(); };
+    const choose = (i: 0 | 1, d: number): void => { picks[i] = d; if (ROSTER[picks[1 - i]].weightClass !== ROSTER[d].weightClass) picks[1 - i] = this.other(d); draw(); };
+    const s = Object.assign(selectScreen(model(), { weight, choose, go: () => (picking ? begin() : next()), back: () => (picking ? undo() : this.title()) }), {
+      frame: () => { p.seats.forEach((x, i) => { if (x?.kind === 'pad' && !this.input.hasPad(x.index)) { p.seats[i] = null; if (picking) undo(); else draw(); } }); },
+      before: (n: NavIntent, repeat: boolean, from: Source): boolean => {
+        let i = p.seats.findIndex((x) => sameSource(x, from)); if (picking && i < 0 && from.kind === 'keys') i = p.seats.findIndex((x) => x?.kind === 'keys'); // alone at the keyboard he has all of it
+        if (!picking) {
+          if (n === 'confirm' && i < 0) { const free = p.seats.indexOf(null); if (free < 0) return false; if (!repeat) { this.audio?.ui('confirm'); p.seats[free] = from; const [a, b] = p.seats; if (a?.kind === 'keys' && b?.kind === 'keys' && a.side === 'right') p.seats = [b, a]; draw(); } return true; }
+          if (n === 'back' && i >= 0) { if (!repeat) { this.audio?.ui('back'); p.seats[i] = null; draw(); } return true; }
+          if (n === 'pause' && p.seats.every(Boolean)) { next(); return true; } return false;
+        }
+        if (n === 'back' && !repeat) { this.audio?.ui('back'); if (i >= 0 && ready[i]) { ready[i] = false; draw(); } else undo(); return true; }
+        if (i < 0 || begun) return true; const who = i as 0 | 1, w = ROSTER[picks[0]].weightClass;
+        if (n === 'confirm' && !repeat) { this.audio?.ui('confirm'); ready[who] = !ready[who]; draw(); if (ready[0] && ready[1]) begin(); }
+        else if ((n === 'up' || n === 'down') && !ready[who]) { const all = [...fightersIn(w), ...this.own.filter((o) => !o.wrong && o.def.weightClass === w).map((o) => o.index)], at = all.indexOf(picks[who]); this.audio?.ui('move'); choose(who, all[(at + (n === 'down' ? 1 : -1) + all.length) % all.length]); }
+        else if ((n === 'tabPrev' || n === 'tabNext') && !repeat && !ready[0] && !ready[1]) { this.audio?.ui('move'); weight(CLASS_ORDER[(CLASS_ORDER.indexOf(w) + (n === 'tabNext' ? 1 : -1) + CLASS_ORDER.length) % CLASS_ORDER.length]); }
+        return true;
+      },
+    });
+    this.show(s); draw();
+  }
+  private async localFight(f: [number, number]): Promise<void> {
+    const p = this.pair, [a, b] = p.seats; if (!a || !b) { void this.localSetup(); return; } const players = this.input.seat(a, b); this.input.seats = null; // they sit down when the fight is there
+    const config: MatchConfig = { seed: newSeed(), weightClass: ROSTER[f[0]].weightClass, fighters: f, ...p.rules, intro: true };
+    await this.fight(f, () => new LocalSession(config, { opponent: () => players[1].sample() }), {
+      tags: ['Player 1', 'Player 2'], players, quit: () => this.title(),
+      onOver: (final) => {
+        players.forEach((x, i) => { p.seats[i] = x.source; }); if (final.winner >= 0) p.score[final.winner]++;
+        const m: ResultsModel = { rematch: 'Rematch', status: '', score: `Player 1  ${p.score[0]}–${p.score[1]}  Player 2` };
+        this.show(this.after(resultsScreen(final, { rematch: () => void this.localFight(f), select: () => void this.localSetup(true), leave: () => this.title() }, m, 'Main menu', this.stills), final, 0), true);
+      },
+    });
+  }
+  /** Phones and laptops dim a screen nobody touches, and a controller is not a touch. */
+  private lock: { release(): Promise<void> } | null = null; private waking = false;
+  private awake(on: boolean): void {
+    this.waking = on; const w = (navigator as unknown as { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock; if (!on) { void this.lock?.release().catch(() => {}); this.lock = null; return; }
+    if (w && !document.hidden) w.request('screen').then((l) => { if (this.waking && !this.lock) this.lock = l; else void l.release(); }, () => {});
+  }
+  private clock(c: Pick<Pairing, 'rounds' | 'roundSeconds' | 'striking'>, set: (p: Partial<Pick<Pairing, 'rounds' | 'roundSeconds' | 'striking'>>) => void): Setting[] {
+    return [{ label: 'Rules', options: [[0, 'MMA'], [1, 'Striking only']], value: c.striking ? 1 : 0, wide: 0, change: (v) => set({ striking: v === 1 }) }, { label: 'Rounds', options: [[1, '1'], [3, '3'], [5, '5']], value: c.rounds, wide: 110, change: (v) => set({ rounds: v as 1 | 3 | 5 }) }, { label: 'Round length', options: [[120, '2 min'], [180, '3 min'], [300, '5 min']], value: c.roundSeconds, wide: 160, change: (v) => set({ roundSeconds: v }) }];
   }
   private remember(p: Partial<Pairing>): void { this.cpu = { ...this.cpu, ...p }; try { localStorage.setItem(LAST_CPU, JSON.stringify(this.cpu)); } catch { /* private mode */ } }
 
@@ -309,10 +387,10 @@ export class App {
     const el = h('main', { class: 'fight' }), cage = this.cage; if (cage.held) cage.fade(420);
     if (this.debug.probe && session instanceof LocalSession) Object.assign(window, { headkicked: session });
     if (this.debug.probe) Object.assign(window, { headkickedStage: () => cage.stage?.renderer });
-    const hud = new Hud(session, { input: this.input, units: this.settings.units, hints: () => x.hints ?? this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice, advice: x.advice, photograph: (...a) => cage.stage?.renderer.portrait?.(...a) });
+    const hud = new Hud(session, { input: x.players?.[0] ?? this.input, second: x.players?.[1], units: this.settings.units, hints: () => x.hints ?? this.settings.hints, moves: availableMoves, tags: x.tags, online: session.status.online, practice: x.practice, advice: x.advice, photograph: (...a) => cage.stage?.renderer.portrait?.(...a) });
     el.append(hud.el);
     const extra = x.overlay?.(el);
-    const run = new FightRunner(session, cage.stage!.renderer, this.input, () => this.audio, {
+    const run = new FightRunner(session, cage.stage!.renderer, x.players?.[0] ?? this.input, x.players?.[1] ?? null, () => this.audio, {
       onFrame: (s, events, dt) => { hud.update(s, events, dt); hud.replay(run.renderer?.replaying ?? false); extra?.frame?.(s, events, dt); },
       onWait: (on) => { el.classList.toggle('early', on); this.wait(on); },
       onOver: (final) => { if (!x.practice) try { localStorage.setItem(FOUGHT, '1'); } catch { /* Private mode. */ } if (this.screen === screen) x.onOver(final); },
@@ -349,8 +427,8 @@ export class App {
       const inner = (title: string, kids: HTMLElement[]): void => { box.replaceChildren(h('h1', {}, title), h('div', { class: 'stack' }, kids)); box.querySelector<HTMLElement>('button')?.focus(); };
       const box = h('div', { class: 'box' }), online = session.status.online;
       const sub = (make: (back: () => void) => Screen): void => {
-        const s = make(() => { s.dispose?.(); s.el.remove(); over.inert = false; this.pauseEl = over; menu(); });
-        over.inert = true; el.append(s.el); this.pauseEl = s.el; focusFirst(s.el);
+        const s = make(() => { this.sub = null; s.dispose?.(); s.el.remove(); over.inert = false; this.pauseEl = over; menu(); });
+        over.inert = true; el.append(s.el); this.pauseEl = s.el; this.sub = s; focusFirst(s.el);
       };
       const menu = (): void => inner(online ? 'The fight is still on' : 'Paused', [
         button(online ? 'Back to the fight' : 'Resume', resume, { class: 'main', data: { back: 1 } }),
@@ -372,8 +450,8 @@ export class App {
       away: () => { if (session instanceof LocalSession && !this.debug.fight?.auto && !gone) pause(); },
       dispose: () => { gone = true; clearTimeout(proof); this.graphics.safe(); canary.dispose(); off(); extra?.dispose?.(); run.dispose(); },
     };
-    this.show(screen, true);
-    this.input.setFighting(true);
+    this.show(screen, true); this.awake(true);
+    this.input.seats = x.players ?? null; this.input.setFighting(true);
   }
 
   /** The record of one of his own. A fight that was called off counts for nobody. */
@@ -384,7 +462,7 @@ export class App {
   private after(s: ResultsScreen, final: MatchState, me: 0 | 1): Screen { let owed = 0, drawn = -1e9; const f = s.frame; s.frame = (now, dt) => { owed += dt; if (now - drawn >= this.debug.drawGap) { this.cage.stage?.renderer.linger(final, owed, me); owed = 0; drawn = performance.now(); } f?.(now, dt); }; return s; }
   private async cpuFight(f: [number, number], seed: number, o: { auto?: boolean; intro?: boolean; speed?: number; /** False: a stranger, so that a fight can be repeated exactly. */ known?: boolean } = {}): Promise<void> {
     const known = !o.auto && o.known !== false; let other: Cpu | null = null, since = this.forgets;
-    const config: MatchConfig = { seed, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: this.cpu.rounds, roundSeconds: this.cpu.roundSeconds, intro: o.intro ?? true };
+    const config: MatchConfig = { seed, weightClass: ROSTER[f[0]].weightClass, fighters: f, rounds: this.cpu.rounds, roundSeconds: this.cpu.roundSeconds, intro: o.intro ?? true, striking: this.cpu.striking };
     const make = (): MatchSession => {
       since = this.forgets;
       const red = other = createCpu(1, this.cpu.level, seed ^ 0x5bd1e995, known ? learned() : null);
@@ -413,7 +491,7 @@ export class App {
   }
 
   /** Development and tests: straight into a local fight. See debug.ts. */
-  private debugFight(d: LocalFight): void { this.cpu = { fighter: d.fighters[0], level: d.level, rounds: d.rounds, roundSeconds: d.roundSeconds }; void this.cpuFight(d.fighters, d.seed, { ...d, known: false }); }
+  private debugFight(d: LocalFight): void { this.cpu = { fighter: d.fighters[0], level: d.level, rounds: d.rounds, roundSeconds: d.roundSeconds, striking: d.striking }; void this.cpuFight(d.fighters, d.seed, { ...d, known: false }); }
 
   // ------------------------------------------------------------------------------------ online
   private get peer(): boolean { return SITE || this.debug.p2p; }
@@ -522,7 +600,7 @@ export class App {
       case 'waiting': case 'select': {
         // Somebody is always standing there: on arrival, after the host changes the weight class, in a room that was opened again.
         if (v.players[v.you]?.fighter === -1) { const last = this.stable?.at(this.me), pro = this.me >= 0 && !last && ROSTER[this.me].weightClass === v.weightClass ? this.me : -1; if (last && last.def.weightClass === v.weightClass) this.lobby.pickCustom(last.code); else this.lobby.pickFighter(pro >= 0 ? pro : fightersIn(v.weightClass)[v.you]); }
-        this.meet(v); void this.cage.open(); if (cur?.kind === 'select') { this.wait(false); cur.s.update(this.selectModel(v)); return; }
+        this.meet(v); /* a first picture waits the moment until everybody in the room has somebody: anyone else in it would have to be replaced at once */ if (v.players.every((p) => !p || p.fighter >= 0)) void this.cage.open(); if (cur?.kind === 'select') { this.wait(false); cur.s.update(this.selectModel(v)); return; }
         const s = this.lobbyScreen(); this.online = { kind: 'select', s }; this.show(s); return;
       }
       // Both have said that they are ready. The server asks once more, because it may be talking to older pages; there is nothing left to ask the player.
@@ -550,10 +628,10 @@ export class App {
     });
   }
   private selectModel(v: LobbyView | null): SelectModel {
-    const own = this.own, set = (p: Partial<Pick<Pairing, 'rounds' | 'roundSeconds'>>): void => this.lobby?.configure(p), name = this.settings.name;
-    if (!v) { const me = this.me >= 0 ? this.me : fightersIn(WeightClass.Lightweight)[0]; return { weightClass: ROSTER[me].weightClass, weights: false, sides: [{ who: 'You', pick: me, mine: true }, null], own, settings: this.clock(3, 300, set), fixed: true, go: { text: 'Copy invite link', colour: 'blue', off: true }, room: { code: '', url: '', busy: true }, name }; }
+    const own = this.own, set = (p: Partial<Pick<Pairing, 'rounds' | 'roundSeconds' | 'striking'>>): void => this.lobby?.configure(p), name = this.settings.name;
+    if (!v) { const me = this.me >= 0 ? this.me : fightersIn(WeightClass.Lightweight)[0]; return { weightClass: ROSTER[me].weightClass, weights: false, sides: [{ who: 'You', pick: me, mine: true }, null], own, settings: this.clock({ rounds: 3, roundSeconds: 300, striking: false }, set), fixed: true, go: { text: 'Copy invite link', colour: 'blue', off: true }, room: { code: '', url: '', busy: true }, name }; }
     const me = v.players[v.you], them = v.players[1 - v.you], ready = me?.ready ?? false, side = (i: 0 | 1): Side | null => (i === v.you ? { who: 'You', pick: this.pickOf(v, i), mine: true, ready } : them ? { who: this.called(v, i), pick: this.pickOf(v, i), mine: false, ready: them.ready } : null);
-    return { weightClass: v.weightClass, weights: v.you === 0 && !ready, sides: [side(0), side(1)], own, settings: this.clock(v.rounds, v.roundSeconds, set), fixed: v.you !== 0 || ready, room: { code: v.code, url: v.inviteUrl, busy: false }, name,
+    return { weightClass: v.weightClass, weights: v.you === 0 && !ready, sides: [side(0), side(1)], own, settings: this.clock(v, set), fixed: v.you !== 0 || ready, room: { code: v.code, url: v.inviteUrl, busy: false }, name,
       go: !them ? { text: performance.now() - this.copied < 2500 && this.copied ? 'Copied' : 'Copy invite link', colour: 'blue' } : ready ? { text: 'Not ready', colour: 'ink' } : { text: 'Ready', colour: v.you ? 'red' : 'blue', off: !me || me.fighter < 0 } };
   }
   private called(v: LobbyView, i: 0 | 1): string { const n = this.names(v)[i]; return n === 'Blue corner' || n === 'Red corner' ? 'Friend' : n; }

@@ -19,6 +19,8 @@ export interface MatchConfig {
   roundSeconds: number;
   /** Open with fighter introductions and the touch of gloves. Off by default so tests start at the bell. */
   intro?: boolean;
+  /** Punches, kicks, knees and elbows only: nobody can hold, shoot or follow a man to the canvas. Whoever goes down gets up while the referee counts, or does not. */
+  striking?: boolean;
 }
 export const DEFAULT_CONFIG: MatchConfig = { seed: 1, weightClass: WeightClass.Lightweight, fighters: [0, 1], rounds: 3, roundSeconds: 300 };
 

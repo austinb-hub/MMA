@@ -15,7 +15,7 @@ describe('wear', () => {
   it('a player who comes back in the middle ends with the same bodies, byte for byte', () => {
     for (const [seed, f] of [[3, [0, 1]], [8, [5, 7]]] as [number, [number, number]][]) {
       const night = new Night(seed); let late: Night | null = null, n = 0;
-      fight(seed, f, 9000, (s, ev) => { night.step(s, ev); late?.step(s, ev); if (++n === 2500) { late = new Night(seed); late.load(night.encode()); expect(late.encode()).toEqual(night.encode()); } });
+      fight(seed, f, 9000, (s, ev) => { night.step(s, ev); late?.step(s, ev); if (++n === 1000) { late = new Night(seed); late.load(night.encode()); expect(late.encode()).toEqual(night.encode()); } });
       expect(late!.encode()).toEqual(night.encode()); expect(night.wear.men.some((m) => m.rev > 0)).toBe(true);
     }
   }, 60000);

@@ -190,6 +190,7 @@ export interface RulesState {
   warned: number;      // referee has told the grapplers to work
   idle: number;        // ticks since either standing fighter threw anything
   stopIn: number;      // referee is on the way in to stop it: ticks until the wave-off, 0 = not stopping
+  striking: number;    // 1 = striking only (MatchConfig.striking)
 }
 export interface MatchState {
   tick: number;

@@ -196,6 +196,7 @@ Cost of catching up in the real page (`node tests/e2e/net-cost.mjs --rtt=250`, C
 | Piece | |
 |---|---|
 | `p2p/meet.ts` | Introduces the two browsers. Each leaves notes under the room code on several public Nostr relays (library: trystero); the notes are encrypted with the code. Then a direct WebRTC connection, STUN from Google and Cloudflare, with two channels: `cw-text` (all of it, in order) and `cw-fast` (unordered, never repeated) |
+| `p2p/relay.ts` | The way round when no direct line opens: the same lines over `relay.headkicked.com`. |
 | `p2p/index.ts` | `PeerLobby`, a `NetLobby` whose connection is either the worker next door (host) or the line to the host (guest). Lobby, prediction and rollback know nothing about it |
 | `p2p/hostWorker.ts` | Rooms and authority. The host's own packets are held back by half the friend's round trip, at most 40 ms, so he does not see everything first |
 
@@ -204,7 +205,7 @@ A channel opens on one side a moment before the other and what is said then is l
 What it gives up:
 
 - **The host can cheat** with a changed page, and ends the room by closing his tab. Reloading it brings the room back, but not a fight in progress.
-- **Some pairs of networks allow no direct connection** (strict company, school and mobile networks). There is no relay for that, because relays cost money; the game says so and suggests another network.
+- **Some pairs of networks allow no direct connection** (many routers, and strict company, school and mobile networks). Then the relay takes over: `relay/`, a Cloudflare Worker with one Durable Object per room at `relay.headkicked.com`, which passes on what one browser says to the other. Both sides connect to it at once; the guest knocks on the direct line first and on the relay after 3.5 s (0.9 s when a line has just broken). The relay sees a hash of the room code and the messages, and keeps nothing. WebSocket, so a lost packet holds up the ones behind it: the fight feels it more than a direct line on a bad connection. If the relay cannot be reached either, both sides ask for it every 3 s and the room stays open: the guest keeps trying for 15 minutes. Setting it up: `relay/README.md`. Test: `tests/e2e/site.mjs --relay=ws://127.0.0.1:8799`, and with `--direct` as well that it is left alone when it is not needed.
 - It depends on public relays and STUN servers nobody here runs.
 
 On localhost `?p2p` does the same against a development page. Test: `tests/e2e/site.mjs`, two browsers and no server; `--real` uses the public relays.

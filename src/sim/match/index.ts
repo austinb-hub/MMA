@@ -38,7 +38,7 @@ export function createMatchFields(c: MatchConfig): Omit<MatchState, 'fighters' |
     finish: 0, finishStrike: 0, finishSub: 0, winner: -1,
     scoreA: new Array(JUDGES * MAX_ROUNDS).fill(0), scoreB: new Array(JUDGES * MAX_ROUNDS).fill(0),
     intelligentDefense: 0, readyMask: 0,
-    rules: { roundTicks, intro: c.intro ? 1 : 0, worry: [0, 0], sigSeen: [0, 0], hurtTicks: [0, 0], subThreat: [0, 0], mark: new Array(2 * MARKS).fill(0), gloves: [0, 0], glove: 0, gloveT: 0, towel: [0, 0], doctor: 0, told: 0, warned: 0, idle: 0, stopIn: 0 },
+    rules: { roundTicks, intro: c.intro ? 1 : 0, worry: [0, 0], sigSeen: [0, 0], hurtTicks: [0, 0], subThreat: [0, 0], mark: new Array(2 * MARKS).fill(0), gloves: [0, 0], glove: 0, gloveT: 0, towel: [0, 0], doctor: 0, told: 0, warned: 0, idle: 0, stopIn: 0, striking: c.striking ? 1 : 0 },
   };
 }
 /** Called once by createMatch, when the fighters exist. */
@@ -88,6 +88,8 @@ export function endByForfeit(s: MatchState, loser: number, kind: Finish, emit: E
 export const WORRY = { base: 0.1, force: 0.26 };
 /** Knockdowns in one round after which it is over, however quickly he gets up. */
 export const ENOUGH = 4;
+/** Striking only: three times down in a round, or not up again when the referee has counted to ten. */
+export const COUNT = { enough: 3, out: 10 };
 /**
  * Seven to ten strikes in a row without an answer and it is over, as in life: `taken` (combat/condition.ts) reaches `most`. Throwing something, a move of his own or
  * a defence that is timed answers them all; walking away and covering only win time; standing there wins none. A second figures per second.
@@ -155,7 +157,8 @@ function stepFighting(s: MatchState, emit: Emit): void {
     if ((legGone(f) && f.modeT > secs(0.8)) || (f.react.region === Region.Body && f.modeT > secs(4))) return finish(s, Finish.TKO, 1 - i, emit);
   }
   // --- down again and again: he may be getting up every time, but nobody lets that go on
-  for (let i = 0; i < 2; i++) if (s.fighters[i].mode === Mode.KnockedDown && s.fighters[i].modeT > secs(0.8) && roundWork(s, 1 - i).knockdowns >= ENOUGH) return finish(s, Finish.TKO, 1 - i, emit);
+  for (let i = 0; i < 2; i++) if (s.fighters[i].mode === Mode.KnockedDown && s.fighters[i].modeT > secs(0.8) && roundWork(s, 1 - i).knockdowns >= (r.striking ? COUNT.enough : ENOUGH)) return finish(s, Finish.TKO, 1 - i, emit);
+  if (r.striking) for (let i = 0; i < 2; i++) if (s.fighters[i].mode === Mode.KnockedDown && s.fighters[i].modeT >= secs(COUNT.out)) return finish(s, Finish.KO, 1 - i, emit);
   // --- intelligent defence
   const stop0 = watchFighter(s, 0), stop1 = watchFighter(s, 1);
   s.intelligentDefense = clamp01(Math.max(r.worry[0], r.worry[1], unanswered(s, 0), unanswered(s, 1), stormShare(a), stormShare(b)));

@@ -45,6 +45,9 @@
 .hints { position: absolute; left: 1.5rem; bottom: 10.6rem; display: grid; grid-template-columns: auto auto auto; gap: 0.12rem 0; max-width: 16.5rem; }
 .hint { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 0.5rem; background: linear-gradient(90deg, rgb(var(--dark) / 0.86) 45%, rgb(var(--dark) / 0.62)); padding: 0.13rem 0.55rem 0.13rem 0.3rem; font-weight: 580; font-size: 0.86rem; line-height: 1.25; }
 .hud .hints kbd, .hud .subpad kbd { background: var(--chalk); color: var(--ink); border-color: #b9c0bf; }
+/* The four strike buttons: always the same four places, lead side left, rear side right. */
+.four { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0.14rem; margin-bottom: 0.3rem; width: 15.4rem; } .cell { display: flex; align-items: center; gap: 0.45rem; min-height: 2.15rem; padding: 0.16rem 0.45rem 0.16rem 0.35rem; background: rgb(var(--dark) / 0.8); font-weight: 640; font-size: 0.86rem; line-height: 1.08; } .cell > .keys { flex: none; }
+.cell.off { opacity: 0.38; } .cell.next { background: var(--chalk); color: var(--ink); } .hud .cell.next kbd:not(.pad) { background: var(--ink); color: var(--chalk); } .cell.special { background: var(--tape); color: var(--ink); } .hud .cell.special kbd:not(.pad) { background: var(--ink); color: var(--chalk); }
 .hint small { font-size: 0.86em; font-weight: 500; margin-left: 0.4rem; opacity: 0.85; }
 .hint.urgent { background: var(--tape); color: var(--ink); } .hud .hint.urgent kbd { background: var(--ink); color: var(--chalk); border-color: #0c1320; }
 .hint.later { opacity: 0.6; } .hint.next { background: linear-gradient(90deg, rgb(var(--dark) / 0.95), rgb(var(--dark) / 0.86)); box-shadow: inset 0.22rem 0 var(--tape); } .hint.special { background: var(--tape); color: var(--ink); box-shadow: none; } .hud .hint.special kbd { background: var(--ink); color: var(--chalk); border-color: #0c1320; }
@@ -64,6 +67,8 @@
 .subpad .atk.blue { background: var(--blue); } .subpad .atk.red { background: var(--red); } .subpad .def.blue { border-color: var(--blue); } .subpad .def.red { border-color: var(--red); }
 .subpad .tell { font-size: 0.95rem; font-weight: 700; line-height: 1.32; min-height: 2.6rem; } .subpad .tell kbd { margin: 0 0.1rem; }
 .subpad .tell.now { background: var(--tape); color: var(--ink); padding: 0 0.4rem; } .subpad .more { font-size: 0.78rem; margin-top: 0.35rem; opacity: 0.9; }
+/* Two at one screen: each has his list and his display on his own side. */
+.hints.other { left: auto; right: 1.5rem; } .pair .hints + .subpad { right: auto; left: 1.5rem; } .pair .hints.other + .subpad { left: auto; right: 1.5rem; } .pair .prompt { right: auto; left: 50%; top: 4.2rem; transform: translateX(-50%); text-align: center; } .pair .advice h3 + p { margin-bottom: 0.5rem; }
 .gauge { display: grid; grid-template-columns: 3.1rem 1fr; align-items: center; font-size: 0.78rem; font-weight: 600; margin-top: 0.22rem; } .gauge div { position: relative; height: 0.46rem; background: rgb(255 255 255 / 0.22); } .gauge i { display: block; height: 100%; background: var(--chalk); }
 /* The post is where a grip becomes a finish. */
 .gauge.lock div::after { content: ''; position: absolute; left: var(--post); top: -0.16rem; bottom: -0.16rem; width: 0.14rem; background: var(--tape); }

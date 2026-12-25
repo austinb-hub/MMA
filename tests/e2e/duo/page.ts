@@ -85,7 +85,7 @@ async function duo(o: DuoOptions): Promise<any> {
     const hud = new Hud(x.s, { input: inputs[i], units: 'metric', hints: () => 'all', moves: availableMoves, tags: ['Marit', 'Jonas'], online: true }); hud.el.dataset.me = String(me); main.append(hud.el);
     const s = x.s, settle = s.rb.night.step.bind(s.rb.night); s.rb.night.step = (st, ev) => { settle(st, ev); if (st.tick % 30 === 0) x.night.set(st.tick, fnv(s.rb.night.encode())); };
     (inputs[i] as any).sample = () => think[i](s.rb.pred);
-    x.run = new FightRunner(s, r, inputs[i], () => null, { onFrame: (st, ev, dt) => { hud.update(st, ev, dt); hud.replay(r.replaying); }, onOver: (f) => { x.over = true; const scr = resultsScreen(f, { rematch() {}, select() {}, leave() {} }, { rematch: 'Rematch', status: '' }, 'Leave'); x.final = [text(scr.el.querySelector('.verdict')), text(scr.el.querySelector('.stats'))].join(' / '); } });
+    x.run = new FightRunner(s, r, inputs[i], null, () => null, { onFrame: (st, ev, dt) => { hud.update(st, ev, dt); hud.replay(r.replaying); }, onOver: (f) => { x.over = true; const scr = resultsScreen(f, { rematch() {}, select() {}, leave() {} }, { rematch: 'Rematch', status: '' }, 'Leave'); x.final = [text(scr.el.querySelector('.verdict')), text(scr.el.querySelector('.stats'))].join(' / '); } });
   };
   await Promise.all([open(0), open(1)]);
   const bodies: { tick: number; what: string; out: number[] }[] = [];

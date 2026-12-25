@@ -1,6 +1,6 @@
 /**
- * How strikes flow into one another. What goes with what stands in the combo book and nowhere else; here is only when it goes, and what it costs to
- * press something that is not in it: the strike before it comes all the way home and he is out of rhythm (`offbeat`), a moment in which he can cover,
+ * How strikes flow into one another. What goes with what is one rule, in comboBook.ts; here is only when it goes, and what it costs to
+ * press something that breaks it: the strike before it comes all the way home and he is out of rhythm (`offbeat`), a moment in which he can cover,
  * move and grab, but not strike. See docs/COMBAT.md.
  */
 import type { StrikeDef } from '../../shared/strike';
@@ -9,6 +9,8 @@ import { follow } from './comboBook';
 
 /** Ticks without a strike for somebody whose next one did not follow from the last. */
 export const OFFBEAT = 18;
+/** The same behind a combination of full length: four in a row empty the arms, and hammering on is not a fifth. */
+export const SPENT = 54;
 /** Asked for this close to the end of the strike before it, it is a new attack and no broken combination. */
 export const NEW_ATTACK = 7;
 

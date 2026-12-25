@@ -6,10 +6,11 @@
 import type { MatchState } from '../shared/state';
 import { Btn } from '../shared/input';
 import { MatchPhase, SubStage } from '../shared/ids';
-import type { InputManager } from '../input';
+import type { Hands } from '../input';
 import { ST } from '../sim/grapple/subs';
 import { h, live, styler, toggler } from './dom';
 import { keyFor } from './hints';
+import { cap } from './glyphs';
 import { SUB_NAME } from './text';
 
 type Say = 'reach' | 'early' | 'move' | 'hold' | 'squeeze' | 'squeezing' | 'cover' | 'centre' | 'now' | 'stay';
@@ -34,7 +35,7 @@ export function subAdvice(s: MatchState, me: number): SubAdvice {
   return { say: !covered ? (mx || mz ? 'cover' : 'centre') : q.cdD === 0 ? 'now' : 'stay', mx, mz };
 }
 
-export function subPad(): { el: HTMLElement; update(s: MatchState, me: number, input: InputManager): void } {
+export function subPad(): { el: HTMLElement; update(s: MatchState, me: number, input: Hands): void } {
   const atk = h('i', { class: 'atk' }), def = h('i', { class: 'def' }), tight = h('i'), esc = h('i'), tap = h('i');
   const title = h('h3', {}), who = h('p', { class: 'who' }), tell = h('p', { class: 'tell', role: 'status' }), more = h('p', { class: 'more' });
   const arrow = { up: h('kbd', { class: 'k up' }), down: h('kbd', { class: 'k down' }), left: h('kbd', { class: 'k left' }), right: h('kbd', { class: 'k right' }) };
@@ -60,11 +61,11 @@ export function subPad(): { el: HTMLElement; update(s: MatchState, me: number, i
     lit.up(a.mz < 0); lit.down(a.mz > 0); lit.left(a.mx < 0); lit.right(a.mx > 0);
     // Words change no faster than they can be read, except the two that are about timing.
     if (a.say !== last && (last === null || a.say === 'now' || last === 'now' || ++held > 12)) { last = a.say; held = 0; } else if (a.say === last) held = 0;
-    const k = `${mine}${q.attacker}${q.id}${input.device}${last}`;
+    const k = `${mine}${q.attacker}${q.id}${input.device}${input.version}${last}`;
     if (k === key) return; key = k;
     setTitle(name.replace(/^./, (c) => c.toUpperCase())); const [a1, d1] = q.attacker ? ['red', 'blue'] : ['blue', 'red']; setWho(mine ? `You have him: keep the ${a1} square away from the ${d1} ring` : `You are caught: move the ${d1} ring onto the ${a1} square`);
     atk.className = `atk ${q.attacker ? 'red' : 'blue'}`; def.className = `def ${q.attacker ? 'blue' : 'red'}`;
-    const K = (n: string): HTMLElement => h('kbd', {}, n), sub = K(keyFor(input, 'sub')), burst = K(keyFor(input, 'burst')), guard = K(keyFor(input, 'guard'));
+    const K = cap, sub = K(keyFor(input, 'sub')), burst = K(keyFor(input, 'burst')), guard = K(keyFor(input, 'guard'));
     const pad = input.device === 'gamepad'; arrow.up.textContent = pad ? '▲' : keyFor(input, 'up'); arrow.down.textContent = pad ? '▼' : keyFor(input, 'down'); arrow.left.textContent = pad ? '◀' : keyFor(input, 'left'); arrow.right.textContent = pad ? '▶' : keyFor(input, 'right');
     const words: Record<Say, (string | HTMLElement)[]> = {
       reach: ['Hold ', sub, ' while you work for the grip'], move: ['He has you covered. Move away'], hold: ['Good. Keep holding that way'], squeeze: ['Clear. Squeeze: hold ', sub], squeezing: ['Tightening. Keep ', sub, ' held'],

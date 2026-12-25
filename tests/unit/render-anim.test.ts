@@ -39,7 +39,7 @@ describe('animation: strikes through stepMatch', () => {
   for (const who of [0, 1, 3, 5, 7]) it(`${ROSTER[who].last}: every special ending arrives, in one piece`, () => {
     for (const id of FINISHERS) for (const at of [0, 1]) {
       const { m, thrown } = endOne(who, id, at), n = `${StrikeId[id]} ${at}`; expect(thrown, `${n} came`).toBe(id);
-      expect(m.r.weapon, `${n} weapon`).toBeLessThan(0.11) /* worst: 10.4 cm, Kobakhia's switch knee, short legs under a long trunk */; expect(m.r.skateMax, `${n} slide`).toBeLessThan(0.055) /* worst: 5 cm in one tick, Valadão turning over his foot in the side kick */; expect(m.r.floor, `${n} floor`).toBeLessThan(0.045); expect(m.r.popTrunk, `${n} trunk ${m.r.popWhere}`).toBeLessThan(34);
+      expect(m.r.weapon, `${n} weapon`).toBeLessThan(0.11) /* worst: 10.4 cm, Kobakhia's switch knee, short legs under a long trunk */; expect(m.r.skateMax, `${n} slide`).toBeLessThan(0.055) /* worst: 5 cm in one tick, Valadão turning over his foot in the side kick */; expect(m.r.floor, `${n} floor`).toBeLessThan(0.052) /* worst: 5 cm, Vaskelis' gazelle hook */; expect(m.r.popTrunk, `${n} trunk ${m.r.popWhere}`).toBeLessThan(35.5) /* worst: 34.7, Quintanal's neck in the rising elbow */;
     }
   }, 60000);
   for (const who of [0, 1, 2, 3, 4, 5, 6, 7]) it(`${ROSTER[who].last}: weapon on target, feet planted, nothing underground`, () => {

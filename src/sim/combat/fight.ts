@@ -13,13 +13,13 @@ import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
 import { tryEnterGrapple } from '../grapple';
 import type { GrappleEntry } from '../grapple';
 import { hipsTake } from '../grapple/sprawl';
-import { STRIKES, isKick, isLegStrike } from './strikes';
-import { NEW_ATTACK, OFFBEAT, alone, flowPoint, flowsInto } from './chain';
-import { addToSeq } from './comboBook';
+import { STRIKES, isFinisher, isKick, isLegStrike } from './strikes';
+import { NEW_ATTACK, OFFBEAT, SPENT, alone, flowPoint, flowsInto } from './chain';
+import { LONGEST, addToSeq, canEnd, endingFor, seqLength } from './comboBook';
 import { STRIKE_BUTTONS, mapStrike } from './strikemap';
 import { Vol, buildVolumes, isDown, limbSide, rangeScale, strikePoint, sweep, sweepVolume, vec3, volRadius, weaponPath, weaponRadius } from './body';
 import { BURST_TICKS, FEINT_DIR, fenceGap, lockTick, pocket, wantsStanceChange } from './move';
-import { StrikeOutcome, applyStrike, armDamage, clearAction, fatigueOf, knockDown, legDamage, resolveStrikeTiming, setHitAction, spendStamina, staleness, stumble, vision, lastHit, remember, repeats } from './condition';
+import { StrikeOutcome, applyStrike, armDamage, clearAction, fatigueOf, knockDown, legDamage, resolveStrikeTiming, setHitAction, spendStamina, staleness, stumble, vision, lastHit, remember, repeats, REPEAT_MEMORY } from './condition';
 import type { StrikeOpts } from './condition';
 import { givesWay, massOf, momentumOf, push } from './weight';
 
@@ -88,6 +88,17 @@ export function strikeFor(s: MatchState, who: number, button: number, buttons: n
 /** The next strike of a combination waits for its turn however early it was asked for. Behind a miss or a broken one it is forgotten like any other press. */
 const waits = (f: FighterState): boolean => { const a = f.action; return a.kind === ActionKind.Strike && f.offbeat === 0 && (f.buffer & STRIKE_BUTTONS) !== 0 && (a.phase !== Phase.Recovery || a.resolved > HitResult.Miss && a.resolved !== HitResult.Slipped); };
 
+/**
+ * What a button gives while a combination is under way: the hand that comes round after the other side is a hook without anybody asking for it, and
+ * Commit from the third strike on is the special end. `id` alone when this button does not go on from here. Null: there is no combination.
+ */
+export function inCombination(s: MatchState, who: number, button: number, mods: number): StrikeId | null {
+  const f = s.fighters[who], a = f.action; if (a.kind !== ActionKind.Strike || a.seq <= 0 || f.offbeat > 0 || f.mode !== Mode.Standing || isDown(s.fighters[1 - who]) || alone(STRIKES[a.strike]) || mods & Btn.Burst) return null;
+  const limb = button === Btn.LeadPunch ? 0 : button === Btn.RearPunch ? 1 : button === Btn.LeadKick ? 2 : 3;
+  if (mods & Btn.Power && canEnd(a.seq, limb)) return endingFor(limb, mods);
+  return strikeFor(s, who, button, limb === 0 && !(mods & MODS) && STRIKES[a.strike].limb & 1 ? mods | Btn.Mod : mods);
+}
+
 // ------------------------------------------------------------------------------------------------ input -> action
 export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emit): void {
   const f = s.fighters[who], o = s.fighters[1 - who], a = f.action, down = inp.b & ~f.prevButtons;
@@ -128,9 +139,9 @@ export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emi
       if (a.kind === ActionKind.None) { f.bufferT = 0; begin(f, ActionKind.CheckKick, 4, 0, 22); spendStamina(s, who, 0.004); }
       return;
     }
-    let id = strikeFor(s, who, button, mods);
+    const flows = a.phase === Phase.Recovery ? inCombination(s, who, button, mods) : null, id = flows ?? strikeFor(s, who, button, mods);
     if (id === StrikeId.None) { f.bufferT = 0; return; }
-    let load = mods & Btn.Power && !POWER_IS_THE_TECHNIQUE.has(id) ? 1 : 0.5;
+    const load = mods & Btn.Power && !POWER_IS_THE_TECHNIQUE.has(id) && !isFinisher(id) ? 1 : 0.5;
     let ok = false, chained = false;
     if (a.kind === ActionKind.None) ok = f.offbeat === 0;
     else if (a.kind === ActionKind.Burst) ok = a.t >= 2 && f.offbeat === 0;
@@ -139,10 +150,9 @@ export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emi
     else if (a.kind === ActionKind.SwitchStance) ok = a.t >= a.startup + 3;
     else if (a.kind === ActionKind.Strike && a.phase === Phase.Recovery) {
       const p = STRIKES[a.strike], since = a.t - a.startup - a.active;
-      const gives = f.offbeat === 0 ? flowsInto(a.seq, id) : 0;
-      if (gives) { if (gives !== id) { id = gives; load = 0.5; } ok = since >= a.recovery * flowPoint(p, STRIKES[id], a.resolved <= HitResult.Miss || a.resolved === HitResult.Slipped, a.combo); chained = ok; }
+      if (f.offbeat === 0 && flowsInto(a.seq, id)) { ok = since >= a.recovery * flowPoint(p, STRIKES[id], a.resolved <= HitResult.Miss || a.resolved === HitResult.Slipped, a.combo); chained = ok; }
       // Nothing that follows from what he has just thrown: the hands come home, he finds his feet, and only then does it start again.
-      else if (f.offbeat === 0 && a.recovery - since > NEW_ATTACK && !alone(p) && !alone(STRIKES[id])) { f.offbeat = OFFBEAT; f.next = 0; }
+      else if (f.offbeat === 0 && a.recovery - since > NEW_ATTACK && !alone(p) && !alone(STRIKES[id])) { f.offbeat = seqLength(a.seq) >= LONGEST ? SPENT : OFFBEAT; f.next = 0; }
     }
     if (ok) { const more = f.next; f.bufferT = 0; f.next = 0; startStrike(s, who, id, load, chained, emit); if (more) { f.buffer = more; f.bufferT = BUFFER_TICKS; } }
     return;
@@ -414,7 +424,7 @@ export function stepHurt(s: MatchState, who: number, inp: InputFrame, emit: Emit
     else {
       const wants = inp.mx * inp.mx + inp.mz * inp.mz > 60 * 60 || (inp.b & (Btn.Disengage | Btn.Burst)) !== 0;
       // Staying down is a choice (some men want the fight there), but not for ever.
-      if (f.action.kind === ActionKind.None && ((wants && f.body.stun < 0.62) || f.modeT > 420)) { f.mode = Mode.GettingUp; f.modeT = 0; f.buffer = 0; f.bufferT = 0; f.guard = 0; }
+      if (f.action.kind === ActionKind.None && (((wants || s.rules.striking) && f.body.stun < 0.62) || (f.modeT > 420 && !s.rules.striking))) { f.mode = Mode.GettingUp; f.modeT = 0; f.buffer = 0; f.bufferT = 0; f.guard = 0; }
     }
   } else if (f.mode === Mode.GettingUp) {
     if (f.modeT >= getUpTicks(f, s.weightClass)) { f.mode = Mode.Standing; f.modeT = 0; f.balance = 0.6; clearAction(f); }
@@ -422,10 +432,16 @@ export function stepHurt(s: MatchState, who: number, inp: InputFrame, emit: Emit
 }
 /** Ticks it takes him to get to his feet: tired, heavy and lame men take longer. */
 export const getUpTicks = (f: FighterState, weightClass: number): number => Math.round(50 * (1.25 - 0.4 * ROSTER[f.def].attr.getUps * 0.01) * (1 + 0.5 * fatigueOf(f) + 0.35 * Math.max(legDamage(f, true), legDamage(f, false))) / (0.4 + 0.6 * WEIGHT_CLASSES[weightClass].getUp));
+/** Ticks after a strike before he begins to get his breath back. */
+const CATCH = 50;
 /** 0..1 how hard he is working this tick, for recovery. */
 export function effortOf(s: MatchState, who: number): number {
   const f = s.fighters[who], a = f.action, sp = Math.sqrt(f.vx * f.vx + f.vz * f.vz) / WEIGHT_CLASSES[s.weightClass].moveSpeed;
   let e = 0.1 + 0.38 * Math.min(1.5, sp) + (f.guard !== Guard.None ? 0.09 : 0);
   if (a.kind === ActionKind.Strike || a.kind === ActionKind.Shoot) e = Math.max(e, 0.65); else if (a.kind === ActionKind.Burst) e = 0.95;
+  // Nobody gets his breath back between two punches. It takes a moment with the hands at home.
+  if (f.repeatT > REPEAT_MEMORY - CATCH) e = Math.max(e, 0.8);
+  // Somebody who dips and slips without end does not get his breath between two of them.
+  if (f.headMove !== HeadMove.None || f.evade > 0.3) e = Math.max(e, 0.75 + 0.2 * Math.min(1, f.evade));
   return e;
 }

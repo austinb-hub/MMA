@@ -1,6 +1,8 @@
 /**
  * The public website: files and nothing else. Two separate browsers, one invite link, no game server anywhere.
  * They find each other through a message board on this machine, or with --real through the public ones the website uses.
+ * With --relay=ws://127.0.0.1:8799 no direct line can open and everything has to go through the relay (cd relay; npx wrangler dev --port 8799).
+ * With --direct as well, the relay is there and must not be used.
  * --out=DIR --secs=30
  */
 import { createServer } from 'node:http';
@@ -21,6 +23,12 @@ board.on('connection', (ws) => { const mine = new Map(); subs.set(ws, mine); ws.
 const browsers = [await launch(), await launch()], ok = (c, what) => { console.log(`${c ? 'pass' : 'FAIL'}  ${what}`); if (!c) errors.push(what); };
 const [A, B] = await Promise.all(browsers.map((b, i) => openPage(b, i ? 'guest' : 'host', args.real ? [] : errors, { width: 960, height: 540 }, { permissions: ['clipboard-read', 'clipboard-write'] })));
 if (!args.real) for (const p of [A, B]) await p.addInitScript((u) => sessionStorage.setItem('headkicked.boards', u), `ws://127.0.0.1:${board.address().port}`);
+if (args.relay) for (const p of [A, B]) await p.addInitScript(([u, direct]) => {
+  sessionStorage.setItem('headkicked.relay', u); window.relayed = { sent: 0, bytes: 0 };
+  // Only a TURN server may be used and there is none: what two strict routers do to a direct line.
+  const R = window.RTCPeerConnection; if (!direct) window.RTCPeerConnection = class extends R { constructor(c) { super({ ...c, iceTransportPolicy: 'relay' }); } };
+  const send = WebSocket.prototype.send; WebSocket.prototype.send = function (m) { if (this.url.startsWith(u) && typeof m !== 'string') { window.relayed.sent++; window.relayed.bytes += m.byteLength; } return send.call(this, m); };
+}, [args.relay, Boolean(args.direct)]);
 const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: 60000 }).catch(() => {}), button = (p, t) => p.getByRole('button', { name: t }).first(), soft = `gfx=lite&res=0.4&drawms=${args.drawms ?? 2500}`;
 const since = (t) => `${((Date.now() - t) / 1000).toFixed(1)} s`;
 const play = async (tag, trouble) => {
@@ -36,6 +44,7 @@ try {
   await button(A, 'Copy invite link').click(); await A.waitForFunction(() => document.body.innerText.includes('Copied'), null, { timeout: 20000, polling: 200 }); const link = await A.evaluate(() => navigator.clipboard.readText()); ok(link.startsWith(`${base.replace(/\/$/, '')}/?room=`), `the link is on the clipboard: ${link}`); await shot(A, '1-room');
   t = Date.now(); await B.goto(`${link}&${soft}`); await Promise.all([A, B].map((p) => p.waitForSelector('.select .roll.red .man.on', { timeout: 100000 }))); ok(true, `the friend is in, ${since(t)} after opening the link, with nothing to fill in`); await A.waitForTimeout(3500); await shot(A, '2-select-host'); await shot(B, '2-select-guest');
   await button(A, 'Ready').click(); await button(B, 'Ready').click(); await play('3-fight');
+  if (args.relay) { const n = await Promise.all([A, B].map((p) => p.evaluate(() => window.relayed))); ok(n.every((x) => args.direct ? x.sent === 0 : x.sent > 100), `${args.direct ? 'nothing' : 'all of it'} went through the relay: ${JSON.stringify(n)}`); if (args.direct) { console.log(errors.length ? errors.join('\n') : 'ok'); process.exit(errors.length ? 1 : 0); } }
   await button(A, 'Rematch').click(); await button(B, 'Rematch').click(); ok(true, 'both ask for a rematch'); await play('4-rematch', async () => {
     const says = (p) => p.evaluate(() => { const e = document.querySelector('.linkdown'); return e && !e.hidden ? e.textContent : ''; });
     await A.evaluate(() => { const t = performance.now(); while (performance.now() - t < 4000); }); await A.waitForTimeout(4500); ok((await says(A)) === '' && (await says(B)) === '', 'the host’s page freezing for 4 s does not end or hold up the fight');

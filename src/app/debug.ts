@@ -15,7 +15,7 @@ import type { Quality } from '../shared/renderer';
 import { ORDER } from './graphics';
 import type { Level } from '../ui/screens/simple';
 
-export interface LocalFight { fighters: [number, number]; auto: boolean; intro: boolean; level: Level; rounds: 1 | 3 | 5; roundSeconds: number; speed: number; seed: number }
+export interface LocalFight { fighters: [number, number]; auto: boolean; intro: boolean; level: Level; rounds: 1 | 3 | 5; roundSeconds: number; speed: number; seed: number; striking: boolean }
 export interface DebugOptions {
   /** Multiplies the pixel density of the 3D picture. */
   res: number;
@@ -44,7 +44,7 @@ export function readDebug(search: string, hostname: string, fighters: number): D
   return {
     probe: true, p2p: q.has('p2p'), gfx: ORDER.find((o) => o === q.get('gfx')) ?? null, res: num('res', 1, 0.05, 1), drawGap: num('drawms', 0, 0, 60000),
     ask: secs > 0 && !ok ? { roundSeconds: secs, rounds } : null,
-    fight: ok ? { fighters: [pair[0], pair[1]], auto: q.has('auto'), intro: q.has('intro'), level: Math.round(num('level', 1, 0, 3)) as Level, rounds: rounds ?? 3, roundSeconds: Math.max(5, secs || 300), speed: num('speed', 1, 0.1, 40), seed: num('seed', 7, 0, 0xffffffff) >>> 0 } : null,
+    fight: ok ? { fighters: [pair[0], pair[1]], auto: q.has('auto'), intro: q.has('intro'), striking: q.has('striking'), level: Math.round(num('level', 1, 0, 3)) as Level, rounds: rounds ?? 3, roundSeconds: Math.max(5, secs || 300), speed: num('speed', 1, 0.1, 40), seed: num('seed', 7, 0, 0xffffffff) >>> 0 } : null,
   };
 }
 /** The only thing an address may carry in production. */

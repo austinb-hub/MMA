@@ -8,7 +8,7 @@ export interface LobbyView {
   inviteUrl: string;       // opens the game straight into this room
   you: 0 | 1;
   players: [LobbyPlayer | null, LobbyPlayer | null];
-  weightClass: WeightClass; rounds: 1 | 3 | 5; roundSeconds: number;
+  weightClass: WeightClass; rounds: 1 | 3 | 5; roundSeconds: number; /** no holds: MatchConfig.striking */ striking: boolean;
   stage: 'waiting' | 'select' | 'confirm' | 'fighting' | 'results';
   /** wins per player in this room */
   score: [number, number];
@@ -26,7 +26,7 @@ export interface LobbyClient {
   create(name: string): Promise<LobbyView>;
   join(code: string, name: string): Promise<LobbyView>;
   /** Host only. */
-  configure(o: { weightClass?: WeightClass; rounds?: 1 | 3 | 5; roundSeconds?: number }): void;
+  configure(o: { weightClass?: WeightClass; rounds?: 1 | 3 | 5; roundSeconds?: number; striking?: boolean }): void;
   /** Change your own name in the room. */
   rename(name: string): void;
   pickFighter(rosterIndex: number): void;

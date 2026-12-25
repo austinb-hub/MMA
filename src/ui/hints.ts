@@ -2,21 +2,26 @@
 import type { MatchState } from '../shared/state';
 import { Btn } from '../shared/input';
 import { ActionKind, Mode, Move } from '../shared/ids';
-import { STRIKES, buttonsFor, continuations, flowsInto, isFinisher, strikeFor } from '../sim/combat';
+import { STRIKES, canEnd, goesOn, inCombination, seqLength, strikeFor } from '../sim/combat';
 import { shotComing } from '../sim/grapple';
-import type { InputManager } from '../input';
-import { actionForBit, codeLabel, type Action } from '../input';
+import { actionForBit, codeLabel, type Action, type Bindings, type Brand, type Device } from '../input';
 import { h } from './dom';
+import { cap } from './glyphs';
+
+/** Whose keys to name: the input manager, or a page showing the other device. */
+export interface Reader { readonly bindings: Record<Device, Bindings>; readonly device: Device; /** Whose buttons, if not those the menus show. */ readonly brand?: Brand; /** Stands on the right of the picture: forward is left. */ readonly mirror?: boolean }
 
 /** Mirrors sim/grapple's AvailableMove. */
 export interface AvailableMove { kind: 'move' | 'sub' | 'strike' | 'defend' | 'escape'; id: number; label: string; b: number; mx: number; mz: number; hold: boolean; chance: number; cost: number; danger?: number; wait?: number }
 
 const ORDER = [Btn.Guard, Btn.Mod, Btn.Body, Btn.Power, Btn.Head, Btn.Grapple, Btn.Sub, Btn.Burst, Btn.Disengage, Btn.LeadPunch, Btn.RearPunch, Btn.LeadKick, Btn.RearKick, Btn.SwitchStance];
-export function keyFor(input: InputManager, a: Action): string { const c = input.bindings[input.device][a][0]; return c ? codeLabel(c) : input.device === 'gamepad' ? 'Left stick' : 'unbound'; }
+/** The key's name, or 'pad:' and the button for glyphs.ts to draw. */
+export function keyFor(input: Reader, a: Action): string { const pad = input.device === 'gamepad', stick = STICK[a], c = input.bindings[input.device][a][0]; const own = input.brand ? `@${input.brand}` : ''; return pad ? (stick ? `pad:ls-${stick}${own}` : c ? `pad:${c}${own}` : 'Not set') : c ? codeLabel(c) : 'Not set'; }
+const STICK: Partial<Record<Action, string>> = { up: 'up', down: 'down', left: 'left', right: 'right' };
 /** Keys for a combination, in the order the hands reach for them. */
-export function comboKeys(input: InputManager, bits: number, mx = 0, mz = 0): string[] {
-  const out: string[] = [];
-  if (input.device === 'gamepad') { if (mx || mz) out.push(`Stick ${mx > 0 ? 'right' : mx < 0 ? 'left' : mz > 0 ? 'down' : 'up'}`); }
+export function comboKeys(input: Reader, bits: number, mx = 0, mz = 0): string[] {
+  const out: string[] = []; if (input.mirror) { mx = -mx; mz = -mz; }
+  if (input.device === 'gamepad') { if (mx || mz) out.push(keyFor(input, mx > 0 ? 'right' : mx < 0 ? 'left' : mz > 0 ? 'down' : 'up')); }
   else {
     if (mx) out.push(keyFor(input, mx > 0 ? 'right' : 'left'));
     // Sideways works both ways round on the ground; showing one is enough.
@@ -25,9 +30,9 @@ export function comboKeys(input: InputManager, bits: number, mx = 0, mz = 0): st
   for (const b of ORDER) if (bits & b) { const a = actionForBit(b); if (a) out.push(keyFor(input, a)); }
   return out;
 }
-export const keys = (labels: string[]): HTMLElement => h('span', { class: 'keys' }, labels.map((l, i) => [i > 0 && h('span', { class: 'plus' }, '+'), h('kbd', {}, l)]));
+export const keys = (labels: string[]): HTMLElement => h('span', { class: 'keys' }, labels.map((l, i) => [i > 0 && h('span', { class: 'plus' }, '+'), cap(l)]));
 
-export interface HintRow { label: string; bits: number; mx: number; mz: number; hold: boolean; chance: number; urgent: boolean; /** Cannot be done for a moment yet, or does not follow from what he has just thrown. */ later?: boolean; /** Flows out of the strike he is throwing. */ next?: boolean; /** The end of a combination that can be had no other way. */ special?: boolean }
+export interface HintRow { label: string; bits: number; mx: number; mz: number; hold: boolean; chance: number; urgent: boolean; /** Cannot be done for a moment yet. */ later?: boolean; /** Held right now. */ next?: boolean; /** Ends the combination in something that can be had no other way. */ special?: boolean }
 /** The few options worth showing right now. */
 export function hintRows(s: MatchState, me: number, moves: AvailableMove[]): HintRow[] {
   if (s.fighters[me].mode !== Mode.Grappling) return [];
@@ -44,35 +49,44 @@ export function hintRows(s: MatchState, me: number, moves: AvailableMove[]): Hin
 
 /** Further apart than this nothing reaches, so the first thing to do is walk. */
 const FAR = 1.75;
+/** One of the four strike buttons as it is this moment. */
+export interface PadCell { bits: number; label: string; state: 'on' | 'off' | 'next' | 'special' }
+const FOUR = [Btn.LeadPunch, Btn.RearPunch, Btn.LeadKick, Btn.RearKick], HELD = Btn.Body | Btn.Mod | Btn.Power;
 /**
- * The same list while standing. Names come from strikeFor, the function the simulation throws with, so they follow the
- * distance: what is a hook at arm's length is shown as an elbow up close. Rows keep their places; only words change.
+ * The four strike buttons, always in the same place: the lead side on the left, the rear side on the right. Each says what it gives now, with the
+ * distance and with whatever is held; in a combination the ones that go on are lit. Names come from the functions the simulation throws with. Null: he cannot strike.
  */
+export function strikePad(s: MatchState, me: number): PadCell[] | null {
+  const f = s.fighters[me], o = s.fighters[1 - me], a = f.action, mods = f.prevButtons & HELD, busy = a.kind === ActionKind.Strike && a.seq > 0;
+  if (f.mode !== Mode.Standing || (o.mode !== Mode.Standing && o.mode !== Mode.KnockedDown) || (o.mode === Mode.KnockedDown && s.rules.striking)) return null;
+  return FOUR.map((button, limb) => {
+    const chain = busy ? inCombination(s, me, button, mods) : null, goes = chain !== null && goesOn(a.seq, limb), id = goes ? chain : strikeFor(s, me, button, button | mods);
+    return { bits: button, label: STRIKES[id].name, state: f.offbeat > 0 || (busy && !goes) ? 'off' : goes ? (mods & Btn.Power && canEnd(a.seq, limb) ? 'special' : 'next') : 'on' };
+  });
+}
+/** What holding the three modifiers does now, and the rest of what he can do on his feet. */
 export function standingRows(s: MatchState, me: number): HintRow[] {
   const f = s.fighters[me], o = s.fighters[1 - me], d = Math.hypot(o.x - f.x, o.z - f.z);
   const row = (label: string, bits: number, x: Partial<HintRow> = {}): HintRow => ({ label, bits, mx: 0, mz: 0, hold: false, chance: -1, urgent: false, ...x });
-  // In the middle of a strike the list says what makes a combination of it; behind a broken one nothing does for a moment.
-  const busy = f.action.kind === ActionKind.Strike, out = f.offbeat > 0;
-  const hit = (button: number, mods = 0): HintRow => { const id = strikeFor(s, me, button, button | mods), gives = busy && !out ? flowsInto(f.action.seq, id) : 0; return row(STRIKES[gives || id].name, button | mods, { next: gives > 0, special: isFinisher(gives), later: out || (busy && !gives) }); };
-  // What else goes on from here, the special endings first. They stand on top of the list, so that everything below stays where it was.
-  const more = (have: HintRow[]): HintRow[] => (busy && !out ? continuations(f.action.seq).map((c) => row(STRIKES[c.gives].name, buttonsFor(c.step), { next: true, special: isFinisher(c.gives) })).filter((r) => !have.some((q) => q.bits === r.bits)).sort((a, b) => Number(b.special) - Number(a.special)).slice(0, 4) : []);
+  const hold = !s.rules.striking; if (!hold && f.mode === Mode.KnockedDown) return [];
   if (f.mode === Mode.KnockedDown) return f.downT > 0 || f.body.stun >= 0.62
-    ? [row('Cover up', Btn.Guard, { hold: true, urgent: true }), hit(Btn.RearKick)] : [row('Get up', Btn.Disengage, { urgent: true }), row('Cover up', Btn.Guard, { hold: true }), hit(Btn.RearKick)];
+    ? [row('Cover up', Btn.Guard, { hold: true, urgent: true }), row('Upkick', Btn.RearKick)] : [row('Get up', Btn.Disengage, { urgent: true }), row('Cover up', Btn.Guard, { hold: true }), row('Upkick', Btn.RearKick)];
   if (f.mode !== Mode.Standing) return [];
   const near = row('Step in', 0, { mx: 1 });
-  if (o.mode === Mode.KnockedDown) return [...(d > 1.2 ? [near] : []), hit(Btn.RearPunch), row('Follow him down', Btn.Grapple)];
+  if (o.mode === Mode.KnockedDown) return s.rules.striking ? [] : [...(d > 1.2 ? [near] : []), row('Follow him down', Btn.Grapple)];
   if (o.mode !== Mode.Standing) return [];
   const urgent: HintRow[] = [];
   if (o.action.kind === ActionKind.Shoot) urgent.push(row('Sprawl', Btn.Disengage, { urgent: true }));
-  else if (f.body.stun > 0.45) urgent.push(row('Cover up', Btn.Guard, { hold: true, urgent: true }), row('Tie him up', Btn.Grapple, { urgent: true }));
-  const base = [hit(Btn.LeadPunch), hit(Btn.RearPunch), hit(Btn.LeadPunch, Btn.Mod), hit(Btn.RearKick)];
-  return [...urgent, ...(d > FAR ? [near] : []), ...more(base), ...base,
-    ...(urgent.length > 1 ? [] : [row('Guard', Btn.Guard, { hold: true })]), row('Double leg', Btn.Body | Btn.Grapple), ...(d < 1.12 && urgent.length < 2 ? [row('Tie him up', Btn.Grapple)] : [])];
+  else if (f.body.stun > 0.45) urgent.push(row('Cover up', Btn.Guard, { hold: true, urgent: true }), ...(hold ? [row('Tie him up', Btn.Grapple, { urgent: true })] : []));
+  // From the third strike on Commit is something else, and that is worth a colour.
+  const a = f.action, end = a.kind === ActionKind.Strike && f.offbeat === 0 && seqLength(a.seq) >= 2 && [0, 1, 2, 3].some((l) => canEnd(a.seq, l)), on = (b: number): boolean => (f.prevButtons & b) !== 0;
+  return [...urgent, ...(d > FAR ? [near] : []), row('Aim low', Btn.Body, { hold: true, next: on(Btn.Body) }), row('Technique', Btn.Mod, { hold: true, next: on(Btn.Mod) }), row(end ? 'Special finish' : 'Commit', Btn.Power, { hold: true, special: end, next: on(Btn.Power) }),
+    ...(urgent.length > 1 ? [] : [row('Guard', Btn.Guard, { hold: true })]), ...(hold ? [row('Double leg', Btn.Body | Btn.Grapple)] : []), ...(hold && d < 1.12 && urgent.length < 2 ? [row('Tie him up', Btn.Grapple)] : [])];
 }
 
 /** The half dozen things a first fight needs, on the device in his hands. */
-export function quickKeys(input: InputManager): HTMLElement {
-  const K = (...a: Action[]): HTMLElement[] => a.map((x) => h('kbd', {}, keyFor(input, x)));
-  const rows: [HTMLElement[], string][] = [[input.device === 'keyboard' ? K('up', 'left', 'down', 'right') : [h('kbd', {}, 'Left stick')], 'Move'], [K('leadPunch', 'rearPunch'), 'Punch'], [K('leadKick', 'rearKick'), 'Kick'], [K('guard'), 'Block'], [K('grapple'), 'Grab'], [K('disengage'), 'Let go, stand up']];
+export function quickKeys(input: Reader): HTMLElement {
+  const K = (...a: Action[]): HTMLElement[] => a.map((x) => cap(keyFor(input, x)));
+  const rows: [HTMLElement[], string][] = [[input.device === 'keyboard' ? K('up', 'left', 'down', 'right') : [cap('pad:ls')], 'Move'], [K('leadPunch', 'rearPunch'), 'Punch'], [K('leadKick', 'rearKick'), 'Kick'], [K('guard'), 'Block'], [K('grapple'), 'Grab'], [K('disengage'), 'Let go, stand up']];
   return h('p', { class: 'quickkeys' }, rows.map(([k, t]) => h('span', {}, k, ` ${t}`)));
 }

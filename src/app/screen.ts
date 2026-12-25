@@ -1,4 +1,4 @@
-import type { NavIntent } from '../input';
+import type { NavIntent, Source } from '../input';
 import type { MenuShot } from '../shared/renderer';
 
 /** One full-window view. The shell shows exactly one at a time and always disposes the old one. */
@@ -10,6 +10,10 @@ export interface Screen {
   enter?(): void;
   /** Every animation frame while shown. */
   frame?(nowMs: number, dt: number): void;
+  /** Whoever is on show here, turned by hand. */
+  turn?(dx: number): void;
+  /** Asked before anything else, with whose button it was: two people at one menu. */
+  before?(n: NavIntent, repeat: boolean, from: Source): boolean;
   /** Return true if handled. Unhandled directions move focus; unhandled confirm clicks the focused control. */
   nav?(n: NavIntent, repeat: boolean): boolean;
   resize?(w: number, h: number, dpr: number): void;

@@ -25,7 +25,7 @@ export const TUNE = {
   chinBase: 0.46, chinSlope: 0.0075,
   /** A liver or solar shot this hard folds a man after a beat. */
   crumple: 2.2,
-  staminaCost: 1.6, regen: 0.024, longTerm: 0.045,
+  staminaCost: 1.6, /** Breath a second for a man at rest: from empty to full in about fifteen. `work`: the share of it that work takes away; tied up and on the floor all of him works. */ regen: 0.075, work: 0.952, longTerm: 0.045,
   /** What an empty tank adds to every blow on the head: a tired man is rocked and put out by what he would have walked through. */
   tiredChin: 0.45,
 };
@@ -119,7 +119,7 @@ export function stepCondition(s: MatchState, who: number, effort: number): void 
   const f = s.fighters[who], b = f.body, at = ROSTER[f.def].attr;
   if (f.react.t < 9999) f.react.t++;
   if (f.mode === Mode.Unconscious) { b.wind = Math.max(0.15, b.wind - DT * 0.1); f.breath += DT * 0.22; if (f.breath >= 1) f.breath -= 1; return; }
-  const regen = TUNE.regen * (0.823 + 0.25 * at.cardio * 0.01) * (1 - 0.75 * b.body) * (1 - 0.85 * clamp01(effort));
+  const regen = TUNE.regen * (0.823 + 0.25 * at.cardio * 0.01) * (1 - 0.75 * b.body) * (1 - TUNE.work * clamp01(effort));
   f.stamina = Math.min(f.staminaMax, f.stamina + regen * DT);
   const want = clamp01((1 - f.stamina) * 1.05 + b.body * 0.2);
   b.wind += (want - b.wind) * DT * (want > b.wind ? 0.9 : 0.22);

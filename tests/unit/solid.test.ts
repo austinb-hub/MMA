@@ -11,7 +11,7 @@ import { Inside, NP, bind, skin } from '../../tools/probe/skinned';
 
 it('standing, in the clinch and on the ground no skin is inside the other man, but for a few points of it', () => {
   const inn = new Inside(), of = { standing: [] as number[], clinch: [] as number[], ground: [] as number[] }; let points = 0, before = 0, n = 0, far = 0;
-  for (const [F, seed] of [[[2, 3], 3], [[4, 5], 3]] as [[number, number], number][]) {
+  for (const [F, seed] of [[[2, 3], 5], [[4, 5], 5]] as [[number, number], number][]) {
     const s = createMatch({ seed, weightClass: ROSTER[F[0]].weightClass, fighters: F, rounds: 3, roundSeconds: 300 }), who = [masher(seed), masher(seed + 7)], an = new MatchAnim([nodeRig(F[0]), nodeRig(F[1])], F, nodeClips()), B = F.map(bind), W = F.map(() => new Float64Array(NP * 3)); s.phase = MatchPhase.Fighting;
     for (let t = 0; t < 1500 && s.phase === MatchPhase.Fighting; t++) {
       const p = cloneState(s); stepMatch(s, [who[0](), who[1]()]); an.update(p, s, 1, 1 / 60); if (t % 12) continue; const D = an.dent(1)!; let worst = 0; const O = W.map((_, i) => D.on ? D.skin[i].drawn : null);

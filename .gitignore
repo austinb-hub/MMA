@@ -5,3 +5,4 @@ dist/
 /shots/
 .DS_Store
 __pycache__/
+.wrangler/
