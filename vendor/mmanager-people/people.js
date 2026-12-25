@@ -2,21 +2,27 @@
 //   const kit = await Kit.load('./people/');
 //   const person = await kit.person(kit.looks.random('woman'));
 //   scene.add(person.group); await person.play('idle'); ... person.update(seconds) every frame
-// The lamps have to be SpotLights: a white one is the key, a bluish one the light from behind. See Lamps at the end.
+// Only Lamps, at the end, light them. No other lamp reaches them, and Lamps reaches nothing else.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { Looks, clamp, smooth, isWoman } from './looks.js';
+import { spot, place, whereIs } from './surface.js';
+import { Wounds } from './wounds.js';
+import { land, press, numbers } from './dents.js';
 
 const SHOWN = ['blink', 'angry', 'grit', 'open', 'swell'];
 const ARMS = ['up', 'mid', 'fwd', 'low', 'side'];
 const LIVE = new Set([...SHOWN, 'other', ...ARMS.flatMap(k => [k + '_l', k + '_r'])]);      // shapes that change while somebody lives. All the others are worked into the mesh once
+const SCARS = ['brow_l', 'brow_r', 'cheek_l', 'cheek_r', 'nose', 'lip', 'chin', 'forehead'];      // `scar_lip` in a look and so on, in the order of scars.gdshaderinc
 const POINTS = 8, WIDE = 32, FIRST = 11;      // a ribbon of hair, see tools/characters/groom.py
+const INK = ['arm_l', 'arm_r', 'forearm_l', 'forearm_r', 'chest_l', 'chest_r', 'ribs_l', 'ribs_r', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'neck_l', 'neck_r', 'chest', 'shoulders', 'back', 'belly'];      // the places of tattoos.gdshaderinc, in its order
 const DEG = 180 / Math.PI;
 const lerp = (a, b, t) => a + (b - a) * t;
 const v3 = a => new THREE.Vector3(...a);
 const plain = (...rgba) => { const t = new THREE.DataTexture(new Uint8Array(rgba), 1, 1); t.needsUpdate = true; return t; };
+const PRINTS = { band: 'badge', left: 'print_left', right: 'print_right' };      // where a name or a picture can be on the shorts, and its picture in the shader
 const BLANK = { transparent: plain(0, 0, 0, 0), black: plain(0, 0, 0, 255), white: plain(255, 255, 255, 255) };
 const colour = hex => new THREE.Color('#' + String(hex).replace('#', ''));
 const seen = c => c.getRGB({}, THREE.SRGBColorSpace);
@@ -63,6 +69,24 @@ export class Kit {
 		});
 	}
 
+	/** A line of letters as a picture: how far a point is from the edge of its letter, the letters, and the letters with a rim. See tools/characters/letters.py and characters/shaders/prints.gdshaderinc. */
+	async lettering(text) {
+		const { cap, pad, tall, at, base, kern } = this.data.letters, all = await this._once(this.pictures, 'letters', async () => {
+			const image = await new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).loadAsync(this.base + 'letters.avif'), { width, height } = image;
+			const c = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+			c.drawImage(image, 0, 0); image.close();
+			return { width, data: c.getImageData(0, 0, width, height).data };
+		});
+		let pen = 0, last = '';
+		const set = [...text].map(l => { const [x, y, w, first, on] = at[l], own = base[l] ?? l, from = Math.round(pen += kern[last + own] ?? 0) + first; last = own; pen += on; return [x, y, w, from]; }).filter(l => l[2]);
+		const start = Math.min(...set.map(l => l[3])), width = Math.max(...set.map(l => l[3] + l[2])) - start, data = new Uint8Array(width * tall * 4);
+		for (const [x, y, w, from] of set) for (let r = 0; r < tall; r++) for (let i = 0; i < w; i++) { const to = (r * width + from - start + i) * 4; data[to] = Math.max(data[to], all.data[((y + r) * all.width + x + i) * 4]); }
+		for (let i = 0; i < data.length; i += 4) { const d = (data[i] - 127.5) / 127.5 * pad; data[i + 1] = clamp(d + 0.5, 0, 1) * 255; data[i + 2] = clamp(d + 8.7, 0, 1) * 255; data[i + 3] = 255; }
+		const t = new THREE.DataTexture(data, width, tall);
+		t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+		return { picture: t, is: new THREE.Vector2(width / cap, 1) };
+	}
+
 	/** A haircut or a beard, unpacked. web/assets.mjs packs them. */
 	cut(id) {
 		return this._once(this.hair, id, async () => {
@@ -85,7 +109,7 @@ export class Kit {
 			const map = new THREE.DataTexture(half, head.side, head.side, THREE.RGBAFormat, THREE.HalfFloatType);
 			map.minFilter = map.magFilter = THREE.LinearFilter; map.needsUpdate = true;
 			const rows = head.ribbons ?? 0;      // there are fewer than in the game, so each is wider
-			return { id, map, rows, wider: (head.all / rows) ** 0.62, root: read('root', rows), about: read('about', rows), points: read('points', rows), swing: read('swing', rows), near: new Map() };
+			return { id, map, rows, wider: (head.all / rows) ** 0.8, root: read('root', rows), about: read('about', rows), points: read('points', rows), swing: read('swing', rows), near: new Map() };
 		});
 	}
 
@@ -94,14 +118,11 @@ export class Kit {
 		const s = this.shaders[name], uniforms = THREE.UniformsUtils.clone(THREE.UniformsLib.lights);
 		for (const [k, { type, start: x, blank, many }] of Object.entries(s.uniforms)) {
 			const size = { vec2: 2, vec3: 3, vec4: 4 }[type];
-			uniforms[k] = { value: type === 'bool' ? x : type === 'sampler2D' ? BLANK[blank] ?? BLANK.white : type === 'mat4' ? new THREE.Matrix4() : many ? new Array(many).fill(0)
+			uniforms[k] = { value: type === 'bool' ? x : type === 'sampler2D' ? BLANK[blank] ?? BLANK.white : type === 'mat4' ? new THREE.Matrix4() : many ? Array.from({ length: many }, () => size ? new THREE['Vector' + size]() : 0)
 				: size ? new THREE['Vector' + size](...Array.from({ length: size }, (_, i) => x?.[i] ?? x?.[0] ?? 0)) : x?.[0] ?? 0 };
 		}
 		for (const k in set) if (uniforms[k]) uniforms[k].value = set[k];
-		const m = new THREE.ShaderMaterial({ name, uniforms, vertexShader: s.vertex, fragmentShader: without.reduce((t, k) => t.replace(new RegExp(`texture\\(${k},`, 'g'), 'none_('), s.fragment), lights: true, side: s.double ? THREE.DoubleSide : THREE.FrontSide, transparent: s.smooth, depthWrite: !s.smooth, alphaToCoverage: s.coverage });
-		// how much of a point a hair covers must not end up in the picture as transparency
-		if (s.coverage) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
-		return m;
+		return new THREE.ShaderMaterial({ name, uniforms, vertexShader: s.vertex, fragmentShader: without.reduce((t, k) => t.replace(new RegExp(`texture(Lod)?\\(${k},`, 'g'), 'none_('), s.fragment), lights: true, side: s.double ? THREE.DoubleSide : THREE.FrontSide, transparent: s.smooth, depthWrite: !s.smooth });
 	}
 
 	/** person: what kit.looks makes, or a file of the character creator. */
@@ -109,7 +130,7 @@ export class Kit {
 }
 
 export class Person {
-	constructor(kit, person) { Object.assign(this, { kit, person, group: new THREE.Group(), skins: [], strands: [], teeth: [], shapes: {}, current: '', swell: 0, _own: [] }); }
+	constructor(kit, person) { Object.assign(this, { kit, person, group: new THREE.Group(), skins: [], strands: [], teeth: [], shapes: {}, current: '', swell: 0, dents: [], _pressed: [numbers(), numbers()], _own: [], _shorts: [], _names: {}, _prints: {} }); }
 
 	async _build() {
 		const { kit } = this, { data } = kit, { model, look } = this.person, woman = isWoman(model), crew = !['man', 'woman'].includes(model), referee = model === 'referee';
@@ -127,23 +148,29 @@ export class Person {
 		const [scalp, scalpN, beard, beardN, hairs] = await Promise.all([kit.cut(scalpId), kit.picture(scalpId + '_n', false), beardId && kit.cut(beardId), beardId && kit.picture(beardId + '_n', false), kit.picture('hairs')]);
 		const hair = colour(look.hair), h = seen(hair), warm = mixed(hair, new THREE.Color().setRGB(h.r * 1.25, h.g * 1.02, h.b * 0.85, THREE.SRGBColorSpace), 0.35);
 		const recede = style === 4 ? 0 : Math.max(0, look.recede) * 0.012;      // a mohawk starts where it starts
-		const cut = { recede, hair, beard_hair: warm, map_hairs: hairs, rooted: new THREE.Vector2(has && scalp.rows ? 1 : 0, beard?.rows ? 1 : 0) };
+		const cut = this.cut = { recede, hair, beard_hair: warm, map_hairs: hairs, rooted: new THREE.Vector2(has && scalp.rows ? 1 : 0, beard?.rows ? 1 : 0), seed: look.seed % 97, scars: SCARS.map(k => look['scar_' + k] ?? 0), scarred: SCARS.some(k => look['scar_' + k] > 0) };
 
 		const b = look.bulk, weights = { ...look.face, ...look.body, flat_chest: Math.max(0, -look.body.chest - 0.4 * look.body.muscle), heavy: clamp((b - 1) * 14, 0, 1), lean: clamp((1 - b) * 14, 0, 1) }, own = look.seed;
+		const ears = Object.keys(look.face).filter(k => k.startsWith('ear_') && k !== 'ear_out' && look.face[k] > 0);
+		if (woman && ears.length === 1 && ears[0] === 'ear_swollen') weights.ear_average = 1;      // swollen ears are made for one of the six
+		const scanned = !woman || ears.length > 0;      // her own ears are not one of those map_ears was painted for
+		const ink = INK.map(k => look['ink_' + k] ?? 0);
 		const skin = async head => {
-			const part = head ? 'head' : 'body', want = { map_n: [part + '_n'], map_d: [part + '_d'], map_h: [part + '_h'], map_pores: ['pores'] };
-			if (head) Object.assign(want, { map_soft: ['head_soft'], map_ears: ['ears', false], map_face: [`face_${Math.floor(own / 97) % 4}`, false], map_brow: ['brows', false] });
+			const tattooed = ink.some((d, i) => d > 0 && (!head || INK[i].startsWith('neck')));
+			const part = head ? 'head' : 'body', want = { map_n: [part + '_n'], map_d: [part + '_d'], map_pores: ['pores'], ...(!head && { map_h: ['body_h'] }), ...(tattooed && { map_ink: ['ink', false] }) };
+			if (head) Object.assign(want, { map_soft: ['head_soft'], ...(scanned && { map_ears: ['ears', false] }), map_face: [`face_${Math.floor(own / 97) % 4}`, false], map_brow: ['brows', false] });
 			if (woman) Object.assign(want, { map_paint: ['face_f'], map_tone: ['face_ft'] });
 			const maps = Object.fromEntries(await Promise.all(Object.entries(want).map(async ([k, a]) => [k, await kit.picture(...a)])));
-			const m = kit.material('skin', { ...maps, head, woman, hand: !head, skin: colour(look.skin), hair, brow: look.brow, seed: own % 97, brow_of: v3([0, 1, 2].map(i => Number(i === Math.floor(own / 388) % 3))),
+			const m = kit.material('skin', { ...maps, tattooed, ink, ink_old: look.ink_old ?? 0, head, woman, scanned_ears: scanned, hand: !head, skin: colour(look.skin), hair, brow: look.brow, seed: own % 97, brow_of: v3([0, 1, 2].map(i => Number(i === Math.floor(own / 388) % 3))),
 				definition: head ? 0.25 : crew ? 0.55 : clamp(1 + (1 - b) * 7, 0.65, 1.2) + 0.25 * look.body.muscle,      // lean men are cut, heavy ones smooth
-				worn: 0.05 + (woman ? 0.6 : 1.4) * (look.face.old ?? 0), ...(woman && { body_hair: 0, soft_edge: 1, painted_face: true }),
+				worn: 0.05 + (woman ? 0.6 : 1.4) * (look.face.old ?? 0), ...(woman && { body_hair: 0, painted_face: true }),
 				...(head && { ...cut, scalp_d: scalp.map, scalp_n: scalpN, beard_n: beardN ?? BLANK.transparent, shaved: has ? 1 : 0.45 }) },
-				[...(head ? [] : ['scalp_d', 'scalp_n', 'beard_n', 'map_ears', 'map_soft', 'map_face', 'map_brow', 'map_hairs']), ...(woman ? ['map_ears', 'map_brow'] : ['map_paint', 'map_tone'])]);
+				[...(tattooed ? [] : ['map_ink']), ...(head ? ['map_h'] : ['scalp_d', 'scalp_n', 'beard_n', 'map_ears', 'map_soft', 'map_face', 'map_brow', 'map_hairs']), ...(woman ? ['map_brow', 'beard_n'] : ['map_paint', 'map_tone']), ...(scanned ? [] : ['map_ears'])]);
 			this.skins.push(m);
 			return m;
 		};
 		const cloth = async set => kit.material('cloth', { folds: await kit.picture('folds_n'), ...set });
+		const shorts = async set => { const m = await cloth(set); this._shorts.push(m); return m; };
 		const worn = model === 'woman' ? [['top', 'crop', 'rash'][look.top], look.loose ? 'shorts' : 'fitted'] : null;
 		let body;
 		const make = async n => {
@@ -155,12 +182,12 @@ export class Person {
 				case 'skin_head': return this.face = await skin(true);
 				case 'skin_body': case 'skin_hands': return body ??= await skin(false);
 				case 'lashes': return kit.material('lashes', { hair: mixed(hair, new THREE.Color(0), 0.6), woman });
-				case 'eyes': return this.eyes = kit.material('eyes', { iris: colour(look.eyes) });
+				case 'eyes': return this.eyes = kit.material('eyes', { iris: colour(look.eyes), sinks: woman ? 0.004 : 0 });
 				case 'teeth': case 'guard': { const m = kit.material('teeth', n === 'guard' && !crew ? { color: colour(look.guard) } : {}); this.teeth.push(m); return m; }
 				case 'latex': return kit.material('latex');
 				case 'gloves': return kit.material('gloves', { trim: colour(look.corner) });
-				case 'shorts': return cloth({ kind: 1, design: look.design, color: colour(look.shorts), trim: colour(look.trim) });
-				case 'top': case 'crop': case 'rash': case 'fitted': return cloth({ kind: { top: 5, crop: 5, rash: 7, fitted: 6 }[n], no_cast: n === 'fitted', color: colour(look.shorts), trim: colour(look.trim) });
+				case 'shorts': return shorts({ kind: 1, design: look.design, color: colour(look.shorts), trim: colour(look.trim) });
+				case 'top': case 'crop': case 'rash': case 'fitted': return (n === 'fitted' ? shorts : cloth)({ kind: { top: 5, crop: 5, rash: 7, fitted: 6 }[n], no_cast: n === 'fitted', color: colour(look.shorts), trim: colour(look.trim) });
 				case 'shirt': return cloth({ tee: true, kind: referee ? 4 : look.striped ? 2 : 0, color: colour(referee ? '0d0e11' : look.shirt), badge: referee ? await kit.picture('ref_back', false) : BLANK.transparent });
 				case 'pants': return cloth({ sewn: true, color: colour(referee ? '131419' : look.pants) });
 				case 'shoes': return cloth({ kind: 3, color: colour('16171b') });
@@ -181,6 +208,7 @@ export class Person {
 			mesh.castShadow = !inside.includes(name);
 			if (!head) continue;
 			this.head = mesh;
+			mesh.onBeforeRender = r => { r.capabilities.maxTextures = Math.max(r.capabilities.maxTextures, 32); };      // three.js counts the pictures of both halves of a shader and holds them against the 16 of one: it would warn every frame. WebGL 2 has room for 32
 			if (has || thick) {      // the head a second time, pushed out where hair grows thick
 				const mane = new THREE.SkinnedMesh(mesh.geometry);
 				mane.bind(mesh.skeleton, mesh.bindMatrix);
@@ -188,6 +216,7 @@ export class Person {
 				this._ready(mane, placed(kit.material('mane', { ...cut, scalp_d: has ? scalp.map : BLANK.transparent, scalp_n: has ? scalpN : BLANK.transparent, beard_d: thick ? beard.map : BLANK.transparent, beard_n: thick ? beardN : BLANK.transparent }), true));
 			}
 		}
+		for (const [place, text] of Object.entries(look.names ?? {})) { this._own.push((this._names[place] = await kit.lettering(text)).picture); this.setPrint(place); }
 		const { size, at } = data.coach, coach = model === 'coach_woman', fit = new THREE.Matrix4();      // the haircuts are made on the woman who fights
 		if (coach) fit.makeScale(size, size, size).setPosition(...at);
 		if (woman) await this._putUp(style, fit, hair);
@@ -203,18 +232,20 @@ export class Person {
 		this.expression = Object.fromEntries(SHOWN.map(k => [k, data.rest[k] ?? 0]));
 		this.nextBlink = 0.4 + Math.random() * 2.6; this.blink = 0; this.talk = 0;
 		this.shape('other', look.folds);
+		this._wounds = new Wounds(this);
 		this.mixer = new THREE.AnimationMixer(scene);
 		this.update(0);
 	}
 
 	_ready(mesh, material) {
 		mesh.material = material;
+		if (material.uniforms.dents) Object.assign(material.uniforms, this._pressed[0]);      // one list for all of him
 		mesh.updateMorphTargets();
 		mesh.frustumCulled = false; mesh.receiveShadow = true;
 		for (const [k, i] of Object.entries(mesh.morphTargetDictionary ?? {})) (this.shapes[k] ??= []).push([mesh, i]);
 	}
 
-	shape(name, w) { for (const [mesh, i] of this.shapes[name] ?? []) mesh.morphTargetInfluences[i] = w; }
+	shape(name, w) { if (name === 'blink') this.eyes.uniforms.shut.value = this.face.uniforms.shut.value = w; for (const [mesh, i] of this.shapes[name] ?? []) mesh.morphTargetInfluences[i] = w; }
 
 	/** A bun, braids or a tail: the part of a woman's haircut that is a shape of its own. */
 	async _putUp(style, fit, hair) {
@@ -236,11 +267,15 @@ export class Person {
 		if (!cut.near.has(key)) cut.near.set(key, nearest(root, rows, first, middle, size));
 		const { ids, part } = cut.near.get(key), now = geometry.getAttribute('position').array, data = new Uint16Array(WIDE * rows * 4);
 		const live = ['open', 'grit', 'angry', 'blink'].map(k => [FIRST + grown.indexOf(k), geometry.morphAttributes.position[names.indexOf(k)].array]);
+		const { seed, scars, scarred } = this.cut;      // with scars a ribbon has to know where on the resting head it grows, so what the shapes of the face do comes on top, in the first column for them
 		const put = (c, r, ch, v) => { data[(r * WIDE + c) * 4 + ch] = half(v); };
 		for (let r = 0; r < rows; r++) {
+			const own = about[12][r] > 0;      // on a bun or a braid: that does not go along with the head
 			for (let k = 0; k < 3; k++) {
-				const sum = of => { let s = 0; for (let j = 0; j < 3; j++) s += of(ids[r * 3 + j] * 3 + k) * part[r * 3 + j]; return s / size; };
-				put(0, r, k, root[k][r] + sum(i => now[i] - first[i]));
+				const sum = of => { if (own) return 0; let s = 0; for (let j = 0; j < 3; j++) s += of(ids[r * 3 + j] * 3 + k) * part[r * 3 + j]; return s / size; };
+				const moved = sum(i => now[i] - first[i]);
+				put(0, r, k, root[k][r] + (scarred ? 0 : moved));
+				if (scarred) put(FIRST, r, k, moved);
 				put(1, r, k, about[1 + k][r]);
 				for (let p = 0; p < POINTS - 1; p++) put(4 + p, r, k, points[p * 3 + k][r]);
 				for (const [c, a] of live) put(c, r, k, sum(i => a[i] / 32767));
@@ -256,9 +291,11 @@ export class Person {
 		for (let i = 0; i < POINTS * 2 - 2; i += 2) index.push(i, i + 1, i + 2, i + 2, i + 1, i + 3);
 		for (const [k, a, n] of [['position', at, 3], ['normal', at, 3], ['uv', uv, 2]]) strip.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
 		strip.setIndex(index); strip.instanceCount = rows;
-		const mesh = new THREE.Mesh(strip, this.kit.material('strands', { groom, hair, recede, middle: v3(middle), size, fuller: cut.wider }));
+		const mesh = new THREE.Mesh(strip, this.kit.material('strands', { groom, hair, recede, middle: v3(middle), size, fuller: cut.wider, seed, scars, scarred }));
+		if (scarred) mesh.material.uniforms.face.value[0] = 1;
 		mesh.frustumCulled = false; mesh.receiveShadow = true;
 		mesh.matrixAutoUpdate = false; mesh.matrix.copy(this.rest.head).invert();
+		Object.assign(mesh.material.uniforms, this._pressed[1]);      // in the frame of the resting head
 		this.bones.head.add(mesh);
 		this.strands.push(mesh.material); this._own.push(strip, groom);
 	}
@@ -276,11 +313,55 @@ export class Person {
 		return true;
 	}
 
+	/** Puts a picture on the shorts: on the 'band', the 'left' or the 'right' leg. It takes the place of a name there. image: a canvas or an image. Without one the name comes back. */
+	setPrint(place, image) {
+		if (!Object.hasOwn(PRINTS, place)) throw Error('There is no place ' + place + ' on the shorts');
+		let on = this._names[place] ?? { picture: BLANK.transparent, is: new THREE.Vector2() }, own;
+		if (image) {
+			const wide = image.naturalWidth || image.width, high = image.naturalHeight || image.height, small = Math.min(1, 1024 / Math.max(wide, high));
+			if (!(wide > 0 && high > 0)) throw Error('This picture has no size. Is it loaded?');
+			const canvas = new OffscreenCanvas(Math.max(1, Math.round(wide * small)), Math.max(1, Math.round(high * small)));
+			canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+			own = new THREE.Texture(canvas);
+			own.flipY = false; own.premultiplyAlpha = true; own.anisotropy = 8; own.needsUpdate = true;
+			on = { picture: own, is: new THREE.Vector2(wide / high, 0) };
+		}
+		for (const { uniforms } of this._shorts) { uniforms[PRINTS[place]].value = on.picture; uniforms[place + '_is'].value = on.is; }
+		this._prints[place]?.dispose();
+		this._prints[place] = own;
+	}
+
 	/** The marks of a fight, each 0..1. */
 	setMarks({ sweat = 0, bruise = 0, cut = 0, body = 0, legs = 0 }) {
 		this.swell = clamp(bruise * 1.3 - 0.35, 0, 0.85);
 		for (const m of this.skins) for (const [k, v] of Object.entries({ sweat, bruise, cut, body_red: body, leg_red: legs })) m.uniforms[k].value = clamp(v, 0, 1);
 	}
+
+	/**
+	 * A blow landed here. point: in the world, or at: on the resting body, or spot: what spot() found already. kind: 'cut', 'bruise', 'graze', or 'stain' for the blood of somebody else. bad: 0..1.
+	 * Gives the wound as it is kept, or null when nothing of him is near.
+	 */
+	wound(blow) { return this._wounds.add(blow); }
+
+	/** All of them as plain numbers, to store or to send, and to set again. */
+	get wounds() { return this._wounds.list(); }
+	set wounds(list) { this._wounds.set(list); }
+
+	/** What of him is next to a point of the world: { on, at, out, far, mesh, points, part }, see surface.js. `at` is the place on the resting body. dressed: count the shirts and trousers of coaches as well. */
+	spot(point, dressed) { return spot(this, point, dressed); }
+
+	/** The same for a place on the resting body. */
+	place(at, dressed) { return place(this, at, dressed); }
+
+	/** Where a spot is in the world by now. */
+	whereIs(spot) { return whereIs(this, spot); }
+
+	/**
+	 * A blow lands: the flesh gives way there and swings back within a quarter of a second, by itself. Five at once, then the oldest gives way.
+	 * point and way: where it lands and which way it goes, in the world. force: 0..1. wide: metres from the middle of what hits to its edge. spot: what `spot` found for it already.
+	 * Returns { place, way, force, wide, ago }, the same on the resting body, or null for a glove. Give that to `dent` for a replay, or on another computer. ago: seconds since it landed.
+	 */
+	dent(blow) { return land(this, blow); }
 
 	update(seconds) {
 		const { data } = this.kit, { bones } = this, face = data.face[this.current], e = this.expression, soft = 1 - Math.exp(-seconds * 16);
@@ -299,7 +380,7 @@ export class Person {
 			else if (k === 'open' && this.current === 'kneel_talk') to = 0.45 * Math.abs(Math.sin(this.talk * 9)) * (0.4 + 0.6 * Math.abs(Math.sin(this.talk * 2.3)));
 			e[k] = lerp(e[k], to, soft);
 			let v = e[k];
-			if (k === 'blink') { v = Math.max(v, Math.sin(Math.min(this.blink, 1) * Math.PI)); this.eyes.uniforms.shut.value = this.face.uniforms.shut.value = v; }
+			if (k === 'blink') v = Math.max(v, Math.sin(Math.min(this.blink, 1) * Math.PI));
 			this.shape(k, v);
 			const i = data.grown.indexOf(k);
 			if (i >= 0) for (const m of this.strands) m.uniforms.face.value[i] = v;
@@ -309,6 +390,8 @@ export class Person {
 		this.group.updateMatrixWorld(true);
 		this._shoulders();
 		this._carry(seconds);
+		this._wounds.pass(seconds);
+		if (this.dents.length || this._pressed[0].dent_count.value) press(this, seconds);
 	}
 
 	/** Where a bone is, in the frame of the model. */
@@ -358,7 +441,7 @@ export class Person {
 	dispose() {
 		this.group.removeFromParent();
 		this.group.traverse(o => { o.material?.dispose(); o.skeleton?.dispose(); });
-		for (const x of this._own) x.dispose();
+		for (const x of [...this._own, ...Object.values(this._prints)]) x?.dispose();
 	}
 }
 
@@ -439,7 +522,7 @@ export class Lamps extends THREE.Group {
 		super();
 		this.middle = new THREE.Vector3(0, 0.9, 0);
 		this.lamps = kit.data.lamps.map(([hex, at, energy]) => {
-			const l = new THREE.SpotLight(colour(hex), energy, 24, 34 / DEG, 0.05, 0);
+			const l = new THREE.SpotLight(colour(hex), energy / 1e6, 24, 34 / DEG, 0.05, -1);      // too weak for anything else to show it. The shaders know them by the -1 and make up for it
 			l.userData.at = at;
 			l.castShadow = true;
 			l.shadow.mapSize.set(detail, detail); l.shadow.bias = -0.0015; l.shadow.radius = 6; l.shadow.focus = 0.5;

@@ -2,6 +2,7 @@
 import type { CustomSpec } from '../../shared/custom';
 import { muscleOf } from '../../shared/custom';
 import { EYES, hex, skinOf } from '../../shared/customBuild';
+import { INK_PLACES, SCAR_PLACES } from '../../shared/customKit';
 import { GUARDS } from '../../shared/customLooks';
 import type { Looks, Option, PersonData } from '../../../vendor/mmanager-people/looks.js';
 
@@ -15,5 +16,7 @@ export function personOf(looks: Looks, s: CustomSpec, girth = 0): PersonData {
   put('age', s.age); put('face.african', s.afro / sum); put('face.asian', s.asia / sum); for (const [id, f] of [['face.square', 'fsquare'], ['face.long', 'flong'], ['face.round', 'fround'], ['face.brow', 'fbrow'], ['face.nose', 'fnose'], ['face.broken', 'fbroken'], ['face.lips', 'flips'], ['face.own0', 'own0'], ['face.own1', 'own1'], ['face.own2', 'own2'], ['face.own3', 'own3'], ['face.ear_out', 'pearout'], ['face.ear_swollen', 'pearsw'], ['face.jaw_full', 'jawfull']] as const) put(id, s[f] / 100);
   part('part.nose', s.pnose, s.pnosek); part('part.mouth', s.pmouth, s.pmouthk); part('part.eye', s.peye, s.peyek); part('part.brow', s.pbrow, s.pbrowk); part('part.ear', s.pear, 100);
   put('style', s.cut2); put('hair', h6(s.hairc)); put('recede', s.hairline / 100); put('brow', s.browk / 100); put('beard', s.beardk / 100); put('beard_cut', s.beardcut); put('seed', s.skinseed);
-  put('skin', rgb6(skinOf(s))); put('eyes', rgb6(EYES[s.eyes].slice(1) as number[])); put('guard', GUARDS[s.guard][1].slice(1)); put('shorts', h6(s.main)); put('trim', h6(s.trim)); put('corner', h6(s.glovet)); return p;
+  put('skin', rgb6(skinOf(s))); put('eyes', rgb6(EYES[s.eyes].slice(1) as number[])); put('guard', GUARDS[s.guard][1].slice(1)); put('shorts', h6(s.main)); put('trim', h6(s.trim)); put('corner', h6(s.glovet));
+  put('design', s.design); for (const [f] of INK_PLACES) put(f, s[f]); put('ink_old', s.inkold / 100); for (const [f] of SCAR_PLACES) put(f, s[f] / 100);
+  looks.putName(p, 'band', s.band); looks.putName(p, 'left', s.legl); looks.putName(p, 'right', s.legr); return p;
 }

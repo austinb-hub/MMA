@@ -2,10 +2,11 @@
 import { LIMIT, RANGE, fatRange, fightKg, muscleOf, LEAN, weightRange, type CustomSpec, type Field } from '../../shared/custom';
 import { EYES, LIKE, SKILLS, STYLES, bodyEffects, bodyPrice, budgetOf, costOf, skillsOf, spendFor, spentOf, type Skill } from '../../shared/customBuild';
 import { BEARD_CUTS, HAIRCUTS, PART_NAMES } from '../../shared/customFace';
-import { GUARDS, INKS, MOTIFS, PATTERNS, PRINTS, SCARS, SITES } from '../../shared/customLooks';
+import { DESIGNS, INK_PLACES, SCAR_PLACES, SHORTS_DESIGNS } from '../../shared/customKit';
+import { GUARDS } from '../../shared/customLooks';
 import type { StudioFocus, StudioMove } from '../../shared/renderer';
 import { button, h } from '../dom';
-import { choice, colour, group, select, slider, ticks, type Bench, type Control, type SliderOptions } from './controls';
+import { choice, colour, group, letters, select, slider, type Bench, type Control, type SliderOptions } from './controls';
 import { settle, type Page } from './random';
 
 export interface Section { id: string; name: string; focus: StudioFocus; relax: boolean; /** What "Shuffle" deals again here. */ page?: Page; build(b: Bench, look: (f: StudioFocus) => void, play: (m: StudioMove) => void): { el: HTMLElement[]; controls: Control[] } }
@@ -58,14 +59,18 @@ export const SECTIONS: readonly Section[] = [
     const side = new Set<Field>(['fnose', 'jawfull', 'pearsw']); show(look, g.flatMap((x, i) => x.controls.map((c) => [c, side.has(c.field!) || i === 7 ? 'profile' : 'face'] as const))); return { el: g.map((x) => x.el), controls: g.flatMap((x) => x.controls) };
   } },
   { id: 'hair', name: 'Hair and eyes', focus: 'face', relax: true, page: 'hair', build(b) { const pc = (v: number): string => `${v} %`, c = [choice(b, 'cut2', 'Hair', HAIRCUTS), slider(b, 'hairline', 'Hairline', { ends: ['low', 'high'] }), choice(b, 'beardcut', 'Beard', BEARD_CUTS), slider(b, 'beardk', 'Beard growth', { ends: ['none', 'full'], text: pc }), colour(b, 'hairc', 'Colour of both', HAIRC), slider(b, 'browk', 'Eyebrows', { ends: ['thin', 'thick'], text: pc }), choice(b, 'eyes', 'Eyes', EYES.map((e) => e[0]))]; return { el: c.map((x) => x.el), controls: c }; } },
-  { id: 'skin', name: 'Skin', focus: 'torso', relax: true, page: 'skin', build(b, look) { const c = [slider(b, 'tone', 'Tone', { ends: ['fair', 'dark'], text: (v) => String(v) }), slider(b, 'warmth', 'Warmth', { ends: ['rosy', 'golden'] }), slider(b, 'freckles', 'Freckles'), slider(b, 'moles', 'Moles'), slider(b, 'hairy', 'Body hair'), slider(b, 'skinseed', 'Skin detail'), ticks(b, 'scars', 'Scars', SCARS)]; c[0].el.classList.add('tone'); show(look, c.map((x, i) => [x, i === 2 || i === 6 ? 'face' : 'torso'] as const)); return { el: c.map((x) => x.el), controls: c }; } },
+  { id: 'skin', name: 'Skin', focus: 'torso', relax: true, page: 'skin', build(b, look) {
+    const c = [slider(b, 'tone', 'Tone', { ends: ['fair', 'dark'], text: (v) => String(v) }), slider(b, 'warmth', 'Warmth', { ends: ['rosy', 'golden'] }), slider(b, 'hairy', 'Body hair'), slider(b, 'skinseed', 'Skin detail')], g = group('Scars', SCAR_PLACES.map(([f, n]) => slider(b, f, n, { ends: ['none', 'clear'] })));
+    c[0].el.classList.add('tone'); show(look, [...c.map((x) => [x, 'torso'] as const), ...g.controls.map((x) => [x, 'face'] as const)]); return { el: [...c.map((x) => x.el), g.el], controls: [...c, ...g.controls] };
+  } },
   { id: 'ink', name: 'Tattoos', focus: 'torso', relax: true, page: 'ink', build(b, look) {
-    const at: StudioFocus[] = ['arms', 'arms', 'arms', 'arms', 'torso', 'torso', 'torso', 'back', 'back', 'torso', 'arms', 'arms', 'legs', 'legs', 'legs', 'legs'], g = ([1, 2, 3, 4, 5] as const).map((i) => { const k = `t${i}` as 't1', x = group(`Tattoo ${i}`, [select(b, k, 'Drawing', MOTIFS), select(b, `${k}at`, 'Where', SITES), slider(b, `${k}size`, 'Size', { text: (v) => `${v} %` }), slider(b, `${k}turn`, 'Turned', { text: (v) => `${v * 5}°` })], i === 1 || b.get()[k] > 0); x.el.addEventListener('change', () => look(at[b.get()[`${k}at`]])); return x; }), rest = [choice(b, 'inkc', 'Ink', INKS), slider(b, 'ink', 'Strength', { ends: ['faded', 'fresh'], text: (v) => `${v} %` })];
-    return { el: [...g.map((x) => x.el), ...rest.map((x) => x.el)], controls: [...g.flatMap((x) => x.controls), ...rest] };
+    const of = (...f: string[]): Control[] => INK_PLACES.filter((p) => f.some((x) => p[0].startsWith(`ink_${x}`))).map(([f, n, fits]) => select(b, f, n, [0, ...fits].map((d) => [d, DESIGNS[d]] as const)));
+    const g = [['Arms', of('arm', 'forearm'), 'arms'], ['Chest and belly', of('chest', 'belly'), 'torso'], ['Ribs', of('ribs'), 'arms'], ['Back', of('shoulders', 'back'), 'back'], ['Neck', of('neck'), 'profile'], ['Legs', of('thigh', 'calf'), 'legs']] as const, old = slider(b, 'inkold', 'Age of the ink', { ends: ['fresh', 'faded'] }), all = g.map(([t, c]) => group(t, [...c]));
+    show(look, g.flatMap(([, c, f]) => c.map((x) => [x, f] as const))); return { el: [...all.map((x) => x.el), old.el], controls: [...all.flatMap((x) => x.controls), old] };
   } },
   { id: 'gear', name: 'Gear', focus: 'shorts', relax: true, page: 'gear', build(b, look) {
-    const g = [group('Shorts', [choice(b, 'shorts', 'Cut', ['Board shorts', 'Muay Thai', 'Vale tudo']), choice(b, 'pattern', 'Pattern', PATTERNS), colour(b, 'main', 'Main colour', CLOTH), colour(b, 'trim', 'Trim', CLOTH), colour(b, 'third', 'Third colour, sleeves too', CLOTH), choice(b, 'print', 'Lettering', PRINTS)]), group('Gloves', [colour(b, 'gloves', 'Leather', CLOTH), colour(b, 'glovet', 'Stitching', CLOTH)]), group('Legs and mouth', [ticks(b, 'knees', 'Knee sleeves', ['Left', 'Right']), ticks(b, 'ankles', 'Ankle supports', ['Left', 'Right']), choice(b, 'guard', 'Mouthguard', GUARDS.map((x) => x[0]))])];
-    show(look, g.flatMap((x, i) => x.controls.map((c, k) => [c, i === 2 && k === 2 ? 'face' : (['shorts', 'hands', 'legs'] as const)[i]] as const))); return { el: [...g.map((x) => x.el)], controls: g.flatMap((x) => x.controls) };
+    const g = [group('Shorts', [choice(b, 'design', 'Pattern', SHORTS_DESIGNS), colour(b, 'main', 'Main colour', CLOTH), colour(b, 'trim', 'Trim', CLOTH), letters(b, 'band', 'Waistband'), letters(b, 'legl', 'Left leg'), letters(b, 'legr', 'Right leg')]), group('Gloves', [colour(b, 'gloves', 'Leather', CLOTH), colour(b, 'glovet', 'Tape', CLOTH)]), group('Mouthguard', [choice(b, 'guard', 'Colour', GUARDS.map((x) => x[0]))])];
+    show(look, g.flatMap((x, i) => x.controls.map((c) => [c, (['shorts', 'hands', 'face'] as const)[i]] as const))); return { el: [...g.map((x) => x.el)], controls: g.flatMap((x) => x.controls) };
   } },
   { id: 'style', name: 'Style', focus: 'body', relax: false, page: 'style', build(b, _l, play) {
     const ways = choice(b, 'arch', 'Style', STYLES.map((x) => x.name), (v) => { const x = STYLES[v], s = { ...b.get(), arch: v, ...x.s }; return { ...x.s, moves: x.like, manner: x.like, stage: x.like, ...spendFor(s, x) }; });

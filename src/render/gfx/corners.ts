@@ -35,6 +35,7 @@ export class Corners {
     } this.show(false);
   }
   private show(on: boolean): void { for (const o of [...this.teams.flat().map((m) => m.mesh.group), ...this.tools, ...this.stools]) o.visible = on; }
+  people(): FighterMesh[] { return this.teams.flat().map((m) => m.mesh); }
   /** Shown for the pre-warm. */
   warm(on: boolean): void { this.show(on); }
   /** `heads`: where the resting men have theirs. */

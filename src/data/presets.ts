@@ -5,6 +5,7 @@
  */
 import { encodeCustom, freshSpec, type CustomSpec, type Field } from '../shared/custom';
 import { faceOf } from '../shared/customFace';
+import { kitOf } from '../shared/customKit';
 import { BEARDS, CUTS, HAIRS, SKILLS, STYLES, bodyEffects } from '../shared/customBuild';
 import { Stance } from '../shared/ids';
 import { HOUSE } from './house';
@@ -43,7 +44,7 @@ export function presetOf(i: number): CustomSpec {
     euro: pc(l.ethnicity.caucasian), afro: pc(l.ethnicity.african), asia: pc(l.ethnicity.asian), age: l.age, cauli: pc(l.cauliflowerEars), broken: pc(l.brokenNose), hair: HAIRS.findIndex((h) => h.as === l.hair), hairc: byte(l.hairColor), beard: BEARDS.findIndex((b) => b.as === l.beard),
     shorts: CUTS.indexOf(l.shorts.cut), main: num(l.shorts.main), trim: num(l.shorts.trim), gloves: num(l.gloves), knees: l.kneeSleeves ? 3 : 0, ankles: l.ankleSupports ? 3 : 0, ...LOOKS[i],
   };
-  Object.assign(s, faceOf(s), LOOKS[i]);
+  Object.assign(s, faceOf(s), LOOKS[i], kitOf(s));
   // What the body adds is taken off again, so that he ends up exactly as good as he is.
   const e = bodyEffects(s); for (const k of SKILLS) (s as Record<Field, number>)[k] = f.attr[k] - (e[k] ?? 0);
   made.set(i, s); return { ...s };

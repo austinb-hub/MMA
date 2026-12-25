@@ -14,21 +14,21 @@ import { decodeCustom, type CustomSpec } from '../../shared/custom';
 import { ClipLibrary } from '../anim/clips';
 import type { Solid } from '../anim/solid';
 import { buildCrew, buildFighter } from '../people/build';
-import { PEOPLE, nodeBase, nodeFitter, nodePeople, nodeRack } from '../people/node';
-import { dress } from '../people/garment';
+import { PEOPLE, nodeBase, nodeFitter, nodePeople } from '../people/node';
+import { wear } from '../people/worn';
 import type { Fitted } from '../people/fit';
 import { Rig, type RawBodies, type RawBody } from './rig';
 
 export const ASSETS = fileURLToPath(new URL('../../../public/assets/', import.meta.url));
 interface Kept { body: RawBody; pos: Float32Array; thick: Float32Array; bi: Uint8Array; bw: Uint8Array }
 const HERE = fileURLToPath(new URL('../../../', import.meta.url)), keep = (f: Fitted): Kept => ({ body: f.body, pos: f.pos, thick: f.rig.skin!().thick ?? new Float32Array(f.pos.length / 3), bi: f.rig.skin!().bi as Uint8Array, bw: f.rig.skin!().bw as Uint8Array });
-async function made(spec: CustomSpec): Promise<Kept> { const { fit, person } = await buildFighter(await nodePeople(), nodeFitter(), spec); dress(nodeRack(), fit, spec); person.dispose(); return keep(fit); }
+async function made(spec: CustomSpec): Promise<Kept> { const { fit, person } = await buildFighter(await nodePeople(), nodeFitter(), spec); wear(fit); person.dispose(); return keep(fit); }
 /** Reads what is kept, or makes and keeps it. */
 async function kept(name: string, make: () => Promise<Kept>): Promise<Kept> {
   const dir = `${HERE}node_modules/.cache/headkicked-rigs/`, file = `${dir}${createHash('sha256').update(STAMP).update(name).digest('hex').slice(0, 24)}`; if (existsSync(file)) return deserialize(readFileSync(file)) as Kept;
   const k = await make(); mkdirSync(dir, { recursive: true }); const tmp = `${file}.${process.pid}`; writeFileSync(tmp, serialize(k)); renameSync(tmp, file); return k;
 }
-const STAMP = ((): string => { const h = createHash('sha256'); for (const d of [PEOPLE, `${PEOPLE}../`]) for (const f of readdirSync(d).sort()) if (/^(people\.js|looks\.js|people\.json|man\.glb|referee\.glb)$/.test(f)) h.update(readFileSync(d + f)); for (const f of ['body', 'build', 'fit', 'garment', 'look']) h.update(readFileSync(`${HERE}src/render/people/${f}.ts`)); h.update(readFileSync(`${ASSETS}bodies/bodies.json`)); return h.digest('hex'); })();
+const STAMP = ((): string => { const h = createHash('sha256'); for (const d of [PEOPLE, `${PEOPLE}../`]) for (const f of readdirSync(d).sort()) if (/^(people\.js|looks\.js|people\.json|man\.glb|referee\.glb)$/.test(f)) h.update(readFileSync(d + f)); for (const f of ['body', 'build', 'fit', 'worn', 'look']) h.update(readFileSync(`${HERE}src/render/people/${f}.ts`)); h.update(readFileSync(`${ASSETS}contact/skin.json`)); return h.digest('hex'); })();
 const rigs = await Promise.all(ROSTER.slice(0, 20).map((_, i) => { const c = codeOf(i); return kept(c, () => made(decodeCustom(c) as CustomSpec)); }));
 const official = await kept('referee', async () => { const k = await nodePeople(), d = k.looks.plain(REFEREE_MAN.model); for (const o of k.looks.options(REFEREE_MAN.model)) if (o.id in REFEREE_MAN.look) k.looks.put(d, o, REFEREE_MAN.look[o.id]); const { fit, person } = await buildCrew(k, nodeFitter(), d, REFEREE_MAN.height); person.dispose(); return keep(fit); });
 

@@ -1,7 +1,21 @@
-People for three.js, version 1, 24 December 2026
+People for three.js, version 3, 25 December 2026
 
-Start with README.md. CREDITS.md lists who has to be named in the game.
+To put these people into a game that already has other ones, read
+REPLACE-OLD-MODELS.md first. README.md explains the package itself.
+CREDITS.md lists who has to be named in the game.
+
+New since version 2
+- Tattoos: 16 designs for up to 18 places, fresh or faded.
+- Scars: healed cuts in eight places of the face.
+- Names on the shorts, or a logo your game hands over.
+- Wounds: cuts, bruises, grazes and stains where a blow lands. Blood runs
+  and dries.
+- Dents: the flesh gives way where a blow lands and springs back.
+All of it is off until somebody chooses it or your game calls it.
+
+New files beside people.js: surface.js, wounds.js and dents.js. people.js
+needs them.
 
 Updates: a new version replaces this whole folder. Characters that were saved
-with this one can still be opened. So keep changes of your own outside this
-folder, or in a copy of creator.js and index.html.
+with version 1 or 2 can still be opened. So keep changes of your own outside
+this folder, or in a copy of creator.js and index.html.

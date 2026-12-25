@@ -6,16 +6,16 @@ import { DRAFT, putFighter } from '../../src/data/registry';
 import { ROSTER } from '../../src/data/roster';
 import { codeOf, presetOf } from '../../src/data/presets';
 import { gunzipJs } from '../../src/render/gfx/unpack';
-import { ASSETS, loadRaw, nodeClips, nodeReady, nodeRig } from '../../src/render/body/loadNode';
+import { loadRaw, nodeClips, nodeReady, nodeRig } from '../../src/render/body/loadNode';
 import { buildFighter } from '../../src/render/people/build';
-import { nodeFitter, nodePeople } from '../../src/render/people/node';
+import { PEOPLE, nodeFitter, nodePeople } from '../../src/render/people/node';
 import { MatchAnim } from '../../src/render/anim/match';
 import { Anatomy, CHANNELS, bounds, nameOf, read } from '../../src/render/anim/anatomy';
 import { cloneState } from '../../src/shared/stateCodec';
 import { createMatch, stepMatch } from '../../src/sim';
 import { masher } from '../../tools/probe/masher';
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib';
 
 const man = (o: Partial<CustomSpec>): CustomSpec => { const s = { ...freshSpec(), ...o }, [a, b] = weightRange(s.height); s.weight = Math.max(a, Math.min(b, s.weight)); const [lo, hi] = fatRange(s.height, s.weight); s.fat = Math.max(lo, Math.min(hi, s.fat)); return s; };
 const all = (v: number): Partial<CustomSpec> => Object.fromEntries(body.map((f) => [f, v < 0 ? RANGE[f][0] : RANGE[f][1]])), body: readonly Field[] = ['shoulders', 'chest', 'back', 'waist', 'hips', 'neck', 'necklen', 'traps', 'arms', 'forearms', 'thighs', 'calves', 'hands', 'feet'];
@@ -59,4 +59,4 @@ it('all twenty of the game come out of the workshop as big as they are', () => {
   for (let i = 0; i < 20; i++) { const s = presetOf(i), p = ROSTER[i].physique, g = nodeRig(i); expect(encodeCustom(s)).toBe(codeOf(i)); expect(g.height).toBeCloseTo(p.heightM, 2); expect(CLASS_ORDER).toContain(ROSTER[i].weightClass); }
 }, 30000);
 
-it('a browser that cannot unpack by itself gets the same bytes', () => { for (const f of ['kit.hkz']) { const want = gunzipSync(readFileSync(`${ASSETS}creator/${f}`)), got = Buffer.from(gunzipJs(new Uint8Array(readFileSync(`${ASSETS}creator/${f}`)))); expect(got.equals(want)).toBe(true); } });
+it('a browser that cannot unpack by itself gets the same bytes', () => { const want = readFileSync(`${PEOPLE}referee.glb`), got = Buffer.from(gunzipJs(new Uint8Array(gzipSync(want, { level: 9 })))); expect(got.equals(want)).toBe(true); });

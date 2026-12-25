@@ -5,6 +5,7 @@
  * `customBuild.ts`, by everybody for himself and with the same result.
  */
 import { faceOf } from './customFace';
+import { INK_PLACES, SCAR_PLACES, kitOf, shortsText, type InkField, type ScarField } from './customKit';
 import { WeightClass } from './ids';
 
 /** [lowest, highest, to begin with]. APPEND ONLY, under a new version: codes from older versions leave out what came later. */
@@ -50,17 +51,24 @@ const V2 = {
   // --- hair and skin
   cut2: [0, 10, 2], hairline: [-100, 100, 0], beardk: [0, 100, 0], beardcut: [0, 4, 0], browk: [70, 150, 115], skinseed: [0, 1163, 0],
 } as const satisfies Record<string, readonly [number, number, number]>;
-export type Field = keyof typeof V1 | keyof typeof V2;
+/** Since 25 December 2026 (version 3 of the package): its tattoos, one for each place, its scars, its shorts. Older codes: `kitOf` in customKit.ts. */
+const V3 = {
+  ...(Object.fromEntries(INK_PLACES.map(([f]) => [f, [0, 16, 0]])) as unknown as Record<InkField, readonly [0, 16, 0]>), inkold: [0, 100, 30],
+  ...(Object.fromEntries(SCAR_PLACES.map(([f]) => [f, [0, 100, 0]])) as unknown as Record<ScarField, readonly [0, 100, 0]>), design: [0, 3, 0],
+} as const satisfies Record<string, readonly [number, number, number]>;
+export type Field = keyof typeof V1 | keyof typeof V2 | keyof typeof V3;
 /** Every field in code order. A later version adds its table behind this one. */
-const VERSIONS: readonly (readonly Field[])[] = [Object.keys(V1) as Field[], Object.keys(V2) as Field[]];
-export const RANGE: Record<Field, readonly [min: number, max: number, start: number]> = { ...V1, ...V2 };
+const VERSIONS: readonly (readonly Field[])[] = [Object.keys(V1) as Field[], Object.keys(V2) as Field[], Object.keys(V3) as Field[]];
+export const RANGE: Record<Field, readonly [min: number, max: number, start: number]> = { ...V1, ...V2, ...V3 };
 export const CUSTOM_VERSION = VERSIONS.length;
 
-export const TEXTS = ['first', 'last', 'nick', 'from'] as const;
+export const TEXTS = ['first', 'last', 'nick', 'from', 'band', 'legl', 'legr'] as const;
 export type Text = (typeof TEXTS)[number];
-export const LONGEST: Record<Text, number> = { first: 14, last: 14, nick: 20, from: 26 };
+/** What is sewn on his shorts: waistband, left leg, right leg. */ export const SEWN: readonly Text[] = ['band', 'legl', 'legr'];
+/** Texts of a version: the shorts came with the third. */ const textsOf = (version: number): readonly Text[] => (version < 3 ? TEXTS.slice(0, 4) : TEXTS);
+export const LONGEST: Record<Text, number> = { first: 14, last: 14, nick: 20, from: 26, band: 20, legl: 20, legr: 20 };
 export type CustomSpec = Record<Field, number> & Record<Text, string>;
-export const freshSpec = (): CustomSpec => ({ ...(Object.fromEntries(VERSIONS.flat().map((f) => [f, RANGE[f][2]])) as Record<Field, number>), first: 'New', last: 'Fighter', nick: '', from: '' });
+export const freshSpec = (): CustomSpec => ({ ...(Object.fromEntries(VERSIONS.flat().map((f) => [f, RANGE[f][2]])) as Record<Field, number>), first: 'New', last: 'Fighter', nick: '', from: '', band: 'HEADKICKED', legl: '', legr: 'HK' });
 
 // ------------------------------------------------------------------------------------------------ height, weight, class
 /** Lightest first. Numbers in WeightClass are in the order they were added. */
@@ -88,7 +96,7 @@ export function fatRange(height: number, weight: number): [number, number] {
 /** Letters the typeface has, and what stands between letters in a name. */
 const ALLOWED = /[^A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u017F '’.,-]/g;
 /** Without its accent a letter may still be there: Nguyễn becomes Nguyen, not Nguyn. What is in the typeface stays as it is. */
-export const cleanText = (t: string, k: Text): string => [...t.normalize('NFC').replace(ALLOWED, (c) => c.normalize('NFD').replace(ALLOWED, '')).replace(/\s+/g, ' ')].slice(0, LONGEST[k]).join('');
+export const cleanText = (t: string, k: Text): string => SEWN.includes(k) ? shortsText(t) : [...t.normalize('NFC').replace(ALLOWED, (c) => c.normalize('NFD').replace(ALLOWED, '')).replace(/\s+/g, ' ')].slice(0, LONGEST[k]).join('');
 /** What of a typed text cannot be shown at all: other scripts, digits, signs. */
 export const leftOut = (t: string): string => [...new Set(t.normalize('NFC').match(/[^\s]/gu) ?? [])].filter((c) => !cleanText(c, 'from')).join('');
 const fnv = (s: string): number => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return h >>> 0; };
@@ -103,7 +111,7 @@ export function isFoul(...names: string[]): boolean {
 // ------------------------------------------------------------------------------------------------ the code
 const PREFIX = 'HK', B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 /** No code is longer than this. */
-export const MAX_CODE = 640;
+export const MAX_CODE = 960;
 const wide = (f: Field): number => { const n = RANGE[f][1] - RANGE[f][0]; return n < 0x100 ? 1 : n < 0x10000 ? 2 : 3; };
 const sum16 = (b: readonly number[], n: number): number => { let h = 0x811c9dc5; for (let i = 0; i < n; i++) h = Math.imul(h ^ b[i], 0x01000193); return (h ^ (h >>> 16)) & 0xffff; };
 /** The whole fighter as one word that survives a chat window. */
@@ -137,12 +145,12 @@ export function decodeCustom(code: unknown): CustomSpec | CustomError {
   if (version < 1 || sum16(b, n) !== ((b[n] << 8) | b[n + 1])) return 'damaged'; if (version > CUSTOM_VERSION) return 'newer';
   const s = freshSpec(); let o = 1;
   for (const f of VERSIONS.slice(0, version).flat()) { let v = 0; for (let i = wide(f); i > 0; i--) { if (o >= n) return 'damaged'; v = v * 256 + b[o++]; } v += RANGE[f][0]; if (v > RANGE[f][1]) return 'out-of-range'; s[f] = v; }
-  for (const k of TEXTS) {
+  for (const k of textsOf(version)) {
     const l = b[o++]; if (l === undefined || o + l > n) return 'damaged';
     let raw: string; try { raw = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(b.slice(o, o + l))); } catch { return 'damaged'; }
     o += l; if (raw !== cleanText(raw, k)) return 'bad-name'; s[k] = raw;
   }
-  if (version < 2) Object.assign(s, faceOf(s)); return o === n ? s : 'damaged';
+  if (version < 2) Object.assign(s, faceOf(s)); if (version < 3) Object.assign(s, kitOf(s)); return o === n ? s : 'damaged';
 }
 /** Names this fighter wherever something is remembered about him: the same content gives the same name. */
 export const customId = (code: string): string => { let a = 0x811c9dc5, b = 0x1000193; for (let i = 0; i < code.length; i++) { a = Math.imul(a ^ code.charCodeAt(i), 0x01000193); b = Math.imul(b ^ code.charCodeAt(i), 0x5bd1e995); b ^= b >>> 13; } return `own-${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`; };

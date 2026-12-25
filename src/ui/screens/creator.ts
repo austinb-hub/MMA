@@ -3,7 +3,7 @@ import '../creator/creator.css';
 import type { Screen } from '../../app/screen';
 import { WEIGHT_CLASSES } from '../../data/roster';
 import { DRAFT, putFighter } from '../../data/registry';
-import { CLASS_ORDER, CUSTOM_TEXT, LIMIT, LONGEST, RANGE, TEXTS, classOf, cleanText, encodeCustom, leftOut, type CustomSpec, type Text } from '../../shared/custom';
+import { CLASS_ORDER, CUSTOM_TEXT, LIMIT, LONGEST, RANGE, SEWN, TEXTS, classOf, cleanText, encodeCustom, leftOut, type CustomSpec, type Text } from '../../shared/custom';
 import { SKILLS, buildDef, checkCustom, spendFor, spentOf, budgetOf } from '../../shared/customBuild';
 import type { StudioFocus, StudioMove, StudioView } from '../../shared/renderer';
 import { button, h } from '../dom';
@@ -14,7 +14,7 @@ import { SECTIONS, cmText, inchText, kgText } from '../creator/sections';
 
 export interface CreatorActions { /** His picture, perhaps begun some time ago. It outlives this screen: whoever hands it out also puts it away. */ studio(): { canvas: HTMLCanvasElement; view: Promise<StudioView>; fail: (e: unknown) => void }; dpr(): number; /** Least time between two pictures, ms: tests run without a graphics card. */ gap: number; /** False: there was no room for him, and he exists nowhere but here. */ save(s: CustomSpec): boolean; /** To the card, with him as he was saved last. */ fight(): void; back(): void }
 const FOCI: readonly (readonly [StudioFocus, string])[] = [['body', 'Full body'], ['face', 'Face'], ['profile', 'Profile'], ['torso', 'Chest'], ['back', 'Rear'], ['legs', 'Legs']], MOVES: readonly (readonly [StudioMove, string])[] = [['combo', 'Combination'], ['uppercut', 'Uppercut'], ['lowkick', 'Low kick'], ['headkick', 'Head kick'], ['knee', 'Knee'], ['teep', 'Teep'], ['guard', 'Cover up'], ['move', 'Circle'], ['intro', 'Entrance'], ['win', 'Victory']];
-const FIELD_NAME: Record<Text, string> = { first: 'First name', last: 'Last name', nick: 'Nickname', from: 'From' };
+const FIELD_NAME: Partial<Record<Text, string>> = { first: 'First name', last: 'Last name', nick: 'Nickname', from: 'From' };
 /** Where the pointer of the class ruler stands: every class gets the same width, or lightweight to middleweight would be a hand's breadth. */
 function onRuler(w: number): number { let from = RANGE.weight[0]; for (let i = 0; i < CLASS_ORDER.length; i++) { const to = LIMIT[CLASS_ORDER[i]]; if (w <= to) return ((i + (w - from) / (to - from)) / CLASS_ORDER.length) * 100; from = to; } return 100; }
 
@@ -46,15 +46,15 @@ export function creatorScreen(first: CustomSpec, isNew: boolean, act: CreatorAct
   const tabs = [h('button', { type: 'button', role: 'tab', class: 'tab', on: { click: () => open(-1) } }, 'Name'), ...SECTIONS.map((x, i) => h('button', { type: 'button', role: 'tab', class: 'tab', data: i ? {} : { first: 1 }, on: { click: () => open(i) } }, x.name))], more = h('div', { class: 'row pagefoot' });
   const nameCard = (): HTMLElement[] => {
     const RULE = '', rule = h('p', { class: 'soft', role: 'status' }, RULE);
-    const fields = TEXTS.map((k) => { const i = h('input', { class: 'input', id: `n-${k}`, maxlength: LONGEST[k], autocomplete: 'off', spellcheck: 'false', value: s[k] }); const typed = (): void => { const raw = i.value, t = cleanText(raw, k); if (t !== raw) { const c = cleanText(raw.slice(0, i.selectionStart ?? raw.length), k).length, gone = leftOut(raw); i.value = t; i.setSelectionRange(c, c); rule.textContent = gone ? 'Latin letters only' : RULE; } set({ [k]: t.trim() } as Partial<CustomSpec>, k); };
+    const fields = TEXTS.filter((k) => !SEWN.includes(k)).map((k) => { const i = h('input', { class: 'input', id: `n-${k}`, maxlength: LONGEST[k], autocomplete: 'off', spellcheck: 'false', value: s[k] }); const typed = (): void => { const raw = i.value, t = cleanText(raw, k); if (t !== raw) { const c = cleanText(raw.slice(0, i.selectionStart ?? raw.length), k).length, gone = leftOut(raw); i.value = t; i.setSelectionRange(c, c); rule.textContent = gone ? 'Latin letters only' : RULE; } set({ [k]: t.trim() } as Partial<CustomSpec>, k); };
       // A letter that is still being put together (Vietnamese, Korean, a Mac's held key) is left alone until it is done.
-      i.addEventListener('input', (e) => { if (!(e as InputEvent).isComposing) typed(); }); i.addEventListener('compositionend', typed); i.addEventListener('focus', () => { rule.textContent = RULE; }); controls.push({ el: i, sync: () => { if (document.activeElement !== i && i.value !== s[k]) i.value = s[k]; } }); return h('div', { class: 'field' }, h('label', { for: `n-${k}` }, FIELD_NAME[k]), i); });
+      i.addEventListener('input', (e) => { if (!(e as InputEvent).isComposing) typed(); }); i.addEventListener('compositionend', typed); i.addEventListener('focus', () => { rule.textContent = RULE; }); controls.push({ el: i, sync: () => { if (document.activeElement !== i && i.value !== s[k]) i.value = s[k]; } }); return h('div', { class: 'field' }, h('label', { for: `n-${k}` }, FIELD_NAME[k]!), i); });
     return [...fields, rule, card];
   };
   const look = (f: StudioFocus): void => { view?.focus(f); mark(f); };
   const open = (i: number): void => {
     at = i; page = i < 0 ? SECTIONS.length : i; tabs.forEach((t, k) => { t.setAttribute('aria-selected', String(k === i + 1)); t.classList.toggle('on', k === i + 1); }); controls = []; panel.scrollTop = 0;
-    if (i < 0) { panel.replaceChildren(...nameCard()); more.replaceChildren(); view?.relax(true); look('body'); } else { const x = SECTIONS[i], p = x.build(bench, look, (m) => view?.play(m)); controls = p.controls; panel.replaceChildren(...p.el); more.replaceChildren(...(x.page ? [button(`Random ${x.name.toLowerCase()}`, () => jump(shuffle(s, x.page!)), { class: 'plain' }), button('Reset this page', () => { const o = { ...s }, was = first as unknown as Record<string, number>; for (const k of Object.keys(RANGE)) if (pageHas(x.id, k)) (o as unknown as Record<string, number>)[k] = was[k]; jump(settle(o)); }, { class: 'plain' })] : [])); view?.relax(x.relax); look(x.focus); }
+    if (i < 0) { panel.replaceChildren(...nameCard()); more.replaceChildren(); view?.relax(true); look('body'); } else { const x = SECTIONS[i], p = x.build(bench, look, (m) => view?.play(m)); controls = p.controls; panel.replaceChildren(...p.el); more.replaceChildren(...(x.page ? [button(`Random ${x.name.toLowerCase()}`, () => jump(shuffle(s, x.page!)), { class: 'plain' }), button('Reset this page', () => { const o = { ...s }, was = first as unknown as Record<string, number>; for (const k of Object.keys(RANGE)) if (pageHas(x.id, k)) (o as unknown as Record<string, number>)[k] = was[k]; if (x.id === 'gear') for (const k of SEWN) o[k] = first[k]; jump(settle(o)); }, { class: 'plain' })] : [])); view?.relax(x.relax); look(x.focus); }
     changed();
   };
   const pageHas = (id: string, k: string): boolean => (PAGE_FIELDS[id] ?? []).includes(k);

@@ -17,8 +17,8 @@ export function drape(l: Layer, trousers: boolean, tall: number, arm: number): F
   } return o;
 }
 /** Dark raglan sleeves with a fine edge, and the print. `uCut`: shoulder out, shoulder up, shoulder forward, size of him. */
-export const TEAM_SHIRT: Extra = { pars: 'uniform sampler2D uPrint; uniform vec4 uCutting; uniform sampler2D uDetail;', surface: /* glsl */`{ vec3 q = vec3(vBind.x, vBind.y - uCutting.y, vBind.z - uCutting.z) / uCutting.w; float line = .062 + (.065 - q.y) * .50, far = abs(q.x) - line, w = fwidth(far) + .0006, sleeve = smoothstep(-w, w, far) * step(-.17, q.y);
-  ALBEDO *= .90 + .22 * texture2D(uDetail, vBind.xy * 9. + vBind.z * 4.).z; ALBEDO = mix(ALBEDO, vec3(.011, .012, .014), sleeve); ALBEDO = mix(ALBEDO, vec3(.62), (1. - smoothstep(.0012, .0012 + w, abs(far))) * step(-.17, q.y));
+export const TEAM_SHIRT: Extra = { pars: 'uniform sampler2D uPrint; uniform vec4 uCutting;', surface: /* glsl */`{ vec3 q = vec3(vBind.x, vBind.y - uCutting.y, vBind.z - uCutting.z) / uCutting.w; float line = .062 + (.065 - q.y) * .50, far = abs(q.x) - line, w = fwidth(far) + .0006, sleeve = smoothstep(-w, w, far) * step(-.17, q.y);
+  ALBEDO = mix(ALBEDO, vec3(.011, .012, .014), sleeve); ALBEDO = mix(ALBEDO, vec3(.62), (1. - smoothstep(.0012, .0012 + w, abs(far))) * step(-.17, q.y));
   bool front = q.z > 0.; vec2 size = front ? vec2(.25, .0625) : vec2(.30, .075); vec2 p = vec2(.5 + (front ? q.x : -q.x) / size.x, .5 + (q.y - (front ? -.125 : -.085)) / size.y); if (p.x > 0. && p.x < 1. && p.y > 0. && p.y < 1.) ALBEDO = mix(ALBEDO, vec3(.70), texture2D(uPrint, vec2(p.x, p.y * .5 + (front ? .5 : 0.))).r * .95); }` };
 let print: THREE.Texture | null = null;
 /** Letters, white on black: the upper half for the chest, the lower for the back. One for everybody, kept. */

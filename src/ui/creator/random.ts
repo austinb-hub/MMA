@@ -1,6 +1,7 @@
 /** Somebody nobody has seen before, who could exist: build, face, hair and skin go together, and his points are spent the way he fights. */
 import { CLASS_ORDER, LIMIT, RANGE, fatRange, freshSpec, weightRange, type CustomSpec, type Field } from '../../shared/custom';
 import { STYLES, spendFor } from '../../shared/customBuild';
+import { INK_PLACES, SCAR_PLACES, shortsText, type InkField } from '../../shared/customKit';
 import { WeightClass } from '../../shared/ids';
 
 export type Dice = () => number;
@@ -10,8 +11,8 @@ const HAIR_C = { dark: [0x0b0908, 0x120d0b, 0x1a120d, 0x241810], mid: [0x3a2616,
 export const PAGES = {
   size: ['height', 'ape', 'legs', 'weight', 'fat'], build: ['shoulders', 'chest', 'back', 'waist', 'hips', 'neck', 'necklen', 'traps', 'arms', 'forearms', 'thighs', 'calves', 'hands', 'feet', 'cut'],
   face: ['euro', 'afro', 'asia', 'age', 'fsquare', 'flong', 'fround', 'fbrow', 'fnose', 'fbroken', 'flips', 'own0', 'own1', 'own2', 'own3', 'pnose', 'pnosek', 'pmouth', 'pmouthk', 'peye', 'peyek', 'pbrow', 'pbrowk', 'pear', 'pearout', 'pearsw', 'jawfull'],
-  hair: ['cut2', 'hairline', 'hairc', 'beardk', 'beardcut', 'browk', 'eyes'], skin: ['tone', 'warmth', 'freckles', 'moles', 'hairy', 'skinseed', 'scars'], ink: ['t1', 't1at', 't1size', 't1turn', 't2', 't2at', 't2size', 't2turn', 't3', 't3at', 't3size', 't3turn', 't4', 't4at', 't4size', 't4turn', 't5', 't5at', 't5size', 't5turn', 'ink', 'inkc'],
-  gear: ['shorts', 'pattern', 'main', 'trim', 'third', 'print', 'gloves', 'glovet', 'knees', 'ankles', 'guard'], style: ['stance', 'arch', 'moves', 'manner', 'stage', 'width', 'crouch', 'bounce', 'guardh', 'lead', 'blade', 'rhythm', 'swagger', 'aggression', 'counter', 'clinchb', 'takedownb', 'kickb', 'subb'],
+  hair: ['cut2', 'hairline', 'hairc', 'beardk', 'beardcut', 'browk', 'eyes'], skin: ['tone', 'warmth', 'hairy', 'skinseed', ...SCAR_PLACES.map((x) => x[0])], ink: [...INK_PLACES.map((x) => x[0]), 'inkold'],
+  gear: ['design', 'main', 'trim', 'gloves', 'glovet', 'guard'], style: ['stance', 'arch', 'moves', 'manner', 'stage', 'width', 'crouch', 'bounce', 'guardh', 'lead', 'blade', 'rhythm', 'swagger', 'aggression', 'counter', 'clinchb', 'takedownb', 'kickb', 'subb'],
 } as const satisfies Record<string, readonly Field[]>;
 export type Page = keyof typeof PAGES;
 
@@ -30,14 +31,14 @@ export function randomSpec(r: Dice = Math.random, room?: WeightClass): CustomSpe
   s.peye = pick([1.2 - as, 1 - 0.7 * as, 0.1 + 6 * as, 0.8 - 0.5 * as, 1, 1, 1]); put('peyek', much(2)); s.pbrow = pick([1, 1, 1, 1, 1, 1]); put('pbrowk', much(3)); s.pear = pick([1, 1, 1, 1, 1, 0.1]); put('pearout', r() * r() * 100); put('pearsw', odds(0.35) ? 35 + r() * 65 : 0); put('jawfull', 60 + r() * 40);
   // ---- hair, eyes, skin
   const fair = s.tone < 24 && s.euro > 60; s.hairc = one(fair && odds(0.55) ? HAIR_C.light : s.tone < 40 && odds(0.6) ? HAIR_C.mid : HAIR_C.dark); s.cut2 = one(dark > 0.5 ? [0, 1, 1, 3, 3, 7, 8, 2] : [0, 1, 2, 2, 5, 9, 9, 4, 6, 10]); put('hairline', r() * 140 - 70); s.beardk = one([0, 0, 35, 70, 100]); s.beardcut = one([0, 0, 0, 1, 1, 2, 3, 4]); put('browk', 100 + r() * 40); put('skinseed', Math.floor(r() * 1164)); s.eyes = one(fair ? [3, 5, 6, 7, 8, 8, 9, 1] : s.tone < 40 ? [0, 1, 1, 2, 3, 4] : [0, 0, 0, 1]);
-  put('freckles', fair && odds(0.5) ? 20 + r() * 70 : 0); put('moles', r() * 45); put('hairy', s.asia > 55 || dark > 0.55 ? r() * 15 : r() * r() * 100); for (let b = 0; b < 8; b++) if (odds(0.1)) s.scars |= 1 << b;
+  put('hairy', s.asia > 55 || dark > 0.55 ? r() * 15 : r() * r() * 100); for (const [f] of SCAR_PLACES) if (odds(0.08)) put(f, 30 + r() * 60);
   // ---- ink: often none, seldom everywhere
-  const n = odds(0.45) ? 0 : odds(0.6) ? 1 + Math.floor(r() * 2) : 3 + Math.floor(r() * 2), free = Array.from({ length: 16 }, (_, k) => k); for (let k = 0; k < n; k++) { const at = free.splice(Math.floor(r() * free.length), 1)[0], limb = at < 4 || at > 11; const q = (['t1', 't2', 't3', 't4', 't5'] as const)[k]; s[q] = one(limb ? [1, 2, 3, 4, 5, 8, 12, 14, 15, 2, 4] : [5, 6, 7, 8, 9, 10, 11, 12, 13]); s[`${q}at`] = at; put(`${q}size`, 100 + bell() * 18); }
+  const n = odds(0.45) ? 0 : odds(0.6) ? 1 + Math.floor(r() * 2) : 3 + Math.floor(r() * 3), free = INK_PLACES.map((_, k) => k).filter((k) => k > 1 || odds(0.25)), whole = (f: InkField, g: InkField): boolean => s[f] > 0 && s[g] > 0; for (let k = 0; k < n && free.length; k++) { const [f, , fits] = INK_PLACES[free.splice(Math.floor(r() * free.length), 1)[0]]; s[f] = one(fits); if (whole('ink_shoulders', 'ink_back')) s.ink_shoulders = 0; } put('inkold', r() * 80);
   // ---- kit: colours that can be told apart
-  const lum = (c: number): number => ((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.6 + (c & 255) * 0.1; s.main = one(CLOTH); do s.trim = one(CLOTH); while (Math.abs(lum(s.trim) - lum(s.main)) < 45); s.third = one([0x17181c, 0xe9e3d2, one(CLOTH)]); s.shorts = one([0, 0, 1, 2]); put('pattern', Math.floor(r() * 8)); s.print = one([1, 2, 2, 3]); s.gloves = one([0x1b1c20, 0x1b1c20, 0x1b1c20, s.main, 0xd9d6cc, 0x7a1420]); s.glovet = lum(s.gloves) > 120 ? 0x1b1c20 : 0xe2e2dc; s.knees = one([0, 0, 0, 1, 2, 3]); s.ankles = one([0, 0, 3]); put('guard', Math.floor(r() * 8));
+  const lum = (c: number): number => ((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.6 + (c & 255) * 0.1; s.main = one(CLOTH); do s.trim = one(CLOTH); while (Math.abs(lum(s.trim) - lum(s.main)) < 45); put('design', Math.floor(r() * 4)); s.gloves = one([0x1b1c20, 0x1b1c20, 0x1b1c20, s.main, 0xd9d6cc, 0x7a1420]); s.glovet = lum(s.gloves) > 120 ? 0x1b1c20 : 0xe2e2dc; put('guard', Math.floor(r() * 8));
   // ---- how he fights
   s.arch = Math.floor(r() * STYLES.length); const st = STYLES[s.arch]; Object.assign(s, st.s, { moves: st.like, manner: odds(0.7) ? st.like : Math.floor(r() * 8), stage: Math.floor(r() * 8), stance: odds(0.25) ? 1 : 0 }); for (const k of PAGES.style.slice(5)) put(k, s[k] + bell() * 7);
-  s.first = one(FIRST); s.last = one(LAST); s.nick = one(NICK); s.from = one(FROM); return { ...s, ...spendFor(s) };
+  s.first = one(FIRST); s.last = one(LAST); s.nick = one(NICK); s.from = one(FROM); s.band = one([shortsText(s.last), shortsText(s.last), shortsText(s.nick), 'HEADKICKED']); s.legr = odds(0.5) ? 'HK' : ''; return { ...s, ...spendFor(s) };
 }
 /** One page of him dealt again, the rest left alone. What no longer fits together is brought back into range. */
 export function shuffle(s: CustomSpec, page: Page, r: Dice = Math.random): CustomSpec { const o = { ...s }, n = randomSpec(r); for (const k of PAGES[page]) o[k] = n[k]; return settle(o, page === 'size' || page === 'style'); }

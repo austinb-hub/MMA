@@ -4,7 +4,7 @@
  */
 import type { RawBodies, RawBody } from '../body/rig';
 
-/** bodies/shared.bin and bodies.json in the terms needed here. */
+/** contact/shared.bin and skin.json in the terms needed here. */
 export interface Skin { raw: RawBodies & { skin: { lo: number[]; hi: number[]; joints: number[][]; /** points in his mouth, nose and eye sockets (tools/assets/inner.ts) */ inner: number[] } }; index: ArrayLike<number>; /** skin point of each corner */ of: ArrayLike<number>; uv: ArrayLike<number>; bi: ArrayLike<number>; bw: ArrayLike<number> }
 /** Height of the base man, metres: what garments and drawings were made on. */ export const NORMAL_M = 1.8;
 /** Value at a share of the sorted list, between neighbours. */

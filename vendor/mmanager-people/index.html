@@ -16,7 +16,7 @@
 		.row { display: flex; gap: 6px; flex-wrap: wrap }
 		.row > * { flex: 1 }
 		#tabs > * { flex: 1 1 auto }
-		button, select { font: inherit; color: inherit; background: #38383c; border: 1px solid transparent; border-radius: 5px; padding: 6px 8px; min-width: 0 }
+		button, select, input[type=text] { font: inherit; color: inherit; background: #38383c; border: 1px solid transparent; border-radius: 5px; padding: 6px 8px; min-width: 0 }
 		button:hover, select:hover { background: #45454a }
 		button[aria-selected=true] { background: #a3231a }
 		:focus-visible { outline: 2px solid #f0b64a; outline-offset: 1px }
@@ -25,7 +25,7 @@
 		.option output { text-align: right; font-variant-numeric: tabular-nums }
 		.option input[type=range] { width: 100%; accent-color: #d8473a }
 		.wide { grid-column: 2 / 4; display: flex; gap: 6px; align-items: center; min-width: 0 }
-		.wide > select, .wide > input[type=range] { flex: 1; min-width: 0 }
+		.wide > select, .wide > input[type=range], .wide > input[type=text] { flex: 1; min-width: 0 }
 		.wide input[type=color] { width: 38px; height: 26px; padding: 0; border: 0; background: none }
 		.dots { flex-wrap: wrap; gap: 4px }
 		.dot { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 2px solid #55555b }

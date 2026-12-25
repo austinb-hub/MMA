@@ -50,7 +50,7 @@ export function skillsOf(s: CustomSpec): Attributes { const e = bodyEffects(s); 
 export function checkCustom(s: CustomSpec, room?: WeightClass): CustomError | null {
   for (const f of Object.keys(RANGE) as Field[]) if (!Number.isInteger(s[f]) || s[f] < RANGE[f][0] || s[f] > RANGE[f][1]) return 'out-of-range';
   if (!/[A-Za-z\u00C0-\u017F]/.test(s.last)) return 'no-name';
-  if (s.first !== s.first.trim() || s.last !== s.last.trim() || s.nick !== s.nick.trim() || s.from !== s.from.trim() || isFoul(s.first, s.last, s.nick, s.from)) return 'bad-name';
+  if (s.first !== s.first.trim() || s.last !== s.last.trim() || s.nick !== s.nick.trim() || s.from !== s.from.trim() || isFoul(s.first, s.last, s.nick, s.from) || isFoul(s.band) || isFoul(s.legl) || isFoul(s.legr)) return 'bad-name';
   const [thin, most] = weightRange(s.height); if (s.weight < thin || s.weight > most) return 'wrong-weight';
   const [lo, hi] = fatRange(s.height, s.weight); if (s.fat < lo || s.fat > hi) return 'impossible-body';
   if (s.euro + s.afro + s.asia === 0) return 'out-of-range';

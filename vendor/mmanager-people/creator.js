@@ -1,6 +1,7 @@
 // The character creator in the browser, as an example of how to use people.js and looks.js. Everything in the menu comes from people.json.
 import * as THREE from 'three';
 import { Kit, Lamps } from './people.js';
+import { LONGEST } from './looks.js';
 
 const $ = id => document.getElementById(id);
 const make = (tag, set = {}, ...inside) => { const e = Object.assign(document.createElement(tag), set); e.append(...inside); return e; };
@@ -54,7 +55,13 @@ function menu() {
 	const list = looks.options(person.model), groups = [...new Set(list.map(o => o.group))];
 	if (!groups.includes(tab)) tab = groups[0];
 	$('tabs').replaceChildren(...groups.map(g => { const b = make('button', { textContent: g, role: 'tab', onclick: () => { tab = g; menu(); } }); b.setAttribute('aria-selected', String(g === tab)); return b; }));
-	$('page').replaceChildren(...list.filter(o => o.group === tab).map(row));
+	$('page').replaceChildren(...list.filter(o => o.group === tab).map(row), ...(tab === 'Kit' ? looks.places(person.model).map(nameRow) : []));
+}
+
+/** A name on the shorts: somebody types it. */
+function nameRow({ id, name }) {
+	const text = make('input', { type: 'text', value: looks.name(person, id), maxLength: LONGEST, oninput: () => { looks.putName(person, id, text.value); build(); }, onchange: () => { text.value = looks.name(person, id); } });      // afterwards as it stands on the shorts
+	return make('label', { className: 'option' }, make('span', { textContent: name }), make('div', { className: 'wide' }, text));
 }
 
 function row(o) {

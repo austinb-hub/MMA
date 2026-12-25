@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mh, muscles
 HERE = os.path.dirname(os.path.abspath(__file__)); TMP = os.environ.get('HEADKICKED_TMP', '/tmp')
 ROOT = os.path.abspath(f'{HERE}/../..'); OUT = f'{ROOT}/public/assets/skin'; NB = 13380; SIZE = 2048
-SH = np.load(f'{TMP}/headkicked_shared.npz'); META = json.load(open(f'{ROOT}/public/assets/bodies/bodies.json')); BONES = [b['name'] for b in META['bones']]; ID = {n: i for i, n in enumerate(BONES)}
+SH = np.load(f'{TMP}/headkicked_shared.npz'); META = json.load(open(f'{ROOT}/public/assets/contact/skin.json')); BONES = [b['name'] for b in META['bones']]; ID = {n: i for i, n in enumerate(BONES)}
 W = SH['W'][:NB]; QUADS = SH['quads'][:, :, 0]; INV = SH['inv']; UV = SH['uv']; TRI = np.concatenate([QUADS[:, [0, 1, 2]], QUADS[:, [0, 2, 3]]]); TUV = np.concatenate([INV[:, [0, 1, 2]], INV[:, [0, 2, 3]]])
 
 # ------------------------------------------------------------------ texel lookup, shared by everybody

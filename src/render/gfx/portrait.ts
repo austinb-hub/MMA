@@ -12,6 +12,7 @@ import { Face } from '../anim/face';
 import { Pose } from '../anim/solver';
 import { type Quat, q4, qaxis, qmul, qrot, vset } from '../core/q';
 import type { FighterMesh } from './fighterMesh';
+import type { PeopleLight } from '../people/light';
 
 /** Only what is on this layer, lights included, gets into a portrait. */
 const LAYER = 5;
@@ -23,7 +24,7 @@ const NAMES = ['head', 'neck', 'upper', 'spine3', 'hips', 'uarmL', 'farmL', 'han
 export class Photographer {
   private readonly cam = new THREE.PerspectiveCamera(20, 1, 0.2, 20); private readonly calm = new Face(9); private readonly poses = new Map<FighterMesh, Pose>(); private readonly v = new THREE.Vector3(); private readonly ground = new THREE.Color();
   private readonly queue: { who: 0 | 1; kind: PortraitKind; into: HTMLCanvasElement; done?: (j: Joints) => void }[] = [];
-  constructor(private readonly gl: THREE.WebGLRenderer, private readonly scene: THREE.Scene) { this.cam.layers.set(LAYER); }
+  constructor(private readonly gl: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly light: PeopleLight) { this.cam.layers.set(LAYER); }
   /**
    * How far anything of this body is drawn outside the box around its joints, in metres, seen from the front and from the side.
    * Measured on what the graphics card made of it, so it catches whatever goes wrong with a body: bones, skin, swelling, cloth,
@@ -70,6 +71,7 @@ export class Photographer {
     m.group.traverse((o) => o.layers.enable(LAYER)); this.scene.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(LAYER); });
     const head = p.P[id.head], cy = job.kind === 'face' ? head[1] + 0.052 * k : 0.905 * k, tall = job.kind === 'face' ? 0.335 * k : 1.99 * k, d = tall / (2 * Math.tan((cam.fov * Math.PI) / 360)), hx = job.kind === 'face' ? head[0] : 0, hz = job.kind === 'face' ? head[2] : 0;
     cam.aspect = W / H; cam.position.set(hx + Math.sin(toward) * d, cy, hz + Math.cos(toward) * d); cam.lookAt(hx, cy, hz); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    { const L = this.light, was = L.middle.clone(), far = L.reach; L.middle.set(p.P[id.hips][0], 0.95 * k, p.P[id.hips][2]); L.reach = 2.2; L.cage = false; L.follow(cam, false); L.middle.copy(was); L.reach = far; } // his lamps, without shadows: those are drawn for the picture of the fight
     const g = this.gl, r = g.getPixelRatio(), bg = this.scene.background, fog = this.scene.fog, shade = key.shadow.intensity, auto = g.shadowMap.autoUpdate; this.scene.background = null; g.shadowMap.autoUpdate = false; key.shadow.intensity = 0; g.setScissorTest(true); const was = g.getClearColor(this.ground).clone(), wasA = g.getClearAlpha();
     if (fog instanceof THREE.Fog) { fog.near += 100; fog.far += 100; }
     for (let i = 0; i < across; i++) {
@@ -77,7 +79,7 @@ export class Photographer {
       const x = (i * w) / across / r; g.setViewport(x, 0, w / across / r, h / r); g.setScissor(x, 0, w / across / r, h / r); g.setClearColor(job.kind === 'face' ? 0x1b2738 : i ? 0xffffff : 0x000000, 1); g.render(this.scene, cam);
     }
     if (fog instanceof THREE.Fog) { fog.near -= 100; fog.far -= 100; }
-    g.setClearColor(was, wasA); g.setScissorTest(false); const size = g.getSize(new THREE.Vector2()); g.setViewport(0, 0, size.x, size.y); g.shadowMap.autoUpdate = auto; key.shadow.intensity = shade; this.scene.background = bg;
+    g.setClearColor(was, wasA); g.setScissorTest(false); const size = g.getSize(new THREE.Vector2()); g.setViewport(0, 0, size.x, size.y); g.shadowMap.autoUpdate = auto; key.shadow.intensity = shade; this.light.cage = true; this.scene.background = bg;
     m.group.traverse((o) => o.layers.disable(LAYER));
     if (across === 1) ctx.drawImage(cv, 0, cv.height - h, w, h, 0, 0, W, H);
     else {

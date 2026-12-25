@@ -1,6 +1,6 @@
 /** Sliders, swatches and choices of the creator. Each knows how to read itself from a fighter again, so undo and presets need no redrawing. */
 import type { CustomSpec, Field } from '../../shared/custom';
-import { RANGE } from '../../shared/custom';
+import { LONGEST, RANGE, cleanText, type Text } from '../../shared/custom';
 import { hex } from '../../shared/customBuild';
 import { h } from '../dom';
 
@@ -30,6 +30,13 @@ export function colour(b: Bench, f: Field, name: string, ready: readonly number[
   const btns = ready.map((c) => h('button', { type: 'button', class: 'dot', style: `--c:${hex(c)}`, 'aria-label': `${name} ${hex(c)}`, on: { click: () => b.set({ [f]: c } as Partial<CustomSpec>, `${f}=${c}`) } })), any = h('input', { type: 'color', 'aria-label': `${name}: any colour` }), el = h('div', { class: 'choice', role: 'group', 'aria-label': name }, h('span', { class: 'n' }, name), h('div', { class: 'dots' }, btns, any));
   any.addEventListener('input', () => b.set({ [f]: parseInt(any.value.slice(1), 16) } as Partial<CustomSpec>, f)); const sync = (): void => { const v = b.get()[f]; any.value = hex(v); btns.forEach((x, i) => x.setAttribute('aria-pressed', String(ready[i] === v))); }; sync(); return { el, sync };
 }
-export function select(b: Bench, f: Field, name: string, options: readonly string[]): Control { const i = h('select', { 'aria-label': name }, options.map((t, v) => h('option', { value: v }, t))), el = h('label', { class: 'choose' }, h('span', { class: 'n' }, name), i); i.addEventListener('change', () => b.set({ [f]: Number(i.value) } as Partial<CustomSpec>, `${f}=${i.value}`)); const sync = (): void => { i.value = String(b.get()[f]); }; sync(); return { el, sync }; }
+/** `options`: value and name. */
+export function select(b: Bench, f: Field, name: string, options: readonly (readonly [number, string])[]): Control { const i = h('select', { 'aria-label': name }, options.map(([v, t]) => h('option', { value: v }, t))), el = h('label', { class: 'choose' }, h('span', { class: 'n' }, name), i); i.addEventListener('change', () => b.set({ [f]: Number(i.value) } as Partial<CustomSpec>, `${f}=${i.value}`)); const sync = (): void => { i.value = String(b.get()[f]); }; sync(); return { el, sync }; }
+/** Letters somebody types: only what can be sewn on gets through. */
+export function letters(b: Bench, k: Text, name: string): Control {
+  const i = h('input', { class: 'input', maxlength: LONGEST[k], autocomplete: 'off', spellcheck: 'false', 'aria-label': name, value: b.get()[k] }), el = h('label', { class: 'choose sewn' }, h('span', { class: 'n' }, name), i);
+  const typed = (): void => { const raw = i.value, t = cleanText(raw, k), end = raw.endsWith(' ') ? ' ' : ''; if (t + end !== raw) { const c = cleanText(raw.slice(0, i.selectionStart ?? raw.length), k).length; i.value = t + end; i.setSelectionRange(c, c); } b.set({ [k]: t } as Partial<CustomSpec>, k); };
+  i.addEventListener('input', (e) => { if (!(e as InputEvent).isComposing) typed(); }); i.addEventListener('compositionend', typed); const sync = (): void => { if (document.activeElement !== i && i.value !== b.get()[k]) i.value = b.get()[k]; }; return { el, sync };
+}
 /** A heading with what belongs under it. Closed ones stay out of the way. */
 export const group = (title: string, kids: (Control | HTMLElement)[], open = true): { el: HTMLElement; controls: Control[] } => ({ el: h('details', { class: 'group', open }, h('summary', {}, title), kids.map((k) => (k instanceof HTMLElement ? k : k.el))), controls: kids.filter((k): k is Control => !(k instanceof HTMLElement)) });

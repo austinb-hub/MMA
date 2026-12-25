@@ -18,7 +18,8 @@
 	const kit = window.kit = await Kit.load('./people/'), lamps = new Lamps(kit, 4096);
 	scene.add(lamps);
 	let now;
-	window.show = async ({ person, clip = 'stand', at = 0, near = 0, turn = 0, marks, face }) => {
+	window.draw = (from, to) => { camera.position.set(...from); camera.lookAt(...to); lamps.follow(camera); renderer.render(scene, camera); };
+	window.show = async ({ person, clip = 'stand', at = 0, near = 0, turn = 0, marks, wounds, face }) => {
 		now?.dispose();
 		const started = performance.now();
 		now = window.now = await kit.person(person);
@@ -27,15 +28,14 @@
 		now.group.rotation.y = turn;
 		await now.play(clip, { fade: 0, from: at });
 		if (marks) now.setMarks(marks);
+		if (wounds) now.wounds = wounds;
 		now.nextBlink = 99;
 		const mix = now.mixer.update.bind(now.mixer);
 		mix(0); now.mixer.update = () => {};
 		for (let i = 0; i < 60; i++) now.update(0.03);
 		if (face) for (const k in face) now.shape(k, face[k]);
 		const tall = kit.data.models[person.model] * person.look.height / 179, y = (near ? 1.66 : 0.95) * tall, far = (near ? 1.15 : 5) * tall;
-		camera.position.set(0, y, far); camera.lookAt(0, y, 0);
-		lamps.follow(camera);
-		renderer.render(scene, camera);
+		window.draw([0, y, far], [0, y, 0]);
 		return { built: Math.round(built), triangles: renderer.info.render.triangles, calls: renderer.info.render.calls, programs: renderer.info.programs.length };
 	};
 	window.ready = true;
