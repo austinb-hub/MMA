@@ -22,10 +22,10 @@ import { creditsScreen } from '../ui/screens/credits';
 import { codeScreen, waitScreen, type WaitScreen } from '../ui/screens/online';
 import { resultsScreen, type ResultsModel, type ResultsScreen } from '../ui/screens/results';
 import { selectScreen, type SelectModel, type SelectScreen, type Setting, type Side } from '../ui/screens/select';
-import { LEVELS, failScreen, settingsScreen, touchScreen, wide, type CpuSetup } from '../ui/screens/simple';
+import { LEVELS, failScreen, loadingScreen, settingsScreen, touchScreen, wide, type CpuSetup } from '../ui/screens/simple';
 import { titleScreen } from '../ui/screens/title';
 import { whyNot } from '../ui/whyNot';
-import { SITE, makeAudio, makeLobby, makeStudio, warmLobby, warmStudio, makeRenderer, type GameAudio } from './deps';
+import { SITE, fetchAll, fetchRest, makeAudio, makeLobby, warmLobby, makeRenderer, type GameAudio } from './deps';
 import type { Own, Stable } from './stable';
 import { Cage, type Stage } from './cage';
 import { FightRunner } from './fight';
@@ -88,9 +88,9 @@ export class App {
   private toastTimer = 0;
   private readonly graphics = new Graphics(((): Storage | null => { try { return localStorage; } catch { return null; } })());
   private readonly cage = new Cage({
-    build: (f, host, stale, q) => this.build(f, host, stale, q, true), quality: () => this.quality(), dpr: () => this.dpr(), gap: () => this.debug.drawGap, demote: (q) => this.demote(q),
+    build: (f, host, stale, q, who, tell) => this.build(f, host, stale, q, true, who, tell), quality: () => this.quality(), dpr: () => this.dpr(), gap: () => this.debug.drawGap, demote: (q) => this.demote(q),
     allowed: () => !this.graphics.weary && this.graphics.read(true).ok, cards: (e) => e instanceof PictureLost || (e as Error).name === 'TooSlow' || (e as Error).name === 'Fell',
-    lost: (q) => { this.report.add('menu picture lost', { level: q }); this.demote(q); },
+    lost: (q) => { this.report.add('menu picture lost', { level: q }); this.demote(q); (this.screen as { lost?(): void } | null)?.lost?.(); },
   });
   /** Turns in the corner while something is on its way and there is nothing to do about it. */
   private readonly wheel = h('div', { class: 'wheel', role: 'status', 'aria-label': 'Loading', hidden: true }, svg('svg', { viewBox: '0 0 48 48' }, svg('path', { d: WHEEL, class: 'track' }), svg('path', { d: WHEEL, class: 'run', pathLength: 100 })));
@@ -159,9 +159,17 @@ this.input.onPad = (here, index) => {
       else this.title();
     };
     const touchOnly = matchMedia('(hover: none) and (pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
-    if (touchOnly && !navigator.getGamepads?.().some(Boolean)) this.show(touchScreen(() => { void wide(); enter(); })); else enter();
-    // Somebody on his way into a room is told in a moment who has to stand there: loading two others first would only cost him time.
-    if (room || this.debug.fight) setTimeout(() => void this.cage.open(), 4000); else void this.cage.open();
+    const phone = touchOnly && !navigator.getGamepads?.().some(Boolean), first = async (go: () => void): Promise<void> => { if (this.debug.fight || !this.worth()) { go(); if (room || this.debug.fight) setTimeout(() => void this.cage.open(), 4000); /* somebody on his way into a room is told in a moment who has to stand there */ else void this.cage.open(); return; } this.two(); const l = loadingScreen(), done = this.everything(l.set); this.show(l); await done; go(); };
+    if (phone) this.show(touchScreen(() => { void wide(); void first(enter); })); else await first(enter);
+  }
+  /** Is everything made beforehand? Not without a graphics card: there it would take minutes. */
+  private worth(): boolean { return this.debug.stock ?? (this.quality() !== 'lite' && !this.graphics.read().software && !this.graphics.weary && this.graphics.read().ok); }
+  /** Fetches and makes everything there is, once, so that nothing in the game has to be waited for afterwards. */
+  private async everything(set: (v: number) => void): Promise<void> {
+    const t0 = performance.now(), roomy = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) >= 8, w = ROSTER[this.two()[0]].weightClass, all = CLASS_ORDER.flatMap((c) => fightersIn(c)).sort((a, b) => Number(ROSTER[b].weightClass === w) - Number(ROSTER[a].weightClass === w)), who = [...(roomy ? all : all.slice(0, 4)), ...this.own.filter((o) => !o.wrong).slice(0, roomy ? 8 : 2).map((o) => o.index)];
+    let files = 0, bodies = 0; const tell = (): void => set(0.5 * files + 0.5 * bodies); this.cage.hush = true;
+    try { const got = fetchAll(who, (v) => { files = Math.max(files, v); tell(); }).then(() => { files = 1; tell(); }); const made = this.cage.stock(who, (v) => { bodies = v; tell(); }); await Promise.all([got, made]); } catch (e) { console.warn('loading', e); } finally { this.cage.hush = false; }
+    set(1); this.report.add('everything ready', { ms: performance.now() - t0, fighters: who.length }); setTimeout(fetchRest, 4000);
   }
 
   // ------------------------------------------------------------------------------------ plumbing
@@ -169,7 +177,7 @@ this.input.onPad = (here, index) => {
   private show(s: Screen, held = false, bench = false): void {
     this.trip++; if (performance.now() - this.saidAt > 1200) this.toast.hidden = true; // it was about the last screen
     this.pauseEl = null; this.sub = null; this.letters = null; this.input.capture = null; this.input.setFighting(false); this.input.seats = null; this.wait(false); this.awake(false);
-    const old = this.screen; old?.dispose?.(); if (!bench) { this.closeBench(); this.cage.unpark(); }
+    const old = this.screen; old?.dispose?.(); if (!bench) this.cage.unpark();
     if (held) this.cage.held = true; else if (s.shot) { this.cage.shot(s.shot); this.cage.release(); } this.screen = s;
     // The old one fades where it is, on the mat or beside it, while the camera is already leaving.
     if (old && old.el !== s.el) { const e = old.el; for (const x of this.layer.querySelectorAll('.going')) x.remove(); e.inert = true; e.setAttribute('aria-hidden', 'true'); e.classList.add('going'); setTimeout(() => e.remove(), document.documentElement.classList.contains('calm') ? 0 : 260); }
@@ -247,24 +255,15 @@ this.input.onPad = (here, index) => {
   private get own(): readonly Own[] { return this.stable?.list ?? []; }
   /** Whom he fought with last, if that man is still around and allowed. */
   private get me(): number { const i = this.cpu.fighter, o = this.stable?.at(i); return ROSTER[i] && (!o || !o.wrong) ? i : -1; }
-  /** The creator's picture. Begun while the list of fighters is on the screen and kept between visits, so that opening somebody is not a wait of its own. Gone as soon as he leaves the workshop: a fight needs the whole card. */
-  private bench: { canvas: HTMLCanvasElement; view: Promise<StudioView>; fail: (e: unknown) => void } | null = null;
-  private openBench(): NonNullable<App['bench']> {
-    if (this.bench) return this.bench; const canvas = h('canvas', { class: 'studio' }), b: NonNullable<App['bench']> = { canvas, fail: () => {}, view: makeStudio(canvas, { quality: this.quality(), fail: (e) => b.fail(e) }) };
-    b.view.catch(() => { if (this.bench === b) this.bench = null; }); canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.bench === b) { this.bench = null; b.fail('context lost'); } }); return (this.bench = b);
-  }
-  private closeBench(): void { const b = this.bench; this.bench = null; if (b) void b.view.then((v) => v.dispose(), () => {}); }
   /** Straight to making somebody, if there is nobody yet. */
   private async create(): Promise<void> { const trip = this.trip, st = await this.mine(); if (trip !== this.trip) return; if (st.list.length) { void this.workshop(); return; } const { spendFor } = await import('../shared/customBuild'), s = freshSpec(); if (trip === this.trip) void this.make({ ...s, ...spendFor(s) }, -1); }
   private async workshop(notice = ''): Promise<void> {
     const trip = this.trip, [{ stableScreen }, st] = await Promise.all([import('../ui/screens/stable'), this.mine()]); if (trip !== this.trip) return; if (st.saved) st.read(); /* else the only copy is the one in here */
-    this.two(); this.show(stableScreen(st, { units: this.settings.units, edit: (s, n) => void this.make(s, n), fight: (o) => { this.remember({ fighter: o.index }); this.cpuSetup(); }, look: (o) => { this.cage.put(0, o.index); }, back: () => this.title() }, notice)); if (st.list[0]) this.cage.put(0, st.list[0].index); warmStudio();
+    this.two(); this.show(stableScreen(st, { units: this.settings.units, edit: (s, n) => void this.make(s, n), fight: (o) => { this.remember({ fighter: o.index }); this.cpuSetup(); }, look: (o) => { this.cage.put(0, o.index); }, back: () => this.title() }, notice)); if (st.list[0]) this.cage.put(0, st.list[0].index);
   }
   private async make(s: CustomSpec, n: number): Promise<void> {
     this.wait(true); const trip = this.trip, [{ creatorScreen }, st] = await Promise.all([import('../ui/screens/creator'), this.mine()]); if (trip !== this.trip) return;
-    // He gets the graphics card to himself. A card that has not shown yet what it can take also gets its memory back.
-    this.cage.park(this.graphics.unproven || this.graphics.weary || this.quality() === 'lite' || this.quality() === 'low');
-    this.show(creatorScreen(s, n < 0, { studio: () => this.openBench(), dpr: () => this.dpr(), gap: this.debug.drawGap, back: () => void this.workshop(), save: (x) => { const o = st.save(x, n); if (!o) { this.say('Too many fighters. Delete one first.'); return false; } n = o.n; this.remember({ fighter: o.index }); this.say(st.saved ? 'Saved' : 'This browser does not save. Copy his code in My fighters.'); return true; }, fight: () => this.cpuSetup() }), false, true);
+    this.show(creatorScreen(s, n < 0, { studio: () => this.cage.bench(), gap: this.debug.drawGap, back: () => void this.workshop(), save: (x) => { const o = st.save(x, n); if (!o) { this.say('Too many fighters. Delete one first.'); return false; } n = o.n; this.remember({ fighter: o.index }); this.say(st.saved ? 'Saved' : 'This browser does not save. Copy his code in My fighters.'); return true; }, fight: () => this.cpuSetup() }), false, true);
   }
   /** Who stands in the cage: his last fighter, or somebody, and somebody else from the same division. */
   private rival = -1;
@@ -367,7 +366,7 @@ this.input.onPad = (here, index) => {
   }
   private noGraphics(go: () => void, back: () => void): void { this.show(graphicsScreen(this.graphics.read(), () => this.graphics.read(true), go, back, () => this.report.copy())); }
   /** A canvas with both fighters loaded, or null when nobody wants it any more. Leaves nothing behind when it fails. `later`: the corner teams can wait. */
-  private async build(f: [number, number], host: HTMLElement, stale: () => boolean, q: Quality, later: boolean): Promise<Stage | null> {
+  private async build(f: [number, number], host: HTMLElement, stale: () => boolean, q: Quality, later: boolean, who: readonly number[] = [], tell: (p: number) => void = () => {}): Promise<Stage | null> {
     const canvas = h('canvas', { 'aria-label': 'The fight' }); let renderer: MatchRenderer | null = null;
     // The renderer measures its canvas, so it has to be in the page from the start.
     canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;visibility:hidden'; host.prepend(canvas);
@@ -376,7 +375,7 @@ this.input.onPad = (here, index) => {
     this.graphics.trying(q); const t0 = performance.now(); this.report.add('loading', { level: q, fighters: f.join('-') });
     try {
       renderer = await makeRenderer(canvas, { quality: q, reducedMotion: reducedMotion(this.settings), blood: bloodAmount(this.settings), climb: this.settings.picture === 'auto' && !this.debug.gfx ? this.graphics.climb : null, careful: this.graphics.unproven, skip: this.graphics.skip, fell: this.fell, note: this.report.add });
-      if (!stale()) { renderer.resize(innerWidth, innerHeight, this.dpr()); await Promise.race([lost, renderer.load(f, undefined, later)]); }
+      if (!stale()) { renderer.resize(innerWidth, innerHeight, this.dpr()); await Promise.race([lost, renderer.load(f, tell, later, who)]); }
       canvas.removeEventListener('webglcontextlost', onLost);
       if (stale()) { this.graphics.safe(); renderer.dispose(); canvas.remove(); return null; }
       this.report.add('loaded', { level: renderer.quality, ms: performance.now() - t0, canvas: `${canvas.width}x${canvas.height}` });

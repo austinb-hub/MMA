@@ -70,6 +70,10 @@ a { color: inherit; }
 .weights { position: absolute; left: 50%; transform: translateX(-50%); height: 100%; display: flex; gap: 0.5rem; } .weights button { appearance: none; background: none; border: 0; padding: 0 0.85rem; font: inherit; letter-spacing: inherit; color: #a2a8b3; cursor: pointer; white-space: nowrap; } .weights button:hover:not([disabled]) { color: var(--chalk); } .weights button[aria-pressed='true'] { color: var(--chalk); box-shadow: inset 0 -0.25rem var(--chalk); } .weights button[disabled] { cursor: default; }
 .yourname { margin: 0.75rem 2.4rem 0.75rem auto; width: 9.5rem; background: #22252c; border: 0; color: var(--chalk); padding: 0 0.8rem; font-size: 0.95rem; font-weight: 600; font-stretch: 100%; border-radius: 0; } .yourname::placeholder { color: #a2a8b3; opacity: 1; }
 
+/* --- the ring round the name fills while the game loads */
+.loading svg { position: absolute; inset: 0; width: 100%; height: 100%; } .loading circle { fill: none; stroke: var(--chalk); stroke-width: 22.5; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset 0.35s ease-out; } .screen.loading > .floor { animation: none; } .loading:focus-visible { outline: none; box-shadow: none; }
+.cage.hush > canvas { visibility: hidden !important; }
+
 /* --- on the mat: 300 px a metre, the middle of the cage at 1200, 480 */
 .floor { position: absolute; left: 0; top: 0; width: 2400px; height: 1080px; transform-origin: 0 0; font-weight: 800; font-stretch: 112%; letter-spacing: -0.015em; line-height: 1; }
 .floor button { appearance: none; font: inherit; letter-spacing: inherit; border-radius: 0; border: 0; cursor: pointer; min-height: 0; padding: 0; background: none; color: var(--ink); }

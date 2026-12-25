@@ -71,7 +71,8 @@ Cage: eight panels, apothem 4.57 m, `src/sim/cage.ts`.
 - `app/graphics.ts` remembers what this card has managed and picks the level to start with; `gfx/lite.ts` is the lightest one, built from cheaper materials, so a renderer cannot switch into or out of it.
 - `gfx/governor.ts` lowers the quality when frames come slower than 48 a second, and takes it back if that did not help.
 - Decoded textures of every fighter seen stay in memory: 246 MB when all eight and the referee have been loaded, none of it on the JavaScript heap.
-- A fighter from the creator is a person of the package like the others (`docs/PEOPLE.md`): same meshes, same surfaces. The code for the creator (`studio`, `sections`, `stable`) is loaded only when somebody needs it. Its picture (`openBench` in `app.ts`) is begun while the list of fighters is on screen and lives until somebody leaves both; `StudioView.progress` drives its bar.
+- A fighter from the creator is a person of the package like the others (`docs/PEOPLE.md`): same meshes, same surfaces. The creator's picture (`gfx/studio.ts`) is another scene on the arena's own card and canvas, which lies under the page: `Cage.bench` hands it over, `unpark` takes it back, both fading. When the driver drops the picture the creator asks again by itself.
+- Everything is fetched and made before the menu (`App.everything`; `docs/PEOPLE.md`, Loading).
 
 ## Own fighters: who has which number
 `src/data/registry.ts`: 0 to 7 the eight, 8 to 19 the twelve, 31 the one in the creator, 32 to 79 the ones saved in this browser, 96 on given out by whoever runs an online match. `putFighter` and `dropFighter` are the only ways in and out. Code that lists fighters to choose from uses `fightersIn(class)` (the twenty only); code that needs somebody's habits, walk-on or signature moves uses `likeOf`, `moves`, `manner`, `stage`, because those belong to the eight.

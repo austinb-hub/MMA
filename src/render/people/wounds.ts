@@ -30,7 +30,7 @@ const round = (v: number, by: number): number => Math.round(v * by) / by;
 /** Remembers which wounds he has; `next` gives a new list when it is another one, else null. `blood` 0..1, the player's own choice. */
 export class Marks {
   private key = ''; private readonly spots = new Map<number, At>();
-  constructor(private readonly places: Places, private readonly rig: Rig, private readonly id: number) {}
+  constructor(private readonly places: Places, private readonly rig: Rig, /** tells his marks from the other man's */ public id: number) {}
   /** Where a blow on this spot landed; `shape` 0..1023 tells one blow from the next. */
   at(spot: Spot, shape = 512): At {
     const k = spot * 1024 + shape, had = this.spots.get(k); if (had) return had; const s = this.rig.body.spots[spot], head = spot < HEAD, a = ((shape & 31) / 31 - 0.5) * (head ? 0.016 : 0.05), b = (((shape >> 5) & 31) / 31 - 0.5) * (head ? 0.012 : 0.06);

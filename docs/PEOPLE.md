@@ -13,6 +13,7 @@ Everybody in the picture (fighters, made fighters, referee, corner teams) is a p
 | `mesh.ts` | `FighterMesh`: all that is drawn of a person, driven by a `Pose` |
 | `shade.ts` | the package's surfaces to the letter (`own_fragment`, `own_light`), with our vertex half, its two lamps as plain numbers, and `quick`: the same picture for less work |
 | `light.ts` | `PeopleLight`: the package's two lamps round whoever is looked at, going with the camera, and their shadows, thrown by people on people only |
+| `surfaces.ts`, `roots.ts` | see Loading |
 | `wounds.ts` | `Marks`: which cuts, bruises, grazes and stains (`person.wounds`) come out of the record of the night, at most twelve; `Places`: where a point of ours is on his resting body |
 | `worn.ts` | how far shorts and gloves stand off his skin, for the rig |
 | `crewWear.ts` | referee and corners: shirt and trousers held off the body, team shirts |
@@ -29,8 +30,28 @@ Size: about 12 MB before the first menu picture and 18.5 MB with the first fight
 
 **Older fighters.** Codes of version 1 and 2 are read; `kitOf` (`shared/customKit.ts`) gives them the nearest tattoos, scars, shorts and letters the package has. What it has nothing for is gone: freckles, moles, supports, cuts of shorts, size, turn and colour of tattoos.
 
-## Fast enough for Windows
-Direct3D compiled one skin in eleven seconds, four of them for a fight, and nothing on the build machine shows it. `quick` in `shade.ts` makes that three: each surface is told once whether it is a head, a woman, tattooed; noise works out its eight corners at once; the loop over scars is kept a loop. None of it changes a point of the picture (`people.test.ts` checks that every place is still found after an update). In the creator a new look replaces the old one only when the card is ready for it.
+## Loading
+Everything is fetched and made behind the ring on the mat (`loadingScreen`, `App.everything`), once. After it neither the menus nor the way into a fight nor the creator wait for anything.
+
+1. **Files** (`fetchPeople`): what the first two men need, then the rest, then, with the menu up, hair nobody on the roster wears. Kept by the browser under a name made from what is in them (`gfx/download.ts`, cache `headkicked-files`), so an update costs only what has changed. The package asks for its files with `fetch`; `teach` in `load.ts` answers from what is here.
+2. **Surfaces** (`surfaces.ts`): the longest wait on a first visit, begun before any body has arrived. Thirteen programs for everybody. `single` in `shade.ts` keeps three.js from making them again for another count of lamps or shapes, or for the referee, who can be seen through; the creator draws with the same ones.
+3. **Bodies** (`Renderer.gather`): everybody on the roster, the player's own, seven for the corners, each made once and kept (`Renderer.people`, `hands`). One body serves in either corner (`FighterMesh.stand`); there are two of a man only when he fights himself.
+4. **Finish**: pictures and shapes go to the card with one picture the size of a stamp.
+
+Not done without a graphics card or at `lite`: there a man is made when he is asked for. `?stock=1` or `0` on localhost says otherwise.
+
+Worked out beforehand and written down, because it never changes. After a new package or a change to a fighter `tests/unit/people.test.ts` says which of them to run again:
+
+| File | What | Made by |
+|---|---|---|
+| `src/data/girths.ts` | how heavy or slight everybody on the roster is built to weigh what he should. Somebody from the creator is tried two or three times and then remembered (`headkicked.girths.v1`) | `npx tsx tools/girths.ts` |
+| `public/assets/contact/lays.bin` | how our skin lies on each model | `npx tsx tools/lays.ts` |
+
+`roots.ts` finds where hair grows with a grid, to the same bit as the package. `anim/solids.ts` makes solid bodies in a worker.
+
+`performance.getEntriesByType('measure')` (names begin with `hk`) shows where the time goes.
+
+**Direct3D** compiled one skin in eleven seconds, and nothing on the build machine shows it. `quick` in `shade.ts` makes that three: each surface is told once whether it is a head; noise works out its eight corners at once; the loop over scars is kept a loop. None of it changes a point of the picture.
 
 ## Sixteen pictures
 A graphics card takes 16 pictures at once in one surface (Direct3D 11, most phones); the software renderer of the build machine takes 32. One more and the surface is not drawn at all on a real card, without any error on ours. The face of the package brings its own, the two shadows of the lamps come on top. `people.test.ts` counts in the text, `tests/e2e/units.mjs` in the running game.

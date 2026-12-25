@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
 import { ActionKind, HitResult, MatchPhase, Mode, Region, Spot } from '../../shared/ids';
-import type { CameraMode, FightView, MatchRenderer, MenuShot, PortraitKind, Quality } from '../../shared/renderer';
+import type { CameraMode, FightView, MatchRenderer, MenuShot, PortraitKind, Quality, StudioView } from '../../shared/renderer';
 import type { MatchState, SimEvent } from '../../shared/state';
 import { cloneState } from '../../shared/stateCodec';
 import { matMatrix } from '../../shared/menuShots';
@@ -17,17 +17,23 @@ import { grade } from './grade';
 import { loadPeople } from './people';
 import { REFEREE_MAN, STAFF, teams } from '../../data/crew';
 import { type FighterAssets, loadMan, loadPerson, loadShared } from './assets';
+import { codeOf } from '../../data/presets';
+import { Studio } from './studio';
 import { RefAnim } from '../anim/referee';
+import { solidify } from '../anim/solids';
 import { fallTime } from '../../sim/combat/weight';
 import { Operator, type Subject, outline, subject } from './camera';
 import { type Joints, Photographer } from './portrait';
 import { type Showing, TAKES, Tape } from './tape';
+import { clocked, now, spent } from './clock';
 import { watchDownloads } from './download';
 import { Governor } from './governor';
 import { setLite } from './lite';
 import { MAN, Probe, type Fall } from './probe';
 import { FighterMesh } from './fighterMesh';
 import { PeopleLight } from '../people/light';
+import { everySurface } from '../people/surfaces';
+import { loadStudio } from '../people/load';
 
 interface Level extends ArenaLevel { dpr: number; layers: number; /** points along the side of the shadows people throw on each other */ people: number }
 export const LEVELS: Record<Quality, Level> = {
@@ -46,35 +52,86 @@ export interface RendererOptions { quality: Quality; reducedMotion?: boolean; bl
 export class TooSlow extends Error { override name = 'TooSlow'; }
 /** The driver stopped at one particular thing. See probe.ts. */
 export class Fell extends Error { override name = 'Fell'; }
+/** Lets the page breathe. A page in the background has its timers slowed to one a second, so for a moment only, none is used. */
+const pause = (ms: number): Promise<void> => new Promise((ok) => { if (ms > 0) { setTimeout(ok, ms); return; } const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); });
 /** Pictures of a fight that are still checked thing by thing. */
 const CHECKED = 4;
 /** A picture may take this long on the card, ms: comfortable, so that a heavy moment still fits into a sixtieth of a second. */
 const EASY = 8, HOPELESS = 30;
+/** Bodies that are kept: the whole roster and a good many of the player's own; on a small machine, those of a division and a few more. */
+const ROOM = ((globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory ?? 8) >= 8 ? 36 : 10;
 
 class Renderer implements MatchRenderer {
-  private readonly probe: Probe; private seen = 0; private readonly climb: Quality | null; private readonly note: NonNullable<RendererOptions['note']>; get quality(): Quality { return this.q; } get trail(): string { return `${this.probe.trail} (picture ${this.seen})`; }
+  private readonly probe: Probe; /** The first pictures of the first fight are looked at once more: what they add, the menu has not shown. */ private wary = false; private seen = 0; private readonly climb: Quality | null; private readonly note: NonNullable<RendererOptions['note']>; get quality(): Quality { return this.q; } get trail(): string { return `${this.probe.trail} (picture ${this.seen})`; }
   private readonly gl: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly op = new Operator();
   private arena: Arena | null = null; private anim: MatchAnim | null = null; private meshes: FighterMesh[] = []; private ref: RefAnim | null = null; private refMesh: FighterMesh | null = null; private pair: [number, number] | null = null; private clips: ClipLibrary | null = null;
   private w = 1; private h = 1; private dpr = 1; private q: Quality; private scale = 1; private dead = false;
   private readonly light = new PeopleLight(); private readonly sweat = [0, 0]; private readonly sub: [Subject, Subject] = [subject(), subject()]; private readonly V = new THREE.Vector3();
   /** Automatic step-down, and whether to draw at all. The offline tools switch both off, because they render slowly on purpose. */ auto = true; skipDraw = false;
 
-  constructor(canvas: HTMLCanvasElement, o: RendererOptions) { this.climb = o.climb ?? null; this.note = o.note ?? (() => {}); this.gl = makeGL(canvas, false, o.quality === 'lite'); this.light.cage = true; this.probe = new Probe(this.gl, new Set(o.skip ?? []), o.fell ?? (() => {})); this.probe.on = !!o.careful; this.photo = new Photographer(this.gl, this.scene, this.light); this.gore = o.blood ?? 1; this.q = o.quality; this.pace = new Governor(o.quality); this.op.reduced = !!o.reducedMotion; this.gl.info.autoReset = false; /* a picture is several passes: count them together */ }
+  constructor(canvas: HTMLCanvasElement, o: RendererOptions) { this.climb = o.climb ?? null; this.note = o.note ?? (() => {}); this.gl = makeGL(canvas, false, o.quality === 'lite'); this.light.cage = true; this.probe = new Probe(this.gl, new Set(o.skip ?? []), o.fell ?? (() => {})); this.probe.on = this.wary = !!o.careful; this.photo = new Photographer(this.gl, this.scene, this.light); this.gore = o.blood ?? 1; this.q = o.quality; this.pace = new Governor(o.quality); this.op.reduced = !!o.reducedMotion; this.gl.info.autoReset = false; /* a picture is several passes: count them together */ }
 
   /** Everything a fight needs, or, with `later`, everything a picture of these two needs: the corner teams can then follow with `rest()`. */
-  async load(f: [number, number], onProgress?: (p: number) => void, later = false): Promise<void> {
+  async load(f: [number, number], onProgress?: (p: number) => void, later = false, who: readonly number[] = []): Promise<void> {
+    // the card begins with its own long work while bodies are still on their way
+    const surfaces = this.q === 'lite' ? null : loadStudio().then(async ({ kit }) => { const e = everySurface(kit); this.scene.add(e.group); const p = clocked('surfaces', this.compiled(e.group)); this.scene.remove(e.group); await p; return e; }).catch(() => null);
     // What both men share comes first and is about a quarter of it; the last bit of the bar is building, not fetching.
-    let from = 0, span = 0.25; const off = watchDownloads((v) => onProgress?.(from + v * span)); let S: Awaited<ReturnType<typeof loadShared>>, crowd: Awaited<ReturnType<typeof loadPeople>>, A: FighterAssets[], refA: FighterAssets;
+    let from = 0, span = 0.25; const off = watchDownloads((v) => onProgress?.(from + v * span)); let S: Awaited<ReturnType<typeof loadShared>>, crowd: Awaited<ReturnType<typeof loadPeople>>, men: readonly [FighterMesh, FighterMesh], refA: FighterAssets;
     // Boards and canvas are lettered once. Without the typeface they would stay in whatever the browser has instead, on one screen and not on the other.
     const face = Promise.race([document.fonts?.load('800 100px Archivo', `HEADKICKED${ROSTER[f[0]].last}${ROSTER[f[1]].last}`.toUpperCase()) ?? null, new Promise((ok) => setTimeout(ok, 4000))]).catch(() => null);
-    try { await face; S = await loadShared(); from = 0.25; span = 0.65; [crowd, [refA, ...A]] = await Promise.all([loadPeople(), Promise.all([this.refMesh ? this.refMesh.a : loadPerson('referee', REFEREE_MAN), ...f.map(loadMan)])]); } finally { off(); } if (this.dead) return; onProgress?.(0.88);
-    this.shared = S; this.arena ??= new Arena(this.gl, this.scene, crowd); this.arena.setBlood(this.gore); this.pair = [f[0], f[1]]; this.bill(3); this.own = null; for (const m of this.meshes) { this.scene.remove(m.group); m.dispose(); }
-    this.clips = S.clips; this.again = null; this.tape = new Tape(); this.anim = new MatchAnim([A[0].rig, A[1].rig], this.pair, S.clips); this.meshes = A.map((a, i) => this.man(a, i as 0 | 1)); this.crewFor = '';
+    try { await face; S = await clocked('shared', loadShared()); from = 0.25; span = 0.65; [crowd, refA, men] = await Promise.all([clocked('crowd', loadPeople()), this.refMesh ? this.refMesh.a : loadPerson('referee', REFEREE_MAN), this.body(f[0]).then(async (m) => [m, await this.body(f[1], m)] as const)]); } finally { off(); } if (this.dead) return; onProgress?.(0.88);
+    this.shared = S; const ta = now(); this.arena ??= new Arena(this.gl, this.scene, crowd); spent('arena', ta); this.arena.setBlood(this.gore); this.pair = [f[0], f[1]]; this.bill(3); this.own = null; this.meshes = [];
+    this.clips = S.clips; this.again = null; this.tape = new Tape(); this.meshes = men.map((m, i) => this.into(m, i as 0 | 1)); this.anim = new MatchAnim([men[0].a.rig, men[1].a.rig], this.pair, S.clips); this.crewFor = '';
     if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, LEVELS[this.q].layers, this.light); this.refMesh.group.userData[MAN] = true; this.scene.add(this.refMesh.group); } this.anim.others = [this.ref!.solver.caps];
-    this.sweat.fill(0); if (!later) await this.rest((p) => onProgress?.(0.88 + p * 0.06)); if (this.dead) return; this.setQuality(this.q); onProgress?.(0.96); const t0 = performance.now(); await this.prewarm(); if (this.dead) return; if (this.probe.on) { const ms = this.time(); this.probe.at('whole-picture'); this.note('whole picture checked', { ms }); } if (this.probe.fell) throw new Fell(this.probe.fell.label); this.note('shaders ready', { ms: performance.now() - t0, programs: this.gl.info.programs?.length ?? 0, checked: this.probe.draws }); if (this.climb) this.settle(this.climb); this.op.cut(); onProgress?.(1);
+    this.sweat.fill(0); if (!later) await this.rest((p) => onProgress?.(0.88 + p * 0.06)); if (this.dead) return; this.setQuality(this.q); onProgress?.(0.96); const t0 = performance.now(), group = new THREE.Group(), bodies = who.length ? this.gather(who, group, (p) => onProgress?.(0.3 + 0.6 * p)) : null; bodies?.catch(() => undefined); const early = await surfaces; await this.prewarm(); if (this.dead) return; if (this.probe.on) { const ms = this.time(); this.probe.at('whole-picture'); this.note('whole picture checked', { ms }); } if (this.probe.fell) throw new Fell(this.probe.fell.label); this.note('shaders ready', { ms: performance.now() - t0, programs: this.gl.info.programs?.length ?? 0, checked: this.probe.draws }); if (this.climb) this.settle(this.climb); if (bodies) { await bodies; if (this.dead) return; onProgress?.(0.92); await this.finish(group); if (this.dead) return; } early?.dispose(); /* not before: what nobody wears would be forgotten again */ this.op.cut(); onProgress?.(1);
   }
   private shared: Awaited<ReturnType<typeof loadShared>> | null = null;
-  private man(a: FighterAssets, i: 0 | 1): FighterMesh { const m = new FighterMesh(a, ROSTER[this.pair![i]], i, LEVELS[this.q].layers, this.light); this.scene.add(m.group); m.blood = this.gore; m.group.userData[MAN] = true; return m; }
+  // ------------------------------------------------------------------ everybody there is
+  /** Bodies are made once and wait here until somebody asks for them: by what the man is made of. Two of the same only when he fights himself. */
+  private readonly people = new Map<string, FighterMesh[]>(); private readonly making = new Map<string, Promise<FighterMesh>>(); /** the last asked for last */ private readonly order: string[] = [];
+  /** The body of this man, made if it is not there yet. `besides`: this one of him is in the picture already. */
+  private body(i: number, besides?: FighterMesh): Promise<FighterMesh> {
+    const key = codeOf(i), had = this.people.get(key) ?? [], k = this.order.indexOf(key), free = had.find((m) => m !== besides); if (k >= 0) this.order.splice(k, 1); this.order.push(key); if (free) return Promise.resolve(free); const id = `${key} ${had.length}`; let p = this.making.get(id);
+    if (!p) { p = (async () => { const def = ROSTER[i], a = await loadMan(i); if (this.dead) { a.person.dispose(); throw new Error('gone'); } const m = new FighterMesh(a, def, 0, LEVELS[this.q].layers, this.light); m.blood = this.gore; m.group.userData[MAN] = true; this.solid.push(loadStudio().then((s) => solidify(s.fitter.base.S.raw, a.rig))); this.people.set(key, [...(this.people.get(key) ?? []), m]); this.crowded(); return m; })().finally(() => this.making.delete(id)); this.making.set(id, p); } return p;
+  }
+  /** Somebody who was made in the creator and has been changed since would otherwise stay for good. */
+  private crowded(): void { for (const key of [...this.order]) { if (this.people.size <= ROOM) return; const l = this.people.get(key); if (!l || l.some((m) => this.meshes.includes(m))) continue; for (const m of l) { this.scene.remove(m.group); m.dispose(); } this.people.delete(key); this.order.splice(this.order.indexOf(key), 1); } }
+  private into(m: FighterMesh, slot: 0 | 1): FighterMesh { m.stand(slot); m.setLayers(LEVELS[this.q].layers); this.scene.add(m.group); return m; }
+  private out(m: FighterMesh): void { if (!this.meshes.includes(m)) this.scene.remove(m.group); }
+  /** Solid bodies on their way. */ private readonly solid: Promise<void>[] = [];
+  /** Somebody for the corners. */
+  private readonly hands = new Map<string, FighterMesh>();
+  private async hand(who: string): Promise<FighterMesh> { let m = this.hands.get(who); if (!m) { const a = await loadPerson(who, STAFF[who], 0x173a80); m = this.hands.get(who) ?? new FighterMesh(a, null, 0, Math.min(5, LEVELS[this.q].layers), this.light, false); this.hands.set(who, m); } return m; }
+  /**
+   * Everybody who can be asked for, made before anybody asks: bodies, surfaces and pictures, on the card and drawn once. After this neither the menus nor the way into a fight wait for anything.
+   * `own`: fighters of the player's. `gentle`: a picture is on the screen meanwhile, so a little at a time.
+   */
+  async stock(who: readonly number[], onProgress: (p: number) => void = () => {}, gentle = false): Promise<void> { const group = new THREE.Group(); await this.gather(who, group, (p) => onProgress(p * 0.8), gentle); if (!this.dead) await this.finish(group, gentle); onProgress(1); }
+  private async gather(who: readonly number[], group: THREE.Group, onProgress: (p: number) => void, gentle = false): Promise<void> {
+    const crew = Object.keys(STAFF), all = who.length + crew.length; let n = 0; const add = async (m: FighterMesh): Promise<void> => { if (!m.group.parent) group.add(m.group); onProgress(++n / all); await pause(gentle ? 60 : 0); };
+    for (const i of who) { if (!ROSTER[i]) continue; await add(await this.body(i)); if (this.dead) return; } for (const w of crew) { await add(await this.hand(w)); if (this.dead) return; }
+  }
+  private async finish(group: THREE.Group, gentle = false): Promise<void> {
+    const t0 = now(); await Promise.all([this.studio().prepare(), this.compiled(group)]); if (this.dead) return; spent('finish: surfaces', t0); const t1 = now();
+    for (const t of this.pictures(group)) { this.gl.initTexture(t); this.sent.add(t); if (gentle) await pause(12); if (this.dead) return; }
+    // shapes only go to the card with the first picture: one the size of a stamp for a few at a time
+    const all = [...group.children], some = gentle ? 1 : 9; for (let i = 0; i < all.length; i += some) { this.stamp(all.slice(i, i + some)); await pause(gentle ? 20 : 0); if (this.dead) return; } for (const m of all) group.remove(m); spent('finish: pictures', t1); await clocked('finish: solid bodies', Promise.race([Promise.all(this.solid.splice(0)), new Promise((ok) => setTimeout(ok, 6000))]));
+  }
+  private readonly sent = new WeakSet<THREE.Texture>();
+  /** Surfaces, prepared by the card while the page goes on. The driver only remembers one for the next that is like it once somebody has asked how it went. */
+  private async compiled(o: THREE.Object3D): Promise<void> {
+    await Promise.race([this.gl.compileAsync(o, this.op.cam, this.scene).catch(() => undefined), new Promise((ok) => setTimeout(ok, 25000))]); if (this.dead) return;
+    o.traverse((x) => { const m = (x as THREE.Mesh).material; for (const q of Array.isArray(m) ? m : m ? [m] : []) (this.gl.properties.get(q) as { currentProgram?: { getUniforms(): unknown } }).currentProgram?.getUniforms(); });
+  }
+  private pictures(o: THREE.Object3D): Set<THREE.Texture> { const seen = new Set<THREE.Texture>(); o.traverse((x) => { const m = (x as THREE.Mesh).material; for (const q of Array.isArray(m) ? m : m ? [m] : []) for (const v of [...Object.values(q), ...Object.values((q as THREE.ShaderMaterial).uniforms ?? {}).map((u) => u?.value)]) if (v instanceof THREE.Texture && !v.isRenderTargetTexture && v.image && !this.sent.has(v)) seen.add(v); }); return seen; }
+  /** One tiny picture of these and nothing else, which sends their shapes to the card. The next real one paints over it. */
+  private stamp(l: readonly THREE.Object3D[]): void {
+    const g = this.gl, only = new THREE.Scene(), was = l.map((o) => [o.parent, o.visible] as const), small = (): void => { g.setScissorTest(true); g.setScissor(0, 0, 4, 4); g.setViewport(0, 0, 4, 4); }; for (const o of l) { only.add(o); o.visible = true; }
+    small(); this.light.draw(g, this.op.cam); small(); g.render(only, this.op.cam); g.setScissorTest(false); g.setViewport(0, 0, this.w, this.h); l.forEach((o, i) => { o.visible = was[i][1]; if (was[i][0]) was[i][0]!.add(o); else only.remove(o); });
+  }
+  private desk: Studio | null = null;
+  /** The creator's picture: another scene on the same card, so it has every surface already. */
+  studio(): StudioView & { prepare(): Promise<void> } { return (this.desk ??= new Studio(this.gl, () => this.q)); }
   /** Who stands in this place, by the number and by the man: a number of somebody's own can stand for another man by now. */
   private readonly asked = [0, 0]; private readonly empty = [false, false];
   /**
@@ -84,26 +141,25 @@ class Renderer implements MatchRenderer {
   async put(slot: 0 | 1, i: number | null, before?: () => void): Promise<boolean> {
     const turn = ++this.asked[slot], stale = (): boolean => this.dead || turn !== this.asked[slot]; if (i === null) { if (!this.empty[slot]) { before?.(); this.empty[slot] = true; } return true; }
     if (this.pair![slot] !== i || this.meshes[slot].def?.id !== ROSTER[i].id) {
-      const a = await loadMan(i); if (stale()) { a.release?.(); a.person.dispose(); return false; } const mesh = this.man(a, slot); mesh.group.visible = false;
-      await this.send(mesh.group); if (stale()) { this.scene.remove(mesh.group); mesh.dispose(); return false; }
-      before?.(); mesh.group.visible = true; const old = this.meshes[slot], pair: [number, number] = [...this.pair!]; pair[slot] = i; this.meshes[slot] = mesh; this.scene.remove(old.group); old.dispose(); const other = (1 - slot) as 0 | 1, was = this.anim!;
+      const other = (1 - slot) as 0 | 1, mesh = await this.body(i, this.meshes[other]); if (stale()) return false; const old = this.meshes[slot]; if (mesh === this.meshes[other]) return this.put(slot, i, before); /* the other one took him meanwhile */
+      if (!mesh.group.parent) { mesh.group.visible = false; this.scene.add(mesh.group); } await this.send(mesh.group); if (stale()) { this.out(mesh); return false; }
+      before?.(); this.into(mesh, slot); mesh.group.visible = true; const pair: [number, number] = [...this.pair!]; pair[slot] = i; this.meshes[slot] = mesh; if (old !== mesh) this.out(old); const was = this.anim!;
       this.pair = pair; this.again = null; this.sweat[slot] = 0; this.anim = new MatchAnim([this.meshes[0].a.rig, this.meshes[1].a.rig], pair, this.clips!, { from: was, who: other }); this.anim.others = [this.ref!.solver.caps]; this.bill(this.billed || 3);
     } else if (this.empty[slot]) before?.();
     this.empty[slot] = false; this.anim!.greet[slot] = 0; return true;
   }
   /** Compiles and uploads what this one needs, a piece at a time, so that the picture on the screen goes on. */
   private async send(o: THREE.Object3D): Promise<void> {
-    const g = this.gl, seen = new Set<THREE.Texture>(), breath = (): Promise<void> => new Promise((ok) => setTimeout(ok, 12)); const was = o.visible; o.visible = true; const ready = g.compileAsync(o, this.op.cam, this.scene).catch(() => undefined); o.visible = was; await Promise.race([ready, new Promise((ok) => setTimeout(ok, 20000))]); if (this.dead) return;
-    o.traverse((x) => { const m = (x as THREE.Mesh).material; for (const q of Array.isArray(m) ? m : m ? [m] : []) for (const v of [...Object.values(q), ...Object.values((q as THREE.ShaderMaterial).uniforms ?? {}).map((u) => u?.value)]) if (v instanceof THREE.Texture && !v.isRenderTargetTexture && v.image) seen.add(v); });
-    for (const t of seen) { if (this.dead) return; g.initTexture(t); await breath(); }
+    const g = this.gl, breath = (): Promise<void> => new Promise((ok) => setTimeout(ok, 12)); const was = o.visible; o.visible = true; const ready = g.compileAsync(o, this.op.cam, this.scene).catch(() => undefined); o.visible = was; await clocked('send: surfaces', Promise.race([ready, new Promise((ok) => setTimeout(ok, 20000))])); if (this.dead) return; const t0 = now();
+    const seen = this.pictures(o); for (const t of seen) { if (this.dead) return; g.initTexture(t); this.sent.add(t); await breath(); } if (seen.size) spent(`send: ${seen.size} pictures`, t0);
   }
   private crewFor = '';
   /** What a fight needs beyond the picture of the two: the corner teams, two threes, dressed in the colours of their corners. The picture may go on meanwhile. */
   async rest(onProgress?: (p: number) => void): Promise<void> {
-    const f = this.pair!, key = f.map((i) => ROSTER[i].id).join(); if (this.crewFor === key) return; const crew: { a: FighterAssets; corner: number }[] = [];
-    for (const [corner, t] of teams(f).entries()) for (const who of t) { const a = await loadPerson(who, STAFF[who], corner ? 0x7a171d : 0x173a80); if (this.dead) { a.release?.(); return; } crew.push({ corner, a }); onProgress?.(crew.length / 6); await new Promise((ok) => setTimeout(ok, 0)); }
-    this.arena!.corners.staff(crew.map(({ a, corner }) => ({ corner, mesh: new FighterMesh(a, null, corner, Math.min(5, LEVELS[this.q].layers), this.light, false) }))); this.crewFor = key;
-    for (let i = 0; i < 6; i++) { this.anim!.warm(5); await new Promise((ok) => setTimeout(ok, 0)); if (this.dead) return; } await this.send(this.arena!.corners.group);
+    const f = this.pair!, key = f.map((i) => ROSTER[i].id).join(); if (this.crewFor === key) return; const crew: { mesh: FighterMesh; corner: number }[] = [], t0 = now();
+    for (const [corner, t] of teams(f).entries()) for (const who of t) { const mesh = await this.hand(who); if (this.dead) return; crew.push({ corner, mesh }); onProgress?.(crew.length / 6); }
+    for (const { mesh, corner } of crew) mesh.stand(corner); this.arena!.corners.staff(crew); this.crewFor = key; for (const m of this.meshes) m.steady();
+    for (let i = 0; i < 6; i++) { this.anim!.warm(5); await new Promise((ok) => setTimeout(ok, 0)); if (this.dead) return; } await this.send(this.arena!.corners.group); spent('corners', t0);
   }
   // ------------------------------------------------------------------ behind the menus
   private menu: { a: MatchState; b: MatchState; t: number; owed: number; up: number } | null = null;
@@ -128,7 +184,7 @@ class Renderer implements MatchRenderer {
   floor(out: number[]): number[] { return matMatrix(this.V4.multiplyMatrices(this.op.cam.projectionMatrix, this.op.cam.matrixWorldInverse).elements, this.w, this.h, out); }
   get waiting(): boolean { return this.menu !== null; }
   /** The picture as it is, once more, for whoever wants to fade out of it. */
-  still(into: HTMLCanvasElement): void { if (!this.arena || this.gl.getContext().isContextLost()) return; this.gl.render(this.scene, this.op.cam); const c = this.gl.domElement; into.width = c.width; into.height = c.height; into.getContext('2d')?.drawImage(c, 0, 0); }
+  still(into: HTMLCanvasElement): void { if (!this.arena || this.gl.getContext().isContextLost()) return; if (this.desk?.drawn) this.desk.again(); else this.gl.render(this.scene, this.op.cam); const c = this.gl.domElement; into.width = c.width; into.height = c.height; into.getContext('2d')?.drawImage(c, 0, 0); }
   private last: { a: MatchState; b: MatchState; of: MatchState; owed: number; t: number } | null = null;
   /** After the end: the two of them where it left them, breathing, beside what there is to read. */
   linger(s: MatchState, dt: number, local: 0 | 1): void {
@@ -138,10 +194,10 @@ class Renderer implements MatchRenderer {
   private readonly V4 = new THREE.Matrix4();
   /** Compile every shader and send every texture before the first picture, the ones that only appear later included: a referee fading, a stool, a fence giving way. */
   private async prewarm(): Promise<void> {
-    const g = this.gl, A = this.arena!, r = this.refMesh!; r.fade = 0.5; A.warm(true); this.op.cam.position.set(0, 1.5, -5); this.op.cam.lookAt(0, 1, 0); this.op.cam.updateMatrixWorld();
-    await Promise.race([g.compileAsync(this.scene, this.op.cam).catch(() => undefined), new Promise((ok) => setTimeout(ok, 25000))]); if (this.dead) return;
+    const g = this.gl, A = this.arena!, r = this.refMesh!; A.warm(true); this.op.cam.position.set(0, 1.5, -5); this.op.cam.lookAt(0, 1, 0); this.op.cam.updateMatrixWorld();
+    await clocked('prewarm: surfaces', this.compiled(this.scene)); if (this.dead) return; r.fade = 0.5; await Promise.all(r.ghosts.map((o) => this.compiled(o))); if (this.dead) return; const tp = now();
     // compiling does not cover shadow passes or uploads: one picture the size of a stamp does
-    g.setScissorTest(true); g.setScissor(0, 0, 4, 4); g.setViewport(0, 0, 4, 4); A.before(this.op.cam, [], 0, 0, false); this.light.draw(g, this.op.cam); g.setScissorTest(true); g.setScissor(0, 0, 4, 4); g.setViewport(0, 0, 4, 4); g.render(this.scene, this.op.cam); g.setScissorTest(false); g.setViewport(0, 0, this.w, this.h); r.fade = 1; A.warm(false);
+    g.setScissorTest(true); g.setScissor(0, 0, 4, 4); g.setViewport(0, 0, 4, 4); A.before(this.op.cam, [], 0, 0, false); this.light.draw(g, this.op.cam); g.setScissorTest(true); g.setScissor(0, 0, 4, 4); g.setViewport(0, 0, 4, 4); g.render(this.scene, this.op.cam); g.setScissorTest(false); g.setViewport(0, 0, this.w, this.h); r.fade = 1; A.warm(false); for (const t of this.pictures(this.scene)) this.sent.add(t); spent('prewarm: picture', tp);
   }
   /** Milliseconds the card needs for one whole picture. Reading a pixel back makes it finish. */
   private time(): number {
@@ -155,7 +211,7 @@ class Renderer implements MatchRenderer {
     while (ms > EASY * 1.8 && this.q !== 'low') { this.setQuality(this.q === 'high' ? 'medium' : 'low'); ms = this.time(); }
   }
   frame(view: FightView, events: SimEvent[], dt: number, local: 0 | 1): void {
-    const A = this.arena; if (!this.anim || !A) return; const menu = this.menu !== null && view.prev === this.menu.a; if (!menu) this.enter(view.curr); if (this.probe.on && this.seen++ >= CHECKED) { this.probe.on = false; this.note('first pictures checked', { things: this.probe.draws }); } this.gl.info.reset(); if (!this.skipDraw && !this.probe.left('portraits')) { this.photo.take(this.meshes, (view.conf ?? view.curr).fighters, this.op.cam, A.key, () => { this.probe.at('portraits'); return !this.probe.fell; }); } const night = this.night ?? this.keepNight(view.curr, events); this.onEvents(events, view.curr); if (!view.reel && !menu) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
+    const A = this.arena; if (!this.anim || !A) return; const menu = this.menu !== null && view.prev === this.menu.a; if (!menu) this.enter(view.curr); if (!menu && this.wary) { this.wary = false; this.seen = 0; this.probe.on = true; } if (this.probe.on && this.seen++ >= CHECKED) { this.probe.on = false; this.note('first pictures checked', { things: this.probe.draws }); } this.gl.info.reset(); if (!this.skipDraw && !this.probe.left('portraits')) { this.photo.take(this.meshes, (view.conf ?? view.curr).fighters, this.op.cam, A.key, () => { this.probe.at('portraits'); return !this.probe.fell; }); } const night = this.night ?? this.keepNight(view.curr, events); this.onEvents(events, view.curr); if (!view.reel && !menu) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
     if (again) this.anim.update(view.prev, view.curr, view.alpha, dt); an.update(prev, curr, alpha, again ? dt * TAKES[again.take].speed : dt);
     let ground = 0; const D = this.skipDraw || this.q === 'lite' ? null : an.dent(dt);
     for (let i = 0; i < 2; i++) {
@@ -231,7 +287,7 @@ class Renderer implements MatchRenderer {
   private governor(dt: number): void { const n = this.auto ? this.pace.frame(dt) : null; if (n) { this.scale = n.scale; this.level(n.quality); } }
   night: Night | null = null;
   private readonly photo: Photographer; portrait(who: 0 | 1, kind: PortraitKind, into: HTMLCanvasElement, done?: (j: Joints) => void): void { this.photo.ask(who, kind, into, done); }
-  private gore = 1; setBlood(v: number): void { this.gore = v; this.arena?.setBlood(v); for (const m of this.meshes) m.blood = v; if (this.refMesh) this.refMesh.blood = v; }
+  private gore = 1; setBlood(v: number): void { this.gore = v; this.arena?.setBlood(v); for (const l of this.people.values()) for (const m of l) m.blood = v; if (this.refMesh) this.refMesh.blood = v; }
   setCamera(m: CameraMode): void { this.op.set(m); }
   setQuality(q: Quality): void { this.pace.reset(q); this.scale = 1; this.level(q); }
   /** The light picture is built from other materials: a renderer cannot turn into it or out of it. */
@@ -245,6 +301,6 @@ class Renderer implements MatchRenderer {
   get debug(): { gl: THREE.WebGLRenderer; op: Operator; anim: MatchAnim | null; scene: THREE.Scene } { return { gl: this.gl, op: this.op, anim: this.anim, scene: this.scene }; }
   /** How far each man and the referee stick out of their skeletons as drawn, metres. See Photographer.overhang. */
   overhang(): number[] { const an = this.again ?? this.anim, m = this.refMesh; return !an || !m || !this.ref ? [] : [...this.meshes.map((x, i) => this.photo.overhang(x, an.f[i].pose)), this.refFade > 0.5 ? this.photo.overhang(m, this.ref.solver.pose) : 0]; }
-  dispose(): void { this.dead = true; this.probe.dispose(); for (const m of this.meshes) m.dispose(); this.refMesh?.dispose(); this.arena?.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
+  dispose(): void { this.dead = true; this.probe.dispose(); this.desk?.dispose(); for (const l of this.people.values()) for (const m of l) m.dispose(); this.arena?.dispose(); for (const m of this.hands.values()) m.dispose(); this.refMesh?.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
 }
 export const createRenderer = (canvas: HTMLCanvasElement, opts: RendererOptions): MatchRenderer => new Renderer(canvas, opts);

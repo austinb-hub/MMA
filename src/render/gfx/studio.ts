@@ -20,12 +20,12 @@ import { fillView } from '../anim/match';
 import { INTROS, WINS, clear, newAct, play } from '../anim/stage';
 import { v3, vset } from '../core/q';
 import type { FighterAssets } from './assets';
-import { watchDownloads } from './download';
 import { FighterMesh } from './fighterMesh';
 import { PeopleLight } from '../people/light';
 import { type Shared, loadShared } from './assets';
 import { loadStudio, makeFighter } from '../people/load';
-import { LEVELS, makeGL } from './renderer';
+import { freshSpec } from '../../shared/custom';
+import { LEVELS } from './renderer';
 
 /** What only changes how he moves or is called, not how he looks. */
 const UNSEEN = new Set<string>(['stance', 'arch', 'moves', 'manner', 'stage', 'width', 'crouch', 'bounce', 'guardh', 'lead', 'blade', 'rhythm', 'swagger', 'aggression', 'counter', 'clinchb', 'takedownb', 'kickb', 'subb', 'from', ...SKILLS]);
@@ -46,39 +46,46 @@ function heightMarks(): THREE.Mesh {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, hi - lo).translate(0, (hi + lo) / 2, 0), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = -10; return m;
 }
 
-class Studio implements StudioView {
-  private readonly gl: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.PerspectiveCamera(22, 1, 0.05, 30); private readonly light = new PeopleLight(); private readonly floor: THREE.Mesh; private readonly marks: THREE.Mesh;
+/** The wall behind him: what the page would have behind him, drawn here because the picture lies under the page. All in points of the picture. */
+function wall(): { scene: THREE.Scene; u: { size: THREE.IUniform<THREE.Vector2>; foot: THREE.IUniform<THREE.Vector4> }; dispose(): void } {
+  const u = { size: { value: new THREE.Vector2(1, 1) }, foot: { value: new THREE.Vector4(0, 0, 1, 1) } }, m = new THREE.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `uniform vec2 size; uniform vec4 foot;
+    void main(){ float y = 1. - gl_FragCoord.y / size.y; vec3 c = y < .62 ? mix(vec3(207., 204., 198.), vec3(185., 180., 173.), y / .62) : mix(vec3(185., 180., 173.), vec3(163., 157., 149.), (y - .62) / .38);
+      c = mix(c, vec3(23., 25., 30.), .24 * clamp(1. - length((gl_FragCoord.xy - foot.xy) / foot.zw) / .7, 0., 1.)); gl_FragColor = vec4(c / 255., 1.); }` }), g = new THREE.PlaneGeometry(2, 2), o = new THREE.Mesh(g, m), scene = new THREE.Scene(); o.frustumCulled = false; scene.add(o); return { scene, u, dispose: () => { m.dispose(); g.dispose(); } };
+}
+
+export class Studio implements StudioView {
+  private readonly scene = new THREE.Scene(); private readonly cam = new THREE.PerspectiveCamera(22, 1, 0.05, 30); private readonly light = new PeopleLight(); private readonly floor: THREE.Mesh; private readonly marks: THREE.Mesh;
   private S: Shared | null = null; private want: CustomSpec | null = null; private has: CustomSpec | null = null; private busy = false; private dead = false;
   private a: FighterAssets | null = null; private mesh: FighterMesh | null = null; private readonly gone: FighterMesh[] = []; private anim: FighterAnim | null = null; private face = new Face(5);
   private s: MatchState | null = null; private prev: MatchState | null = null; private rest: FighterState | null = null; private readonly v = newView(); private owed = 0; private script: [number, InputFrame][] = []; /** how far away the man stands whom nobody sees */ private gap = 1.22; private act: { t: number; kind: 'intro' | 'win' } | null = null; private readonly pose = newAct(); private readonly look = v3();
-  private ease = 1; private easeTo = 1; private readonly now = { yaw: 0.35, pitch: 0.04, at: 0.505, tall: 2.28 }; private readonly to = { yaw: 0.35, pitch: 0.04, at: 0.505, tall: 2.28 }; private idle = 0; ready = false; progress = 0; private fitted: [number, number, number] | null = null;
-  constructor(canvas: HTMLCanvasElement, private readonly o: { quality: Quality }, private readonly fail: (e: unknown) => void) {
-    const lite = o.quality === 'lite', r = (this.gl = makeGL(canvas, true, lite)); r.setClearColor(0, 0); this.light.detail = LEVELS[o.quality].people;
+  private ease = 1; private easeTo = 1; private readonly now = { yaw: 0.35, pitch: 0.04, at: 0.505, tall: 2.28 }; private readonly to = { yaw: 0.35, pitch: 0.04, at: 0.505, tall: 2.28 }; private idle = 0; ready = false; progress = 0;
+  /** Told when he could not be made. */ fail: ((e: unknown) => void) | null = null; /** The last picture on the card is one of these. */ drawn = false;
+  private readonly wall = wall();
+  /** `gl`: the arena's. One card, one set of surfaces and pictures: nothing has to be prepared again for this. */
+  constructor(private readonly gl: THREE.WebGLRenderer, private readonly quality: () => Quality) {
+    const lite = quality() === 'lite';
     // he is lit by the package's own lamps (people/light.ts); this one only throws his shadow on the floor
     const k = new THREE.DirectionalLight(0xffffff, 1), c = k.shadow.camera; k.position.set(-2.4, 4.4, 3.2); k.castShadow = !lite; k.shadow.mapSize.set(1024, 1024); c.left = -1.4; c.right = 1.4; c.top = 1.4; c.bottom = -1.4; c.near = 1; c.far = 10; k.shadow.bias = -0.0004; k.shadow.radius = 4; k.target.position.set(0, 1, 0); this.scene.add(k, k.target);
     this.floor = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.3 })); this.floor.receiveShadow = true; this.scene.add(this.floor); this.marks = heightMarks(); this.scene.add(this.marks);
-    canvas.style.touchAction = 'none';
   }
+  /** Somebody stands here before anybody asks, so that the first visit is no slower than the second. */
+  async prepare(): Promise<void> { if (this.has || this.busy) return; this.want = freshSpec(); await this.work(); }
   show(s: CustomSpec): void { this.want = s; if (!this.busy) void this.work(); }
   private async work(): Promise<void> {
     this.busy = true;
-    try { while (this.want && !this.dead) { const s = this.want; this.want = null; await this.take(s); await new Promise((ok) => setTimeout(ok, 0)); } } catch (e) { if (!this.dead) this.fail(e); } finally { this.busy = false; }
+    try { while (this.want && !this.dead) { const s = this.want; this.want = null; await this.take(s); await new Promise((ok) => setTimeout(ok, 0)); } } catch (e) { console.warn('creator', e); if (!this.dead) this.fail?.(e); } finally { this.busy = false; }
   }
   private async take(s: CustomSpec): Promise<void> {
     const old = this.has, diff = old ? (Object.keys(s) as (keyof CustomSpec)[]).filter((k) => s[k] !== old[k]) : null; if (diff && !diff.length) return;
-    if (!this.S) { const off = watchDownloads((v) => { this.progress = Math.max(this.progress, 0.05 + v * 0.45); }); try { [this.S] = await Promise.all([loadShared(), loadStudio()]); } finally { off(); } if (this.dead) return; }
+    if (!this.S) { [this.S] = await Promise.all([loadShared(), loadStudio()]); if (this.dead) return; }
     const def = buildDef(s); putFighter(DRAFT, def); const first = !this.mesh;
     if (!diff || diff.some((k) => !UNSEEN.has(k))) {
-      const a = await makeFighter(s, 'draft'); if (this.dead) { a.release?.(); a.person.dispose(); return; } const was = this.mesh, next = new FighterMesh(a, def, 0, LEVELS[this.o.quality].layers, this.light);
+      const a = await makeFighter(s, 'draft'); if (this.dead) { a.release?.(); a.person.dispose(); return; } const was = this.mesh, next = new FighterMesh(a, def, 0, LEVELS[this.quality()].layers, this.light);
       // the first tattoo is a surface the card has not seen: he stays as he is until it is ready, and goes after the first picture of the new one, who shares the rest with him
       if (was) { next.group.visible = false; await Promise.race([this.gl.compileAsync(next.group, this.cam, this.scene).catch(() => undefined), new Promise((ok) => setTimeout(ok, 15000))]); if (this.dead) { next.dispose(); return; } next.group.visible = true; was.group.visible = false; this.scene.remove(was.group); this.gone.push(was); }
       this.a = a; this.mesh = next; this.scene.add(next.group);
     } this.has = s; this.start(def.weightClass, !!diff && !diff.some((k) => ['stance', 'width', 'crouch', 'bounce', 'guardh', 'lead', 'blade', 'rhythm', 'manner'].includes(k)));
-    if (first) {
-      // Everything the card has to be taught, side by side and while the page goes on; then one picture the size of a stamp for what only a picture brings about, shadows above all.
-      this.progress = 0.6; await Promise.race([this.gl.compileAsync(this.scene, this.cam).catch(() => undefined), new Promise((ok) => setTimeout(ok, 20000))]); if (this.dead) return; this.progress = 0.9; await new Promise((ok) => setTimeout(ok, 0)); if (this.dead) return;
-      const c = this.gl.domElement, w = c.width, h = c.height; this.gl.setSize(16, 16, false); this.frame(1 / 60); this.gl.setPixelRatio(1); this.gl.setSize(w, h, false); if (this.fitted) this.resize(...this.fitted); this.progress = 1;
-    }
+    if (first) { this.progress = 0.6; await Promise.race([this.gl.compileAsync(this.scene, this.cam).catch(() => undefined), new Promise((ok) => setTimeout(ok, 20000))]); if (this.dead) return; this.progress = 1; }
     this.ready = true;
   }
   private start(w: WeightClass, keep: boolean): void {
@@ -108,11 +115,22 @@ class Studio implements StudioView {
       this.owed = Math.min(this.owed + dt, 0.1); while (this.owed >= 1 / 60 - 1e-6) { this.owed -= 1 / 60; this.step(); this.animate(1 / 60); }
       const f = this.s.fighters[0]; this.face.update(this.anim.pose, null, 0, dt, this.look, 9999); this.mesh.update(this.anim.pose, dt, f, { sweat: 0.12, flush: 0.1 }, this.face);
     }
-    if (!this.ready && this.progress < 0.9) return; // drawing now would teach the card everything one after the other
-    const H = this.tall, wide = this.cam.aspect, tan = Math.tan((this.cam.fov * Math.PI) / 360), far = Math.max(0, Math.min(1, (N.tall - 1.5) / 0.7)), d = Math.max(N.tall, (N.tall * 0.62) / wide) / (2 * tan), y = N.at * (H + (2.08 - H) * far), cp = Math.cos(N.pitch), P = this.anim?.pose, near = Math.max(0, Math.min(1, (1.5 - N.tall) / 1)), cx = P ? P.P[P.rig.id[N.at > 0.8 ? 'head' : 'hips']][0] * near : 0, cz = P ? P.P[P.rig.id[N.at > 0.8 ? 'head' : 'hips']][2] * near : 0, drop = P && N.at > 0.8 ? P.P[P.rig.id.head][1] - P.rig.rest[P.rig.id.head * 3 + 1] : 0;
-    this.cam.position.set(cx + Math.sin(N.yaw) * d * cp, y + drop + Math.sin(N.pitch) * d, cz + Math.cos(N.yaw) * d * cp); this.cam.lookAt(cx, y + drop, cz); this.marks.rotation.y = N.yaw; (this.marks.material as THREE.MeshBasicMaterial).opacity = 0.75 * far * Math.max(0, 1 - Math.abs(N.pitch) * 2.5); this.marks.visible = far > 0.02; this.light.reach = 1.35; this.light.draw(this.gl, this.cam); this.gl.render(this.scene, this.cam); for (const m of this.gone.splice(0)) m.dispose();
+    this.again();
   }
-  resize(w: number, h: number, dpr: number): void { this.fitted = [w, h, dpr]; this.gl.setPixelRatio(Math.min(dpr, LEVELS[this.o.quality].dpr)); this.gl.setSize(w, h, false); this.cam.aspect = w / Math.max(1, h); this.cam.updateProjectionMatrix(); }
-  dispose(): void { this.dead = true; this.mesh?.dispose(); this.light.dispose(); this.floor.geometry.dispose(); this.marks.geometry.dispose(); const mm = this.marks.material as THREE.MeshBasicMaterial; mm.map?.dispose(); mm.dispose(); (this.floor.material as THREE.Material).dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
+  /** The picture as it is. */
+  again(): void {
+    const g = this.gl, N = this.now, [x, y0, w, hh] = this.at, all = g.getSize(this.size), r = g.getPixelRatio(), rem = this.rem * r; this.drawn = true;
+    if (this.ready) { this.light.detail = LEVELS[this.quality()].people; this.aim(); this.light.reach = 1.35; this.light.draw(g, this.cam); }
+    this.wall.u.size.value.set(all.x * r, all.y * r); this.wall.u.foot.value.set((x + w / 2) * r, (all.y - y0 - hh) * r + 1.4 * rem, 15 * rem, 1.3 * rem); g.setScissorTest(false); g.setViewport(0, 0, all.x, all.y); g.render(this.wall.scene, this.cam);
+    if (this.ready) { const auto = g.autoClear; g.autoClear = false; g.setViewport(x, all.y - y0 - hh, w, hh); g.render(this.scene, this.cam); g.autoClear = auto; g.setViewport(0, 0, all.x, all.y); } for (const m of this.gone.splice(0)) m.dispose();
+  }
+  private readonly size = new THREE.Vector2(); /** where he stands in the page: left, top, width, height */ private at: [number, number, number, number] = [0, 0, 1, 1]; private rem = 16;
+  private aim(): void {
+    const N = this.now;
+    const H = this.tall, wide = this.cam.aspect, tan = Math.tan((this.cam.fov * Math.PI) / 360), far = Math.max(0, Math.min(1, (N.tall - 1.5) / 0.7)), d = Math.max(N.tall, (N.tall * 0.62) / wide) / (2 * tan), y = N.at * (H + (2.08 - H) * far), cp = Math.cos(N.pitch), P = this.anim?.pose, near = Math.max(0, Math.min(1, (1.5 - N.tall) / 1)), cx = P ? P.P[P.rig.id[N.at > 0.8 ? 'head' : 'hips']][0] * near : 0, cz = P ? P.P[P.rig.id[N.at > 0.8 ? 'head' : 'hips']][2] * near : 0, drop = P && N.at > 0.8 ? P.P[P.rig.id.head][1] - P.rig.rest[P.rig.id.head * 3 + 1] : 0;
+    this.cam.position.set(cx + Math.sin(N.yaw) * d * cp, y + drop + Math.sin(N.pitch) * d, cz + Math.cos(N.yaw) * d * cp); this.cam.lookAt(cx, y + drop, cz); this.marks.rotation.y = N.yaw; (this.marks.material as THREE.MeshBasicMaterial).opacity = 0.75 * far * Math.max(0, 1 - Math.abs(N.pitch) * 2.5); this.marks.visible = far > 0.02;
+  }
+  place(x: number, y: number, w: number, h: number): void { this.at = [x, y, Math.max(1, w), Math.max(1, h)]; this.rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; this.cam.aspect = w / Math.max(1, h); this.cam.updateProjectionMatrix(); }
+  /** Somebody else draws now. */ leave(): void { this.drawn = false; this.fail = null; this.act = null; this.script = []; }
+  dispose(): void { this.dead = true; this.mesh?.dispose(); this.light.dispose(); this.wall.dispose(); this.floor.geometry.dispose(); this.marks.geometry.dispose(); const mm = this.marks.material as THREE.MeshBasicMaterial; mm.map?.dispose(); mm.dispose(); (this.floor.material as THREE.Material).dispose(); }
 }
-export const createStudio = (canvas: HTMLCanvasElement, o: { quality: Quality; fail(e: unknown): void }): StudioView => new Studio(canvas, o, o.fail);

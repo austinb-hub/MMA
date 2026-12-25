@@ -57,7 +57,22 @@ export interface Extra { /** text put before main, and lines run between the sur
  *   - its noise works out eight corners one after the other, each from scratch: here all eight at once, with the same sums in the same order;
  *   - a loop over the eight places of scars is written out eight times by the compiler, unless it cannot know that there are eight.
  */
-export const FIXED = ['head', 'woman', 'hand', 'scanned_ears', 'painted_face', 'tattooed'] as const;
+export const FIXED = ['head', 'woman', 'hand', 'scanned_ears', 'painted_face'] as const;
+/** On a body these are asked at every point after all: coaches have the only women's bodies, and they are not worth a surface of their own. */ const ASKED = new Set(['woman', 'scanned_ears', 'painted_face']);
+/** Pictures only a head has. */ const FACIAL = ['map_paint', 'map_tone', 'map_ears'];
+/** The package takes the picture of tattoos out of the shader of whoever has none: two surfaces to prepare instead of one, and a new one with the first tattoo in the creator. Here everybody can have one. */
+const inked = (now: string, whole: string, head: boolean): string => { let s = whole; const gone = (n: string): void => { s = s.replace(new RegExp(`texture(Lod)?\\(${n},`, 'g'), 'none_('); }; if (!head) FACIAL.forEach(gone); for (const m of whole.matchAll(/texture(?:Lod)?\((\w+),/g)) if (m[1] !== 'map_ink' && !new RegExp(`texture(Lod)?\\(${m[1]},`).test(now)) gone(m[1]); return s; };
+/** As many shapes as anybody's face has, and room to spare. */ export const SHAPES = 16;
+/**
+ * One program for one text. three.js makes another for every count of lamps and shapes and for whatever is see-through, none of which these surfaces care about; every one of them would be
+ * prepared again for the referee, for a coach and for the creator. It asks a raw material for nothing but its text, and by the time the text is put together this is an ordinary one again.
+ */
+export function single<T extends THREE.Material>(m: T, key: string, shapes: boolean): T {
+  Object.defineProperty(m, 'isRawShaderMaterial', { value: true }); const was = m.onBeforeCompile; m.customProgramCacheKey = () => `${key} ${shapes}`;
+  m.onBeforeCompile = function (p, r) { const q = p as unknown as { isRawShaderMaterial: boolean; opaque: boolean; morphTargetsCount: number }; q.isRawShaderMaterial = false; q.opaque = true; if (shapes) q.morphTargetsCount = SHAPES; was.call(m, p, r); }; return m;
+}
+/** Its shapes, as many as everybody's: what a face does not have weighs nothing. */
+export function shapesOf(o: THREE.Mesh): boolean { const l = o.morphTargetInfluences; if (!l?.length) return false; while (l.length < SHAPES) l.push(0); return true; }
 const noise = (name: string): string => `float ${name}(vec3 p) {
 	vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	vec3 a = fract(i * 0.3183099 + 0.1) * 17.0, b = fract((i + 1.0) * 0.3183099 + 0.1) * 17.0;
@@ -79,8 +94,8 @@ export function fragmentOf(src: string, kind: Kind, x: Extra = {}): string {
   if (x.surface) { s = must(s, 'void main() {', `${x.pars ?? ''}\nvoid main() {`, 'main'); s = must(s, /\n\town_fragment\(\);/, `\n\town_fragment();\n\t${x.surface}`, 'where a surface is finished'); } return s;
 }
 /** One of his materials on our bones. `u`: what everything on one person shares; his own uniforms stay his, so what his code sets later arrives here too. */
-export function adopt(m: THREE.ShaderMaterial, u: Record<string, THREE.IUniform>, face: boolean, x: Extra = {}): THREE.ShaderMaterial {
+export function adopt(m: THREE.ShaderMaterial, u: Record<string, THREE.IUniform>, face: boolean, x: Extra, /** its mesh has shapes */ shapes: boolean, /** this shader as the package ships it */ whole = m.fragmentShader): THREE.ShaderMaterial {
   const kind = KIND[m.name]; if (!kind) throw new Changed(`people package: a new kind of material, "${m.name}"`);
-  const fixed = kind === 'skin' ? Object.fromEntries(FIXED.map((k) => [k, !!m.uniforms[k].value])) : {};
-  return new THREE.ShaderMaterial({ name: `people-${m.name}`, uniforms: { ...m.uniforms, ...u }, vertexShader: vertexOf(m.vertexShader, kind, face), fragmentShader: quick(fragmentOf(m.fragmentShader, kind, x), fixed), side: m.side, transparent: m.transparent, depthWrite: m.depthWrite, forceSinglePass: true, toneMapped: false });
+  const fixed = kind === 'skin' ? Object.fromEntries(FIXED.filter((k) => m.uniforms.head.value || !ASKED.has(k)).map((k) => [k, !!m.uniforms[k].value])) : {};
+  return single(new THREE.ShaderMaterial({ name: `people-${m.name}`, uniforms: { ...m.uniforms, ...u }, vertexShader: vertexOf(m.vertexShader, kind, face), fragmentShader: quick(fragmentOf(kind === 'skin' ? inked(m.fragmentShader, whole, !!m.uniforms.head.value) : m.fragmentShader, kind, x), fixed), side: m.side, transparent: m.transparent, depthWrite: m.depthWrite, forceSinglePass: true, toneMapped: false }), m.name, shapes);
 }

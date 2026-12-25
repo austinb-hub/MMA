@@ -7,7 +7,7 @@ declare module '*/mmanager-people/people.js' {
   export interface Wound { on: 'body' | 'glove_l' | 'glove_r'; at: [number, number, number]; kind: 'cut' | 'bruise' | 'graze' | 'stain'; bad: number; age: number }
   export interface Dent { place: number[]; way: number[]; force: number; wide: number; ago: number }
   export class Kit {
-    base: string; data: any; shaders: Record<string, ShaderText>; looks: Looks; loader: { loadAsync(url: string): Promise<any> }; stacked: string[];
+    base: string; data: any; shaders: Record<string, ShaderText>; looks: Looks; hair: Map<string, unknown>; loader: { loadAsync(url: string): Promise<any> }; stacked: string[];
     static load(base: string): Promise<Kit>;
     model(name: string): Promise<THREE.Object3D>; moves(name: string): Promise<Record<string, THREE.AnimationClip>>;
     picture(name: string, repeat?: boolean): Promise<THREE.Texture>; lettering(text: string): Promise<{ picture: THREE.Texture; is: THREE.Vector2 }>; cut(id: string): Promise<any>;

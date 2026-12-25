@@ -26,9 +26,12 @@ export interface Reel {
 export type PortraitKind = 'face' | 'body';
 export interface MatchRenderer {
   /** Load/prepare both fighters and the arena. Reports 0..1. */
-  load(fighters: [number, number], onProgress?: (p: number) => void, /** Without what only a fight needs. That comes with `rest`. */ later?: boolean): Promise<void>;
+  load(fighters: [number, number], onProgress?: (p: number) => void, /** Without what only a fight needs. That comes with `rest`. */ later?: boolean, /** As `stock`, side by side with the rest. */ who?: readonly number[]): Promise<void>;
   /** The corner teams and whatever else the picture of two men does without. Draw on while it loads. */
   rest(onProgress?: (p: number) => void): Promise<void>;
+  /** Makes everybody who can be asked for, the corner teams and the creator's picture before anybody asks. `gentle`: while a picture is on the screen. */
+  stock(who: readonly number[], onProgress?: (p: number) => void, gentle?: boolean): Promise<void>;
+  /** The creator's picture, on the same card and canvas. While it draws, `idle` and `frame` must not. */ studio(): StudioView;
   /** Another man in one of the two places, or nobody, while the picture goes on. `before` is called right before he appears. False: overtaken by a later call. */
   put(slot: 0 | 1, rosterIndex: number | null, before?: () => void): Promise<boolean>;
   /** The menus: which shot (the camera glides there), and one picture of the two men waiting. A fight begins from exactly that picture, with the first `frame`. */
@@ -80,7 +83,7 @@ export interface StudioView {
   /** `y`: where the pointer is, metres above (+) or below the middle of the picture. */ zoom(factor: number, y?: number): void;
   /** Arms down, or ready to fight. */ relax(on: boolean): void;
   play(m: StudioMove): void; readonly playing: boolean; /** He is there. */ readonly ready: boolean; /** What was asked for last is not in the picture yet. */ readonly working: boolean;
-  frame(dtSeconds: number): void; resize(w: number, h: number, dpr: number): void; dispose(): void;
+  frame(dtSeconds: number): void; /** Where he stands in the page, CSS pixels of the window. */ place(x: number, y: number, w: number, h: number): void; /** The arena draws again. */ leave(): void; /** Told when he could not be made. */ fail: ((e: unknown) => void) | null;
 }
 /**
  * Where broadcast graphics may sit during a round, as shares of the picture HEIGHT (type scales with height, so these

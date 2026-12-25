@@ -13,7 +13,7 @@ const ASSETS = fileURLToPath(new URL('../../../public/assets/', import.meta.url)
 export function nodeSkin(): Skin { const raw = JSON.parse(readFileSync(`${ASSETS}contact/skin.json`, 'utf8')) as Skin['raw'], a = file('contact/shared.bin'); let o = 0; const cut = (n: number): ArrayBuffer => a.slice(o, (o += n)); return { raw, index: new Uint16Array(cut(raw.tris * 6)), of: new Uint16Array(cut(raw.verts * 2)), uv: new Uint16Array(cut(raw.verts * 4)), bi: new Uint8Array(cut(raw.verts * 4)), bw: new Uint8Array(cut(raw.verts * 4)) }; }
 let base: BaseSkin | undefined; export const nodeBase = (): BaseSkin => (base ??= new BaseSkin(new Uint16Array(file('contact/points.bin')), nodeSkin()));
 const HERE = 'people-in-node:'; let kit: Promise<Kit> | undefined, fitter: Fitter | undefined;
-export const nodeFitter = (): Fitter => (fitter ??= new Fitter(nodeBase()));
+export const nodeFitter = (): Fitter => { if (!fitter) { fitter = new Fitter(nodeBase()); fitter.learn(file('contact/lays.bin')); } return fitter; };
 export function nodePeople(): Promise<Kit> {
   return (kit ??= (async () => {
     (globalThis as { self?: unknown }).self ??= globalThis; const real = globalThis.fetch;

@@ -1,7 +1,11 @@
 /** Public surface of the renderer. Contract: src/shared/renderer.ts. Everything else in src/render is private. */
-import type { Quality, StudioView } from '../shared/renderer';
 export { createRenderer } from './gfx/renderer';
-/** The creator's picture. Comes in a file of its own, with everything needed to build a man. */
-export const createStudio = async (canvas: HTMLCanvasElement, o: { quality: Quality; fail(e: unknown): void }): Promise<StudioView> => (await import('./gfx/studio')).createStudio(canvas, o);
-/** Fetches and unpacks what the creator needs, for whoever is likely to open it next. Leaves the graphics card alone. */
-export const warmStudio = async (): Promise<void> => { const [{ loadStudio }] = await Promise.all([import('./people/load'), import('./gfx/studio')]); await loadStudio(); };
+import { codeOf } from '../data/presets';
+import { decodeCustom, type CustomSpec } from '../shared/custom';
+import { loadShared } from './gfx/files';
+import { loadPeople } from './gfx/people';
+import { fetchPeople } from './people/load';
+/** Fetches every file these fighters and a fight between them need, all at once. The share is of the bytes. */
+export async function fetchAll(who: readonly number[], onShare: (v: number) => void): Promise<void> { const all = who.map((i) => decodeCustom(codeOf(i))).filter((s): s is CustomSpec => typeof s !== 'string'); await Promise.all([loadShared(), loadPeople(), fetchPeople(all, onShare)]); }
+/** The haircuts and beards nobody on the list wears, for the creator. */
+export const fetchRest = (): Promise<void> => fetchPeople(null);

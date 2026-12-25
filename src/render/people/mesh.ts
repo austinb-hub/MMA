@@ -24,7 +24,8 @@ import { Marks, Places } from './wounds';
 import { BODY_PARS } from './flesh';
 import { TEAM_SHIRT, drape, teamPrint } from './crewWear';
 import type { PeopleLight } from './light';
-import { adopt, type Extra } from './shade';
+import { now, spent } from '../gfx/clock';
+import { adopt, shapesOf, single, type Extra } from './shade';
 
 /** Somebody ready to be drawn. Belongs to one FighterMesh, which gives everything back when it goes. */
 export interface PersonAssets {
@@ -38,6 +39,11 @@ const shut = (v: number): number => { const s = Math.min(1, v); return s * (0.3 
 const still = (): THREE.Vector4 => new THREE.Vector4(0, 0, 0, 0);
 const lin = (r: number, g: number, b: number): THREE.Color => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 const Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), M = new THREE.Matrix4(), V = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+/** What is the same on everybody made from one model: worked out once, and sent to the card once. */
+const shared = new Map<string, { skI: THREE.BufferAttribute; skW: THREE.BufferAttribute; aPt: THREE.BufferAttribute }>();
+const ours = new WeakSet<object>(), theirs = new WeakMap<object, THREE.BufferAttribute>();
+/** Numbers the package hands to everybody of a model go to the card once. What it has worked out for one man alone comes in an array of its own, and stays his. */
+function common(a: THREE.BufferAttribute): THREE.BufferAttribute { const had = theirs.get(a.array); if (had) { ours.add(had); return had; } theirs.set(a.array, a); ours.add(a); return a; }
 /** Bones and weights of one of his meshes: his own, in our bones. */
 function weights(l: Layer, a: PersonAssets): [Uint8Array, Uint8Array] { const n = l.pos.length / 3, bi = new Uint8Array(n * 4), bw = new Uint8Array(n * 4), own = ourWeights(l.mesh, a.rig.rest, a.rig.id), sum = new Map<number, number>(); for (let i = 0; i < n; i++) { own(i, l.pos[i * 3 + 1], sum); four(sum, bi, bw, i); } return [bi, bw]; }
 const packed = (at: ArrayLike<number>, part: ArrayLike<number>, n: number): Float32Array => { const o = new Float32Array(n * 4); for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) o[i * 4 + c] = at[i * 3 + c]; o[i * 4 + 3] = Math.round(part[i * 3] * 255) + Math.round(part[i * 3 + 1] * 255) / 256; } return o; };
@@ -47,29 +53,35 @@ const ease = (a: number, b: number, x: number): number => { const t = Math.min(1
 export class FighterMesh {
   readonly group = new THREE.Group(); readonly bones: BoneTexture; readonly dents: DentTexture; private readonly marks: Marks | null = null; private readonly swells: Swell[] = [];
   private readonly u: Uniforms; private readonly mats: THREE.Material[] = []; private readonly owned: THREE.BufferGeometry[] = []; private readonly hairs: { geo: THREE.InstancedBufferGeometry; rows: number; wide: THREE.IUniform; full: number }[] = [];
-  /** The referee can be faded out. His own far side must not show through him, so his depth is laid down first, in meshes that exist only while he is half there. */ private readonly ghost: THREE.Mesh[] = []; private readonly solid: { m: THREE.Material; write: boolean; o: THREE.Mesh; order: number }[] = []; private shown = 1; private readonly bodies: THREE.Mesh[] = [];
+  /** The referee can be faded out. His own far side must not show through him, so his depth is laid down first, in meshes that exist only while he is half there. */ private readonly ghost: THREE.Mesh[] = []; private readonly solid: { m: THREE.Material; write: boolean; clear: boolean; o: THREE.Mesh; order: number }[] = []; private shown = 1; private readonly bodies: THREE.Mesh[] = [];
   private share = 1; private clock = 0; private readonly at = new THREE.Vector3(); private pose: Pose | null = null; private readonly turn: { bone: THREE.Bone; ours: number; r0: THREE.Quaternion; back: THREE.Quaternion; up: number; hips: boolean }[] = []; private readonly rootAt = new THREE.Vector3(); private readonly carryHead: THREE.Matrix4;
   /** `fades`: the camera may look through him (the referee) */ constructor(readonly a: PersonAssets, readonly def: FighterDef | null, corner: number, layers: number, private readonly light: PeopleLight, private readonly fades = !def) {
-    const rig = a.rig, p = a.person; this.bones = new BoneTexture(rig.n); this.dents = new DentTexture(a.points); this.carryHead = a.fit.carry.head;
+    const t0 = now(), rig = a.rig, p = a.person; this.bones = new BoneTexture(rig.n); this.dents = new DentTexture(a.points); this.carryHead = a.fit.carry.head;
     const P = (n: string): [number, number, number] => { const i = rig.id[n] * 3; return [rig.rest[i], rig.rest[i + 1], rig.rest[i + 2]]; }, up = P('upper'), be = P('spine3');
     this.u = {
       dqT: { value: this.bones.tex }, dentT: { value: this.dents.tex }, uDent: this.dents.on,
       uFlexAt: { value: this.muscles(P) }, uFlex: { value: still() }, uFlexLeg: { value: new THREE.Vector2() }, uPress: { value: Array.from({ length: 10 }, still) }, uPressN: { value: Array.from({ length: 10 }, still) }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
       uFade: { value: 1 }, uLids: { value: new THREE.Vector2() }, uSkull: { value: new THREE.Vector3(0, P('eyeL')[1], P('head')[2]) }, uGrow: { value: p.scene.scale.x }, uHang: { value: new THREE.Matrix4() }, ...light.u,
     };
-    // leather in his colour, the tape round the wrist in that of his corner
-    if (def && a.spec) p.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined; if (m?.name !== 'gloves') return; m.uniforms.color.value = new THREE.Color(hex(a.spec!.gloves)); m.uniforms.trim.value = corner === 0 ? lin(0.09, 0.24, 0.62) : corner === 1 ? lin(0.66, 0.07, 0.08) : lin(0.1, 0.1, 0.1); });
+    if (def && a.spec) p.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined; if (m?.name === 'gloves') m.uniforms.color.value = new THREE.Color(hex(a.spec!.gloves)); });
     if (a.spec) for (const m of p.skins) if (m.uniforms.body_hair) m.uniforms.body_hair.value = 0.08 + a.spec.hairy * 0.011;
-    this.build(); this.puppet(); if (def) { this.marks = new Marks(new Places(a.fit), rig, corner * 5 + def.id.length + def.id.charCodeAt(0)); p.place([0, 1.65, 0.15]); /* the first search takes a while */ }
-    for (const o of this.group.children as THREE.Mesh[]) { const m = o.material as THREE.Material; if (fades) m.transparent = true; this.solid.push({ m, write: m.depthWrite, o, order: o.renderOrder }); }
-    this.setLayers(layers); light.add(this);
+    this.build(); this.puppet(); if (def) { this.marks = new Marks(new Places(a.fit), rig, 0); } this.stand(corner);
+    for (const o of this.group.children as THREE.Mesh[]) { const m = o.material as THREE.Material; this.solid.push({ m, write: m.depthWrite, clear: m.transparent, o, order: o.renderOrder }); }
+    this.setLayers(layers); light.add(this); spent('mesh', t0);
   }
+  /** Which corner he is in: 0 blue, 1 red. The tape round a fighter's wrists and a second's shirt are in its colour, and his marks are told from the other man's. One body serves in either. */
+  stand(corner: number): void {
+    const p = this.a.person, tape = corner === 0 ? lin(0.09, 0.24, 0.62) : corner === 1 ? lin(0.66, 0.07, 0.08) : lin(0.1, 0.1, 0.1); if (this.def) { p.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined; if (m?.name === 'gloves') m.uniforms.trim.value = tape; }); this.marks!.id = corner * 5 + this.def.id.length + this.def.id.charCodeAt(0); }
+    else if (this.a.who && this.a.who.model !== 'referee' && this.a.who.look.shirt === undefined) p.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined; if (m?.name === 'cloth' && m.uniforms.kind.value !== 3 && !m.uniforms.sewn.value) m.uniforms.color.value = new THREE.Color(corner ? 0x7a171d : 0x173a80); });
+  }
+  /** The depth of him while he fades, for whoever prepares surfaces beforehand. */ get ghosts(): readonly THREE.Mesh[] { return this.ghost; }
+  /** What a fight needs of him beyond a picture: the first blow would otherwise wait for it. */ private set = false; steady(): void { if (this.set || !this.marks) return; this.set = true; this.a.person.place([0, 1.65, 0.15]); }
   /** What of him throws a shadow, and what it is drawn with. */
-  casters(): { of: THREE.Mesh; depth: THREE.Material }[] { return (this.group.children as THREE.Mesh[]).filter((o) => o.castShadow).map((of) => { const depth = this.depth(); depth.colorWrite = false; this.mats.push(depth); return { of, depth }; }); }
+  casters(): { of: THREE.Mesh; depth: THREE.Material }[] { return (this.group.children as THREE.Mesh[]).filter((o) => o.castShadow).map((of) => { const depth = this.depth(shapesOf(of)); depth.colorWrite = false; this.mats.push(depth); return { of, depth }; }); }
   /** Whether he is there to throw one on somebody else. */
   get throws(): boolean { return this.group.visible && this.shown > 0.5; }
   private add(g: THREE.BufferGeometry, m: THREE.Material, shadow: boolean, depth?: THREE.Material): THREE.Mesh { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.castShadow = shadow; o.receiveShadow = true; if (depth) { o.customDepthMaterial = depth; this.mats.push(depth); } this.mats.push(m); this.group.add(o); return o; }
-  private depth(): THREE.MeshDepthMaterial { const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); patch(d, this.u, { linear: true, pars: BODY_PARS, bind: 'transformed = bodyShape(transformed, bindN);' }, undefined, 'people-depth'); return d; }
+  private depth(shapes: boolean): THREE.MeshDepthMaterial { const d = new THREE.MeshDepthMaterial({ name: 'people-depth', depthPacking: THREE.RGBADepthPacking }); patch(d, this.u, { linear: true, pars: BODY_PARS, bind: 'transformed = bodyShape(transformed, bindN);' }, undefined, 'people-depth'); return single(d, 'people-depth', shapes); }
   /** Where the working muscles sit in the bind pose, left side: biceps, triceps, front of the thigh. w = how tight the bulge is. */
   private muscles(P: (n: string) => [number, number, number]): THREE.Vector4[] {
     const [sx, sy, sz] = P('uarmL'), [ex, ey, ez] = P('farmL'), [hx, hy, hz] = P('thighL'), [kx, ky, kz] = P('shinL'), at = (k: number, x: number, y: number, z: number, w: number): THREE.Vector4 => new THREE.Vector4(sx + (ex - sx) * k + x, sy + (ey - sy) * k + y, sz + (ez - sz) * k + z, w);
@@ -84,19 +96,19 @@ export class FighterMesh {
     fit.layers.forEach((l) => {
       const his = l.mesh, old = his.geometry, name = l.name, skin = name === 'skin', hm = his.material as THREE.ShaderMaterial, head = his === p.head, face = head || name === 'mane', worn = !this.def && name === 'cloth' && hm.uniforms.kind.value !== 3 ? (hm.uniforms.sewn.value ? 2 : 1) : 0 /* 1 a shirt, 2 trousers */, team = worn === 1 && this.a.who?.model !== 'referee'; let g = geos.get(old); if (worn === 2 && this.a.who?.model === 'referee') hm.uniforms.color.value = new THREE.Color(0x2b2e34);
       if (!g) {
-        g = new THREE.BufferGeometry(); const n = l.pos.length / 3; for (const k in old.attributes) if (k !== 'skinIndex' && k !== 'skinWeight' && k !== 'position') g.setAttribute(k, old.attributes[k]); g.setAttribute('position', attr(skin && !head && waist ? tucked(l) : worn ? drape(l, worn === 2, rig.height, arm) : l.pos, 3)); g.setIndex(old.index); g.morphAttributes = old.morphAttributes; g.morphTargetsRelative = old.morphTargetsRelative;
-        const s = [...weights(l, this.a), packed(l.at, l.part, n)] as const; g.setAttribute('skI', attr(s[0], 4)); g.setAttribute('skW', attr(s[1], 4, true)); g.setAttribute('aPt', attr(s[2], 4));
+        g = new THREE.BufferGeometry(); const n = l.pos.length / 3; for (const k in old.attributes) if (k !== 'skinIndex' && k !== 'skinWeight' && k !== 'position') g.setAttribute(k, k === 'normal' ? old.attributes[k] : common(old.attributes[k] as THREE.BufferAttribute)); g.setAttribute('position', attr(skin && !head && waist ? tucked(l) : worn ? drape(l, worn === 2, rig.height, arm) : l.pos, 3)); g.setIndex(old.index && common(old.index)); g.morphAttributes = old.morphAttributes; g.morphTargetsRelative = old.morphTargetsRelative;
+        const key = `${p.person.model} ${name} ${n} ${fit.layers.indexOf(l)} ${fit.layers.length}`; let s = shared.get(key); if (!s) { const [bi, bw] = weights(l, this.a); shared.set(key, (s = { skI: attr(bi, 4), skW: attr(bw, 4, true), aPt: attr(packed(l.at, l.part, n), 4) })); for (const k of [s.skI, s.skW, s.aPt]) ours.add(k); } g.setAttribute('skI', s.skI); g.setAttribute('skW', s.skW); g.setAttribute('aPt', s.aPt);
         if (skin || face || name === 'lashes') swollen.push({ g, name, head }); geos.set(old, g); this.owned.push(g);
       }
       const blink = (his.morphTargetDictionary ? old.morphAttributes.position?.findIndex((x) => x.name === 'blink') : -1) ?? -1, x: Extra = team ? TEAM_SHIRT : {};
-      const m = adopt(hm, { ...this.u, ...(hm.uniforms.dents && this.sunk), uBlink: { value: blink }, ...(team && { uPrint: { value: teamPrint() }, uCutting: { value: new THREE.Vector4(arm, rig.rest[rig.id.uarmL * 3 + 1], rig.rest[rig.id.uarmL * 3 + 2], rig.k) } }) }, face, x), o = this.add(g, m, his.castShadow, his.castShadow ? this.depth() : undefined); o.name = name; if (his.morphTargetInfluences) o.morphTargetInfluences = his.morphTargetInfluences; if (skin || name === 'cloth') this.bodies.push(o); if (name === 'lashes') o.renderOrder = 2; if (name === 'lashes' || name === 'teeth') this.small.push(o);
+      const m = adopt(hm, { ...this.u, ...(hm.uniforms.dents && this.sunk), uBlink: { value: blink }, ...(team && { uPrint: { value: teamPrint() }, uCutting: { value: new THREE.Vector4(arm, rig.rest[rig.id.uarmL * 3 + 1], rig.rest[rig.id.uarmL * 3 + 2], rig.k) } }) }, face, x, shapesOf(his), p.kit.shaders[hm.name].fragment), o = this.add(g, m, his.castShadow, his.castShadow ? this.depth(shapesOf(his)) : undefined); o.name = name; if (his.morphTargetInfluences) o.morphTargetInfluences = his.morphTargetInfluences; if (skin || name === 'cloth') this.bodies.push(o); if (name === 'lashes') o.renderOrder = 2; if (name === 'lashes' || name === 'teeth') this.small.push(o);
       if (head) o.onBeforeRender = (gl): void => { gl.capabilities.maxTextures = Math.max(gl.capabilities.maxTextures, 32); }; // three.js counts the pictures of both halves of a shader against the 16 of one, see people.js
       if (name === 'eyes') o.onBeforeRender = (_r, _s, cam): void => { const q = this.pose?.P[rig.id.head]; if (q && cam instanceof THREE.PerspectiveCamera) this.lens(Math.hypot(cam.position.x - q[0], cam.position.y - q[1], cam.position.z - q[2]), cam.fov); };
     });
     { const lash = swollen.find((x) => x.name === 'lashes'), face = swollen.find((x) => x.head), lid = lash && face ? rootsOf(face.g, lash.g, p.scene.scale.x) : null;
       for (const x of swollen) if (x !== lash) { const w = new Swell(x.g, rig, x === face && lid ? lid : undefined); this.swells.push(w); x.g.setAttribute('aSwell', w.attr); if (x === face && lid) { this.lashes = new Lashes(lid.shut, lid.root, this.u.uSkull.value as THREE.Vector3); this.lidSwell = w; lash!.g.setAttribute('aSwell', this.lashes.attr); } } }
     // hair: ribbons that hang on his head
-    p.group.traverse((o) => { const h = o as THREE.Mesh, g = h.geometry as THREE.InstancedBufferGeometry; if (!h.isMesh || (h as THREE.SkinnedMesh).isSkinnedMesh || !g.isInstancedBufferGeometry) return; const hm = h.material as THREE.ShaderMaterial, m = this.add(g, adopt(hm, this.u, false), false); m.name = 'strands'; m.renderOrder = 1; this.hairs.push({ geo: g, rows: g.instanceCount, wide: hm.uniforms.fuller, full: hm.uniforms.fuller.value as number }); });
+    p.group.traverse((o) => { const h = o as THREE.Mesh, g = h.geometry as THREE.InstancedBufferGeometry; if (!h.isMesh || (h as THREE.SkinnedMesh).isSkinnedMesh || !g.isInstancedBufferGeometry) return; const hm = h.material as THREE.ShaderMaterial, m = this.add(g, adopt(hm, this.u, false, {}, false), false); m.name = 'strands'; m.userData.spare = true; m.renderOrder = 1; this.hairs.push({ geo: g, rows: g.instanceCount, wide: hm.uniforms.fuller, full: hm.uniforms.fuller.value as number }); });
   }
   /** Dents of blows (the package's dents.js), moved from the frame of his model into the world, where our skin is worked out. */
   private readonly sunk: Uniforms = { dent_count: { value: 0 }, dents: { value: Array.from({ length: 20 }, still) } };
@@ -118,8 +130,8 @@ export class FighterMesh {
   /** 1 solid .. 0 gone. Shadows stay. Referee only. */
   set fade(v: number) {
     v = v < 0.02 ? 0 : v > 0.98 ? 1 : v; if (v === this.shown) return; this.shown = v; this.u.uFade.value = v; const part = v > 0 && v < 1;
-    if (part && !this.ghost.length) for (const b of this.bodies) { const m = this.depth(); m.colorWrite = false; m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2; m.side = THREE.DoubleSide; m.forceSinglePass = true; const g = this.add(b.geometry, m, false); g.morphTargetInfluences = b.morphTargetInfluences; this.ghost.push(g); }
-    for (const q of this.solid) { q.m.colorWrite = v > 0; q.m.depthWrite = v > 0 && q.write; q.o.renderOrder = q.order + (part ? 4 : 1); }
+    if (part && !this.ghost.length) for (const b of this.bodies) { const m = this.depth(shapesOf(b)); m.colorWrite = false; m.transparent = true; m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2; m.side = THREE.DoubleSide; m.forceSinglePass = true; const g = this.add(b.geometry, m, false); g.morphTargetInfluences = b.morphTargetInfluences; this.ghost.push(g); }
+    for (const q of this.solid) { q.m.colorWrite = v > 0; q.m.depthWrite = v > 0 && q.write; q.m.transparent = q.clear || part; /* no new surface for that: he looks like everybody else until he fades */ q.o.renderOrder = q.order + (part ? 4 : 1); }
     for (const g of this.ghost) { g.visible = part; g.renderOrder = 3; } // in front of everything while he fades, because that is the only reason he does
   }
   setLayers(level: number): void { this.share = level >= 16 ? 1 : level >= 10 ? 0.55 : isLite() ? 0.12 : 0.3; }
@@ -175,5 +187,5 @@ export class FighterMesh {
     const p = this.pose, s = this.a.rig.body.spots[spot]; if (!p || !s) return false; const R = this.a.rig, id = R.id, bone = spot <= Spot.RightEar ? id.head : spot <= Spot.Solar ? id.chest : spot <= Spot.RightThigh ? id['thigh' + (spot === Spot.LeftThigh ? 'L' : 'R')] : spot <= Spot.RightCalf ? id['shin' + (spot === Spot.LeftCalf ? 'L' : 'R')] : id['farmT' + (spot === Spot.LeftForearm ? 'L' : 'R')];
     const o = bone * 3, q = p.W[bone], v = this.at.set(s.p[0] - R.rest[o], s.p[1] - R.rest[o + 1], s.p[2] - R.rest[o + 2]).applyQuaternion(Q.set(q[0], q[1], q[2], q[3])), w = p.P[bone]; out.set(v.x + w[0], v.y + w[1], v.z + w[2]); return true;
   }
-  dispose(): void { this.light.remove(this); for (const g of this.owned) g.dispose(); for (const h of this.hairs) h.geo.dispose(); this.bones.dispose(); this.dents.dispose(); for (const m of this.mats) m.dispose(); this.a.person.dispose(); this.a.release?.(); }
+  dispose(): void { this.light.remove(this); for (const g of this.owned) { for (const k in g.attributes) if (ours.has(g.attributes[k])) g.deleteAttribute(k); if (g.index && ours.has(g.index)) g.setIndex(null); /* everybody of his model stands on these */ g.dispose(); } for (const h of this.hairs) h.geo.dispose(); this.bones.dispose(); this.dents.dispose(); for (const m of this.mats) m.dispose(); this.a.person.dispose(); this.a.release?.(); }
 }

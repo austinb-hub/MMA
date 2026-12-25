@@ -8,6 +8,13 @@ export type Level = 0 | 1 | 2 | 3;
 export interface CpuSetup { level: Level; rounds: 1 | 3 | 5; roundSeconds: number; striking: boolean }
 export const LEVELS = ['Easy', 'Medium', 'Hard', 'Expert'] as const;
 
+/** The ring on the mat fills while everything is fetched and made. What the menu lies on is under it already. */
+export function loadingScreen(): Screen & { set(v: number): void } {
+  const at = 'http://www.w3.org/2000/svg', s = document.createElementNS(at, 'svg'), c = document.createElementNS(at, 'circle'); for (const [k, v] of [['cx', 1200], ['cy', 480], ['r', 384], ['pathLength', 100], ['transform', 'rotate(-90 1200 480)']] as const) c.setAttribute(k, String(v)); s.setAttribute('viewBox', '0 0 2400 1080'); s.setAttribute('aria-hidden', 'true'); s.append(c);
+  const el = h('main', { class: 'screen loading', role: 'progressbar', 'aria-label': 'Loading', 'aria-valuemin': 0, 'aria-valuemax': 100, tabindex: -1 }, h('div', { class: 'floor' })); el.firstElementChild!.append(s); let most = 0;
+  const set = (v: number): void => { most = Math.max(most, Math.min(1, v)); c.style.strokeDashoffset = String(100 - most * 100); el.setAttribute('aria-valuenow', String(Math.round(most * 100))); }; set(0); return { shot: 'top', el, set };
+}
+
 /** Something went wrong, in a line, and the ways on. */
 export const failScreen = (title: string, text: string, ...ways: [string, () => void][]): Screen => ({ shot: 'blue', el: page(title, ways[ways.length - 1][1], text && h('p', { class: 'alert', role: 'alert' }, text), h('div', { class: 'row ways' }, ways.map(([t, f], i) => button(t, f, i ? {} : { class: 'main', data: { first: 1 } })))) });
 

@@ -21,7 +21,7 @@ const IN = 90, OUT = BREAK.clear;
 export class Corners {
   readonly group = new THREE.Group(); private readonly teams: Member[][] = [[], []]; private readonly tools: THREE.Mesh[] = []; private readonly stools: THREE.Mesh[] = []; private readonly junk: { dispose(): void }[] = [];
   /** The six of a fight: people like the fighters, dressed (crew.ts, own.ts). */
-  staff(all: readonly { mesh: FighterMesh; corner: number }[]): void { for (const t of this.teams) { for (const m of t) { this.group.remove(m.mesh.group); m.mesh.dispose(); } t.length = 0; } for (const { mesh, corner } of all) { this.teams[corner].push({ mesh, pose: new Pose(mesh.a.rig), face: new Face(corner * 3 + this.teams[corner].length + 11) }); this.group.add(mesh.group); mesh.group.visible = false; } }
+  staff(all: readonly { mesh: FighterMesh; corner: number }[]): void { for (const t of this.teams) { for (const m of t) { this.group.remove(m.mesh.group); } t.length = 0; } for (const { mesh, corner } of all) { this.teams[corner].push({ mesh, pose: new Pose(mesh.a.rig), face: new Face(corner * 3 + this.teams[corner].length + 11) }); this.group.add(mesh.group); mesh.group.visible = false; } }
   constructor() {
     const keep = <T extends { dispose(): void }>(x: T): T => { this.junk.push(x); return x; };
     for (const i of [0, 1]) {

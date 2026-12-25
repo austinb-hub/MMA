@@ -27,8 +27,9 @@ export class Swell {
     const P = geo.attributes.position.array, N = geo.attributes.normal.array, V = geo.attributes.position.count; this.d = new Int16Array(V * 4); this.hF = new Float32Array(V); this.nF = new Float32Array(V * 3); this.attr = new THREE.BufferAttribute(this.d, 4, true); this.attr.setUsage(THREE.DynamicDrawUsage);
     for (let s = 0; s < Spot.COUNT; s++) {
       const c = rig.body.spots[s].p, sg = Math.sign(c[0]) || 1, eye = lids && (s === Spot.LeftEye || s === Spot.RightEye) ? lids : null, A = eye?.shut ?? P, v: number[] = [], h: number[] = [], n: number[] = [];
+      let far = 0; for (const [ox, oy, oz, r, , w] of LUMPS[s]) far = Math.max(far, 2.24 * r * Math.max(1, w) + Math.hypot(ox, oy, oz)); if (!far) { this.parts.push({ v: new Uint16Array(0), h: new Float32Array(0), n: new Float32Array(0) }); continue; }
       for (let i = 0; i < V; i++) {
-        let H = 0, a = 0, b = 0, g = 0; const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
+        if (Math.abs(A[i * 3 + 1] - c[1]) > far || Math.abs(A[i * 3 + 2] - c[2]) > far || Math.abs(A[i * 3] - c[0]) > far) continue; let H = 0, a = 0, b = 0, g = 0; const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
         for (const [ox, oy, oz, r, top, w] of LUMPS[s]) {
           const x = (A[i * 3] - c[0] - sg * ox) / w, y = A[i * 3 + 1] - c[1] - oy, z = A[i * 3 + 2] - c[2] - oz, q = (x * x + y * y + z * z) / (r * r); if (q > 5) continue;
           // the skin wraps round the skull: only what faces the same way as the spot belongs to the lump

@@ -21,7 +21,7 @@ export interface LimbDef {
 export const SIDES = ['L', 'R'] as const;
 import { makeSolid, type SkinIn, type Solid } from '../anim/solid';
 export class Rig {
-  /** His skin as it was measured, for whoever loads him to hand over; and himself as a solid thing, made of it when it is first asked for. */ skin: (() => SkinIn) | null = null; private body3: Solid | null = null; get solid(): Solid | null { return this.body3 ??= this.skin ? makeSolid(this, this.skin()) : null; }
+  /** His skin as it was measured, for whoever loads him to hand over; and himself as a solid thing, made of it when it is first asked for. */ skin: (() => SkinIn) | null = null; private body3: Solid | null = null; get solid(): Solid | null { return this.body3 ??= this.skin ? makeSolid(this, this.skin()) : null; } /** It is there already. */ get made(): boolean { return this.body3 !== null; } /** Somebody else has made it (anim/solids.ts). */ give(s: Solid): void { this.body3 ??= s; }
   readonly n: number; readonly names: string[]; readonly parent: Int16Array; readonly rest: Float64Array;
   readonly id: Record<string, number> = {};
   /** k = size relative to the 1.80 m body that poses are authored for. */

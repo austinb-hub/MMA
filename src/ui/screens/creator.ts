@@ -12,7 +12,7 @@ import type { Bench, Control } from '../creator/controls';
 import { PAGES, randomSpec, settle, shuffle } from '../creator/random';
 import { SECTIONS, cmText, inchText, kgText } from '../creator/sections';
 
-export interface CreatorActions { /** His picture, perhaps begun some time ago. It outlives this screen: whoever hands it out also puts it away. */ studio(): { canvas: HTMLCanvasElement; view: Promise<StudioView>; fail: (e: unknown) => void }; dpr(): number; /** Least time between two pictures, ms: tests run without a graphics card. */ gap: number; /** False: there was no room for him, and he exists nowhere but here. */ save(s: CustomSpec): boolean; /** To the card, with him as he was saved last. */ fight(): void; back(): void }
+export interface CreatorActions { /** His picture, on the canvas under the page. */ studio(): Promise<StudioView>; /** Least time between two pictures, ms: tests run without a graphics card. */ gap: number; /** False: there was no room for him, and he exists nowhere but here. */ save(s: CustomSpec): boolean; /** To the card, with him as he was saved last. */ fight(): void; back(): void }
 const FOCI: readonly (readonly [StudioFocus, string])[] = [['body', 'Full body'], ['face', 'Face'], ['profile', 'Profile'], ['torso', 'Chest'], ['back', 'Rear'], ['legs', 'Legs']], MOVES: readonly (readonly [StudioMove, string])[] = [['combo', 'Combination'], ['uppercut', 'Uppercut'], ['lowkick', 'Low kick'], ['headkick', 'Head kick'], ['knee', 'Knee'], ['teep', 'Teep'], ['guard', 'Cover up'], ['move', 'Circle'], ['intro', 'Entrance'], ['win', 'Victory']];
 const FIELD_NAME: Partial<Record<Text, string>> = { first: 'First name', last: 'Last name', nick: 'Nickname', from: 'From' };
 /** Where the pointer of the class ruler stands: every class gets the same width, or lightweight to middleweight would be a hand's breadth. */
@@ -70,14 +70,16 @@ export function creatorScreen(first: CustomSpec, isNew: boolean, act: CreatorAct
   // ---- turning and coming closer
   let held: number | null = null, hx = 0, hy = 0; stage.addEventListener('pointerdown', (e) => { held = e.pointerId; hx = e.clientX; hy = e.clientY; stage.setPointerCapture(e.pointerId); }); stage.addEventListener('pointermove', (e) => { if (held !== e.pointerId) return; view?.turn((e.clientX - hx) * 0.0085, (e.clientY - hy) * 0.005); hx = e.clientX; hy = e.clientY; }); const drop = (): void => { held = null; }; stage.addEventListener('pointerup', drop); stage.addEventListener('pointercancel', drop);
   stage.addEventListener('wheel', (e) => { e.preventDefault(); const r = stage.getBoundingClientRect(), f = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0035); view?.zoom(f, f < 1 ? 0.9 * (0.5 - (e.clientY - r.top) / r.height) : 0); }, { passive: false }); stage.addEventListener('dblclick', () => look('body'));
-  let failed = false; const fail = (e: unknown): void => { if (over) return; console.warn('creator picture', e); wait.hidden = false; failed = true; wait.textContent = 'No picture'; };
-  const fit = (): void => { const r = stage.getBoundingClientRect(); if (view && r.width > 0) view.resize(r.width, r.height, act.dpr()); };
+  // A picture can be lost: the driver stops, a file does not arrive. It comes back by itself, and only after that is somebody asked.
+  let tries = 0, failed = false; const fit = (): void => { const r = stage.getBoundingClientRect(); if (view && r.width > 0) view.place(r.left, r.top, r.width, r.height); };
+  const begin = (): void => { failed = false; wait.hidden = false; wait.replaceChildren(bar); act.studio().then((v) => { if (over) return; view = v; v.fail = fail; fit(); v.relax(SECTIONS[Math.max(0, at)].relax); v.focus('body'); v.show(s); el.classList.add('drawn'); }, fail); };
+  const fail = (e: unknown): void => { if (over) return; console.warn('creator picture', e); view = null; el.classList.remove('drawn'); if (++tries < 4) { setTimeout(() => { if (!over) begin(); }, 900 * tries); return; } failed = true; wait.hidden = false; wait.replaceChildren('No picture', button('Try again', () => { tries = 0; begin(); })); };
   return {
     el,
-    enter() { open(0); const b = act.studio(); b.fail = fail; stage.append(b.canvas); b.view.then((v) => { if (over) return; view = v; fit(); v.relax(SECTIONS[Math.max(0, at)].relax); v.focus('body'); v.show(s); }, fail); },
-    frame: (n, dt) => { if (!view) return; owed += dt; if (n - lastDraw < act.gap) return; lastDraw = n; view.frame(owed); owed = 0; stage.classList.toggle('working', view.working); if (!wait.hidden && !failed) { bar.style.setProperty('--len', String(Math.round(Math.min(1, view.progress) * 100))); if (view.ready && !view.working) { wait.hidden = true; stage.classList.add('there'); } } },
+    enter() { open(0); begin(); }, lost: () => fail('the driver stopped the picture'),
+    frame: (n, dt) => { if (!view) return; owed += dt; if (n - lastDraw < act.gap) return; lastDraw = n; view.frame(owed); owed = 0; stage.classList.toggle('working', view.working); if (!wait.hidden && !failed) { bar.style.setProperty('--len', String(Math.round(Math.min(1, view.progress) * 100))); if (view.ready && !view.working) { wait.hidden = true; stage.classList.add('there'); tries = 0; } } },
     nav(n) { if (n !== 'tabPrev' && n !== 'tabNext') return false; const k = (at + 1 + (n === 'tabNext' ? 1 : -1) + tabs.length) % tabs.length; open(k - 1); tabs[k].focus(); return true; },
     turn(dx) { view?.turn(dx, 0); },
     resize: fit, dispose() { removeEventListener('beforeunload', closing); over = true; cancelAnimationFrame(drawn); view = null; },
-  };
+  } as Screen & { lost(): void };
 }
