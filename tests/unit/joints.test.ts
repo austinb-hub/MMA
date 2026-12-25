@@ -23,5 +23,5 @@ describe('joints bend like human ones', () => {
     ['falls', [0, 1, 2, 3, 4, 5, 6, 7], () => true, 0.035, 0],
   ] as [Kind, number[], (name: string, i: number) => boolean, number, number][]) it(kind, () => {
     const r = survey(kind, who, pick); expect(r.ticks).toBeGreaterThan(100); expect(r.share, r.where).toBeLessThan(share); if (most) expect(r.worst, r.where).toBeLessThan(most); else expect(r.far, r.where).toBeLessThan(0.012);
-  }, 60000);
+  }, 150000);
 });

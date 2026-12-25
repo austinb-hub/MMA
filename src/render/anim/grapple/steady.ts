@@ -26,10 +26,10 @@ export class Steady {
     if (arm) lay(S, l, A, Q, B); else { S.hang(l - 2, A, Q, B); S.able(l, Q); S.hang(l - 2, A, Q, B); }
   }
   /** The limbs as they have been solved, limited to what they can have done since the last tick. True when one had to be held back. */
-  keep(S: BodySolver, dt: number, /** how much faster than in a hold: on the way from one position to the next */ quick = 1): boolean {
+  keep(S: BodySolver, dt: number): boolean {
     const P = S.pose, R = S.rig; let any = false; for (let l = 0; l < 4; l++) {
       const arm = l < 2, d = arm ? R.arm[l] : R.leg[l - 2], W = P.W[arm ? R.id.upper : R.id.hips], u = this.up[l], v = this.low[l]; vsub(D, P.P[d.mid], P.P[d.root]); norm(D); qrotInv(B, W, D); vsub(D, P.P[d.end], P.P[d.mid]); norm(D); qrotInv(K, W, D); if (!this.on || S.loose[l]) { vcopy(u, B); vcopy(v, K); continue; }
-      const x = after(u, B, UPPER * quick * dt), y = after(v, K, LOWER * quick * dt); if (!x && !y) continue; any = true; inside(arm, u, v, l & 1 ? -1 : 1); this.hang(S, l, u, v, arm ? 0.045 : 0.06);
+      const x = after(u, B, UPPER * dt), y = after(v, K, LOWER * dt); if (!x && !y) continue; any = true; inside(arm, u, v, l & 1 ? -1 : 1); this.hang(S, l, u, v, arm ? 0.045 : 0.06);
       // the canvas may have bent him further than he bends: then the joint has the last word
       vsub(D, P.P[d.mid], P.P[d.root]); norm(D); qrotInv(U, W, D); vsub(D, P.P[d.end], P.P[d.mid]); norm(D); qrotInv(V, W, D); if (inside(arm, U, V, l & 1 ? -1 : 1)) this.hang(S, l, U, V, 0);
     } this.on = true; if (any) S.caps.update(); return any;
