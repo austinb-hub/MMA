@@ -9,7 +9,7 @@ import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
 import { omoplata, triangleGuard, triangleMount } from './holdsLeg';
-import { kimuraTop, armbarBack, armbarGuard, armbarTop } from './holdsArm';
+import { americana, kimuraBottom, kimuraTop, armbarBack, armbarGuard, armbarTop } from './holdsArm';
 
 /** `enter`: what he does on the way from the bare position to `setup`: the limb is caught, the hips move, the leg swings over. */
 export interface SubPoses { by: 'top' | 'bottom'; enter: readonly PairPose[]; setup: PairPose; locked: PairPose; finishing: PairPose }
@@ -96,24 +96,6 @@ const nsChoke: Three = (() => {
 })();
 
 // ------------------------------------------------------------------------------------------------ shoulder locks
-/** Figure four on the far arm (his left). dz moves the hand: down the ribs = kimura, up by the ear = americana. */
-const figure4 = (p: P, wrist: [number, number, number][], elbowPole: [number, number, number]): Three => {
-  const ns = p === P.NorthSouth;
-  const front = p === P.Mount || p === P.HalfGuard;
-  const g = (k: number): Edit => front ? { hR: L(opp('wristL'), [-0.8, 0.4, -0.2], 'cup'), hL: k === 0 ? L(opp('elbowL'), [0.5, 0.6, -0.3], 'cup') : L(own('wristR'), [0.5, 0.6, -0.3], 'clasp') } : ({ hL: L(opp('wristL'), ns ? [-0.9, 0.3, 0] : [0.2, 0.5, 0.8], 'cup'), hR: k === 0 ? L(opp('elbowL'), ns ? [0.9, 0.3, 0] : [-0.4, 0.6, -0.4], 'cup') : L(own('wristL'), ns ? [0.5, 0.4, 0] : [-0.6, 0.5, -0.4], 'clasp') });
-  const lean: Edit = p === P.KneeOnBelly ? { p: [[0.22, 0.46, 0.26], [-1, -0.8, 0.1], [-0.8, 0.8, 0.1]], c: [[-0.5, -1, 0.1], [-1, 0.35, 0.25]], look: [-0.8, -0.8, 0.3] } : p === P.Mount || p === P.HalfGuard ? { c: [[-0.35, -1, 0.35], [-0.25, 0.35, 1]] } : ns ? { p: [[-0.06, 0.32, 1.02], [0, -1, -0.3], [0, 0.3, -1]] } : {};
-  const arm = (k: number): Edit => ({ hL: L(wrist[k], elbowPole, 'fist'), hR: L(opp(ns ? 'hipR' : 'hipL', 0, 0.02, 0.02), [0.8, -0.2, 0], 'cup'), look: [-0.3, 1, 0] });
-  return at3(p, [{ ...g(0), ...lean }, arm(0)], [{ ...g(1), ...lean }, arm(1)], [{ ...g(1), ...lean }, arm(2)]);
-};
-const kimuraTopOld = (p: P): Three => figure4(p, p === P.NorthSouth ? [[-0.36, 0.16, 0.16], [-0.38, 0.18, 0.12], [-0.34, 0.3, -0.02]] : [[-0.4, 0.14, 0.2], [-0.44, 0.12, 0.16], [-0.46, 0.2, 0.0]], [-1, 0.15, 0.25]);
-const americana = (p: P): Three => figure4(p, [[-0.5, 0.16, 0.78], [-0.52, 0.07, 0.8], [-0.54, 0.05, 0.52]], [-1, 0.25, -0.5]);
-/** From underneath: his right arm (posted, on -X) is bent up behind him. */
-const kimuraBottom = (p: P): Three => {
-  const base = p === P.ButterflyGuard || p === P.SeatedFence || p === P.FullGuard ? P.ClosedGuard : p;
-  const g = (k: number): Edit => ({ hL: L(opp('wristR'), [-0.8, 0, 0.3], 'cup'), hR: k === 0 ? L(opp('elbowR'), [0.4, 0.6, 0], 'cup') : L(own('wristL'), [0.2, 0.7, -0.2], 'clasp'), c: k === 0 ? [[-0.5, 0.8, -0.6], [0, 0.65, 0.9]] : [[-0.7, 0.7, -0.4], [0.35, 0.45, 1]], look: [-0.6, 0.5, -0.8] });
-  const arm = (k: number): Edit => ({ hR: L(([[-0.4, 0.08, 0.06], [-0.44, 0.3, -0.08], [-0.24, 0.6, -0.3]] as [number, number, number][])[k], [-0.9, 0.2, 0.4], 'fist'), hL: post(0.36, 0.26), c: [[-0.1, -0.95, 0.7], [k * -0.12, 0.6, 1]], look: [0.2, -0.7, 0.9] });
-  return at3(base, [arm(0), g(0)], [arm(1), g(1)], [arm(2), { ...g(2), p: [[0.12, 0.18, -0.02], [-0.45, 0.85, -0.3], [0.3, 0.25, 1]] }]);
-};
 const kimuraFeet = (p: P): Three => {
   // on the arm that is holding him: his hands stay near his own hip, the lock is made from outside
   const rear = p === P.RearStanding, turtle = p === P.Turtle;
@@ -168,9 +150,3 @@ for (const [s, p, who, t] of [
   [S.HeelHook, P.OpenGuardStanding, B, legsBottom(false)], [S.HeelHook, P.ButterflyGuard, B, legsBottom(false)], [S.Kneebar, P.OpenGuardStanding, B, legsBottom(true)],
   [S.Kimura, P.Turtle, T, kimuraTop(P.Turtle)], [S.Kimura, P.Turtle, B, kimuraFeet(P.Turtle)],
 ] as [S, P, 'top' | 'bottom', Three][]) { SUBS_AT[`${s}:${p}`] ??= by(who, t); SUBS_AT[`${s}:${p}:${who}`] = by(who, t); }
-/** Turtle top: reaches over for the far wrist. */
-function headArmKimura(): Three {
-  const g = (k: number): Edit => ({ hL: L(opp('wristL'), [0.8, 0, 0.2], 'cup'), hR: k === 0 ? L(opp('bicepL'), [-0.6, 0.1, 0.7], 'cup') : L(own('wristL'), [-0.6, 0.1, 0.7], 'clasp') });
-  const a = (v: [number, number, number]): Edit => ({ hL: L(v, [0.9, 0.2, 0.3], 'fist') });
-  return at3(P.Turtle, [g(0), a([0.24, 0.12, 0.4])], [g(1), a([0.3, 0.26, 0.26])], [g(2), a([0.2, 0.4, 0.04])]);
-}

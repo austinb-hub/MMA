@@ -54,7 +54,7 @@ export class Loom {
         else if (hold.who === 0 && (hold.planted || l < 2 && G.pos[l][1] < 0.09) && (!q.same || other.planted || l < 2) && lost < 0.02) { w.pin(f, end0, 0.45 * near); if (l >= FL) w.pin(f, w.at(f, i, K.ToL + l - 2), 0.45 * near); }
       }
     }
-    w.start(); const out: [Goals, Goals][] = [], parts = [0, 0.4, 0.7, 0.9, 1];
+    w.start([true, !tight]); const out: [Goals, Goals][] = [], parts = [0, 0.4, 0.7, 0.9, 1];
     for (let q = 1; q < parts.length; q++) { w.run(Math.round(rounds * parts[q - 1]), Math.round(rounds * parts[q]), rounds); for (let f = 0; f < n; f++) { out[f] = [this.goals(f, 0, local[f][0]), this.goals(f, 1, local[f][1])]; if (q < parts.length - 1) for (let i = 0; i < 2; i++) { S[i].trunk(this.palms(S[i], out[f][i])); w.shoulders(f, i); } } }
     for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) { calm(out.map((g) => g[i].q[l])); for (let f = 0; f < n; f++) this.aim(f, i, l, out[f][i]); }
     for (let f = 0; f < n; f++) for (let i = 0; i < 2; i++) this.able(i, out[f][i]); const d = new Float32Array(n * 2 * GOALS_N); for (let f = 0; f < n; f++) for (let i = 0; i < 2; i++) d.set(out[f][i].d, (f * 2 + i) * GOALS_N); return { d, n, first: keys[0].key, last: keys[segs].key, until: end, grip };
@@ -67,7 +67,7 @@ export class Loom {
   /** One key on its own: two men who lie on and round each other, not in each other. Grips are taken where the hands have come to. */
   settle(k: PairKeyGoals, rounds = 150, tight = false): PairKeyGoals {
     const { pp, S, w } = this; w.begin(1); pp.phase.fill(0); pp.lift.fill(0); pp.sketch(k, ORIGIN, k, ORIGIN, 0); w.put(0); const was = [this.keep(0), this.keep(1)];
-    for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) { const h = k.by[i].hold[l], e = w.at(0, i, l < 2 ? K.WrL + l : K.AnL + l - 2); if (tight && h.who && (h.who === 2 || onLimb(h.anchor))) { this.close(0, i, l, h, 0.12); continue; } if (h.who === 2 && S[i].miss[l] < 0.08) { const an = S[1 - i].rig.anchors[h.anchor]; for (const j of pointsOf(S[1 - i].rig.names[an.bone])) w.tie(0, e, w.at(0, 1 - i, j), 0.06); } else if (h.who === 1 && onLimb(h.anchor) && S[i].miss[l] < 0.08) { for (const j of pointsOf(S[i].rig.names[S[i].rig.anchors[h.anchor].bone])) w.tie(0, e, w.at(0, i, j), 0.12); } else if (h.who === 0 && (h.planted || l < 2 && k.by[i].g.pos[l][1] < 0.09)) { w.pin(0, e, 0.06); } }
+    for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) { const h = k.by[i].hold[l], e = w.at(0, i, l < 2 ? K.WrL + l : K.AnL + l - 2); if (tight && h.who && (h.who === 2 || onLimb(h.anchor))) { this.close(0, i, l, h, 0.3); continue; } if (h.who === 2 && S[i].miss[l] < 0.08) { const an = S[1 - i].rig.anchors[h.anchor]; for (const j of pointsOf(S[1 - i].rig.names[an.bone])) w.tie(0, e, w.at(0, 1 - i, j), 0.06); } else if (h.who === 1 && onLimb(h.anchor) && S[i].miss[l] < 0.08) { for (const j of pointsOf(S[i].rig.names[S[i].rig.anchors[h.anchor].bone])) w.tie(0, e, w.at(0, i, j), 0.12); } else if (h.who === 0 && (h.planted || l < 2 && k.by[i].g.pos[l][1] < 0.09)) { w.pin(0, e, 0.06); } }
     for (let i = 0; i < 2; i++) w.lies[i] = S[i].pose.P[0][1] < 0.24 * S[i].rig.k;
     w.start([false, false]); let g = was; for (let q = 0; q < 3; q++) { w.run(Math.round((rounds * q) / 3), Math.round((rounds * (q + 1)) / 3), rounds); g = [this.goals(0, 0, was[0]), this.goals(0, 1, was[1])]; for (let i = 0; i < 2; i++) { pose(S[i], g[i]); w.shoulders(0, i); } }
     const by = [0, 1].map((i) => {
