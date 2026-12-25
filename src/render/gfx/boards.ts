@@ -12,7 +12,7 @@ export function boardSheet(b: Bill): THREE.CanvasTexture {
   // two ribbons, each repeating round the hall
   const strip = (y: number, words: [string, string][], bg: string): void => { c.fillStyle = bg; c.fillRect(0, y, S, 128); c.save(); c.beginPath(); c.rect(0, y, S, 128); c.clip(); let w = 0; const gap = 40; c.font = `800 74px ${FACE}`; (c as unknown as { fontStretch: string }).fontStretch = 'expanded'; // as text() draws them, or the last word runs off the end
     for (const [t] of words) w += c.measureText(t).width + gap * 2; const k = S / w; c.translate(0, y + 66); c.scale(k, 1); let x = gap; for (const [t, col] of words) { x += text(t, x, 0, 74, col) + gap; c.fillStyle = GOLD; c.fillRect(x - 5, -24, 10, 48); x += gap; } c.restore(); };
-  strip(0, [['HEADKICKED', PAPER], ['FIGHT NIGHT', GOLD]], '#17357c'); strip(128, [[b.names[0].toUpperCase(), '#8fb6ff'], [b.names[1].toUpperCase(), '#ff9a98']], '#1a2440');
+  strip(0, [['HEADKICKED', PAPER], ['OXJOLT', GOLD]], '#17357c'); strip(128, [[b.names[0].toUpperCase(), '#8fb6ff'], [b.names[1].toUpperCase(), '#ff9a98']], '#1a2440');
   // the fight card on the hanging screens, with room for the clock at the bottom
   const y0 = 256, H = 576; c.fillStyle = '#0a1120'; c.fillRect(0, y0, S, H); for (const [x, col] of [[0, BLUE], [S / 2, RED]] as const) { const g = c.createLinearGradient(x, y0, x, y0 + H * 0.66); g.addColorStop(0, col); g.addColorStop(1, '#0a1120'); c.fillStyle = g; c.fillRect(x, y0, S / 2, H * 0.66); }
   c.fillStyle = 'rgba(255,255,255,.05)'; for (let i = 0; i < 9; i++) { c.beginPath(); c.moveTo(i * 150 - 200, y0 + H * 0.66); c.lineTo(i * 150 - 40, y0); c.lineTo(i * 150, y0); c.lineTo(i * 150 - 160, y0 + H * 0.66); c.fill(); }

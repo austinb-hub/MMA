@@ -22,6 +22,7 @@ Feet in `Night` are placed from the stance, not from the drawn feet, so a print 
 |---|---|
 | `arena.ts` | puts it together; the lamps; quality |
 | `cage.ts` | canvas, apron, padding, gates, chain link (worked out per pixel, so it neither shimmers nor thickens), flex from blows and from bodies that lean |
+| `mat.ts` | what is printed on the mat and the corner pads and how the cloth lies and is worn: four pictures (`public/assets/arena/*.avif`), painted beforehand by `tools/assets/mat`: `ads.mjs` the sponsors (none of them exists), `print.mjs` and `posts.mjs` where they go, `mat.py` the years. The logos stand in a circle, their feet to the middle. Where the menus write on the mat the print steps back (`Cage.hush`) |
 | `stains.ts` | paints the marks into one map of the floor, taking the larger value per channel, so order cannot matter; `Shade`: contact shade and the soft shadows of four more lamps, from the bodies' capsules, one draw |
 | `hall.ts` | seats, tiers, ribbon, screens, ramp, crew, crowd. Drawn first into a smaller picture, blurred by a round aperture, laid behind the cage |
 | `people.ts` | unpacks the people; draws the crowd's cards (12 people, 4 states, front and back) when loading |

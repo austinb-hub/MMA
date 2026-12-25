@@ -21,6 +21,7 @@ import { Drops } from './drops';
 import { Lens } from './grade';
 import { Hall } from './hall';
 import { Pile, linear } from './kit3';
+import type { Prints } from './mat';
 import type { People } from './people';
 import { Shade, Stains, WHEN } from './stains';
 
@@ -33,8 +34,8 @@ export class Arena {
   private stains: Stains; private readonly shade = new Shade(); readonly corners: Corners; private readonly rig: THREE.Mesh; private readonly lamps: THREE.Mesh; private readonly beams: THREE.Mesh; private readonly junk: { dispose(): void }[] = [];
   private readonly front = new THREE.DirectionalLight(0xffeedb, 1.22); private readonly fill = new THREE.DirectionalLight(0xc4d4ff, 0.20); private readonly rimL = new THREE.DirectionalLight(0xc2d2f6, 4.3); private readonly rimR = new THREE.DirectionalLight(0xffe6cc, 2.9); private readonly sky = new THREE.HemisphereLight(0xaebbd6, 0x8f8578, 0.34); private beamsOn = true;
 
-  constructor(private readonly gl: THREE.WebGLRenderer, private readonly scene: THREE.Scene, people: People) {
-    const G = this.group, keep = <T extends { dispose(): void }>(x: T): T => { this.junk.push(x); return x; }; this.stains = new Stains(isLite() ? 512 : 2048); this.cage = new Cage(this.stains, this.shade); this.hall = new Hall(gl, people); this.corners = new Corners(); G.add(this.cage.group, this.corners.group, this.drops.mesh, this.hall.backdrop, this.lens.mesh);
+  constructor(private readonly gl: THREE.WebGLRenderer, private readonly scene: THREE.Scene, people: People, prints: Prints) {
+    const G = this.group, keep = <T extends { dispose(): void }>(x: T): T => { this.junk.push(x); return x; }; this.stains = new Stains(isLite() ? 512 : 2048); this.cage = new Cage(this.stains, this.shade, prints); this.hall = new Hall(gl, people); this.corners = new Corners(); G.add(this.cage.group, this.corners.group, this.drops.mesh, this.hall.backdrop, this.lens.mesh);
     // ---- the rig over the cage: two rings of truss, fixtures with their yokes, chains
     const P = new Pile(), steel = linear(0x34363d), black = linear(0x0d0e11), L = new Pile(); for (const [r, y] of [[4.6, 7.0], [2.1, 7.6]]) for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4, w = 2 * r * Math.tan(Math.PI / 8); for (const [dy, dr] of [[0, 0], [0.36, 0], [0.18, 0.3]]) P.box(Math.sin(a) * (r + dr), y + dy, Math.cos(a) * (r + dr), w, 0.05, 0.05, steel, a); for (let j = 0; j < 7; j++) { const e = (j / 6 - 0.5) * w; P.box(Math.sin(a) * r + Math.cos(a) * e, y + 0.18, Math.cos(a) * r - Math.sin(a) * e, 0.03, 0.38, 0.03, steel, a); } const b = a + Math.PI / 8; P.box((Math.sin(b) * r) / Math.cos(Math.PI / 8), y + 4, (Math.cos(b) * r) / Math.cos(Math.PI / 8), 0.03, 7.6, 0.03, steel); }
     for (let k = 0; k < 24; k++) { const a = ((k + 0.5) / 24) * 6.2832, r = k % 3 === 1 ? 2.2 : 4.55, y = r > 3 ? 6.82 : 7.42, tilt = r > 3 ? 0.45 : 0.15, M = new THREE.Matrix4().makeRotationY(a).multiply(new THREE.Matrix4().makeRotationX(tilt)).setPosition(Math.sin(a) * r, y, Math.cos(a) * r); P.add(new THREE.CylinderGeometry(0.13, 0.19, 0.34, 10, 1, true), M, black); L.add(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 12), M.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.15, 0)), linear(0xffffff)); }

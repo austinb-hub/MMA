@@ -14,6 +14,7 @@ import { Face } from '../anim/face';
 import { type Vec, v3, vlerp } from '../core/q';
 import { Arena, type ArenaLevel } from './arena';
 import { grade } from './grade';
+import { type Prints, loadPrints } from './mat';
 import { loadPeople } from './people';
 import { REFEREE_MAN, STAFF, teams } from '../../data/crew';
 import { type FighterAssets, loadMan, loadPerson, loadShared } from './assets';
@@ -76,11 +77,11 @@ class Renderer implements MatchRenderer {
     // the card begins with its own long work while bodies are still on their way
     const surfaces = this.q === 'lite' ? null : loadStudio().then(async ({ kit }) => { const e = everySurface(kit); this.scene.add(e.group); const p = clocked('surfaces', this.compiled(e.group)); this.scene.remove(e.group); await p; return e; }).catch(() => null);
     // What both men share comes first and is about a quarter of it; the last bit of the bar is building, not fetching.
-    let from = 0, span = 0.25; const off = watchDownloads((v) => onProgress?.(from + v * span)); let S: Awaited<ReturnType<typeof loadShared>>, crowd: Awaited<ReturnType<typeof loadPeople>>, men: readonly [FighterMesh, FighterMesh], refA: FighterAssets;
+    let from = 0, span = 0.25; const off = watchDownloads((v) => onProgress?.(from + v * span)); let S: Awaited<ReturnType<typeof loadShared>>, crowd: Awaited<ReturnType<typeof loadPeople>>, prints: Prints | null, men: readonly [FighterMesh, FighterMesh], refA: FighterAssets;
     // Boards and canvas are lettered once. Without the typeface they would stay in whatever the browser has instead, on one screen and not on the other.
     const face = Promise.race([document.fonts?.load('800 100px Archivo', `HEADKICKED${ROSTER[f[0]].last}${ROSTER[f[1]].last}`.toUpperCase()) ?? null, new Promise((ok) => setTimeout(ok, 4000))]).catch(() => null);
-    try { await face; S = await clocked('shared', loadShared()); from = 0.25; span = 0.65; [crowd, refA, men] = await Promise.all([clocked('crowd', loadPeople()), this.refMesh ? this.refMesh.a : loadPerson('referee', REFEREE_MAN), this.body(f[0]).then(async (m) => [m, await this.body(f[1], m)] as const)]); } finally { off(); } if (this.dead) return; onProgress?.(0.88);
-    this.shared = S; const ta = now(); this.arena ??= new Arena(this.gl, this.scene, crowd); spent('arena', ta); this.arena.setBlood(this.gore); this.pair = [f[0], f[1]]; this.bill(3); this.own = null; this.meshes = [];
+    try { await face; S = await clocked('shared', loadShared()); from = 0.25; span = 0.65; [crowd, prints, refA, men] = await Promise.all([clocked('crowd', loadPeople()), this.arena ? null : clocked('mat', loadPrints(this.q === 'lite' ? 1024 : ROOM > 10 ? Math.min(4096, this.gl.capabilities.maxTextureSize) : 2048)), this.refMesh ? this.refMesh.a : loadPerson('referee', REFEREE_MAN), this.body(f[0]).then(async (m) => [m, await this.body(f[1], m)] as const)]); } finally { off(); } if (this.dead) return; onProgress?.(0.88);
+    this.shared = S; const ta = now(); this.arena ??= new Arena(this.gl, this.scene, crowd, prints!); spent('arena', ta); this.arena.setBlood(this.gore); this.pair = [f[0], f[1]]; this.bill(3); this.own = null; this.meshes = [];
     this.clips = S.clips; this.again = null; this.tape = new Tape(); this.meshes = men.map((m, i) => this.into(m, i as 0 | 1)); this.anim = new MatchAnim([men[0].a.rig, men[1].a.rig], this.pair, S.clips); this.crewFor = '';
     if (!this.refMesh) { this.ref = new RefAnim(refA.rig); this.refMesh = new FighterMesh(refA, null, 2, LEVELS[this.q].layers, this.light); this.refMesh.group.userData[MAN] = true; this.scene.add(this.refMesh.group); } this.anim.others = [this.ref!.solver.caps];
     this.sweat.fill(0); if (!later) await this.rest((p) => onProgress?.(0.88 + p * 0.06)); if (this.dead) return; this.setQuality(this.q); onProgress?.(0.96); const t0 = performance.now(), group = new THREE.Group(), bodies = who.length ? this.gather(who, group, (p) => onProgress?.(0.3 + 0.6 * p)) : null; bodies?.catch(() => undefined); const early = await surfaces; await this.prewarm(); if (this.dead) return; if (this.probe.on) { const ms = this.time(); this.probe.at('whole-picture'); this.note('whole picture checked', { ms }); } if (this.probe.fell) throw new Fell(this.probe.fell.label); this.note('shaders ready', { ms: performance.now() - t0, programs: this.gl.info.programs?.length ?? 0, checked: this.probe.draws }); if (this.climb) this.settle(this.climb); if (bodies) { await bodies; if (this.dead) return; onProgress?.(0.92); await this.finish(group); if (this.dead) return; } early?.dispose(); /* not before: what nobody wears would be forgotten again */ this.op.cut(); onProgress?.(1);
@@ -165,7 +166,7 @@ class Renderer implements MatchRenderer {
   private menu: { a: MatchState; b: MatchState; t: number; owed: number; up: number } | null = null;
   /** Which shot the menus want, null to leave them. */
   shot(m: MenuShot | null): void {
-    this.op.show(m); this.op.aside = 0; this.last = null; if (!m || this.menu || !this.pair) return; const f = this.pair, make = (): MatchState => createMatch({ seed: 1, weightClass: ROSTER[f[0]].weightClass, fighters: [f[0], f[1]], rounds: 3, roundSeconds: 300, intro: true });
+    this.op.show(m); if (this.arena) this.arena.cage.hush = m === 'face' ? 'most' : m === 'top' ? 'near' : null; this.op.aside = 0; this.last = null; if (!m || this.menu || !this.pair) return; const f = this.pair, make = (): MatchState => createMatch({ seed: 1, weightClass: ROSTER[f[0]].weightClass, fighters: [f[0], f[1]], rounds: 3, roundSeconds: 300, intro: true });
     this.menu = { a: make(), b: make(), t: 0, owed: 0, up: 1 }; this.own = null; this.night = null; this.sweat.fill(0); this.again = null; this.take = -1; this.tape = new Tape(); this.anim!.menu = true; if (this.pic) this.anim = this.anew(); this.op.set('intro');
   }
   /** The two after a fight, as they were before it: nothing they did is left in them. */
