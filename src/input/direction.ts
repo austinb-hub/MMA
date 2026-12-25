@@ -38,8 +38,8 @@ const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.P
 export class HeldFrame {
   private key = ''; private at = 0;
   /** Camera direction to read this screen direction with. */
-  yaw(sx: number, sy: number, cameraYaw: number, fighterYaw: number, live = true): number {
-    if (!live) { this.key = ''; return fighterYaw + Math.PI / 2; } // no picture of this round yet: every round is first seen with his man on the left, looking right
+  yaw(sx: number, sy: number, cameraYaw: number, fighterYaw: number, live = true, /** From the way he looks to the way the camera does. */ ahead = Math.PI / 2): number {
+    if (!live) { this.key = ''; return fighterYaw + ahead; } // no picture of this round yet: every round is first seen with his man on the left, looking right
     const key = Math.hypot(sx, sy) < 0.3 ? '' : String(Math.round(Math.atan2(sy, sx) / (Math.PI / 4)) & 7), now = wrap(cameraYaw - fighterYaw); // an eighth of a turn: a stick is never quite still
     if (key !== this.key) { this.key = key; this.at = now; }
     return key === '' || Math.abs(wrap(now - this.at)) < TURNED ? cameraYaw : fighterYaw + this.at;

@@ -16,6 +16,8 @@ async function goFull(): Promise<void> {
   await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
   await (navigator as unknown as { keyboard?: { lock?(k: string[]): Promise<void> } }).keyboard?.lock?.(['Escape']).catch(() => {});
 }
+/** A phone, once: all of its screen, and lying on its side. Only a touch may ask for that. */
+export async function wide(): Promise<void> { try { await goFull(); await (screen.orientation as unknown as { lock?(o: string): Promise<void> }).lock?.('landscape'); } catch { /* An iPhone does not let a page do it. */ } }
 export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => void, back: () => void, report: () => Promise<boolean>, memory?: { any(): boolean; clear(): void }): Screen {
   const copy = button('Copy', () => { void report().then((ok) => { copy.textContent = ok ? 'Copied' : 'Could not copy'; }); });
   const slider = (name: string, v: number, f: (v: number) => void): HTMLElement => {

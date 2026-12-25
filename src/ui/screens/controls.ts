@@ -1,7 +1,7 @@
 import type { Screen } from '../../app/screen';
 import { Btn } from '../../shared/input';
 import type { InputManager } from '../../input';
-import { ACTIONS, ACTION_LABEL, RESERVED, SLOTS, boundTo, codeLabel, defaults, rebind, unbind, type Action, type Device } from '../../input';
+import { ACTIONS, ACTION_LABEL, RESERVED, SLOTS, boundTo, codeLabel, defaults, deviceOf, rebind, share, unbind, type Action, type Layout } from '../../input';
 import { COMBO_BOOK, STRIKES, buttonsFor, type BookCombo } from '../../sim/combat';
 import { STRIKE_MAP } from '../../sim/combat/strikemap';
 import { button, h } from '../dom';
@@ -14,10 +14,10 @@ type Tab = 'moves' | 'combos' | 'bindings';
 const { LeadKick, RearKick, Power, Mod, Body } = Btn;
 /** Every technique with the keys that throw it, read from the simulation's own strike map; and rebinding. */
 export function controlsScreen(input: InputManager, back: () => void): Screen {
-  let tab: Tab = 'moves', dev: Device = input.device, was = input.device, drawnAt = input.version, over = false, giveUp = 0;
-  const body = h('div'), head = h('div', { class: 'row' }), note = h('p', { role: 'status', class: 'soft' }), look: Reader = { get bindings() { return input.bindings; }, get device() { return dev; } }, map = padPicture(input);
+  let tab: Tab = 'moves', dev: Layout = input.device, was = input.device, drawnAt = input.version, over = false, giveUp = 0;
+  const body = h('div'), head = h('div', { class: 'row' }), note = h('p', { role: 'status', class: 'soft' }), look: Reader = { get bindings() { const b = input.layouts[dev]; return { keyboard: b, gamepad: b }; }, get device() { return deviceOf(dev); }, get mirror() { return dev === 'right' || dev === 'second'; } }, map = padPicture(input, () => dev);
   const move = (label: string, k: string[], extra = ''): HTMLElement => h('tr', {}, h('td', {}, label, extra && h('span', { class: 'soft' }, ` ${extra}`)), h('td', {}, keys(k)));
-  const K = (...a: Action[]): string[] => a.map((x) => keyFor(look, x));
+  const K = (...a: Action[]): string[] => a.map((x) => keyFor(look, look.mirror && x === 'left' ? 'right' : look.mirror && x === 'right' ? 'left' : x));
   const table = (title: string, rows: HTMLElement[]): HTMLElement => h('section', {}, h('h3', {}, title), h('table', {}, h('tbody', {}, rows)));
 
   /** Loaded versions of the same technique are explained once instead of filling the table. */
@@ -55,17 +55,17 @@ export function controlsScreen(input: InputManager, back: () => void): Screen {
   const ask = (a: Action, slot: number, btn: HTMLElement): void => {
     if (input.capture) return; note.textContent = '';
     const stop = (): void => { clearTimeout(giveUp); input.capture = null; draw(); focus(a, slot); };
-    btn.classList.add('wait'); btn.replaceChildren(dev === 'keyboard' ? 'Press a key' : 'Press a button'); giveUp = window.setTimeout(stop, 8000);
+    btn.classList.add('wait'); btn.replaceChildren(deviceOf(dev) === 'keyboard' ? 'Press a key' : 'Press a button'); giveUp = window.setTimeout(stop, 8000);
     input.capture = (d, code) => {
       if (code === 'Escape' || (d === 'gamepad' && code === 'b9')) { stop(); return; }
-      if (d !== dev) return;
+      if (d !== deviceOf(dev)) return;
       if (RESERVED.has(code)) { note.textContent = `${codeLabel(code)} is taken`; return; }
-      const b = input.bindings[dev], other = rebind(b, a, code, slot), kept = input.setBindings(dev, b); stop();
-      note.textContent = other ? `${ACTION_LABEL[other]}: ${input.bindings[dev][other].map(codeLabel).join(' or ') || 'not set'}` : kept ? '' : 'Not saved in this browser';
+      const b = input.layouts[dev], old = boundTo(b, a)[slot], half = dev === 'left' ? 'right' : dev === 'right' ? 'left' : null, mine = rebind(b, a, code, slot), his = half && share(input.layouts[half], code, old), other = mine ?? his, kept = input.setBindings(dev, b); stop();
+      note.textContent = other ? `${mine ? '' : half === 'left' ? 'Left side, ' : 'Right side, '}${ACTION_LABEL[other]}: ${input.layouts[mine ? dev : half!][other].map(codeLabel).join(' or ') || 'not set'}` : kept ? '' : 'Not saved in this browser';
     };
   };
   const bindings = (): HTMLElement => {
-    const pad = dev === 'gamepad', b = input.bindings[dev];
+    const pad = deviceOf(dev) === 'gamepad', b = input.layouts[dev];
     const rows = ACTIONS.map((a) => {
       const own = boundTo(b, a), stick = pad && (a === 'head' ? cap('pad:rs') : ['up', 'down', 'left', 'right'].includes(a) ? cap(`pad:ls-${a}`) : null);
       return h('div', { class: 'bind' }, h('span', {}, ACTION_LABEL[a]), stick, Array.from({ length: SLOTS }, (_, i) => {
@@ -87,13 +87,13 @@ export function controlsScreen(input: InputManager, back: () => void): Screen {
   const focus = (a: Action, slot: number): void => (body.querySelector<HTMLElement>(`[data-action="${a}"][data-slot="${slot}"]:not([disabled])`) ?? body.querySelector<HTMLElement>(`[data-action="${a}"]`))?.focus();
   const TABS = [['moves', 'Moves'], ['combos', 'Combos'], ['bindings', 'Change buttons']] as const;
   /** Redrawn with the page, and whoever stood on one of the choices goes on standing there. */
-  const top = (): void => { const at = head.contains(document.activeElement) ? document.activeElement!.textContent : null; head.replaceChildren(h('div', { class: 'turn2' }, pick('Show', TABS, tab, (t) => { tab = t; draw(); })), pick('Device', [['keyboard', 'Keyboard'], ['gamepad', 'Controller']] as const, dev, (d) => { dev = d; draw(); }), note); if (at) [...head.querySelectorAll<HTMLElement>('button')].find((x) => x.textContent === at)?.focus(); };
+  const top = (): void => { const at = head.contains(document.activeElement) ? document.activeElement!.textContent : null; head.replaceChildren(h('div', { class: 'turn2' }, pick('Show', TABS, tab, (t) => { tab = t; draw(); })), pick('Device', [['keyboard', 'Keyboard'], ['gamepad', 'Controller'], ['left', 'Left side'], ['right', 'Right side'], ['second', 'Controller 2']] as const, dev, (d) => { dev = d; draw(); }), note); if (at) [...head.querySelectorAll<HTMLElement>('button')].find((x) => x.textContent === at)?.focus(); };
   const draw = (): void => { drawnAt = input.version; note.textContent = ''; top(); body.replaceChildren(tab === 'moves' ? moves() : tab === 'combos' ? combos() : bindings()); };
   draw();
   // It follows whatever he picks up, and shows on the picture what he presses. Its own clock, because the pause menu has none.
   const tick = (): void => {
-    if (over) return; requestAnimationFrame(tick); if (tab === 'bindings' && dev === 'gamepad') map.show(input.padButtons);
-    if (input.capture) return; if (input.device !== was) { was = input.device; if (dev !== was) { dev = was; const inside = body.contains(document.activeElement); draw(); if (inside) head.querySelector<HTMLElement>('button')?.focus(); return; } }
+    if (over) return; requestAnimationFrame(tick); if (tab === 'bindings' && deviceOf(dev) === 'gamepad') map.show(input.padButtons);
+    if (input.capture) return; if (input.device !== was) { was = input.device; if (deviceOf(dev) !== was) { dev = was; const inside = body.contains(document.activeElement); draw(); if (inside) head.querySelector<HTMLElement>('button')?.focus(); return; } }
     if (drawnAt !== input.version) { const k = (document.activeElement as HTMLElement | null)?.textContent, inside = body.contains(document.activeElement); draw(); if (inside) [...body.querySelectorAll<HTMLElement>('button')].find((x) => x.textContent === k)?.focus(); }
   }; requestAnimationFrame(tick);
   return {

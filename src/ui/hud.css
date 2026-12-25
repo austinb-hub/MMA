@@ -64,6 +64,8 @@
 .subpad .atk.blue { background: var(--blue); } .subpad .atk.red { background: var(--red); } .subpad .def.blue { border-color: var(--blue); } .subpad .def.red { border-color: var(--red); }
 .subpad .tell { font-size: 0.95rem; font-weight: 700; line-height: 1.32; min-height: 2.6rem; } .subpad .tell kbd { margin: 0 0.1rem; }
 .subpad .tell.now { background: var(--tape); color: var(--ink); padding: 0 0.4rem; } .subpad .more { font-size: 0.78rem; margin-top: 0.35rem; opacity: 0.9; }
+/* Two at one screen: each has his list and his display on his own side. */
+.hints.other { left: auto; right: 1.5rem; } .pair .hints + .subpad { right: auto; left: 1.5rem; } .pair .hints.other + .subpad { left: auto; right: 1.5rem; } .pair .prompt { right: auto; left: 50%; top: 4.2rem; transform: translateX(-50%); text-align: center; } .pair .advice h3 + p { margin-bottom: 0.5rem; }
 .gauge { display: grid; grid-template-columns: 3.1rem 1fr; align-items: center; font-size: 0.78rem; font-weight: 600; margin-top: 0.22rem; } .gauge div { position: relative; height: 0.46rem; background: rgb(255 255 255 / 0.22); } .gauge i { display: block; height: 100%; background: var(--chalk); }
 /* The post is where a grip becomes a finish. */
 .gauge.lock div::after { content: ''; position: absolute; left: var(--post); top: -0.16rem; bottom: -0.16rem; width: 0.14rem; background: var(--tape); }

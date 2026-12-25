@@ -20,9 +20,9 @@ const NAMES: Record<Brand, readonly string[]> = {
 };
 /** The controller in the player's hands. Labels and pictures of buttons follow it. */
 export const padLook: { brand: Brand; swapped: boolean } = { brand: 'xbox', swapped: false };
-export function padName(code: string): string {
+export function padName(code: string, brand: Brand = padLook.brand): string {
   if (code === 'rs') return padLook.swapped ? 'Left stick' : 'Right stick'; if (code === 'ls') return padLook.swapped ? 'Right stick' : 'Left stick';
-  const i = Number(code.slice(1)); return NAMES[padLook.brand][i] ?? `Button ${i}`;
+  const i = Number(code.slice(1)); return NAMES[brand][i] ?? `Button ${i}`;
 }
 /** Nintendo confirms with the button on the right, everybody else with the one below. */
-export const menuButtons = (): { yes: string; no: string } => (padLook.brand === 'nintendo' ? { yes: 'b1', no: 'b0' } : { yes: 'b0', no: 'b1' });
+export const menuButtons = (brand: Brand = padLook.brand): { yes: string; no: string } => (brand === 'nintendo' ? { yes: 'b1', no: 'b0' } : { yes: 'b0', no: 'b1' });

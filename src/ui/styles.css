@@ -78,6 +78,11 @@ a { color: inherit; }
 .floor .corner { position: absolute; top: 327px; width: 402px; height: 427px; color: var(--chalk); font-size: 92px; line-height: 0.95; letter-spacing: -0.035em; text-align: center; } .above .corner.blue { left: 64px; background: var(--blue); } .above .corner.red { right: 64px; background: var(--red); } .floor .corner:hover { filter: brightness(1.14); }
 .floor .corner:focus { outline: 12px solid var(--chalk); outline-offset: -12px; }
 .floor .line, .floor .line:hover { border: 4px solid var(--ink); background: none; color: var(--ink); text-align: center; } .floor .line:hover { background: rgb(23 25 30 / 0.12); }
+.floor .neutral { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); width: 620px; height: 124px; background: var(--ink); color: var(--chalk); font-size: 70px; letter-spacing: -0.03em; text-align: center; } .floor .neutral:hover { background: #000; }
+/* Two at one screen. */
+.roll.seat { width: 480px; } .roll.seat.blue { left: 58px; } .select.pairing .roll h2 { font-size: 54px; } .seat .with { padding: 14px 20px 0; font-size: 84px; font-stretch: 76%; line-height: 0.98; letter-spacing: -0.015em; } .seat .with.on { color: var(--chalk); background: var(--blue); padding: 18px 20px 22px; } .seat.red .with.on { background: var(--red); }
+.seat .with span { display: flex; gap: 16px; margin-top: 20px; align-items: center; } .seat.blue .with span { justify-content: flex-end; } .floor kbd { flex: none; font-size: 50px; border-width: 4px; padding: 14px 18px 12px; } .floor kbd.pad { padding: 0; } .floor kbd.pad svg { height: 92px; } .floor .press2 { display: flex; gap: 16px; align-items: center; padding: 14px 20px; font-size: 52px; font-stretch: 84%; } .roll.blue .press2 { justify-content: flex-end; } .floor .press2 kbd.pad svg { height: 66px; } .floor .press2 kbd { font-size: 40px; }
+.select.pairing .floor :focus, .select.pairing .bar :focus { outline: none; }
 .six { position: absolute; left: 50%; top: 862px; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 390px); gap: 16px; } .six .line { height: 84px; font-size: 38px; letter-spacing: -0.02em; } .six .line:nth-child(n + 4) { height: 62px; font-size: 28px; }
 
 .roll { position: absolute; top: 170px; width: 410px; } .roll.blue { left: 128px; text-align: right; } .roll.red { left: 1862px; text-align: left; }
@@ -120,7 +125,7 @@ kbd.pad { background: none !important; border: 0; padding: 0; min-width: 0; line
 .padpic { width: 100%; overflow: visible; } .padpic .shell { fill: var(--ink); } .padpic .key { fill: #464c57; stroke: var(--chalk); stroke-width: 1; } .padpic .cap { fill: #6a717d; } .padpic .key.down, .padpic .key.down + .cap { fill: var(--chalk); }
 .padset { margin-top: 1.8rem; }
 /* What the shoulder buttons and B do in a menu, while a controller is in the hands. */
-[data-device='gamepad'] :is(.bar .back, .weights, .turn2, .tabs)::before, [data-device='gamepad'] :is(.weights, .turn2, .tabs)::after { content: ''; flex: none; align-self: center; width: 2.1rem; height: 1.6rem; background: var(--pad-prev) center / contain no-repeat; } [data-device='gamepad'] :is(.weights, .turn2, .tabs)::after { background-image: var(--pad-next); } .turn2 { display: flex; align-items: center; gap: 0.5rem; }
+[data-device='gamepad'] :is(.bar .back, .weights, .turn2, .tabs)::before, [data-device='gamepad'] :is(.weights, .turn2, .tabs)::after { content: ''; flex: none; align-self: center; width: 2.1rem; height: 1.6rem; background: var(--pad-prev) center / contain no-repeat; } [data-device='gamepad'] :is(.weights, .turn2, .tabs)::after { background-image: var(--pad-next); } [data-device='gamepad'] .weights:has([disabled])::before, [data-device='gamepad'] .weights:has([disabled])::after { visibility: hidden; } .turn2 { display: flex; align-items: center; gap: 0.5rem; }
 [data-device='gamepad'] .weights { gap: 0; } [data-device='gamepad'] .weights button { padding: 0 0.72rem; } [data-device='gamepad'] .yourname { margin-right: 1.2rem; width: 8.4rem; }
 [data-device='gamepad'] .bar .back { display: flex; align-items: center; gap: 0.6rem; padding-left: 1.6rem; } [data-device='gamepad'] .bar .back::before { width: 1.6rem; background-image: var(--pad-back); }
 /* Letters for a controller. */
@@ -165,3 +170,5 @@ div:has(> .creator) + .wheel + .toast { left: calc(50% + 16.7rem); }
 .calm .screen *, .calm .screen, .calm .cage > canvas, .calm .fight { animation: none !important; transition: none !important; }
 /* Windows smaller than 960x540: type stops shrinking at 12 px, so content has to give way instead. */
 @media (max-width: 959px), (max-height: 539px) { :root { --pad: 1.4rem; } .weights { gap: 0; } .weights button { padding: 0 0.5rem; font-size: 0.86rem; } .yourname { width: 7rem; margin-right: 1rem; } .bar .back { padding-left: 1.2rem; } .options { grid-template-columns: 8.4rem 1fr; column-gap: 1rem; } .options .pick .btn { padding-inline: 0.6rem; } }
+/* A phone held upright. */
+#app::after { display: none; } @media (orientation: portrait) and (max-width: 640px) { #app::after { content: 'Turn your phone sideways'; position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; background: var(--bar); color: var(--chalk); font: 800 1.6rem var(--face); } }

@@ -6,7 +6,7 @@
 import type { MatchState } from '../shared/state';
 import { Btn } from '../shared/input';
 import { MatchPhase, SubStage } from '../shared/ids';
-import type { InputManager } from '../input';
+import type { Hands } from '../input';
 import { ST } from '../sim/grapple/subs';
 import { h, live, styler, toggler } from './dom';
 import { keyFor } from './hints';
@@ -35,7 +35,7 @@ export function subAdvice(s: MatchState, me: number): SubAdvice {
   return { say: !covered ? (mx || mz ? 'cover' : 'centre') : q.cdD === 0 ? 'now' : 'stay', mx, mz };
 }
 
-export function subPad(): { el: HTMLElement; update(s: MatchState, me: number, input: InputManager): void } {
+export function subPad(): { el: HTMLElement; update(s: MatchState, me: number, input: Hands): void } {
   const atk = h('i', { class: 'atk' }), def = h('i', { class: 'def' }), tight = h('i'), esc = h('i'), tap = h('i');
   const title = h('h3', {}), who = h('p', { class: 'who' }), tell = h('p', { class: 'tell', role: 'status' }), more = h('p', { class: 'more' });
   const arrow = { up: h('kbd', { class: 'k up' }), down: h('kbd', { class: 'k down' }), left: h('kbd', { class: 'k left' }), right: h('kbd', { class: 'k right' }) };

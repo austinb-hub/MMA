@@ -33,6 +33,24 @@ D-pad left and View are free. The game shows the buttons of the controller in us
 ## Changing buttons
 Controls has three pages, for the keyboard and for the controller: Moves, Combos, Change buttons. LB and RB turn them. Every action has room for two buttons. A button that is already taken changes places with the one it replaces, and the page says which action that was. Esc or Start calls it off, and so do eight seconds of nothing. Movement and head movement always work on their sticks and can have a button as well. For the controller there are also: which stick moves, dead zone, vibration, button icons.
 
+## Two players on one screen
+Play local, on the main menu. Each joins with a button of what he wants to play with: A on a controller, Space for the left side of the keyboard, Enter for the right side. One player alone at the keyboard has all of it, with his usual keys. Then each goes through his own list and says that he is ready; both ready starts the fight. B gives a place back.
+
+A browser cannot tell two keyboards apart, so it is the side that counts, on one keyboard or on two. The right side also works on the number pad.
+
+| | Left side | Right side | Number pad |
+|---|---|---|---|
+| Move | W A S D | Arrows | |
+| Punches, kicks | G H, T Y | K L, I O | 4 5, 7 8 |
+| Aim low, technique, commit | B, N, Q | , . P | 1, 2, 6 |
+| Guard, head | Space, Shift or Z | Enter, / | 0, . |
+| Grapple, submission, disengage | V, C, F | J, U, M | +, 9, 3 |
+| Explode, switch stance | E, R | ; [ | Enter, - |
+
+All of them can be changed under Controls: Left side, Right side, Controller 2. Player 2 stands on the right, so for him left is forward, on the feet and tied up; in a submission right is right for both. A controller that goes away pauses the fight, and any other one can take its place.
+
+On a phone the same works with controllers connected by Bluetooth or USB. The screen is kept awake during a fight.
+
 ## Directions
 On the feet, directions are screen directions. Your fighter starts on the left. "Toward him" is measured along the line between you; a key within 32 degrees of that line counts as exactly toward, so holding it never makes you drift round him.
 

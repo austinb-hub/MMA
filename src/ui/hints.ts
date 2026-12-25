@@ -4,23 +4,23 @@ import { Btn } from '../shared/input';
 import { ActionKind, Mode, Move } from '../shared/ids';
 import { STRIKES, buttonsFor, continuations, flowsInto, isFinisher, strikeFor } from '../sim/combat';
 import { shotComing } from '../sim/grapple';
-import { actionForBit, codeLabel, type Action, type Bindings, type Device } from '../input';
+import { actionForBit, codeLabel, type Action, type Bindings, type Brand, type Device } from '../input';
 import { h } from './dom';
 import { cap } from './glyphs';
 
 /** Whose keys to name: the input manager, or a page showing the other device. */
-export interface Reader { readonly bindings: Record<Device, Bindings>; readonly device: Device }
+export interface Reader { readonly bindings: Record<Device, Bindings>; readonly device: Device; /** Whose buttons, if not those the menus show. */ readonly brand?: Brand; /** Stands on the right of the picture: forward is left. */ readonly mirror?: boolean }
 
 /** Mirrors sim/grapple's AvailableMove. */
 export interface AvailableMove { kind: 'move' | 'sub' | 'strike' | 'defend' | 'escape'; id: number; label: string; b: number; mx: number; mz: number; hold: boolean; chance: number; cost: number; danger?: number; wait?: number }
 
 const ORDER = [Btn.Guard, Btn.Mod, Btn.Body, Btn.Power, Btn.Head, Btn.Grapple, Btn.Sub, Btn.Burst, Btn.Disengage, Btn.LeadPunch, Btn.RearPunch, Btn.LeadKick, Btn.RearKick, Btn.SwitchStance];
 /** The key's name, or 'pad:' and the button for glyphs.ts to draw. */
-export function keyFor(input: Reader, a: Action): string { const pad = input.device === 'gamepad', stick = STICK[a], c = input.bindings[input.device][a][0]; return pad ? (stick ? `pad:ls-${stick}` : c ? `pad:${c}` : 'Not set') : c ? codeLabel(c) : 'Not set'; }
+export function keyFor(input: Reader, a: Action): string { const pad = input.device === 'gamepad', stick = STICK[a], c = input.bindings[input.device][a][0]; const own = input.brand ? `@${input.brand}` : ''; return pad ? (stick ? `pad:ls-${stick}${own}` : c ? `pad:${c}${own}` : 'Not set') : c ? codeLabel(c) : 'Not set'; }
 const STICK: Partial<Record<Action, string>> = { up: 'up', down: 'down', left: 'left', right: 'right' };
 /** Keys for a combination, in the order the hands reach for them. */
 export function comboKeys(input: Reader, bits: number, mx = 0, mz = 0): string[] {
-  const out: string[] = [];
+  const out: string[] = []; if (input.mirror) { mx = -mx; mz = -mz; }
   if (input.device === 'gamepad') { if (mx || mz) out.push(keyFor(input, mx > 0 ? 'right' : mx < 0 ? 'left' : mz > 0 ? 'down' : 'up')); }
   else {
     if (mx) out.push(keyFor(input, mx > 0 ? 'right' : 'left'));

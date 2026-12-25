@@ -24,6 +24,10 @@ export const ACTION_BIT: Partial<Record<Action, number>> = {
 export const actionForBit = (bit: number): Action | null => ACTIONS.find((a) => ACTION_BIT[a] === bit) ?? null;
 
 export type Device = 'keyboard' | 'gamepad';
+/** Sets of keys and buttons: for one player, and for two on this machine: the sides of the keyboard, the second controller. */
+export const LAYOUTS = ['keyboard', 'gamepad', 'left', 'right', 'second'] as const;
+export type Layout = (typeof LAYOUTS)[number];
+export const deviceOf = (l: Layout): Device => (l === 'gamepad' || l === 'second' ? 'gamepad' : 'keyboard');
 /** Keyboard: KeyboardEvent.code. Gamepad: 'b<index>' for buttons, 'rs' for the right stick. */
 export type Bindings = Record<Action, string[]>;
 
@@ -46,7 +50,23 @@ export const DEFAULT_PAD: Bindings = {
   grapple: ['b11'], sub: ['b12'], burst: ['b10'], switchStance: ['b13'], disengage: ['b15'],
 };
 
+/** Two at one keyboard. The left one has W A S D and what is right of it, */
+export const DEFAULT_LEFT: Bindings = {
+  up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'],
+  leadPunch: ['KeyG'], rearPunch: ['KeyH'], leadKick: ['KeyT'], rearKick: ['KeyY'],
+  body: ['KeyB'], mod: ['KeyN'], power: ['KeyQ'], guard: ['Space'], head: ['ShiftLeft', 'KeyZ'],
+  grapple: ['KeyV'], sub: ['KeyC'], burst: ['KeyE'], switchStance: ['KeyR'], disengage: ['KeyF'],
+};
+/** the right one the arrows and the keys round K and L, or the number pad if there is one. */
+export const DEFAULT_RIGHT: Bindings = {
+  up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
+  leadPunch: ['KeyK', 'Numpad4'], rearPunch: ['KeyL', 'Numpad5'], leadKick: ['KeyI', 'Numpad7'], rearKick: ['KeyO', 'Numpad8'],
+  body: ['Comma', 'Numpad1'], mod: ['Period', 'Numpad2'], power: ['KeyP', 'Numpad6'], guard: ['Enter', 'Numpad0'], head: ['Slash', 'NumpadDecimal'],
+  grapple: ['KeyJ', 'NumpadAdd'], sub: ['KeyU', 'Numpad9'], burst: ['Semicolon', 'NumpadEnter'], switchStance: ['BracketLeft', 'NumpadSubtract'], disengage: ['KeyM', 'Numpad3'],
+};
+
 const KEY_LABEL: Record<string, string> = {
+  NumpadAdd: 'Num +', NumpadSubtract: 'Num -', NumpadMultiply: 'Num *', NumpadDivide: 'Num /', NumpadDecimal: 'Num .', NumpadEnter: 'Num Enter',
   Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Right shift',
   Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`',
   ArrowUp: 'Up arrow', ArrowDown: 'Down arrow', ArrowLeft: 'Left arrow', ArrowRight: 'Right arrow', Enter: 'Enter', CapsLock: 'Caps lock', Backspace: 'Backspace',
@@ -80,20 +100,21 @@ const STORE = 'headkicked.bindings.v1';
 export const RESERVED = new Set(['Escape', 'F5', 'F11', 'F12', 'MetaLeft', 'MetaRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'Tab', 'b9']);
 
 const copy = (b: Bindings): Bindings => Object.fromEntries(ACTIONS.map((a) => [a, [...b[a]]])) as Bindings;
-export const defaults = (d: Device): Bindings => copy(d === 'keyboard' ? DEFAULT_KEYS : DEFAULT_PAD);
+const DEFAULTS: Record<Layout, Bindings> = { keyboard: DEFAULT_KEYS, gamepad: DEFAULT_PAD, left: DEFAULT_LEFT, right: DEFAULT_RIGHT, second: DEFAULT_PAD };
+export const defaults = (d: Layout): Bindings => copy(DEFAULTS[d]);
 
-export function loadBindings(): Record<Device, Bindings> {
-  const out = { keyboard: defaults('keyboard'), gamepad: defaults('gamepad') };
+export function loadBindings(): Record<Layout, Bindings> {
+  const out = Object.fromEntries(LAYOUTS.map((l) => [l, defaults(l)])) as Record<Layout, Bindings>;
   try {
-    const raw = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Record<Device, Partial<Bindings>>>;
-    for (const d of ['keyboard', 'gamepad'] as const) for (const a of ACTIONS) {
+    const raw = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Record<Layout, Partial<Bindings>>>;
+    for (const d of LAYOUTS) for (const a of ACTIONS) {
       const v = raw[d]?.[a];
-      if (Array.isArray(v) && v.every((x) => typeof x === 'string' && !RESERVED.has(x))) out[d][a] = d === 'gamepad' && a === 'head' && !v.includes('rs') ? ['rs', ...v] : v;
+      if (Array.isArray(v) && v.every((x) => typeof x === 'string' && !RESERVED.has(x))) out[d][a] = deviceOf(d) === 'gamepad' && a === 'head' && !v.includes('rs') ? ['rs', ...v] : v;
     }
   } catch { /* Private mode or damaged data: play with defaults. */ }
   return out;
 }
-export function saveBindings(b: Record<Device, Bindings>): boolean {
+export function saveBindings(b: Record<Layout, Bindings>): boolean {
   try { localStorage.setItem(STORE, JSON.stringify(b)); return true; } catch { return false; }
 }
 /** Up to two buttons for one action. The stick that moves the head is not one of them: it always works. */
@@ -112,5 +133,7 @@ export function rebind(b: Bindings, action: Action, code: string, slot = 0): Act
   if (slot < own.length) own[slot] = code; else own.push(code);
   b[action] = [...stick, ...own]; return other;
 }
+/** Both sides of one keyboard: a key is somebody's, so what one takes the other gets back in exchange. */
+export function share(other: Bindings, code: string, old: string | undefined): Action | null { let hit: Action | null = null; for (const a of ACTIONS) if (other[a].includes(code)) { other[a] = other[a].flatMap((c) => (c !== code ? [c] : old ? [old] : [])); hit = a; } return hit; }
 /** Empty the second place. The first is only ever changed for another. */
 export function unbind(b: Bindings, action: Action, slot: number): void { const code = boundTo(b, action)[slot]; b[action] = b[action].filter((c) => c !== code); }
