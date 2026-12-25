@@ -16,7 +16,7 @@ import { cap } from './glyphs';
 import { condition, conditionNote, type Condition, type Photograph } from './condition';
 import { cornerAdvice } from './advice';
 import { announce } from './announce';
-import { subPad } from './subPad';
+import { padView } from './groundPad';
 import { clockText, lengthText, reachText, weightText } from './text';
 import { JUDGE_NAMES } from './officials';
 
@@ -40,7 +40,7 @@ export class Hud {
   private readonly again = h('p', { class: 'again' }, 'Replay'); /** The renderer is showing the finish again. */ readonly replay = toggler(this.again, 'on');
   private readonly soon = h('p', { class: 'soon num', role: 'status' }); private readonly soonText = live(this.soon); private readonly soonOn = toggler(this.soon, 'on');
   /** A list and a display for submissions for everybody who plays here: his own on his own side. */
-  private readonly players: { who: 0 | 1; input: Hands; box: HTMLElement; key: string; wait: number; alarm: string; pad: ReturnType<typeof subPad> }[];
+  private readonly players: { who: 0 | 1; input: Hands; box: HTMLElement; key: string; wait: number; alarm: string; pad: ReturnType<typeof padView> }[];
   private readonly third = h('section', { class: 'third' }); private thirdKey = '';
   private readonly panel = h('section', { class: 'breakpanel', hidden: true }); private panelKey = '';
   private readonly net = h('p', { class: 'net num' }); private readonly netText = live(this.net);
@@ -49,7 +49,7 @@ export class Hud {
 
   constructor(private readonly session: MatchSession, private readonly o: HudOptions) {
     const me = (this.me = session.localIndex), order = [me, 1 - me];
-    this.players = [o.input, ...(o.second ? [o.second] : [])].map((input, k) => ({ who: (k ? 1 - me : me) as 0 | 1, input, box: h('section', { class: `hints ${k ? 'other' : ''}`, 'aria-label': o.second ? `Player ${k + 1}, options` : 'Your options' }), key: '', wait: 0, alarm: '', pad: subPad() }));
+    this.players = [o.input, ...(o.second ? [o.second] : [])].map((input, k) => ({ who: (k ? 1 - me : me) as 0 | 1, input, box: h('section', { class: `hints ${k ? 'other' : ''}`, 'aria-label': o.second ? `Player ${k + 1}, options` : 'Your options' }), key: '', wait: 0, alarm: '', pad: padView() }));
     const clock = h('span', { class: 'clock num' }), round = h('span', { class: 'roundno' }), mid = h('div', { class: 'mid' }, clock, round);
     this.clock = live(clock); this.round = live(round); this.late = toggler(mid, 'late');
     const cards = order.map((i, k) => {
@@ -82,7 +82,7 @@ export class Hud {
     });
     this.timing(events); this.refSays(s, events, dt);
     this.breakSoon(s);
-    for (const p of this.players) { this.hints(p, s, dt); p.pad.update(s, p.who, p.input); }
+    for (const p of this.players) { this.hints(p, s, dt); p.pad.update(s, p.who, p.input, this.o.hints() !== 'off' || !!this.o.practice); }
     this.lowerThird(s);
     this.between(s);
     this.ready(s);
@@ -126,7 +126,7 @@ export class Hud {
     // A few times a second is plenty, and lets the eye settle on a list. Danger does not wait.
     const rows = held ? [] : standingRows(s, p.who), four = held ? null : strikePad(s, p.who), alarm = four ? four.map((c) => c.state[1] + c.label).join() + rows.filter((r) => r.urgent || r.next || r.special).map((r) => r.label).join() : rows.some((r) => r.urgent) ? '!' : '';
     if ((p.wait -= dt) > 0 && alarm === p.alarm) return; p.wait = held ? 0.1 : 0.25; p.alarm = alarm;
-    if (held) rows.push(...hintRows(s, p.who, this.o.moves(s, p.who)));
+    if (held && !(s.grapple.pos !== 0 && !POSITIONS[s.grapple.pos].standing)) rows.push(...hintRows(s, p.who, this.o.moves(s, p.who)));
     const dev = p.input.device, key = `${dev}${p.input.version}|${held}|${four?.map((c) => c.label + c.state) ?? ''}|${rows.map((r) => `${r.label}${Math.round(r.chance * 5)}${r.urgent}${r.later}${r.next}${r.special}`).join('|')}`;
     if (key === p.key) return; p.key = key;
     p.box.classList.toggle('standing', !held);

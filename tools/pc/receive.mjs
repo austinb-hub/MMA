@@ -1,0 +1,5 @@
+/** Waits on a page of headkicked.com for what another page of headkicked.com sends over the game's relay, and writes it to a file. node tools/pc/receive.mjs ROOM(32 hex) OUT */
+import { writeFileSync } from 'node:fs'; import { launch } from '../../tests/e2e/lib.mjs';
+const [room, out] = process.argv.slice(2), b = await launch(), p = await (await b.newContext()).newPage(); await p.goto('https://headkicked.com/assets/creator/shape.json', { timeout: 60000 });
+const t = await p.evaluate((r) => new Promise((ok, no) => { const w = new WebSocket(`wss://relay.headkicked.com/r/${r}`), parts = []; w.binaryType = 'arraybuffer'; w.onmessage = (e) => { if (typeof e.data === 'string') return; const u = new Uint8Array(e.data); if (u[1] === 9) { w.close(); ok(parts.join('')); } else parts.push(new TextDecoder().decode(u.subarray(2))); }; w.onerror = () => no(new Error('relay')); setTimeout(() => no(new Error('nobody came')), 540000); }), room);
+writeFileSync(out, t); console.log('got', t.length); await b.close();

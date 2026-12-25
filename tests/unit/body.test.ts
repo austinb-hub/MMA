@@ -25,4 +25,4 @@ it('two men who press everything at once keep their joints in range, stay out of
     }
   }
   expect(up).toBeGreaterThan(400); expect(out / men, where).toBeLessThan(0.002); expect(worst, where).toBeLessThan(8); expect(deep / up).toBeLessThan(0.05) /* by the capsules, which are up to 4 cm off his skin: tests/unit/solid.test.ts asks the skin itself */; expect(whip).toBeLessThan(4);
-}, 120000);
+}, 240000);

@@ -10,7 +10,7 @@ import { fenceDistance } from '../../src/sim/cage';
 import { createCpu } from '../../src/sim/ai';
 import { availableMoves, forceStandUp, placeInPosition, stepGrapple, tryEnterGrapple } from '../../src/sim/grapple';
 import type { GrappleEntry } from '../../src/sim/grapple';
-import { By, EDGES, Fam, PLAYER_EDGE_COUNT, POSITIONS, edgesFrom } from '../../src/sim/grapple/graph';
+import { By, Dir, EDGES, Fam, PLAYER_EDGE_COUNT, POSITIONS, edgesFrom } from '../../src/sim/grapple/graph';
 import { SUB_ENTRIES } from '../../src/sim/grapple/subTable';
 import { FAM_BTN, IDLE, Log, STICK, play, reach, standing } from './grappleHelpers';
 
@@ -23,12 +23,12 @@ const over = (s: MatchState): boolean => s.fighters.some((f) => f.mode === Mode.
 describe('grappling graph', () => {
   it('every move exists somewhere and every role always has a way to somewhere else', () => {
     const used = new Set(EDGES.map((e) => e.move));
-    for (const m of Object.values(Move)) if (typeof m === 'number' && m > 0 && m < Move.COUNT) expect(used.has(m), Move[m]).toBe(true);
+    for (const m of Object.values(Move)) if (typeof m === 'number' && m > 0 && m < Move.COUNT && m !== Move.PostureUp /* sitting back is the weight now */) expect(used.has(m), Move[m]).toBe(true);
     for (const p of positions) {
       for (const role of [0, 1]) {
         const out = edgesFrom(p, role).filter((e) => !e.fence && e.to !== p);
         expect(out.length, `${Pos[p]} role ${role}`).toBeGreaterThan(0);
-        const keys = edgesFrom(p, role).filter((e) => e.fam !== Fam.D).map((e) => `${e.fam}${e.dir}`);
+        const keys = edgesFrom(p, role).filter((e) => e.fam !== Fam.D).flatMap((e) => (e.dir === Dir.Side && e.lane === 0 ? [`${e.fam}${e.dir}-1`, `${e.fam}${e.dir}1`] : [`${e.fam}${e.dir}${e.lane}`]));
         expect(new Set(keys).size, `ambiguous input in ${Pos[p]} role ${role}`).toBe(keys.length);
       }
     }
@@ -158,15 +158,13 @@ describe('grappling through real input', () => {
 
 /** Attacker: go somewhere the marker is not, stop, squeeze. Defender per `def`. */
 function padInputs(s: MatchState, A: number, def: 'idle' | 'read' | 'mash', attack: boolean, trail: [number, number][], r: () => number): [InputFrame, InputFrame] {
-  const u = s.grapple.sub, a: InputFrame = { b: 0, mx: 0, mz: 0 }, d: InputFrame = { b: 0, mx: 0, mz: 0 };
-  if (attack) {
-    const k = Math.floor(u.t / 58) % 4, [x, y] = [[1, 0], [-1, 0], [0, 1], [0, -1]][k]; a.mx = x * 127; a.mz = y * 127;
-    if (u.stage === 1 || (u.still > 7 && Math.hypot(u.ax - u.dx, u.ay - u.dy) > 0.42)) a.b = Btn.Sub;
-  }
-  trail.push([u.ax, u.ay]); if (trail.length > 21) trail.shift(); // 350 ms: reaction plus the network
-  if (def === 'read') {
-    const [x, y] = trail[0]; d.mx = Math.abs(x) > 0.3 ? Math.sign(x) * 127 : 0; d.mz = Math.abs(y) > 0.3 ? Math.sign(y) * 127 : 0; d.b = Btn.Guard;
-    if (u.cdD === 0 && s.tick % 2 === 0 && (u.stage === 1 ? trail.length > 20 : Math.hypot(x - u.dx, y - u.dy) < 0.35)) d.b |= Btn.Sub;
+  const g = s.grapple, u = g.sub, k = g.top === A ? 1 : -1, a: InputFrame = { b: 0, mx: 0, mz: 0 }, d: InputFrame = { b: 0, mx: 0, mz: 0 };
+  trail.push([g.wx * k, g.wz * k]); if (trail.length > 15) trail.shift(); // a quarter of a second to feel it
+  const [x, z] = trail[0], R = Math.hypot(g.wx, g.wz);
+  if (attack) { a.mx = Math.abs(x) > 0.15 ? -Math.sign(x) * 127 : 0; a.mz = Math.abs(z) > 0.15 ? -Math.sign(z) * 127 : 0; if (u.stage === 1 || Math.hypot(x, z) < 0.4) a.b = Btn.Sub; }
+  if (def === 'read') { // one way until he is leaning against it, then the other; everything he has at the rim
+    const w = Math.floor(u.t / 42) % 2 ? 127 : -127; if (u.stage === 1) d.b = Btn.Guard; else if (Math.floor(u.t / 260) % 2) d.mx = w; else d.mz = w;
+    if (u.cdD === 0 && s.tick % 2 === 0 && (u.stage === 1 ? trail.length > 14 : R > 0.64)) d.b |= Btn.Sub;
   } else if (def === 'mash') Object.assign(d, mash(r));
   return A === 0 ? [a, d] : [d, a];
 }
@@ -174,7 +172,7 @@ function runSub(base: MatchState, e: (typeof SUB_ENTRIES)[number], seed: number,
   const s = cloneState(base), trail: [number, number][] = [], r = rnd(seed); s.rng = seed >>> 0; let res: 'finish' | 'escape' | 'none' = 'none';
   s.grapple.t = 0; s.grapple.cd[0] = s.grapple.cd[1] = 0; for (const f of s.fighters) f.stamina = f.staminaMax = 1;
   const ev = (x: SimEvent): void => { if (x.type === 'sub' && x.who === atk) { if (x.outcome === 'finish') res = 'finish'; else if (x.outcome === 'escaped') res = 'escape'; } };
-  const go: InputFrame = { b: Btn.Sub | (e.alt ? Btn.Mod : 0), mx: STICK[e.dir][0], mz: STICK[e.dir][1] };
+  const go: InputFrame = { b: Btn.Sub | (e.alt ? Btn.Mod : 0), mx: STICK[e.dir][0], mz: STICK[e.dir][1] * (e.lane || 1) };
   stepMatch(s, atk === 0 ? [go, IDLE] : [IDLE, go], ev);
   if (s.grapple.sub.id !== e.sub) return 'none';
   for (let t = 0; t < 2400 && res === 'none' && s.grapple.sub.id; t++) stepMatch(s, padInputs(s, atk, def, attack, trail, r), ev);
@@ -257,7 +255,7 @@ describe('grappling invariants', () => {
         stepMatch(a, [ia, ib]); stepMatch(b, [flip(ia), flip(ib)]);
         const g = a.grapple, h = b.grapple;
         expect([h.pos, h.top, h.move, h.to]).toEqual([g.pos, g.top, g.move, g.to]);
-        if (!g.pos) break;
+        if (!g.pos || !POSITIONS[g.pos].standing || g.to && !POSITIONS[g.to].standing) break; // on the canvas up and down are different moves, so there is no mirror
         expect(h.side).toBe(1 - g.side);
         for (let i = 0; i < 2; i++) { expect(b.fighters[i].x).toBeCloseTo(-a.fighters[i].x, 6); expect(b.fighters[i].z).toBeCloseTo(a.fighters[i].z, 6); }
         expect(Math.abs(angleDelta(h.yaw, -g.yaw))).toBeLessThan(1e-6);
@@ -276,8 +274,8 @@ describe('grappling invariants', () => {
         for (let t = 0; t < 60 * 60 && !free; t++) {
           // works through his own exits in turn with a rest between, against someone just lying there; no referee
           const g = c.grapple, exits = edgesFrom(g.pos, g.top === who ? 0 : 1).filter((e) => !e.fence && e.to !== g.pos && (g.top !== who || e.fam === Fam.D));
-          const go = t % 50 < 2, e = exits[Math.floor(t / 50) % Math.max(1, exits.length)];
-          const i: InputFrame = { b: (go ? (g.sub.id ? Btn.Sub : e ? FAM_BTN[e.fam] : 0) : 0) | (t % 50 > 20 ? Btn.Guard : 0), mx: g.sub.id ? g.sub.ax * 127 : go && e ? STICK[e.dir][0] : -127, mz: g.sub.id ? g.sub.ay * 127 : go && e ? STICK[e.dir][1] : 0 };
+          const go = t % 170 > 30 && t % 170 < 33, e = exits[Math.floor(t / 170) % Math.max(1, exits.length)];
+          const i: InputFrame = { b: (go ? (g.sub.id ? Btn.Sub : e ? FAM_BTN[e.fam] : 0) : 0) | 0, mx: g.sub.id ? (Math.floor(t / 40) % 2 ? 127 : -127) : e ? STICK[e.dir][0] : 0, mz: g.sub.id ? 0 : e ? STICK[e.dir][1] * (e.lane || 1) : 0 };
           g.stall = 0;
           stepMatch(c, who === 0 ? [i, IDLE] : [IDLE, i]); free = c.grapple.pos === Pos.None;
         }

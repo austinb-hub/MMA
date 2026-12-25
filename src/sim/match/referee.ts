@@ -23,14 +23,15 @@ const middle = (s: MatchState): [number, number] => {
   return s.grapple.pos ? [s.grapple.x, s.grapple.z] : [(a.x + b.x) / 2, (a.z + b.z) / 2];
 };
 
+/** On the canvas both players look from the side, one from each. He kneels down at the head or at the feet. */ const LENGTHWISE = 0.97;
 /** How bad a viewing spot is. Lower is better. */
 function cost(s: MatchState, x: number, z: number, angle: number, now: number): number {
   const [a, b] = s.fighters;
   const inside = fenceDistance(x, z).dist - WALL;
-  const axis = yawTo(a.x, a.z, b.x, b.z);
+  const low = isGround(s.grapple.pos), axis = low ? s.grapple.yaw : yawTo(a.x, a.z, b.x, b.z), best = low ? LENGTHWISE : DIAGONAL;
   // End-on sees one man's back. Dead side-on is the best view in the house, which is why the cameras have it: each
   // player's is on a different side, so he works the diagonals, where he sees both faces and blocks neither lens.
-  const endOn = Math.abs(dcos(angle - axis)), off = endOn > DIAGONAL ? (endOn - DIAGONAL) * 4.2 : (DIAGONAL - endOn) * 4.5;
+  const endOn = Math.abs(dcos(angle - axis)), off = endOn > best ? (endOn - best) * 4.2 : (best - endOn) * 4.5;
   const near = Math.min(hypot2(x - a.x, z - a.z), hypot2(x - b.x, z - b.z));
   return (inside < 0 ? 6 - inside * 8 : 0) + off + Math.abs(angleDelta(now, angle)) * 0.42 + (near < 1.2 ? (1.2 - near) * 5 : 0);
 }
@@ -91,7 +92,7 @@ export function stepReferee(s: MatchState): void {
     return;
   }
   const spread = hypot2(a.x - b.x, a.z - b.z) / 2;
-  const r = down ? 1.65 : s.grapple.pos ? 1.9 : clamp(1.9 + spread * 0.45, 2.3, 2.9);
+  const r = down ? 1.8 : s.grapple.pos ? 1.9 : clamp(1.9 + spread * 0.45, 2.3, 2.9);
   // Re-reading the scene several times a second is as fast as a person does it.
   if (s.tick % 12 === 0) ref.goal = chooseSpot(s, mx, mz, r);
   // Walk around them, never through them.

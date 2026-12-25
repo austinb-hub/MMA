@@ -45,7 +45,7 @@ export class Sheet {
     writeFileSync(path, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', h), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
   }
   /** Draw bodies into a tile. */
-  tile(X: number, Y: number, W: number, H: number, cam: Cam, bodies: { v: Float32Array; m: Mesh; rgb: number[]; pose?: Pose }[], dots: { p: ArrayLike<number>; rgb: number[] }[] = [], /** 0..1 light that reaches the canvas at x, z: contact shadows show who floats */ lit?: (x: number, z: number) => number): void {
+  tile(X: number, Y: number, W: number, H: number, cam: Cam, bodies: { v: Float32Array; m: Mesh; rgb: number[]; pose?: Pose; /** a colour of its own for every vertex: which limb is whose */ tint?: Uint8Array }[], dots: { p: ArrayLike<number>; rgb: number[] }[] = [], /** 0..1 light that reaches the canvas at x, z: contact shadows show who floats */ lit?: (x: number, z: number) => number): void {
     const n3 = (a: number[]): number[] => { const l = Math.hypot(...a); return a.map((x) => x / l); }, cr = (a: number[], b: number[]): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const f = n3(cam.at.map((x, i) => x - cam.eye[i])), r = n3(cr(f, Math.abs(f[1]) > 0.98 ? [0, 0, 1] : [0, 1, 0])), u = cr(r, f), s = H / 2 / Math.tan(((cam.fov ?? 32) * Math.PI) / 360), Z = new Float32Array(W * H).fill(1e9), px = this.px, SW = this.w;
     const proj = (x: number, y: number, z: number): [number, number, number] => { const a = x - cam.eye[0], b = y - cam.eye[1], c = z - cam.eye[2], d = a * f[0] + b * f[1] + c * f[2]; return [W / 2 + ((a * r[0] + b * r[1] + c * r[2]) / d) * s, H / 2 - ((a * u[0] + b * u[1] + c * u[2]) / d) * s, d]; };
@@ -70,7 +70,7 @@ export class Sheet {
           const z = w0 * S[i + 2] + w1 * S[j + 2] + w2 * S[k + 2], zi = y * W + x; if (z >= Z[zi]) continue; Z[zi] = z;
           const nx = w0 * nm[a] + w1 * nm[c] + w2 * nm[e], ny = w0 * nm[a + 1] + w1 * nm[c + 1] + w2 * nm[e + 1], nz = w0 * nm[a + 2] + w1 * nm[c + 2] + w2 * nm[e + 2];
           const l = 0.22 + 0.72 * Math.max(0, nx * L1[0] + ny * L1[1] + nz * L1[2]) + 0.3 * Math.max(0, nx * L2[0] + ny * L2[1] + nz * L2[2]), o = ((Y + y) * SW + X + x) * 3;
-          px[o] = Math.min(255, b.rgb[0] * l); px[o + 1] = Math.min(255, b.rgb[1] * l); px[o + 2] = Math.min(255, b.rgb[2] * l);
+          const T = b.tint, q = I[t] * 3; px[o] = Math.min(255, (T ? T[q] : b.rgb[0]) * l); px[o + 1] = Math.min(255, (T ? T[q + 1] : b.rgb[1]) * l); px[o + 2] = Math.min(255, (T ? T[q + 2] : b.rgb[2]) * l);
         }
       }
     }

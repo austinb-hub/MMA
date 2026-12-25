@@ -146,12 +146,13 @@ export class Operator {
     const tied = st.grapple.pos !== 0, long = Math.hypot(a.sx, a.sz) > Math.hypot(b.sx, b.sz) ? a : b; let goal = sep > 0.25 ? Math.atan2(dz, -dx) : this.yaw;
     // on the floor the longest body lies across the picture, seen from whichever side we are already on
     // One of them down and the other on his feet is not that: this player's keys still work from the left, so the line between the men counts, as when both stand.
-    if (tied && ground > 0.5 && Math.hypot(long.sx, long.sz) > 0.3) { goal = Math.atan2(long.sz, -long.sx); if (Math.abs(wrap(goal - this.yaw)) > Math.PI / 2) goal += Math.PI; }
+    if (tied && ground > 0.5 && Math.hypot(long.sx, long.sz) > 0.3) { // Forward on the stick is to the right of the picture, whoever is on top: he pushes the way he sees it go.
+      const w = st.grapple.top === local ? st.grapple.yaw : st.grapple.yaw + Math.PI; goal = Math.atan2(long.sz, -long.sx); if (st.grapple.pos !== 0 ? -Math.cos(goal) * Math.sin(w) + Math.sin(goal) * Math.cos(w) < 0 : Math.abs(wrap(goal - this.yaw)) > Math.PI / 2) goal += Math.PI; }
     // They have run past each other, or came up from the floor the other way round: a swing through half the hall would take two seconds, so the picture cuts to the other side as soon as nobody is in the middle of a blow.
     const line = Math.atan2(dz, -dx), swapped = !tied && st.phase === MatchPhase.Fighting && sep > 0.45 && Math.abs(wrap(line - this.yaw)) > 1.75, busy = st.fighters.some((f) => f.action.strike !== 0 && f.action.phase !== 0); this.wrong = swapped ? this.wrong + dt : 0; if (this.wrong > (this.wasTied > 0 ? 0 : busy ? 0.5 : 0.18)) { this.first = true; this.wrong = 0; } this.wasTied = tied ? 0.3 : Math.max(0, this.wasTied - dt);
-    if (this.first) { this.yaw = goal; this.vYaw = 0; } const most = tied ? 0.8 : 1.7; // nobody's keys depend on the angle while they are tied up, so the operator walks round them and does not run
+    if (this.first) { this.yaw = goal; this.vYaw = 0; } const most = tied ? (ground > 0.5 ? 1.6 : 0.8) : 1.7; // nobody's keys depend on the angle while they are tied up, so the operator walks round them and does not run
     for (let i = 0; i < n; i++) {
-      const err = wrap(goal - this.yaw), dead = tied && ground > 0.5 ? 0.45 : sep < 0.75 ? 0.75 : 0.2, push = Math.abs(err) > dead && !(Math.abs(err) > 2.4 && tied && ground > 0.5) ? err - Math.sign(err) * dead : 0;
+      const err = wrap(goal - this.yaw), dead = tied && ground > 0.5 ? 0.45 : sep < 0.75 ? 0.75 : 0.2, push = Math.abs(err) > dead ? err - Math.sign(err) * dead : 0;
       this.vYaw = clamp(this.vYaw + (push * (tied ? 5 : 9) - 5.2 * this.vYaw) * h, -most, most); this.yaw = wrap(this.yaw + this.vYaw * h);
     }
 

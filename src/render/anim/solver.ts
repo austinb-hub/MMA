@@ -130,6 +130,7 @@ export class BodySolver {
    * the joint swings round at a human speed instead of flipping. begin() once per frame; without it there is no limit.
    */
   private readonly ref = [v3(), v3(), v3(), v3()]; private readonly now = [v3(), v3(), v3(), v3()]; private known = false; private turn = 0;
+  /** How far the other man's body has pushed him from where the movement had him, a moment ago (flesh.ts): head, trunk, hips. He will be pushed there again: that is where he can be hit, and where he hits from. */ readonly pushed = [v3(), v3(), v3()]; /** The same with what his own blow made of him, for whoever aims at him before that has been put on him in this tick. */ readonly moved = [v3(), v3(), v3()]; bare = false;
   /** Limbs that are hitting this frame: allowed to turn faster, and never mistaken for a seam. */ readonly loose = [false, false, false, false];
   /** Twists of arm and forearm remember which way round they came. Only for men on their feet: somebody tumbling would wind himself up. */ winds = true; private readonly rolled = [0, 0]; private readonly rolledNow = [0, 0]; private readonly wound = [0, 0]; private readonly windNow = [0, 0];
   begin(dt: number): void { this.rolled[0] = this.rolledNow[0]; this.rolled[1] = this.rolledNow[1]; this.wound[0] = this.windNow[0]; this.wound[1] = this.windNow[1]; this.loose.fill(false); this.through = -1; if (this.turn > 0) { for (let i = 0; i < 4; i++) vcopy(this.ref[i], this.now[i]); this.known = true; } else this.known = false; this.turn = dt; }
@@ -283,9 +284,19 @@ export class BodySolver {
   /** A man who lies rests on his shoulders as much as on his back: neither goes deeper into the canvas than flesh gives. The whole of him is raised by what is missing. */
   onShoulders(): void { let up = 0; const P = this.pose.P; for (let s = 0; s < 2; s++) { const y = this.caps.by[s ? 'uarmR' : 'uarmL'].r - 0.03 - P[this.rig.arm[s].root][1]; if (y > up) up = y; } if (up > 0) for (const p of P) p[1] += up; }
   /** Last resort after a seam: lift the body off the canvas and re-hang any limb that is still under it. */
-  aboveCanvas(/** limbs come from masses that rest on it already */ laid = false): void {
+  /** A limb of a man on the canvas that is a little inside it is lifted out whole, at hip or shoulder: elbow and knee keep their bend and the side they are on. */
+  private rise(limb: number): void {
+    const s = limb & 1, leg = limb > 1, l = leg ? this.rig.leg[s] : this.rig.arm[s], P = this.pose, R = P.P[l.root], M = P.P[l.mid], E = P.P[l.end]; let most = 0;
+    for (let it = 0; it < 2; it++) {
+      vcopy(V5, E); const r = leg ? 0.055 : 0.04; if (V5[1] < r) V5[1] = r; /* the foot is turned up afterwards (footUp) */ let turn = 0; const need = (X: Vec, y: number): void => { const dy = X[1] - R[1], d = Math.hypot(X[0] - R[0], dy, X[2] - R[2]); if (y - X[1] > 1e-4 && d > 0.05) { const t = Math.asin(clampN((y - R[1]) / d, -1, 0.95)) - Math.asin(clampN(dy / d, -1, 1)); if (t > turn) { turn = t; vcopy(V4, X); } } };
+      need(M, r); need(E, V5[1]); turn = Math.min(turn, 0.8 - most); if (turn < 1e-3) return; most += turn; vset(V1, V4[0] - R[0], 0, V4[2] - R[2]); if (norm(V1) < 0.03) return; qaxis(QD, -V1[2], 0, V1[0], turn); vcopy(V4, R);
+      const from = leg ? l.root : this.ids[s ? 'deltR' : 'deltL'] ?? l.root; for (let i = 0; i < this.rig.n; i++) { let j = i; while (j >= 0 && j !== l.root && j !== from) j = this.rig.parent[j]; if (j < 0) continue; vsub(V2, P.P[i], V4); qrot(V2, QD, V2); vadd(P.P[i], V4, V2); qmul(QB, QD, P.W[i]); qcopy(P.W[i], QB); }
+      if (!leg) { qmul(QB, QD, this.fore[s]); qcopy(this.fore[s], QB); qmul(QB, QD, this.handQ[s]); qcopy(this.handQ[s], QB); }
+    }
+  }
+  aboveCanvas(/** limbs come from masses that rest on it already */ laid = false, /** limbs are lifted whole */ whole = false): void {
     this.caps.update(); let up = 0; for (const c of this.caps.torso) { const y = c.r * 0.9 - 0.012 - Math.min(c.a[1], c.b[1]); if (y > up) up = y; } if (up > 0) for (const p of this.pose.P) p[1] += up;
-    if (laid) return; if (this.close) { for (let limb = 0; limb < 4; limb++) this.lift(limb); return; }
+    if (laid) return; if (whole) { for (let limb = 0; limb < 4; limb++) this.rise(limb); this.footUp(0); this.footUp(1); return; } if (this.close) { for (let limb = 0; limb < 4; limb++) this.lift(limb); return; }
     for (let limb = 0; limb < 4; limb++) {
       const s = limb & 1, leg = limb > 1, l = leg ? this.rig.leg[s] : this.rig.arm[s], P = this.pose, M = P.P[l.mid], E = P.P[l.end], r = leg ? 0.055 : 0.04; vcopy(V5, E); if (V5[1] < r) V5[1] = r; if (leg) this.sole(s, P.W[l.end], V5); if (M[1] >= r && V5[1] - E[1] < 0.003) continue;
       vcopy(VP, M); if (VP[1] < r) VP[1] = r; vsub(VP, VP, P.P[l.root]); vsub(V1, V5, P.P[l.root]); norm(V1); if (perp(VP, V1) < 0.035) { vset(V2, 1, 0, 0); qrot(V2, l.fLo, V2); qrot(V2, P.W[l.mid], V2); cross(VP, V1, V2); } if (leg) { this.two(l, V5, VP, LIMITS.kneeMin, limb); this.dressLeg(DUMMY, s); } else { qrel(QD, P.W[l.mid], P.W[l.end]); this.two(l, V5, VP, LIMITS.elbowMin, limb); qmul(this.handQ[s], P.W[l.mid], QD); this.dressArm(this.lastG, s); }

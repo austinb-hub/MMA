@@ -17,13 +17,14 @@ import { STRIKES } from '../combat/strikes';
 import { fenceDistance } from '../cage';
 import type { Edge } from './graph';
 import { Dir, Fam, MOVE_DEFS, POSITIONS, activeEdge, autoEdge, edgesFrom, findEdge, isGuard } from './graph';
-import { cmdAlt, cmdBurst, cmdDir, cmdFam, cmdRight, readCommand, stickDir } from './scheme';
+import { cmdAlt, cmdBurst, cmdDir, cmdFam, cmdLane, cmdRight, pointed, readCommand, stickDir } from './scheme';
+import { WT, carryWeight, lies, seenBy, stepWeight } from './weight';
 import { GT, advantage, attrOf, exposed, labour, roleOf, tire } from './contest';
 import { SP, alreadyBack, hipsTake, shotComing, sprawlWindow } from './sprawl';
 import { BROKEN, advanceFrame, cageFrame, driveFrame, moveRoots, rootTarget } from './bodies';
 import { ready, stepStrikes } from './strikes';
 import { SubResult, clearSub, lockSub, startSub, stepSub } from './subs';
-import { findSub, onlySub, subEntry } from './subTable';
+import { chainTarget, findSub, onlySub, subEntry } from './subTable';
 import { NEAR_FENCE } from './hints';
 
 export { moveFrames } from './bodies';
@@ -35,15 +36,19 @@ export { POSITIONS, EDGES, MOVE_DEFS, isGuard, isRear } from './graph';
 export type { Edge, PosDef } from './graph';
 export { SUB_DEFS, SUB_ENTRIES } from './subTable';
 export { Dir, Fam } from './scheme';
+export { groundPad } from './pad';
+export type { GroundPad, PadMove } from './pad';
+export { WT, lies } from './weight';
 
 const BUFFER_TICKS = 14;
 
 export function createGrappleState(): GrappleState {
   return {
     pos: 0, top: 0, side: 0, t: 0, x: 0, z: 0, yaw: 0,
-    move: 0, mover: 0, to: 0, toTop: 0, toSide: 0, mt: 0, mdur: 0, contest: 0, success: -1,
+    move: 0, mover: 0, to: 0, toTop: 0, toSide: 0, mv: 0, mt: 0, mdur: 0, contest: 0, success: -1,
     control: 0, posture: 0, pressure: 0, fence: 0, stall: 0, clinchT: 0,
-    edge: 0, burst: 0, entry: 0, driveV: 0, hips: 0, slow: 0, hold: 0, cd: [0, 0], cmd: [0, 0], cmdT: [0, 0], tried: [0, 0], triedN: [0, 0], unanswered: [0, 0],
+    wx: 0, wz: 0, wvx: 0, wvz: 0, lane: 0, open: 0, links: 0,
+    edge: 0, burst: 0, entry: 0, driveV: 0, hips: 0, slow: 0, hold: 0, cd: [0, 0], cmd: [0, 0], cmdT: [0, 0], aim: [0, 0], tried: [0, 0], triedN: [0, 0], unanswered: [0, 0],
     sub: { id: 0, attacker: -1, stage: 0, t: 0, progress: 0, tightness: 0, defense: 0, ax: 0, ay: 0, dx: 0, dy: 0, danger: 0, still: 0, cdA: 0, cdD: 0 },
   };
 }
@@ -112,9 +117,9 @@ export function tryEnterGrapple(s: MatchState, who: number, entry: GrappleEntry,
 /** Guard, and arms that still do as they are told. */
 const covers = (s: MatchState, i: number, inp: InputFrame): boolean => held(inp, Btn.Guard) && s.fighters[i].guardOut === 0;
 function resetPair(g: GrappleState): void {
-  g.move = 0; g.mover = 0; g.to = 0; g.toTop = 0; g.toSide = 0; g.mt = 0; g.mdur = 0; g.contest = 0; g.success = -1;
-  g.control = 0; g.posture = 0; g.pressure = 0; g.fence = 0; g.stall = 0; g.clinchT = 0; g.edge = 0; g.burst = 0; g.entry = 0; g.driveV = 0; g.hold = 0; g.hips = 0; g.slow = 0;
-  for (let i = 0; i < 2; i++) { g.cd[i] = 0; g.cmd[i] = 0; g.cmdT[i] = 0; g.tried[i] = 0; g.triedN[i] = 0; g.unanswered[i] = 0; }
+  g.move = 0; g.mover = 0; g.to = 0; g.toTop = 0; g.toSide = 0; g.mv = 0; g.mt = 0; g.mdur = 0; g.contest = 0; g.success = -1;
+  g.control = 0; g.posture = 0; g.pressure = 0; g.fence = 0; g.stall = 0; g.clinchT = 0; g.edge = 0; g.burst = 0; g.entry = 0; g.driveV = 0; g.hold = 0; g.hips = 0; g.slow = 0; g.wx = 0; g.wz = 0; g.wvx = 0; g.wvz = 0; g.lane = 0; g.open = 0; g.links = 0;
+  for (let i = 0; i < 2; i++) { g.cd[i] = 0; g.cmd[i] = 0; g.cmdT[i] = 0; g.aim[i] = 0; g.tried[i] = 0; g.triedN[i] = 0; g.unanswered[i] = 0; }
 }
 
 // ================================================================================================ one tick
@@ -124,9 +129,10 @@ export function stepGrapple(s: MatchState, inputs: readonly [InputFrame, InputFr
   if (s.phase !== MatchPhase.Fighting || s.fighters[0].mode !== Mode.Grappling || s.fighters[1].mode !== Mode.Grappling) { settle(s); return; }
   g.t++;
   for (let i = 0; i < 2; i++) {
-    const f = s.fighters[i], inp = inputs[i], c = readCommand(inp, f.prevButtons);
+    const f = s.fighters[i], inp = inputs[i], ground = !POSITIONS[g.pos].standing, c = ground ? groundCommand(g, i, inp, f.prevButtons) : readCommand(inp, f.prevButtons);
     if (g.cd[i] > 0) g.cd[i]--;
     if (c !== 0) { g.cmd[i] = c; g.cmdT[i] = BUFFER_TICKS; } else if (g.cmdT[i] > 0 && --g.cmdT[i] === 0) g.cmd[i] = 0;
+    if (ground && g.cmd[i] !== 0 && cmdDir(g.cmd[i]) === Dir.Unsaid) say(g, i, inp);
     const gd = covers(s, i, inp) ? (held(inp, Btn.Body) ? Guard.Low : Guard.High) : Guard.None;
     f.guardT = gd === f.guard ? f.guardT + 1 : 0; f.guard = gd;
     if (gd !== Guard.None && f.guardT > 18) g.unanswered[i] = 0;
@@ -159,6 +165,19 @@ export function stepGrapple(s: MatchState, inputs: readonly [InputFrame, InputFr
     // An empty man who only covers still finds the breath for one honest try every ten seconds or so.
     spendStamina(s, i, weight * DT * clamp01(s.fighters[i].stamina * 4)); stepCondition(s, i, 1);
   }
+}
+/** On the canvas the button and the stick may come in any order: button held and another way pushed is a new command too. */
+function groundCommand(g: GrappleState, who: number, inp: InputFrame, prev: number): number {
+  const c = readCommand(inp, prev, true); if (c !== 0) { g.aim[who] = cmdDir(c) === Dir.Unsaid ? 0 : 1 + cmdDir(c) * 2 + (cmdRight(c) ? 1 : 0); return c; }
+  if (!held(inp, Btn.Grapple)) { g.aim[who] = 0; return 0; }
+  const d = stickDir(inp), at = d < 0 ? 0 : 1 + d * 2 + (inp.mz > 0 ? 1 : 0), same = at === 0 || at === g.aim[who] || (d !== Dir.Side && g.aim[who] !== 0 && (g.aim[who] - 1) >> 1 === d);
+  if (same) return 0; const first = g.aim[who] === 0 && g.cmd[who] !== 0; g.aim[who] = at; return first ? 0 : pointed(1 + Fam.G, d, inp.mz > 0);
+}
+/** Pressed without saying where: a moment for the thumb to arrive, then the way the weight lies. */
+function say(g: GrappleState, who: number, inp: InputFrame): void {
+  const c = g.cmd[who], d = stickDir(inp); if (d >= 0) { g.cmd[who] = pointed(c, d, inp.mz > 0); return; } if (g.cmdT[who] > BUFFER_TICKS - 7) return;
+  const k = seenBy(g, who), x = g.wx * k, z = g.wz * k, far = Math.max(Math.abs(x), Math.abs(z)) > 0.2;
+  g.cmd[who] = !far ? pointed(c, Dir.Toward, false) : Math.abs(z) > Math.abs(x) ? pointed(c, Dir.Side, z > 0) : pointed(c, x > 0 ? Dir.Toward : Dir.Away, false);
 }
 /** The fight is over or someone is out: hold the picture, let the bodies finish arriving. */
 function settle(s: MatchState): void {
@@ -200,20 +219,17 @@ function settled(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
     driveFrame(s, g.pos === P.FenceClinch ? 0 : held1 ? Math.max(push, 0) * 0.7 : push, g.pos === P.FenceClinch ? 0 : -turn);
     if (Math.abs(tx) > 0.4) tire(s, T, 0.00022); if (Math.abs(bx) > 0.4) tire(s, B, 0.00022);
   } else {
-    slide(g);
-    const guardPos = isGuard(g.pos);
-    // Top: toward = weight down, away = posture up. Bottom: Guard = frames, away = hips out, toward = hug them close.
-    const press = (tx > 0.35 ? 1 : tx < -0.35 ? 0.05 : 0.55) - 0.12 * bGuard + (guardPos && bx > 0.35 ? 0.3 : 0) - (bx < -0.35 ? 0.12 : 0);
-    g.pressure = approach(g.pressure, clamp01(press), tx < -0.35 ? 0.03 : 0.018);
+    slide(g); stepWeight(s, inputs); wrestle(g);
+    const guardPos = isGuard(g.pos), x = g.wx;
+    // He leans in and is heavy, or sits back and has room to hit; that is the weight too.
+    g.pressure = approach(g.pressure, clamp01(0.55 + 0.75 * x), x < -0.2 ? 0.03 : 0.02);
     const idle = tGuard === 0 && stickDir(it) === -1 && s.fighters[T].action.kind === 0;
-    const heavy = (at.topControl - (ab.guardWork * (guardPos ? 0.6 : 0.2) + ab.getUps * (guardPos ? 0.4 : 0.8))) / 125;
-    const want = 0.5 + p.dominance * 0.16 + heavy + (g.pressure - 0.5) * 0.24 + 0.06 * tGuard - 0.16 * bGuard - (bx < -0.35 ? 0.1 : 0) + (idle ? 0 : 0.25 * (fb - ft)) + (WEIGHT_CLASSES[s.weightClass].weight - 1) * 0.2
-      - (idle ? 0.34 : 0); // dead weight is not control, however tired the man under it
+    const heavy = (at.topControl - (ab.guardWork * (guardPos ? 0.6 : 0.2) + ab.getUps * (guardPos ? 0.4 : 0.8))) / 125, away = Math.sqrt(g.wx * g.wx + g.wz * g.wz);
+    // Control is a weight that stays where he wants it. Whoever lets it be thrown about loses it.
+    const want = 0.56 + p.dominance * 0.16 + heavy - 0.3 * Math.max(0, away - 0.25) - (stickDir(ib) >= 0 ? 0.08 : 0) + (idle ? 0 : 0.25 * (fb - ft)) + (WEIGHT_CLASSES[s.weightClass].weight - 1) * 0.2 - (idle ? 0.2 : 0);
     if (!p.neutral) g.control += (clamp(want, 0.05, 0.98) - g.control) * 0.014;
-    const frames = -0.25 - 0.55 * g.pressure + 0.6 * bGuard + (bx < -0.35 ? 0.4 : 0) - heavy * 0.5 - 0.35 * fb - s.fighters[B].body.stun * 0.5;
-    g.posture += (clamp(frames, -1, 1) - g.posture) * 0.02;
-    if (bx < -0.35) tire(s, B, 0.00035);
-    if (tx > 0.35) tire(s, T, 0.0002);
+    const frames = -0.1 - 0.75 * x + 0.35 * bGuard - heavy * 0.5 - 0.35 * fb - s.fighters[B].body.stun * 0.5;
+    g.posture += (clamp(frames, -1, 1) - g.posture) * 0.03;
   }
   if (tGuard) tire(s, T, 0.00006);
   if (bGuard) tire(s, B, 0.00006);
@@ -254,18 +270,20 @@ function facingOut(s: MatchState, i: number): boolean {
 function command(s: MatchState, who: number, emit: Emit): boolean {
   const g = s.grapple, c = g.cmd[who];
   if (c === 0 || g.cd[who] > 0 || !ready(s, who)) return false;
-  g.cmd[who] = 0; g.cmdT[who] = 0;
-  const role = roleOf(s, who), fam = cmdFam(c), dir = cmdDir(c);
+  g.cmd[who] = 0;
+  if (cmdDir(c) === Dir.Unsaid) { g.cmd[who] = c; return false; }
+  g.cmdT[who] = 0;
+  const role = roleOf(s, who), fam = cmdFam(c), dir = cmdDir(c), lane = cmdLane(c), ground = !POSITIONS[g.pos].standing;
   if (fam === Fam.S) {
-    const u = findSub(g.pos, role, dir, cmdAlt(c)) ?? (findEdge(g.pos, role, fam, dir, false) ? null : onlySub(g.pos, role));
-    if (u) { smother(s, 1 - who); startSub(s, who, u, 0, emit); g.stall = Math.max(0, g.stall - 240); g.unanswered[who] = 0; return true; }
+    const u = findSub(g.pos, role, dir, cmdAlt(c), lane) ?? (findEdge(g.pos, role, fam, dir, false) ? null : onlySub(g.pos, role));
+    if (u) { smother(s, 1 - who); startSub(s, who, u, ground ? 0.4 * lies(g, who, u.dir, u.lane || lane) : 0, emit); g.stall = Math.max(0, g.stall - 240); g.unanswered[who] = 0; return true; }
   }
-  const e = findEdge(g.pos, role, fam, dir, g.fence > NEAR_FENCE);
+  const e = findEdge(g.pos, role, fam, dir, g.fence > NEAR_FENCE, lane);
   if (!e) return false;
   const burst = cmdBurst(c);
-  const adv = advantage(s, who, e) + (burst ? GT.burst : 0) + (rand(s) - 0.5) * 2 * GT.roll;
+  const adv = advantage(s, who, e, lane) + (burst ? GT.burst : 0) + (rand(s) - 0.5) * 2 * (ground ? GT.groundRoll : GT.roll);
   smother(s, 1 - who);
-  beginMove(s, e, who, burst, sideFor(g, e, c), adv, emit);
+  beginMove(s, e, who, burst, sideFor(g, e, c), adv, emit, lane);
   if (e.takedown || ((e.move === M.ShootDouble || e.move === M.ShootSingle) && g.pos !== P.DoubleLegShot && g.pos !== P.SingleLegHold)) {
     if (g.pos !== P.DoubleLegShot && g.pos !== P.SingleLegHold) s.fighters[who].stats.tdAttempts++;
   }
@@ -277,17 +295,20 @@ function smother(s: MatchState, who: number): void {
   if (a.kind === ActionKind.Strike && a.t < a.startup) clearAction(s.fighters[who]);
 }
 function sideFor(g: GrappleState, e: Edge, c: number): number {
+  // On the canvas every direction is a move, so the side is the one the weight lies on.
+  if (!POSITIONS[g.pos].standing) return !e.pick ? g.side : cmdDir(c) === Dir.Side && e.lane === 0 ? (cmdRight(c) === e.moverTop ? 1 : 0) : g.wz > 0.12 ? 1 : g.wz < -0.12 ? 0 : g.side;
   if (!e.pick || cmdDir(c) !== Dir.Side) return g.side;
   // side 1 is on the top fighter's right (-X). Someone who ends underneath sees it the other way round.
   return cmdRight(c) === e.moverTop ? 1 : 0;
 }
 
 // ================================================================================================ moves
-function beginMove(s: MatchState, e: Edge, who: number, burst: boolean, side: number, edge: number, emit: Emit): void {
+function beginMove(s: MatchState, e: Edge, who: number, burst: boolean, side: number, edge: number, emit: Emit, /** sideways which way, for a move that goes either way */ lane = 0): void {
   const g = s.grapple, d = MOVE_DEFS[e.move], f = s.fighters[who], wc = WEIGHT_CLASSES[s.weightClass];
   g.move = e.move; g.mover = who; g.to = e.to; g.toTop = e.moverTop ? who : 1 - who; g.toSide = side;
-  g.mt = 0; g.hold = 0; g.hips = 0; g.slow = 0; g.success = -1; g.burst = burst ? 1 : 0; g.entry = 0; g.edge = edge;
+  g.mv = 0; g.mt = 0; g.hold = 0; g.hips = 0; g.slow = 0; g.success = -1; g.burst = burst ? 1 : 0; g.entry = 0; g.edge = edge;
   g.mdur = Math.max(8, Math.round(d.dur * wc.grappleTime * (1 + 0.3 * fatigueOf(f)) * (burst ? GT.burstTime : 1)));
+  g.lane = e.dir !== Dir.Side ? 0 : e.lane || lane || (side === 1 ? 1 : -1); g.open = POSITIONS[g.pos].standing ? 0 : lies(g, who, e.dir, g.lane);
   g.contest = clamp(0.12 + edge * 0.35, -0.2, 0.6);
   g.driveV = 0; g.unanswered[who] = 0; { const a = f.action; if (e.to !== P.None && POSITIONS[g.pos].standing && !POSITIONS[e.to].standing && a.kind === ActionKind.Strike && STRIKES[a.strike].limb >= Limb.LeadLeg) smother(s, who); } // nobody knees a man while he throws his own legs back or goes down with him
   tire(s, who, labour(e) * (burst ? GT.burstCost : 1));
@@ -303,10 +324,17 @@ function contest(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
   g.hold++;
   if (shotComing(s) && sprawl(s, op, e, emit)) return;
   if (g.cmd[op] !== 0 && g.success === -1 && counter(s, op, e, emit)) return;
+  const ground = !POSITIONS[g.pos].standing;
+  if (ground) { stepWeight(s, inputs); wrestle(g); if (g.cmd[who] !== 0 && g.success === -1 && change(s, who, e, emit)) return; }
   let target = g.edge;
   const free = e.move === M.LetUp;
   if (stickDir(inputs[who]) === e.dir) target += GT.effort;
-  if (!free) {
+  if (!free && ground) {
+    // Straight against it stops it, along with it helps it, and where the weight has gone since it began counts all the time.
+    const k = 1 - 0.4 * fatigueOf(s.fighters[op]), x = -inputs[op].mx / 127, z = -inputs[op].mz / 127, along = clamp(e.dir === Dir.Toward ? x : e.dir === Dir.Away ? -x : z * g.lane, -1, 1), limp = s.fighters[op].body.stunTicks > 0 ? 0.5 : s.fighters[op].guard !== 0 ? WT.covering : 1;
+    target += along < 0 ? along * GT.against * k * limp : along * GT.along; if (stickDir(inputs[op]) < 0) target += GT.limp;
+    target += GT.swing * (lies(g, who, e.dir, g.lane) - g.open);
+  } else if (!free) {
     const guard = covers(s, op, inputs[op]), sd = stickDir(inputs[op]);
     const skill = 0.8 + 0.4 * clamp01((attrOf(s, op)[POSITIONS[g.pos].standing ? 'takedownDefense' : g.top === op ? 'topControl' : 'guardWork'] - 40) / 60);
     const shape = (1 - 0.45 * fatigueOf(s.fighters[op])) * (s.fighters[op].body.stunTicks > 0 ? 0.5 : 1) * skill;
@@ -322,7 +350,8 @@ function contest(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
   if (g.success === 1) v = Math.max(v, 1);
   else if (g.success === 0) v = -1.5;
   else if (p0 > 0.74 && g.contest > -0.05) g.success = 1;
-  else if (g.hold > g.mdur * 2.4) g.success = 0;       // stuffed: neither man is getting anywhere
+  else if (g.hold > g.mdur * (ground ? 1.6 : 2.4)) g.success = 0;       // stuffed: neither man is getting anywhere
+  if (ground) { g.mv += (v - g.mv) * 0.13; v = g.mv; }
   g.mt = clamp(g.mt + v, 0, g.mdur);
   const p1 = clamp01(g.mt / g.mdur);
   if (e.to !== P.None) advanceFrame(g, e, p0, p1);
@@ -369,16 +398,33 @@ function counter(s: MatchState, who: number, against: Edge, emit: Emit): boolean
       return false;
     }
   }
-  const e = findEdge(g.pos, role, fam, cmdDir(c), g.fence > NEAR_FENCE);
+  const ground = !POSITIONS[g.pos].standing, lane = cmdLane(c); if (ground && (fam !== Fam.G || cmdDir(c) === Dir.Unsaid)) return false;
+  const e = findEdge(g.pos, role, fam, cmdDir(c), g.fence > NEAR_FENCE, lane);
   g.cmd[who] = 0;
-  if (!e || !e.counter) { g.cmd[who] = c; return false; } // keep it buffered for when the move is over
-  const timing = 0.42 * (1 - p / 0.7), adv = advantage(s, who, e) + (cmdBurst(c) ? GT.burst : 0);
-  const edge = adv + timing - 0.55 * g.contest + (rand(s) - 0.5) * 2 * GT.roll;
+  // On the canvas whatever lies the way he has thrown the weight can be had out of his own move. Anything else stays buffered for when the move is over.
+  if (!e || !(ground ? lies(g, who, e.dir, e.lane || lane) > GT.withIt && p < 0.7 && g.links < GT.links : e.counter)) { g.cmd[who] = c; return false; }
+  const timing = 0.42 * (1 - p / 0.7), adv = advantage(s, who, e, lane) + (cmdBurst(c) ? GT.burst : 0);
+  if (ground) g.links++;
+  const edge = adv + timing * (ground ? 0.6 : 1) - (ground ? 0.1 * g.links : 0) - (ground ? 0.4 : 0.55) * g.contest + (rand(s) - 0.5) * 2 * (ground ? GT.groundRoll : GT.roll);
   if (edge < -0.05) { g.cd[who] = 34; g.edge += 0.12; tire(s, who, 0.01); return false; }
   emit({ type: 'grapple', tick: s.tick, who: g.mover, move: against.move, from: g.pos, to: against.to, outcome: 'fail' });
   g.cd[g.mover] = 30;
-  beginMove(s, e, who, cmdBurst(c), g.side, edge + 0.18, emit);
+  beginMove(s, e, who, cmdBurst(c), ground ? sideFor(g, e, c) : g.side, edge + (ground ? 0.06 : 0.18), emit, lane);
   return true;
+}
+/** The man who is moving goes over into another move before the first is decided: he pushes back there, so I go here. */
+function change(s: MatchState, who: number, from: Edge, emit: Emit): boolean {
+  const g = s.grapple, c = g.cmd[who], lane = cmdLane(c); if (cmdFam(c) !== Fam.G || cmdDir(c) === Dir.Unsaid || g.hold < 9 || g.mt / g.mdur > GT.switchBy || g.links >= GT.links) return false;
+  const e = findEdge(g.pos, roleOf(s, who), Fam.G, cmdDir(c), g.fence > NEAR_FENCE, lane); g.cmd[who] = 0;
+  if (!e || (e === from && (e.dir !== Dir.Side || lane === g.lane))) return false;
+  const adv = advantage(s, who, e, lane) + GT.switched - 0.06 * g.links + (rand(s) - 0.5) * 2 * GT.groundRoll;
+  emit({ type: 'grapple', tick: s.tick, who, move: from.move, from: g.pos, to: from.to, outcome: 'fail' });
+  g.links++; g.cd[1 - who] = Math.max(g.cd[1 - who], 8); beginMove(s, e, who, false, sideFor(g, e, c), adv, emit, lane); return true;
+}
+/** Two men who push at each other turn on the canvas and creep over it. */
+function wrestle(g: GrappleState): void {
+  if (g.pos === P.SeatedFence || g.to === P.SeatedFence) return;
+  g.yaw = wrapAngle(g.yaw - clamp(g.wz, -1, 1) * 0.42 * DT); g.x += dsin(g.yaw) * g.wx * 0.1 * DT; g.z += dcos(g.yaw) * g.wx * 0.1 * DT;
 }
 function commit(s: MatchState, e: Edge, emit: Emit): void {
   const g = s.grapple, who = g.mover, from = g.pos, before = POSITIONS[from].standing, contestAtEnd = g.contest;
@@ -392,13 +438,12 @@ function commit(s: MatchState, e: Edge, emit: Emit): void {
     if (felled >= 0) knockDown(s, who, felled, 80, emit);
     return;
   }
-  const same = e.to === from, now = POSITIONS[e.to];
+  const same = e.to === from, now = POSITIONS[e.to], over = g.top !== g.toTop;
+  carryWeight(g, now.standing ? 0 : 0.45, over); g.lane = 0; g.open = 0; g.links = 0;
   g.pos = e.to; g.top = g.toTop; g.side = g.toSide; if (!same || now.limit > 0) g.t = 0; g.move = M.None; g.success = -1; g.entry = 0; g.mt = 0; g.burst = 0;
   if (same) {
     const top = g.top === who;
-    if (e.move === M.PostureUp) { g.pressure = 0.05; g.posture = clamp(g.posture - 0.15, -1, 1); }
-    else if (e.move === M.FlattenOut) { g.control = clamp01(g.control + 0.22); g.pressure = 1; g.posture = clamp(g.posture - 0.5, -1, 1); }
-    else if (e.move === M.HipEscape) { g.posture = clamp(g.posture + 0.55, -1, 1); g.pressure = Math.max(0, g.pressure - 0.3); g.control = clamp01(g.control - 0.2); }
+    if (e.move === M.FlattenOut) { g.control = clamp01(g.control + 0.22); g.pressure = 1; g.posture = clamp(g.posture - 0.5, -1, 1); }
     else if (now.standing && g.pos === P.FenceClinch) g.control = 0.55;
     else if (!top) g.control = clamp01(g.control - 0.1);
   } else {
@@ -438,7 +483,7 @@ function slam(s: MatchState, e: Edge, emit: Emit): void {
 function fail(s: MatchState, e: Edge, emit: Emit): void {
   const g = s.grapple, who = g.mover, op = 1 - who, entry = g.entry === 1, burst = g.burst === 1;
   emit({ type: 'grapple', tick: s.tick, who, move: e.move, from: g.pos, to: e.to, outcome: 'fail' });
-  g.move = M.None; g.mt = 0; g.success = -1; g.entry = 0; g.burst = 0;
+  g.move = M.None; g.mt = 0; g.success = -1; g.entry = 0; g.burst = 0; g.links = 0; g.lane = 0;
   tire(s, who, labour(e) * GT.failed);
   // On the canvas a man on top who tried and failed is out of position for as long as it takes to settle again.
   g.cd[who] = !POSITIONS[g.pos].standing && g.top === who ? (burst ? 72 : 54) : burst ? 46 : 28; g.cd[op] = 0;
@@ -481,9 +526,9 @@ function subTick(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
   g.stall = Math.max(0, g.stall - 2);
   // Failed kimura to sweep, and its cousins: a sweep asked for while they are busy defending the arm.
   const c = g.cmd[A];
-  if (c !== 0 && !setup && role === 1 && (cmdFam(c) === Fam.G || cmdFam(c) === Fam.Alt) && cmdDir(c) === Dir.Side && u.cdA === 0 && isGuard(g.pos)) {
-    const e = findEdge(g.pos, role, cmdFam(c), Dir.Side, false);
-    if (e && e.moverTop) { g.cmd[A] = 0; clearSub(s); beginMove(s, e, A, cmdBurst(c), sideFor(g, e, c), advantage(s, A, e) + 0.3 + (rand(s) - 0.5) * 2 * GT.roll, emit); return; }
+  if (c !== 0 && !setup && role === 1 && cmdFam(c) === Fam.G && cmdDir(c) === Dir.Side && u.cdA === 0 && isGuard(g.pos) && chainTarget(g.pos, role, id, Dir.Side) === Sub.None) {
+    const e = findEdge(g.pos, role, cmdFam(c), Dir.Side, false, cmdLane(c));
+    if (e && e.moverTop) { g.cmd[A] = 0; clearSub(s); beginMove(s, e, A, cmdBurst(c), sideFor(g, e, c), advantage(s, A, e, cmdLane(c)) + 0.2 + (rand(s) - 0.5) * 2 * GT.groundRoll, emit, cmdLane(c)); return; }
   }
   const r = stepSub(s, inputs, emit);
   if (r === SubResult.Going || r === SubResult.Finished) return;

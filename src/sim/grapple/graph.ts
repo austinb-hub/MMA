@@ -93,15 +93,15 @@ const HEAD_ROWS: readonly (readonly [number, number, number])[] = [
   [0.07, 0.39, 0.10], [0.00, 0.12, -0.01],
   [-0.08, 1.12, -0.03], [0.08, 1.12, 0.03],
   [0.00, 0.95, 0.03], [0.00, 0.35, 0.49],
-  [0.00, 0.63, 0.29], [0.00, 0.38, 0.51],
-  [0.09, 0.48, 0.58], [0.02, 0.29, 0.66],
+  [-0.05, 0.76, 0.28], [-0.05, 0.30, 0.60],
+  [0.05, 0.83, 0.48], [0.17, 0.31, 0.69],
   [-0.01, 0.41, 0.53], [0.08, 0.22, 0.69],
   [0.04, 0.47, 0.40], [-0.04, 0.19, 0.79],
   [-0.09, 1.02, 0.24], [0.02, 0.20, 0.75],
   [0.01, 0.81, 0.69], [0.00, 0.22, 0.73],
   [0.18, 0.80, -0.30], [-0.14, 0.76, -0.09],
   [0.00, 0.78, 0.60], [0.03, 0.18, 0.77],
-  [0.17, 0.85, 0.28], [0.00, 0.14, 0.67],
+  [0.19, 0.78, 0.34], [0.03, 0.16, 0.67],
   [-0.22, 0.98, -0.13], [-0.07, 0.82, -0.12],
   [0.00, 1.34, -0.36], [0.00, 0.54, 0.54],
   [-0.17, 0.90, -0.10], [0.08, 0.80, -0.18],
@@ -187,18 +187,21 @@ export interface Edge {
   takedown: boolean;
   /** Fighter roots walk round each other instead of through, metres of bulge. */
   arc: number;
-  /** Direction the opponent holds with Guard to stop it. */
+  /** On the canvas every direction is a move of its own: -1 stick up (his left), 1 stick down, 0 either way. */
+  lane: number;
+  /** Direction the opponent pushes to stop it, from his own point of view. On the canvas that is straight against it. */
   stop: Dir;
   /** Index of the edge the OPPONENT gets for free if this one fails badly, or -1. */
   punish: number;
 }
-type Opt = Partial<Pick<Edge, 'rot' | 'dz' | 'ease' | 'fence' | 'pick' | 'counter' | 'takedown' | 'arc'>>;
+type Opt = Partial<Pick<Edge, 'rot' | 'dz' | 'ease' | 'fence' | 'pick' | 'counter' | 'takedown' | 'arc' | 'lane'>>;
 const T = By.Top, B = By.Bottom, E = By.Either;
 const { G, Alt, D, S } = Fam;
 const { Toward: tw, Away: aw, Side: sd } = Dir;
 const me = true, op = false;
 const PICK: Opt = { pick: true };
 const TK: Opt = { takedown: true };
+/** Stick up, stick down. */ const UP: Opt = { lane: -1 }, DN: Opt = { lane: 1 };
 const R: readonly [P, By, Fam, Dir, M, P, boolean, string, Opt?][] = [
   // ============================ CLINCH
   [P.CollarTie, E, G, tw, M.EnterOverUnder, P.OverUnder, me, 'Pummel inside'],
@@ -316,159 +319,152 @@ const R: readonly [P, By, Fam, Dir, M, P, boolean, string, Opt?][] = [
   [P.SingleLegHold, B, S, aw, M.GuillotinePull, P.ClosedGuard, op, 'Guillotine to guard', { counter: true, ease: -0.05 }],
   [P.SingleLegHold, B, D, aw, M.BreakClinch, P.None, me, 'Limp leg out', { ease: -0.12 }],
 
-  [P.SprawlPos, T, G, tw, M.FlattenOut, P.Turtle, me, 'Ride them down', { rot: PI, arc: 0.55, ease: 0.2 }],
-  [P.SprawlPos, T, G, aw, M.SnapDown, P.FrontHeadlock, me, 'Stand up with the head', { ease: 0.35 }],
-  [P.SprawlPos, T, G, sd, M.TakeBack, P.BackControl, me, 'Spin to the back', { rot: PI, arc: 0.6, pick: true, ease: -0.12 }],
-  [P.SprawlPos, T, S, aw, M.GuillotinePull, P.ClosedGuard, op, 'Guillotine to guard', { rot: PI, ease: 0.15 }],
+  // ============================ THE CANVAS
+  // One move per direction and no more, always in the same place on the pad. The weight decides what is on: a move wants it to lie the way the move goes.
+  // Top's toward and the bottom man's away are the same way across the canvas, and so are one man's up and the other's down. So whatever a move throws the
+  // weight into, the other man has something there: that is his counter. Read the rows of a position in those pairs.
+  [P.SprawlPos, T, G, tw, M.FlattenOut, P.Turtle, me, 'Ride him down', { rot: PI, arc: 0.55, ease: 0.2 }],
+  [P.SprawlPos, T, G, aw, M.SnapDown, P.FrontHeadlock, me, 'Stand up with the head', { ease: 0.3 }],
+  [P.SprawlPos, T, G, sd, M.TakeBack, P.BackControl, me, 'Spin to the back', { rot: PI, arc: 0.6, pick: true, ease: -0.05 }],
   [P.SprawlPos, T, D, aw, M.LetUp, P.None, me, 'Back away'],
-  [P.SprawlPos, B, G, tw, M.ShootSingle, P.SingleLegHold, me, 'Re-shoot', { rot: PI, ease: -0.2 }],
+  [P.SprawlPos, B, G, tw, M.ShootSingle, P.SingleLegHold, me, 'Drive back in', { rot: PI, ease: -0.1 }],
   [P.SprawlPos, B, G, aw, M.StandFromTurtle, P.CollarTie, me, 'Fight up to the feet', { rot: PI, ease: 0.02 }],
-  [P.SprawlPos, B, G, sd, M.SitOut, P.Scramble, op, 'Sit out', { ease: 0.05 }],
-  [P.SprawlPos, B, Alt, tw, M.RecoverGuard, P.FullGuard, op, 'Roll to guard', { ease: 0.2 }],
+  [P.SprawlPos, B, G, sd, M.SitOut, P.Scramble, op, 'Sit out', { ...UP, ease: 0.05 }],
+  [P.SprawlPos, B, G, sd, M.RecoverGuard, P.FullGuard, op, 'Roll to guard', { ...DN, ease: 0.1 }],
   [P.SprawlPos, B, D, aw, M.StandFromTurtle, P.CollarTie, me, 'Fight up to the feet', { rot: PI, ease: 0.02 }],
 
-  [P.Scramble, E, G, tw, M.PassToSide, P.SideControl, me, 'Win the scramble: top', { pick: true, ease: 0.15 }],
-  [P.Scramble, E, G, sd, M.TakeBack, P.Turtle, me, 'Win the scramble: back', { rot: PI, arc: 0.45, ease: 0.15 }],
+  [P.Scramble, E, G, tw, M.PassToSide, P.SideControl, me, 'Get on top', { pick: true, ease: 0.15 }],
   [P.Scramble, E, G, aw, M.TechnicalStandup, P.None, me, 'Get to your feet', { ease: 0.45 }],
-  [P.Scramble, E, Alt, tw, M.ShootDouble, P.DoubleLegShot, me, 'Shoot out of it', { ease: 0.1 }],
+  [P.Scramble, E, G, sd, M.TakeBack, P.Turtle, me, 'Go behind', { ...UP, rot: PI, arc: 0.45, ease: 0.15 }],
+  [P.Scramble, E, G, sd, M.ShootDouble, P.DoubleLegShot, me, 'Shoot out of it', { ...DN, ease: 0.1 }],
   [P.Scramble, E, D, aw, M.TechnicalStandup, P.None, me, 'Get to your feet', { ease: 0.45 }],
 
   // ============================ GUARD
-  [P.FullGuard, T, G, tw, M.PassToHalf, P.HalfGuard, me, 'Knee through to half guard', PICK],
-  [P.FullGuard, T, G, aw, M.PostureUp, P.FullGuard, me, 'Posture up'],
-  [P.FullGuard, T, G, sd, M.PassToSide, P.SideControl, me, 'Pass around the legs', PICK],
-  [P.FullGuard, T, D, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand up', { ease: 0.15 }],
+  [P.FullGuard, T, G, tw, M.PassToHalf, P.HalfGuard, me, 'Knee through', { pick: true, ease: 0.08 }],
+  [P.FullGuard, T, G, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand up', { ease: 0.05 }],
+  [P.FullGuard, T, G, sd, M.PassToSide, P.SideControl, me, 'Pass round the legs', PICK],
+  [P.FullGuard, T, D, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand up', { ease: 0.05 }],
   [P.FullGuard, B, G, tw, M.CloseGuard, P.ClosedGuard, op, 'Close the guard'],
   [P.FullGuard, B, G, aw, M.HookButterfly, P.ButterflyGuard, op, 'Butterfly hooks'],
   [P.FullGuard, B, G, sd, M.ScissorSweep, P.Mount, me, 'Scissor sweep', PICK],
-  [P.FullGuard, B, Alt, aw, M.HipEscape, P.FullGuard, op, 'Hip escape, make space'],
-  [P.FullGuard, B, Alt, sd, M.HipBumpSweep, P.Mount, me, 'Hip bump sweep', { rot: PI, ease: -0.05 }],
   [P.FullGuard, B, D, aw, M.WallWalk, P.SeatedFence, op, 'Scoot to the fence', { fence: true, ease: 0.2 }],
-  [P.FullGuard, B, D, aw, M.TechnicalStandup, P.None, me, 'Technical stand-up', { ease: -0.15 }],
+  [P.FullGuard, B, D, aw, M.TechnicalStandup, P.None, me, 'Stand up', { ease: -0.15 }],
 
-  [P.ClosedGuard, T, G, tw, M.OpenGuard, P.FullGuard, me, 'Break the guard open'],
-  [P.ClosedGuard, T, G, aw, M.PostureUp, P.ClosedGuard, me, 'Posture up'],
-  [P.ClosedGuard, T, G, sd, M.OpenGuard, P.HalfGuard, me, 'Open and slide the knee', { pick: true, ease: -0.25 }],
-  [P.ClosedGuard, T, D, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand to open it', { ease: -0.1 }],
-  [P.ClosedGuard, B, G, tw, M.TakeBack, P.BackControl, me, 'Arm drag to the back', { ease: 0 }],
+  [P.ClosedGuard, T, G, tw, M.OpenGuard, P.FullGuard, me, 'Break it open'],
+  [P.ClosedGuard, T, G, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand to open it', { ease: -0.05 }],
+  [P.ClosedGuard, T, G, sd, M.OpenGuard, P.HalfGuard, me, 'Slide the knee', { pick: true, ease: -0.2 }],
+  [P.ClosedGuard, T, D, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand to open it', { ease: -0.05 }],
+  [P.ClosedGuard, B, G, tw, M.HipBumpSweep, P.Mount, me, 'Hip bump sweep', { rot: PI }],
   [P.ClosedGuard, B, G, aw, M.HookButterfly, P.ButterflyGuard, op, 'Open to butterfly'],
-  [P.ClosedGuard, B, G, sd, M.ScissorSweep, P.Mount, me, 'Scissor sweep', PICK],
-  [P.ClosedGuard, B, Alt, aw, M.HipEscape, P.FullGuard, op, 'Open and frame', { ease: 0.2 }],
-  [P.ClosedGuard, B, Alt, sd, M.HipBumpSweep, P.Mount, me, 'Hip bump sweep', { rot: PI }],
+  [P.ClosedGuard, B, G, sd, M.ScissorSweep, P.Mount, me, 'Scissor sweep', { ...UP, pick: true }],
+  [P.ClosedGuard, B, G, sd, M.TakeBack, P.BackControl, me, 'Arm drag to the back', DN],
   [P.ClosedGuard, B, D, aw, M.TechnicalStandup, P.None, me, 'Open and stand up', { ease: -0.25 }],
 
-  [P.ButterflyGuard, T, G, tw, M.PassToHalf, P.HalfGuard, me, 'Flatten into half guard', PICK],
-  [P.ButterflyGuard, T, G, aw, M.PostureUp, P.ButterflyGuard, me, 'Posture up'],
-  [P.ButterflyGuard, T, G, sd, M.PassToSide, P.SideControl, me, 'Pass around the hooks', { pick: true, ease: 0.02 }],
-  [P.ButterflyGuard, T, D, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand up', { ease: 0.2 }],
+  [P.ButterflyGuard, T, G, tw, M.PassToHalf, P.HalfGuard, me, 'Flatten him', PICK],
+  [P.ButterflyGuard, T, G, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand up', { ease: 0.15 }],
+  [P.ButterflyGuard, T, G, sd, M.PassToSide, P.SideControl, me, 'Pass round the hooks', { pick: true, ease: 0.02 }],
+  [P.ButterflyGuard, T, D, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand up', { ease: 0.15 }],
   [P.ButterflyGuard, B, G, tw, M.UnderhookGetUp, P.SingleLegHold, me, 'Come up on the leg', { rot: PI, ease: 0.08 }],
   [P.ButterflyGuard, B, G, aw, M.HipEscape, P.FullGuard, op, 'Back to full guard', { ease: 0.25 }],
   [P.ButterflyGuard, B, G, sd, M.ButterflySweep, P.HalfGuard, me, 'Butterfly sweep', { rot: PI / 2, pick: true }],
-  [P.ButterflyGuard, B, Alt, tw, M.CloseGuard, P.ClosedGuard, op, 'Close the guard'],
-  [P.ButterflyGuard, B, D, aw, M.TechnicalStandup, P.None, me, 'Technical stand-up', { ease: 0.05 }],
+  [P.ButterflyGuard, B, D, aw, M.TechnicalStandup, P.None, me, 'Stand up', { ease: 0.05 }],
 
-  [P.HalfGuard, T, G, tw, M.PassToMount, P.Mount, me, 'Step through to mount'],
-  [P.HalfGuard, T, G, aw, M.PostureUp, P.HalfGuard, me, 'Posture up'],
-  [P.HalfGuard, T, G, sd, M.PassToSide, P.SideControl, me, 'Free the knee: side control', { ease: 0.15 }],
-  [P.HalfGuard, T, Alt, tw, M.FlattenOut, P.HalfGuard, me, 'Crossface, flatten them'],
-  [P.HalfGuard, T, D, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand up', { ease: 0.2 }],
+  [P.HalfGuard, T, G, tw, M.PassToMount, P.Mount, me, 'Step to mount', { ease: 0.1 }],
+  [P.HalfGuard, T, G, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand up', { ease: 0.15 }],
+  [P.HalfGuard, T, G, sd, M.PassToSide, P.SideControl, me, 'Free the knee', { ...UP, ease: 0.12 }],
+  [P.HalfGuard, T, G, sd, M.PassToSide, P.KneeOnBelly, me, 'Slice the knee across', { ...DN, ease: 0.08 }],
+  [P.HalfGuard, T, D, aw, M.StandInGuard, P.OpenGuardStanding, me, 'Stand up', { ease: 0.15 }],
   [P.HalfGuard, B, G, tw, M.UnderhookGetUp, P.SingleLegHold, me, 'Underhook, up to the leg', { rot: PI }],
-  [P.HalfGuard, B, G, aw, M.RecoverGuard, P.FullGuard, op, 'Recover full guard', { ease: 0.12 }],
-  [P.HalfGuard, B, G, sd, M.BridgeAndRoll, P.HalfGuard, me, 'Half guard sweep', { ease: 0.08 }],
-  [P.HalfGuard, B, Alt, tw, M.TakeBack, P.BackControl, me, 'Deep half to the back', { ease: -0.02 }],
-  [P.HalfGuard, B, Alt, aw, M.HipEscape, P.HalfGuard, op, 'Hip escape, make space'],
+  [P.HalfGuard, B, G, aw, M.RecoverGuard, P.FullGuard, op, 'Recover the guard', { ease: 0.05 }],
+  [P.HalfGuard, B, G, sd, M.BridgeAndRoll, P.HalfGuard, me, 'Half guard sweep', { ...UP, ease: 0.08 }],
+  [P.HalfGuard, B, G, sd, M.TakeBack, P.BackControl, me, 'Deep half to the back', { ...DN, ease: -0.02 }],
   [P.HalfGuard, B, D, aw, M.WallWalk, P.SeatedFence, op, 'Scoot to the fence', { fence: true, ease: 0.1 }],
   [P.HalfGuard, B, D, aw, M.ToTurtle, P.Turtle, op, 'Turn to the knees', { ease: 0.15 }],
 
   [P.OpenGuardStanding, T, G, tw, M.DropIntoGuard, P.FullGuard, me, 'Drop into the guard'],
-  [P.OpenGuardStanding, T, G, aw, M.LetUp, P.None, me, 'Back off, let them up'],
+  [P.OpenGuardStanding, T, G, aw, M.LetUp, P.None, me, 'Back off'],
   [P.OpenGuardStanding, T, G, sd, M.PassToSide, P.SideControl, me, 'Throw the legs by', { pick: true, ease: -0.05 }],
-  [P.OpenGuardStanding, T, D, aw, M.LetUp, P.None, me, 'Back off, let them up'],
+  [P.OpenGuardStanding, T, D, aw, M.LetUp, P.None, me, 'Back off'],
   [P.OpenGuardStanding, B, G, tw, M.HookButterfly, P.ButterflyGuard, op, 'Sit up to butterfly', { ease: 0.05 }],
-  [P.OpenGuardStanding, B, G, aw, M.TechnicalStandup, P.None, me, 'Technical stand-up', { ease: 0.3 }],
+  [P.OpenGuardStanding, B, G, aw, M.TechnicalStandup, P.None, me, 'Stand up', { ease: 0.3 }],
   [P.OpenGuardStanding, B, G, sd, M.ButterflySweep, P.FullGuard, me, 'Tripod sweep', { rot: PI, ease: -0.08 }],
-  [P.OpenGuardStanding, B, D, aw, M.TechnicalStandup, P.None, me, 'Technical stand-up', { ease: 0.3 }],
+  [P.OpenGuardStanding, B, D, aw, M.TechnicalStandup, P.None, me, 'Stand up', { ease: 0.3 }],
 
-  [P.SeatedFence, T, G, tw, M.PassToMount, P.Mount, me, 'Drag down and mount', { dz: -0.6, ease: -0.2 }],
-  [P.SeatedFence, T, G, aw, M.PostureUp, P.SeatedFence, me, 'Posture up to strike'],
-  [P.SeatedFence, T, G, sd, M.MatReturn, P.HalfGuard, me, 'Pull the legs out flat', { pick: true, dz: -0.6, ease: 0.1 }],
-  [P.SeatedFence, T, Alt, sd, M.TakeBack, P.Turtle, me, 'Go round to the back', { rot: PI, arc: 0.35, dz: -0.6, ease: -0.1 }],
-  [P.SeatedFence, T, D, aw, M.LetUp, P.None, me, 'Back off, let them up'],
-  [P.SeatedFence, B, G, tw, M.UnderhookGetUp, P.FenceClinch, op, 'Underhook, slide up', { ease: 0.25 }],
-  [P.SeatedFence, B, G, aw, M.WallWalk, P.FenceClinch, op, 'Wall walk', { ease: 0.2 }],
-  [P.SeatedFence, B, G, sd, M.TechnicalStandup, P.None, me, 'Post and break away', { ease: -0.08 }],
-  [P.SeatedFence, B, D, aw, M.WallWalk, P.FenceClinch, op, 'Wall walk', { ease: 0.2 }],
+  [P.SeatedFence, T, G, tw, M.PassToMount, P.Mount, me, 'Drag down and mount', { dz: -0.6, ease: -0.1 }],
+  [P.SeatedFence, T, G, aw, M.MatReturn, P.HalfGuard, me, 'Pull the legs out flat', { pick: true, dz: -0.6, ease: 0.1 }],
+  [P.SeatedFence, T, G, sd, M.TakeBack, P.Turtle, me, 'Go round to the back', { rot: PI, arc: 0.35, dz: -0.6, ease: -0.05 }],
+  [P.SeatedFence, T, D, aw, M.LetUp, P.None, me, 'Back off'],
+  [P.SeatedFence, B, G, tw, M.UnderhookGetUp, P.FenceClinch, op, 'Underhook, slide up', { ease: 0.2 }],
+  [P.SeatedFence, B, G, aw, M.WallWalk, P.FenceClinch, op, 'Wall walk', { ease: 0.15 }],
+  [P.SeatedFence, B, G, sd, M.TechnicalStandup, P.None, me, 'Post and break away', { ease: -0.05 }],
+  [P.SeatedFence, B, D, aw, M.WallWalk, P.FenceClinch, op, 'Wall walk', { ease: 0.15 }],
 
   // ============================ PINS
   [P.SideControl, T, G, tw, M.ToMount, P.Mount, me, 'Knee across to mount'],
   [P.SideControl, T, G, aw, M.ToKneeOnBelly, P.KneeOnBelly, me, 'Knee on belly'],
-  [P.SideControl, T, G, sd, M.ToNorthSouth, P.NorthSouth, me, 'Walk to north-south'],
-  [P.SideControl, T, Alt, tw, M.FlattenOut, P.SideControl, me, 'Crossface, settle the weight'],
-  [P.SideControl, T, D, aw, M.LetUp, P.None, me, 'Stand up, let them up'],
-  [P.SideControl, B, G, tw, M.BridgeAndRoll, P.FullGuard, me, 'Bridge and roll'],
-  [P.SideControl, B, G, aw, M.RecoverGuard, P.FullGuard, op, 'Hip escape to guard'],
-  [P.SideControl, B, G, sd, M.RecoverHalf, P.HalfGuard, op, 'Catch half guard', { ease: 0.05 }],
-  [P.SideControl, B, Alt, aw, M.HipEscape, P.SideControl, op, 'Frame, make space'],
-  [P.SideControl, B, Alt, tw, M.UnderhookGetUp, P.SingleLegHold, me, 'Underhook out the back door', { rot: PI, ease: -0.15 }],
-  [P.SideControl, B, Alt, sd, M.GranbyRoll, P.Scramble, op, 'Granby roll'],
+  [P.SideControl, T, G, sd, M.ToNorthSouth, P.NorthSouth, me, 'Walk to north-south', UP],
+  [P.SideControl, T, G, sd, M.TakeBack, P.Turtle, me, 'Turn him to his knees', { ...DN, ease: 0.05 }],
+  [P.SideControl, T, D, aw, M.LetUp, P.None, me, 'Stand up'],
+  [P.SideControl, B, G, tw, M.UnderhookGetUp, P.SingleLegHold, me, 'Out the back door', { rot: PI, ease: -0.05 }],
+  [P.SideControl, B, G, aw, M.BridgeAndRoll, P.FullGuard, me, 'Bridge and roll'],
+  [P.SideControl, B, G, sd, M.RecoverHalf, P.HalfGuard, op, 'Catch half guard', { ...UP, ease: 0 }],
+  [P.SideControl, B, G, sd, M.RecoverGuard, P.FullGuard, op, 'Hip escape to guard', { ...DN, ease: -0.05 }],
   [P.SideControl, B, D, aw, M.WallWalk, P.SeatedFence, op, 'Scoot to the fence', { fence: true, ease: -0.05 }],
   [P.SideControl, B, D, aw, M.ToTurtle, P.Turtle, op, 'Turn to the knees'],
 
   [P.NorthSouth, T, G, tw, M.BackToSide, P.SideControl, me, 'Back to side control', PICK],
-  [P.NorthSouth, T, G, aw, M.ToKneeOnBelly, P.KneeOnBelly, me, 'Knee on belly', { ease: -0.1 }],
-  [P.NorthSouth, T, G, sd, M.ToMount, P.Mount, me, 'Spin to mount', { ease: -0.2 }],
-  [P.NorthSouth, T, D, aw, M.LetUp, P.None, me, 'Stand up, let them up'],
-  [P.NorthSouth, B, G, tw, M.BridgeAndRoll, P.SideControl, me, 'Bridge and roll', { ease: -0.05 }],
-  [P.NorthSouth, B, G, aw, M.RecoverGuard, P.FullGuard, op, 'Swing the legs back to guard', { rot: PI }],
+  [P.NorthSouth, T, G, aw, M.ToKneeOnBelly, P.KneeOnBelly, me, 'Knee on belly', { ease: -0.05 }],
+  [P.NorthSouth, T, G, sd, M.ToMount, P.Mount, me, 'Spin to mount', { ease: -0.1 }],
+  [P.NorthSouth, T, D, aw, M.LetUp, P.None, me, 'Stand up'],
+  [P.NorthSouth, B, G, tw, M.RecoverGuard, P.FullGuard, op, 'Swing the legs to guard', { rot: PI }],
+  [P.NorthSouth, B, G, aw, M.BridgeAndRoll, P.SideControl, me, 'Bridge and roll', { ease: -0.05 }],
   [P.NorthSouth, B, G, sd, M.GranbyRoll, P.Scramble, op, 'Roll out', { rot: PI }],
   [P.NorthSouth, B, D, aw, M.ToTurtle, P.Turtle, op, 'Turn to the knees', { ease: 0.05, dz: -0.7, arc: 0.5 }],
 
   [P.KneeOnBelly, T, G, tw, M.ToMount, P.Mount, me, 'Slide to mount', { ease: 0.15 }],
-  [P.KneeOnBelly, T, G, aw, M.PostureUp, P.KneeOnBelly, me, 'Posture up to strike'],
-  [P.KneeOnBelly, T, G, sd, M.BackToSide, P.SideControl, me, 'Settle to side control'],
-  [P.KneeOnBelly, T, D, aw, M.LetUp, P.None, me, 'Stand up, let them up'],
+  [P.KneeOnBelly, T, G, aw, M.BackToSide, P.SideControl, me, 'Settle to side control'],
+  [P.KneeOnBelly, T, G, sd, M.ToNorthSouth, P.NorthSouth, me, 'Spin round the head', { ease: 0 }],
+  [P.KneeOnBelly, T, D, aw, M.LetUp, P.None, me, 'Stand up'],
   [P.KneeOnBelly, B, G, tw, M.UnderhookGetUp, P.SingleLegHold, me, 'Hook the leg, come up', { rot: PI, ease: 0.02 }],
-  [P.KneeOnBelly, B, G, aw, M.RecoverGuard, P.FullGuard, op, 'Hip escape to guard', { ease: 0.15 }],
-  [P.KneeOnBelly, B, G, sd, M.RecoverHalf, P.HalfGuard, op, 'Catch half guard', { ease: 0.15 }],
+  [P.KneeOnBelly, B, G, aw, M.RecoverHalf, P.HalfGuard, op, 'Catch half guard', { ease: 0.08 }],
+  [P.KneeOnBelly, B, G, sd, M.RecoverGuard, P.FullGuard, op, 'Hip escape to guard', { ease: 0.05 }],
   [P.KneeOnBelly, B, D, aw, M.ToTurtle, P.Turtle, op, 'Turn to the knees', { ease: 0.15 }],
 
-  [P.Mount, T, G, tw, M.FlattenOut, P.Mount, me, 'Climb high, settle'],
-  [P.Mount, T, G, aw, M.PostureUp, P.Mount, me, 'Posture up to strike'],
-  [P.Mount, T, G, sd, M.TakeBack, P.BackControl, me, 'Take the back', { rot: PI, ease: -0.12 }],
-  [P.Mount, T, Alt, sd, M.BackToSide, P.SideControl, me, 'Back to side control', PICK],
-  [P.Mount, T, D, aw, M.LetUp, P.None, me, 'Stand up, let them up'],
-  [P.Mount, B, G, tw, M.BridgeAndRoll, P.FullGuard, me, 'Bridge and roll', { ease: 0.02 }],
-  [P.Mount, B, G, aw, M.RecoverGuard, P.FullGuard, op, 'Elbow escape to guard', { ease: -0.12 }],
-  [P.Mount, B, G, sd, M.RecoverHalf, P.HalfGuard, op, 'Elbow escape to half guard', { ease: -0.02 }],
-  [P.Mount, B, Alt, aw, M.HipEscape, P.Mount, op, 'Frame, make space', { ease: -0.1 }],
-  [P.Mount, B, D, aw, M.ToTurtle, P.BackMount, op, 'Turn over (gives the back)', { ease: 0.3 }],
+  [P.Mount, T, G, tw, M.FlattenOut, P.Mount, me, 'Climb high'],
+  [P.Mount, T, G, aw, M.BackToSide, P.SideControl, me, 'Back to side control', PICK],
+  [P.Mount, T, G, sd, M.TakeBack, P.BackControl, me, 'Take the back', { rot: PI, ease: -0.05 }],
+  [P.Mount, T, D, aw, M.LetUp, P.None, me, 'Stand up'],
+  [P.Mount, B, G, tw, M.RecoverGuard, P.FullGuard, op, 'Elbow escape to guard', { ease: -0.1 }],
+  [P.Mount, B, G, aw, M.BridgeAndRoll, P.FullGuard, me, 'Bridge and roll'],
+  [P.Mount, B, G, sd, M.RecoverHalf, P.HalfGuard, op, 'Elbow escape to half', { ease: -0.05 }],
+  [P.Mount, B, D, aw, M.ToTurtle, P.BackMount, op, 'Turn over', { ease: 0.3 }],
 
   // ============================ BACK
   [P.Turtle, T, G, tw, M.TakeBack, P.BackControl, me, 'Hooks in', { ease: 0.05 }],
-  [P.Turtle, T, G, aw, M.SnapDown, P.FrontHeadlock, me, 'Spin to the head', { rot: PI, arc: 0.55, ease: 0.2 }],
-  [P.Turtle, T, G, sd, M.BackToSide, P.SideControl, me, 'Roll them to their back', { ease: -0.2 }],
-  [P.Turtle, T, Alt, tw, M.FlattenOut, P.BackMount, me, 'Flatten them out', { ease: -0.2 }],
-  [P.Turtle, T, D, aw, M.LetUp, P.None, me, 'Stand up, let them up'],
-  [P.Turtle, B, G, tw, M.ShootSingle, P.SingleLegHold, me, 'Turn in on the leg', { rot: PI, ease: -0.2 }],
-  [P.Turtle, B, G, aw, M.StandFromTurtle, P.RearStanding, op, 'Stand up', { ease: 0.1 }],
-  [P.Turtle, B, G, sd, M.SitOut, P.Scramble, op, 'Sit out', { ease: 0.05 }],
-  [P.Turtle, B, Alt, sd, M.GranbyRoll, P.FullGuard, op, 'Granby roll to guard', { ease: 0.15 }],
-  [P.Turtle, B, D, aw, M.StandFromTurtle, P.RearStanding, op, 'Stand up', { ease: 0.1 }],
+  [P.Turtle, T, G, aw, M.SnapDown, P.FrontHeadlock, me, 'Spin to the head', { rot: PI, arc: 0.55, ease: 0.15 }],
+  [P.Turtle, T, G, sd, M.BackToSide, P.SideControl, me, 'Roll him over', { ...UP, ease: -0.1 }],
+  [P.Turtle, T, G, sd, M.FlattenOut, P.BackMount, me, 'Flatten him out', { ...DN, ease: -0.1 }],
+  [P.Turtle, T, D, aw, M.LetUp, P.None, me, 'Stand up'],
+  [P.Turtle, B, G, tw, M.ShootSingle, P.SingleLegHold, me, 'Turn in on the leg', { rot: PI, ease: -0.1 }],
+  [P.Turtle, B, G, aw, M.StandFromTurtle, P.RearStanding, op, 'Stand up', { ease: 0.08 }],
+  [P.Turtle, B, G, sd, M.SitOut, P.Scramble, op, 'Sit out', { ...UP, ease: 0.05 }],
+  [P.Turtle, B, G, sd, M.GranbyRoll, P.FullGuard, op, 'Roll to guard', { ...DN, ease: 0.08 }],
+  [P.Turtle, B, D, aw, M.StandFromTurtle, P.RearStanding, op, 'Stand up', { ease: 0.08 }],
 
-  [P.BackControl, T, G, tw, M.FlattenOut, P.BackMount, me, 'Flatten them out'],
-  [P.BackControl, T, G, aw, M.BackToSide, P.SideControl, me, 'Give it up for side control', { rot: PI, pick: true, ease: 0.1 }],
+  [P.BackControl, T, G, tw, M.FlattenOut, P.BackMount, me, 'Flatten him out'],
+  [P.BackControl, T, G, aw, M.BackToSide, P.SideControl, me, 'Drop to side control', { rot: PI, pick: true, ease: 0.1 }],
   [P.BackControl, T, G, sd, M.ToMount, P.Mount, me, 'Roll to mount', { rot: PI }],
   [P.BackControl, T, D, aw, M.LetUp, P.None, me, 'Unhook and stand'],
-  [P.BackControl, B, G, tw, M.TurnInFromBack, P.FullGuard, me, 'Turn in to their guard', { rot: PI }],
-  [P.BackControl, B, G, aw, M.StandFromTurtle, P.RearStanding, op, 'Stand up with them on you', { ease: -0.12 }],
-  [P.BackControl, B, G, sd, M.ShakeOffBack, P.HalfGuard, op, 'Slide the hips to the mat', { rot: PI, ease: 0.08 }],
-  [P.BackControl, B, D, aw, M.StandFromTurtle, P.RearStanding, op, 'Stand up with them on you', { ease: -0.12 }],
+  [P.BackControl, B, G, tw, M.TurnInFromBack, P.FullGuard, me, 'Turn into his guard', { rot: PI }],
+  [P.BackControl, B, G, aw, M.StandFromTurtle, P.RearStanding, op, 'Stand up with him on you', { ease: -0.12 }],
+  [P.BackControl, B, G, sd, M.ShakeOffBack, P.HalfGuard, op, 'Slide the hips out', { rot: PI, ease: 0.05 }],
+  [P.BackControl, B, D, aw, M.StandFromTurtle, P.RearStanding, op, 'Stand up with him on you', { ease: -0.12 }],
 
-  [P.BackMount, T, G, tw, M.FlattenOut, P.BackMount, me, 'Hips in, flatten'],
-  [P.BackMount, T, G, aw, M.PostureUp, P.BackMount, me, 'Posture up to strike'],
-  [P.BackMount, T, G, sd, M.BackToSide, P.SideControl, me, 'Slide off to side control', PICK],
-  [P.BackMount, T, D, aw, M.LetUp, P.None, me, 'Stand up, let them up'],
-  [P.BackMount, B, G, tw, M.TurnInFromBack, P.Mount, op, 'Turn to face them', { ease: 0.25 }],
+  [P.BackMount, T, G, tw, M.FlattenOut, P.BackMount, me, 'Hips in'],
+  [P.BackMount, T, G, aw, M.BackToSide, P.SideControl, me, 'Slide off to side control', PICK],
+  [P.BackMount, T, G, sd, M.TakeBack, P.BackControl, me, 'Roll with the hooks in', { ease: 0.1 }],
+  [P.BackMount, T, D, aw, M.LetUp, P.None, me, 'Stand up'],
+  [P.BackMount, B, G, tw, M.TurnInFromBack, P.Mount, op, 'Turn to face him', { ease: 0.2 }],
   [P.BackMount, B, G, aw, M.ToTurtle, P.Turtle, op, 'Get to the knees', { ease: -0.1 }],
   [P.BackMount, B, G, sd, M.ShakeOffBack, P.HalfGuard, op, 'Slide out to half guard', { ease: -0.05 }],
   [P.BackMount, B, D, aw, M.ToTurtle, P.Turtle, op, 'Get to the knees', { ease: -0.1 }],
@@ -508,7 +504,7 @@ const AUTO_ROWS: readonly [P, By, M, P, boolean, string, Opt?][] = [
 ];
 const mk = (i: number, from: P, by: By, fam: Fam, dir: Dir, move: M, to: P, moverTop: boolean, label: string, o: Opt = {}): Edge => ({
   i, from, by, fam, dir, move, to, moverTop, label, rot: o.rot ?? 0, dz: o.dz ?? 0, ease: o.ease ?? 0, fence: !!o.fence, pick: !!o.pick,
-  counter: !!o.counter, takedown: !!o.takedown, arc: o.arc ?? 0, punish: -1,
+  counter: !!o.counter, takedown: !!o.takedown, arc: o.arc ?? 0, punish: -1, lane: o.lane ?? 0,
   // Answer like with like, except a shot: hips go back, whatever the shooter is pressing.
   stop: move === M.ShootDouble || move === M.ShootSingle ? Dir.Away : dir,
 });
@@ -533,18 +529,18 @@ for (let p = 0; p < P.COUNT; p++) for (let role = 0; role < 2; role++) {
 /** Everything a role (0 top, 1 bottom) can choose from a position. */
 export const edgesFrom = (p: number, role: number): readonly Edge[] => byRole[p * 2 + role];
 
-/** The edge a button family + direction means here. Mod falls back to the plain technique, then to nothing. */
-export function findEdge(p: number, role: number, fam: Fam, dir: Dir, nearFence: boolean): Edge | null {
+/** The edge a button family + direction means here. Mod falls back to the plain technique, then to nothing. `lane`: which way sideways, -1 | 1, or 0 for whichever comes first. */
+export function findEdge(p: number, role: number, fam: Fam, dir: Dir, nearFence: boolean, lane = 0): Edge | null {
   const es = byRole[p * 2 + role];
   let any: Edge | null = null;
   for (let k = 0; k < es.length; k++) {
     const e = es[k];
     if (e.fam !== fam || (e.fence && !nearFence)) continue;
-    if (e.dir === dir) return e;
+    if (e.dir === dir && (lane === 0 || e.lane === 0 || e.lane === lane)) return e;
     if (!any) any = e;
   }
   // Where there is no alternate technique, Mod changes nothing: better the plain one than a button that does nothing.
-  if (fam === Fam.Alt) return findEdge(p, role, Fam.G, dir, nearFence);
+  if (fam === Fam.Alt) return findEdge(p, role, Fam.G, dir, nearFence, lane);
   // Disengage has one meaning per position, whatever the stick is doing. Everything else must be asked for exactly.
   return fam === Fam.D ? any : null;
 }

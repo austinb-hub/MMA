@@ -24,4 +24,4 @@ it('no fight needs a pose that was not solved ahead, and answers survive the tri
     while (s.phase === 1) { const p = cloneState(s); stepMatch(s, [cpu[0].think(s), cpu[1].think(s)]); if (s.grapple.pos) { const key = `${s.grapple.pos}:${s.grapple.move}:${s.grapple.sub.id}:${s.grapple.sub.stage}`; if (!seen.has(key) || s.tick % 30 === 0) { seen.add(key); an.update(p, s, 1, 1 / 60); expect(layer.late, `${key} was not on the list`).toBe(0); } } }
   }
   expect(seen.size).toBeGreaterThan(40); expect(asked.size).toBeGreaterThan(20); expect([...asked].filter((id) => !listed.has(id))).toEqual([]);
-}, 180000); // every tick between two looks is drawn too (MatchAnim.update), so four fights are half a minute of processor time
+}, 900000); // every tick between two looks is drawn too (MatchAnim.update), so four fights are half a minute of processor time

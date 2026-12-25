@@ -43,7 +43,7 @@ export class FightRunner {
     for (const p of this.second ? [input, this.second] : [input]) {
       const who = p === input ? me : 1 - me, f = before.fighters[who]; if (renderer) p.cameraYaw = renderer.cameraYaw; p.live = this.shown; p.fighterYaw = f.yaw; p.grappling = f.mode === Mode.Grappling;
       // In a submission both move something on the same little display, and there right is right for everybody.
-      p.mirror = p !== input && !(p.grappling && before.grapple.sub.id !== 0);
+      p.mirror = p !== input;
     }
     session.update(nowMs, input.sample);
     const v = session.view(), events = session.drainEvents(), cam = cameraFor(v.curr);

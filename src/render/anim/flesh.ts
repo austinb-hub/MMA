@@ -16,6 +16,7 @@ import type { BodySolver, WorldCapsule } from './solver';
 
 /** Skin and muscle give this much before one body is visibly inside the other, metres. */ const GIVE = 0.012, LANDS = 0.03;
 /** Most a limb is turned out of the way, and most of that in one tick, radians. */ const MOST = 1.1, RATE = 0.14, FADE = 0.86, ROUNDS = 6;
+/** How far a hand or foot of a man who holds or is held on the canvas is moved out of the way. */ const LEASH = 0.13, TURN = v3();
 const PATIENCE = 8; const NEAR = 0.3; const REACH = 0.1; const HIT = closest(), A = v3(), B = v3(), C = v3(), W3 = v3(), X = v3(), Q = q4(), QA = q4(), QB = q4(), D = v3(), F = v3(), J = v3();
 /** Bodies have weight: they start to give way, they do not switch. */ const SOFT = 0.5;
 function ease(o: Vec, was: Vec, v: Vec, most: number): void { vsub(X, o, was); const m = len(X), k = m > most ? most / m : 1; for (let i = 0; i < 3; i++) { v[i] += (X[i] * k - v[i]) * SOFT; o[i] = was[i] + v[i]; } }
@@ -68,6 +69,12 @@ class Limb {
   private readonly w1 = v3(); private b1 = 0;
   /** What still has to be found after that is found at once, as far as `most` radians: two solid things do not wait for each other. */
   hold(most: number): void { vsub(X, this.w, this.w1); const m = len(X); if (m > most) { for (let k = 0; k < 3; k++) this.w[k] = this.w1[k] + (X[k] * most) / m; } this.bend = this.b1 + clampN(this.bend - this.b1, -most, most); if (m > most || Math.abs(this.bend - this.b1) >= most) this.lay(); for (let k = 0; k < 3; k++) this.v[k] = this.w[k] - this.was[k]; this.vb = this.bend - this.wasBend; }
+  /** Two men who hold each other on the canvas: a hand or a foot gives way as far as `most` metres and no further. What holds him goes on holding him; the skin gives the rest. */
+  leash(most: number): void {
+    if (this.lands > 0.05) return; const e = this.parts[2], off = (): number => Math.max(dist(e.b, e.b0), 1.3 * dist(e.a, e.a0)); if (off() <= most) return; vcopy(TURN, this.w); const b = this.bend; let lo = 0, hi = 1;
+    for (let n = 0; n < 9; n++) { const m = n < 8 ? (lo + hi) / 2 : lo; for (let k = 0; k < 3; k++) this.w[k] = TURN[k] * m; this.bend = b * m; this.lay(); if (off() > most) hi = m; else lo = m; }
+    for (let k = 0; k < 3; k++) this.v[k] = clampN(this.w[k] - this.was[k], -0.05, 0.05); this.vb = clampN(this.bend - this.wasBend, -0.05, 0.05);
+  }
   /** Put on the body what has been found. */
   finish(): void {
     if (len(this.w) + Math.abs(this.bend) + len(this.v) < 1e-3) { this.clear(); return; }
@@ -79,7 +86,7 @@ class Limb {
 const HELD: Quat = q4(), REL = q4(), LOW = v3(), UP = v3(0, 1, 0);
 /** A man's trunk as one piece, that can be moved a little, and his head, that turns aside on its neck. */
 class Trunk {
-  /** where he has been moved to, metres, world */ readonly go = v3(); /** how his head is turned aside, in the frame of his chest */ readonly w = v3(); private readonly was = v3(); private readonly wasW = v3(); private readonly v = v3(); private readonly vw = v3(); readonly head: WorldCapsule; readonly a0 = v3(); readonly b0 = v3(); readonly root = v3(); readonly base = q4(); readonly caps: WorldCapsule[]; private readonly at0: Vec[];
+  /** where he has been moved to, metres, world */ readonly go = v3(); /** how his head is turned aside, in the frame of his chest */ readonly w = v3(); private readonly was = v3(); /** where he had been moved to a tick ago */ get was0(): Vec { return this.was; } private readonly wasW = v3(); private readonly v = v3(); private readonly vw = v3(); readonly head: WorldCapsule; readonly a0 = v3(); readonly b0 = v3(); readonly root = v3(); readonly base = q4(); readonly caps: WorldCapsule[]; private readonly at0: Vec[];
   constructor(readonly S: BodySolver) { this.head = S.caps.by.head; this.caps = S.caps.torso; this.at0 = this.caps.flatMap(() => [v3(), v3()]); }
   clear(): void { this.go.fill(0); this.w.fill(0); this.v.fill(0); this.vw.fill(0); }
   begin(): void { const P = this.S.pose, id = this.S.rig.id; vcopy(this.was, this.go); vcopy(this.wasW, this.w); for (let k = 0; k < 3; k++) { this.go[k] *= 0.95; this.w[k] *= 0.9; } qcopy(this.base, P.W[id.upper]); vcopy(this.root, P.P[id.neck]); this.caps.forEach((c, i) => { vcopy(this.at0[2 * i], c.a); vcopy(this.at0[2 * i + 1], c.b); }); this.lay(); }
@@ -105,18 +112,20 @@ const joined = (limb: number, part: number, c: string): boolean => (limb < 2 ? p
 const apart = (a: Vec, b: Vec, c: Vec, d: Vec, r: number): boolean => { const x = a[0] + b[0] - c[0] - d[0], y = a[1] + b[1] - c[1] - d[1], z = a[2] + b[2] - c[2] - d[2], u = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) + Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) + Math.abs(c[2] - d[2]) + 2 * r; return x * x + y * y + z * z > u * u; };
 interface Side { n: Vec; at: number; /** ticks he has been on the wrong side of it without a way back */ stuck: number }
 interface Touch { a: Limb | null; p: Part | null; b: Limb | null; q: Part | null; c: WorldCapsule | null; e: WorldCapsule | null; /** trunks concerned: 0, 1 or -1 */ ta: number; tb: number; m: number; wa: number; wb: number; /** on which side of the other he was */ side: Vec }
+/** How much more tightly wound they get in a tick. */ const EASED = 1 / 18;
 /** Skin on skin: how far it gives before a body has to, metres. */ const SOFT_SKIN = 0.006;
 export class Flesh {
   /** The two of them by their real skins, when they have been measured (`rig.solid`). Else the capsules do. */ private readonly skins: Skins | null;
   /** What was left between them after the last tick because no limb could get out of the way: then the man himself has to. */ private readonly still = [v3(), v3()];
   /** They have hold of each other: then a trunk gives way further. */ held = false;
+  /** 0..1: a submission is closed (grapple/squeeze.ts). Arms and legs squeezed round a neck never come free of it: nobody is to be carried out of the hold for that. */ tight = 0; private wound = 0;
   private readonly l: Limb[][]; private readonly t: Trunk[]; private readonly near: Touch[] = []; private readonly low: Limb[] = [];
   constructor(private readonly S: readonly [BodySolver, BodySolver]) { this.l = S.map((x) => [0, 1, 2, 3].map((i) => new Limb(x, i))); this.t = S.map((x) => new Trunk(x)); const a = S[0].rig.solid, b = S[1].rig.solid; this.skins = a && b ? new Skins(S, [a, b]) : null; }
-  clear(): void { this.sides.clear(); this.skins?.forget(); for (const s of this.still) s.fill(0); for (const m of this.l) for (const x of m) x.clear(); for (const t of this.t) t.clear(); }
+  clear(): void { this.wound = 0; this.sides.clear(); this.skins?.forget(); for (const s of this.still) s.fill(0); for (const m of this.l) for (const x of m) x.clear(); for (const t of this.t) t.clear(); }
   /** This limb is planned from where it has been pushed to: nothing is left to turn it by. */ let(man: number, limb: number): void { this.l[man][limb].clear(); }
   /** `stands[man][foot]`, `lands[man][limb]` 0..1: a blow is arriving with it. */
   part(stands: readonly (readonly boolean[])[], lands: readonly ArrayLike<number>[], /** with what: see Limb.corner */ corner: readonly number[], /** men who are on the canvas: their limbs lie on it, not in it */ floor: readonly boolean[]): void {
-    const L = this.l, T = this.t, N = this.near, K = this.skins; this.now++; for (const s of this.S) s.caps.update();
+    const L = this.l, T = this.t, N = this.near, K = this.skins; this.now++; this.wound += Math.max(-EASED, Math.min(EASED, (this.held ? this.tight : 0) - this.wound)); /* over a third of a second: a trunk that has been pushed comes back, it does not jump */ for (const s of this.S) s.caps.update();
     // trunks and heads first, for the limbs hang on them
     N.length = 0; for (const t of T) t.begin(); const P0 = this.S[0].pose.P[0], P1 = this.S[1].pose.P[0], meet = Math.hypot(P0[0] - P1[0], P0[2] - P1[2]) < 2.4; if (meet && !K) for (const c of T[0].caps) for (const e of T[1].caps) if ((c.name !== 'neck' || e.name === 'head') && (e.name !== 'neck' || c.name === 'head')) N.push({ a: null, p: null, b: null, q: null, c, e, ta: 0, tb: 1, m: c.r + e.r - GIVE * 1.5, wa: 0.5, wb: 0.5, side: this.sideOf(c, e) });
     for (let m = 0; m < 2; m++) { this.lies[m] = floor[m] && !this.held; this.firm[m] = Math.max(lands[m][0], lands[m][1], lands[m][2], lands[m][3]); }
@@ -139,6 +148,7 @@ export class Flesh {
     for (const a of low) { for (let it = 0; it < 4 && a.rise(); it++); if (a.dry()) for (const p of a.parts) { this.sides.delete(p.cap); for (const t of this.sides.values()) t.delete(p.cap); } } // held between the other man and the canvas a limb is squeezed against him: flesh gives, the canvas does not
     for (const m of L) for (const x of m) x.settle();
     if (K && meet) { for (let m = 0; m < 2; m++) for (const a of L[m]) a.carry(K.men[m]); for (let it = 0; it < 4; it++) { let any = this.limbs(K, lands, stands, corner); for (const a of low) any = a.rise() || any; if (!any) break; } for (const m of L) for (const x of m) x.hold(0.03); }
+    if (this.held) for (let m = 0; m < 2; m++) if (floor[m]) for (const x of L[m]) x.leash(LEASH);
     for (const m of L) for (const x of m) x.finish(); for (const s of this.S) s.caps.update(); if (K && meet) { for (let m = 0; m < 2; m++) K.men[m].begin(); this.left(K, lands, corner); this.grasp(K); } else for (const s of this.still) s.fill(0);
     // two men who stand on each other's feet shuffle off them
     for (const m of this.shove) for (const v of m) v.fill(0); if (meet) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (stands[0][i] || stands[1][j]) for (const [p, q] of [['foot', 'foot'], ['shin', 'foot'], ['foot', 'shin'], ['shin', 'shin']]) {
@@ -150,7 +160,7 @@ export class Flesh {
   private share(m: number, y: number): number { const P = this.S[m].pose.P[0][1], Q = this.S[1 - m].pose.P[0][1], k = this.S[0].rig.k, a = this.lies[m], b = this.lies[1 - m]; if (a !== b) return a ? 0 : 1; if (a) return 0; const h = y > 0.25 && Q < 0.45 * k && Q < P + 0.05 ? 0.5 + 0.5 * smooth(0.25, 0.6, y) : y < -0.25 && P < 0.45 * k && P < Q + 0.05 ? 0.5 - 0.5 * smooth(0.25, 0.6, -y) : 0.5, u = h * (1 - 0.9 * this.firm[m]), v = (1 - h) * (1 - 0.9 * this.firm[1 - m]); return u + v > 1e-3 ? u / (u + v) : h; }
   private readonly lies = [false, false]; private readonly firm = [0, 0];
   private trunks(K: Skins, lands: readonly ArrayLike<number>[], corner: readonly number[], floor: readonly boolean[]): void {
-    const T = this.t; for (let m = 0; m < 2; m++) { const t = T[m]; t.reach = this.held ? 0.24 : 0.14; t.pace = this.held ? 0.022 : 0.016; const under = this.S[m].pose.P[0][1] < 0.4 * this.S[m].rig.k && this.S[m].pose.P[0][1] < this.S[1 - m].pose.P[0][1] + 0.03; t.tall = this.S[m].pose.P[0][1] > 0.6 * this.S[m].rig.k || under; t.sink = 0; if (floor[m] && this.held && this.S[m].pose.P[0][1] < 0.7 * this.S[m].rig.k) { let low = 1, his = 1; for (const c of this.S[1 - m].caps.torso) his = Math.min(his, Math.min(c.a[1], c.b[1]) - c.r); for (const c of this.S[m].caps.all) low = Math.min(low, Math.min(c.a[1], c.b[1]) - c.r); if (low > 0.012 && low < 0.2 && low < his) t.sink = low - 0.008; } /* nothing holds him up: he comes down */ vmad(t.go, t.go, this.still[m], 0.6); if (t.tall) t.go[1] = clampN(t.go[1], -0.03, 0.012); if (t.sink > 0) t.go[1] = -t.sink; K.men[m].begin(); t.lay(); t.carry(K.men[m]); }
+    const T = this.t; for (let m = 0; m < 2; m++) { const t = T[m]; t.reach = this.held ? 0.24 - 0.19 * this.wound : 0.14; t.pace = this.held ? 0.022 : 0.016; const under = this.S[m].pose.P[0][1] < 0.4 * this.S[m].rig.k && this.S[m].pose.P[0][1] < this.S[1 - m].pose.P[0][1] + 0.03; t.tall = this.S[m].pose.P[0][1] > 0.6 * this.S[m].rig.k || under; t.sink = 0; if (floor[m] && this.held && this.S[m].pose.P[0][1] < 0.7 * this.S[m].rig.k) { let low = 1, his = 1; for (const c of this.S[1 - m].caps.torso) his = Math.min(his, Math.min(c.a[1], c.b[1]) - c.r); for (const c of this.S[m].caps.all) low = Math.min(low, Math.min(c.a[1], c.b[1]) - c.r); if (low > 0.012 && low < 0.2 && low < his) t.sink = low - 0.008; } /* nothing holds him up: he comes down */ vmad(t.go, t.go, this.still[m], 0.6); { const far = len(t.go), most = Math.max(t.reach, len(t.was0) - t.pace); if (this.wound > 0 && far > most) for (let k = 0; k < 3; k++) t.go[k] *= most / far; } /* in a closed hold what is left over does not add up either */ if (t.tall) t.go[1] = clampN(t.go[1], -0.03, 0.012); if (t.sink > 0) t.go[1] = -t.sink; K.men[m].begin(); t.lay(); t.carry(K.men[m]); }
     K.gather(0.05, (p, q) => p.limb > 3 && q.limb > 3 || p.limb === 5 && q.limb < 2 || q.limb === 5 && p.limb < 2);
     for (let it = 0; it < 5; it++) { let any = false; for (const o of K.pairs) {
       const p = K.men[o.m].solid.parts[o.a], q = K.men[1 - o.m].solid.parts[o.b], arm = Math.max(hits(p, lands[o.m], corner[o.m]), hits(q, lands[1 - o.m], corner[1 - o.m])); if (arm > 0.3 || !K.ask(o, SOFT_SKIN)) continue; any = true; const d = Math.min(o.d, 0.05), h = this.share(o.m, o.out[1]); vmad(B2, B2.fill(0) as Vec, o.out, -1);
@@ -180,7 +190,7 @@ export class Flesh {
   private left(K: Skins, lands: readonly ArrayLike<number>[], corner: readonly number[]): void {
     for (let m = 0; m < 2; m++) { K.men[m].begin(); vmad(this.still[m], this.still[m], this.still[m], -0.5); } for (const o of K.pairs) {
       const p = K.men[o.m].solid.parts[o.a], q = K.men[1 - o.m].solid.parts[o.b]; if (p.limb < 4 && lands[o.m][p.limb] > 0.02 || q.limb < 4 && lands[1 - o.m][q.limb] > 0.02) continue; /* a blow on its way in does its own pushing: the simulation says how far he goes back from it */ if (FINGER.test(p.name) || FINGER.test(q.name) || !K.ask(o, SOFT_SKIN + 0.004 + 0.02 * Math.max(hits(p, lands[o.m], corner[o.m]), hits(q, lands[1 - o.m], corner[1 - o.m])))) continue;
-      if (o.d > 0.022) { if (++o.stuck > 16) { o.stuck = -40; for (let k = 0; k < 3; k++) o.was[k] *= -1; } } else if (o.stuck > 0) o.stuck--; else if (o.stuck < 0) o.stuck++; // no way out on this side: then he belongs on the other
+      if (o.d > 0.022) { if (this.wound < 0.5 /* in a closed hold he is on the right side */ && ++o.stuck > 16) { o.stuck = -40; for (let k = 0; k < 3; k++) o.was[k] *= -1; } } else if (o.stuck > 0) o.stuck--; else if (o.stuck < 0) o.stuck++; // no way out on this side: then he belongs on the other
       const d = Math.min(0.04, o.d), w = this.share(o.m, o.out[1]), z = this.lies[0] && this.lies[1] ? 0 : w - 1; for (const [m, e] of [[o.m, w], [1 - o.m, z]] as const) { const s = this.still[m], g = e < 0 ? -1 : 1; let h = 0; for (let k = 0; k < 3; k++) h += s[k] * o.out[k] * g; if (h < d * Math.abs(e)) vmad(s, s, o.out, (d * Math.abs(e) - h) * g); }
     }
   }

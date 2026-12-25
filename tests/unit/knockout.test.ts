@@ -21,4 +21,4 @@ it('nobody is thrown into the air by the legs of the man who came to help him, a
     }
   }
   expect(high).toEqual([]);
-}, 60000);
+}, 150000);

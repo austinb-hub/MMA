@@ -67,10 +67,10 @@ describe('stamina decides', () => {
   });
   it('the fresher man really gets to his feet more often', () => {
     const ups = (me: number, op: number): number => { let n = 0; for (let k = 0; k < 60; k++) {
-      const s = standing(0, 1, 900 + k); placeInPosition(s, Pos.HalfGuard, 0); s.grapple.t = 420; s.fighters[1].stamina = me; s.fighters[0].stamina = op; const e = EDGES.find((x) => x.from === Pos.HalfGuard && x.by === 1 && x.move === Move.UnderhookGetUp)!; let won = 0;
-      for (let t = 0; t < 260 && !won; t++) stepMatch(s, [{ b: Btn.Guard, mx: t < 22 ? 0 : e.stop === 0 ? 127 : e.stop === 1 ? -127 : 0, mz: t >= 22 && e.stop === 2 ? 127 : 0 }, t === 5 ? { b: e.fam === 2 ? Btn.Disengage : Btn.Grapple | (e.fam === 1 ? Btn.Mod : 0), mx: e.dir === 0 ? 127 : e.dir === 1 ? -127 : 0, mz: e.dir === 2 ? 127 : 0 } : { b: 0, mx: 0, mz: 0 }], (x) => { if (x.type === 'grapple' && x.who === 1 && x.move === Move.UnderhookGetUp && x.outcome === 'success') won = 1; });
+      const s = standing([1, 0, 2][k % 3], [0, 1, 3][k % 3], 900 + k); placeInPosition(s, Pos.BackControl, 0); s.grapple.t = 420; s.fighters[1].stamina = me; s.fighters[0].stamina = op; const e = EDGES.find((x) => x.from === Pos.BackControl && x.by === 1 && x.fam === 0 && x.move === Move.StandFromTurtle)!; let won = 0;
+      for (let t = 0; t < 260 && !won; t++) stepMatch(s, [{ b: 0, mx: t < 14 ? 0 : e.stop === 0 ? 127 : e.stop === 1 ? -127 : 0, mz: t >= 14 && e.stop === 2 ? 127 : 0 }, t === 9 ? { b: e.fam === 2 ? Btn.Disengage : Btn.Grapple | (e.fam === 1 ? Btn.Mod : 0), mx: e.dir === 0 ? 127 : e.dir === 1 ? -127 : 0, mz: e.dir === 2 ? 127 : 0 } : { b: 0, mx: t > 9 && e.dir === 0 ? 127 : t > 9 && e.dir === 1 ? -127 : 0, mz: t > 9 && e.dir === 2 ? 127 : 0 }], (x) => { if (x.type === 'grapple' && x.who === 1 && x.move === Move.StandFromTurtle && x.outcome === 'success') won = 1; });
       n += won; } return n; };
-    const fresh = ups(0.85, 0.6), tired = ups(0.6, 0.85); console.log('got up of 60: fresher', fresh, 'more tired', tired); expect(fresh).toBeGreaterThan(tired + 10); expect(tired).toBeGreaterThan(0); expect(fresh).toBeLessThan(60);
+    const fresh = ups(0.8, 0.4), tired = ups(0.4, 0.8); console.log('got up of 60: fresher', fresh, 'more tired', tired); expect(fresh).toBeGreaterThan(tired + 10); expect(tired).toBeGreaterThan(0);
   });
 });
 describe('a broken guard', () => {

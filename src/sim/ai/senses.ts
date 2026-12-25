@@ -11,7 +11,7 @@ export interface Sight {
   mode: number; modeT: number; kind: number; strike: number; phase: number; t: number; startup: number; resolved: number; dir: number;
   guard: number; headMove: number; hy: number; hurt: number; tired: number; /** 1: his guard is broken, his arms are down */ open: number; /** 0, 0.5 or 1: how battered his guard looks */ worn: number; legs: number; body: number;
   // the clinch and the floor
-  pos: number; move: number; mover: number; mt: number; mdur: number; sub: number; subStage: number; ax: number; ay: number; dx: number; dy: number;
+  pos: number; move: number; mover: number; mt: number; mdur: number; sub: number; subStage: number; ax: number; ay: number; dx: number; dy: number; /** where the weight of the two lies, seen by the man on top */ wx: number; wz: number;
 }
 const DEPTH = 48;
 
@@ -37,7 +37,7 @@ export class Senses {
       kind: a.kind, strike: a.strike, phase: a.phase, t: a.t, startup: a.startup, resolved: a.resolved, dir: a.dir, guard: o.guard, headMove: o.headMove, hy: o.hy,
       // Coarse on purpose: you can see that a man is hurt or blowing, not read a number off him.
       hurt: b.stunTicks > 0 || b.stun > 0.5 ? 1 : 0, tired: b.wind > 0.7 ? 1 : b.wind > 0.45 ? 0.5 : 0, open: o.guardOut > 0 ? 1 : 0, worn: o.guardWear > 0.6 ? 1 : o.guardWear > 0.3 ? 0.5 : 0, legs: Math.max(b.leftLeg, b.rightLeg) > 0.5 ? 1 : 0, body: b.body > 0.45 ? 1 : 0,
-      pos: g.pos, move: g.move, mover: g.mover, mt: g.mt, mdur: g.mdur, sub: u.id, subStage: u.stage, ax: u.ax, ay: u.ay, dx: u.dx, dy: u.dy,
+      pos: g.pos, move: g.move, mover: g.mover, mt: g.mt, mdur: g.mdur, sub: u.id, subStage: u.stage, ax: u.ax, ay: u.ay, dx: u.dx, dy: u.dy, wx: g.wx, wz: g.wz,
     };
     this.n++;
     return this.ago(this.delay);

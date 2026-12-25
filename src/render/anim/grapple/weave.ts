@@ -79,7 +79,8 @@ export class Weave {
   put(f: number): void { this.men[0].read(this.x, f * F3); this.men[1].read(this.x, f * F3 + N3); }
   at(f: number, man: number, i: number): number { return f * F3 + man * N3 + i * 3; }
   private gap(i: number, j: number): number { const x = this.x, a = x[i] - x[j], b = x[i + 1] - x[j + 1], c = x[i + 2] - x[j + 2]; return Math.sqrt(a * a + b * b + c * c); }
-  tie(f: number, i: number, j: number, w: number): void { this.ties.push({ f, i, j, d: this.gap(i, j), w }); }
+  /** `d`: as far as it is to be; else as far as it is. */ tie(f: number, i: number, j: number, w: number, d = this.gap(i, j)): void { this.ties.push({ f, i, j, d, w }); }
+  /** How far a point is from where a hand or foot would be, moved by `by`. */ gapFrom(i: number, by: ArrayLike<number>, j: number): number { const x = this.x; return Math.hypot(x[i] + by[0] - x[j], x[i + 1] + by[1] - x[j + 1], x[i + 2] + by[2] - x[j + 2]); }
   pin(f: number, i: number, w: number, y = -1): void { this.pins.push({ f, i, x: this.x[i], y: y < 0 ? this.x[i + 1] : y, z: this.x[i + 2], w }); }
 
   /** Who lies on the canvas, for a position on its own: he sinks onto it as far as the other man lets him. */ readonly lies = [false, false];
