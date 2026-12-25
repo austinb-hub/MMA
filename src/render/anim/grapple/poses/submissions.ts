@@ -8,7 +8,7 @@ import { L, edit, flip, move, opp, own, pair, spin, tweak } from './dsl';
 import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
-import { triangleGuard, triangleMount } from './holdsLeg';
+import { omoplata, triangleGuard, triangleMount } from './holdsLeg';
 import { armbarBack, armbarGuard, armbarTop } from './holdsArm';
 
 /** `enter`: what he does on the way from the bare position to `setup`: the limb is caught, the hips move, the leg swings over. */
@@ -124,15 +124,6 @@ const kimuraFeet = (p: P): Three => {
 
 // ------------------------------------------------------------------------------------------------ armbars
 // ------------------------------------------------------------------------------------------------ legs round the neck
-/** Sat beside him, his right arm wrapped round the hips, both legs across the shoulder pinning it down. */
-const omoplata: Three = [
-  tweak(pos(P.FullGuard), { p: [[0.04, 0.38, -0.42], [0, -0.8, 0.9], [0, 0.7, 1]], c: [[0, -1, 0.4], [0.05, 0.3, 1]], look: [0.2, -0.6, 1], hR: L([-0.32, 0.4, -0.06], [-0.4, -0.4, 0.8], 'open'), hL: post(0.38, 0.4) }, { p: [[-0.22, 0.2, 0.02], [0.5, 0.8, -0.3], [-0.5, 0.3, 0.8]], c: [[0.4, 0.8, -0.3], [-0.6, 0.55, 0.7]], hL: post(-0.72, 0.36), hR: L(opp('wristR'), [0.2, 0.6, 0.6], 'cup'), fR: L([0.16, 0.72, -0.1], [0.4, 0.8, 0.5], undefined, [1, 0, 0]), fL: L([-0.1, 0.66, -0.42], [-0.6, 0.9, 0.2], undefined, [0.8, 0.2, -0.5]) }),
-  pair(edit(pos(P.BackMount).bottom, { p: [[0.14, 0.36, -0.5], [0, -1, 0.15], [0.02, -0.1, 1]], c: [[-0.1, -1, 0.1], [-0.05, -0.38, 1]], look: [0.8, -0.5, 0.6], hu: [0, 0.8, 0.6], hR: L([-0.5, 0.3, -0.18], [-0.5, 0.2, 0.7], 'open'), hL: post(0.46, 0.34), fL: L([0.32, 0.08, -0.9], [0.2, -0.8, 0.9], undefined, [0, -0.4, -1]), fR: L([-0.02, 0.08, -0.92], [-0.1, -0.8, 0.9], undefined, [0, -0.4, -1]) }),
-    edit(sit, { p: [[-0.36, 0.15, -0.02], [0.45, 0.15, 1], [-0.1, 1, -0.1]], c: [[0.35, -0.2, 1], [0, 1, 0.15]], hR: post(-0.66, -0.2), hL: L(opp('upperBack'), [0.6, 0.4, 0], 'cup'), look: [0.6, -0.5, 0.8], fL: L([0.36, 0.14, 0.34], [0.4, 0.8, 0.6], undefined, [1, 0, 0.2]), fR: L([0.14, 0.16, 0.5], [-0.2, 0.9, 0.7], undefined, [1, 0, 0.3]) })),
-  pair(edit(pos(P.BackMount).bottom, { p: [[0.14, 0.24, -0.52], [0, -1, 0.1], [0, -0.05, 1]], c: [[-0.1, -1, 0], [-0.05, -0.2, 1]], look: [0.9, -0.2, 0.5], hu: [0, 0.6, 0.8], hR: L([-0.34, 0.5, -0.12], [-0.6, 0.3, 0.5], 'open'), hL: post(0.5, 0.24), fL: L([0.36, 0.08, -1.14], [0.2, -0.9, 0.5], undefined, [0, -0.4, -1]), fR: L([-0.02, 0.08, -1.16], [-0.1, -0.9, 0.5], undefined, [0, -0.4, -1]) }),
-    edit(sit, { p: [[-0.38, 0.16, 0.0], [0.4, -0.2, 1], [0, 1, 0.35]], c: [[0.3, -0.7, 1], [0.15, 0.8, 0.8]], hR: L(opp('wristR'), [-0.8, 0.2, 0], 'cup'), hL: L(opp('upperBack', 0.05), [0.6, 0.5, 0], 'cup'), look: [0.4, -0.5, 1], fL: L([0.34, 0.12, 0.3], [0.4, 0.8, 0.6], undefined, [1, 0, 0.2]), fR: L([0.1, 0.12, 0.48], [-0.2, 0.9, 0.7], undefined, [1, 0, 0.3]) })),
-];
-
 // ------------------------------------------------------------------------------------------------ leg locks
 /** Attacker (as top) has sat back with his right leg (+X) between the thighs. Both on the canvas, feet toward each other. */
 const legs = (knee: boolean): Three => {

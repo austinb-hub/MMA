@@ -52,3 +52,33 @@ export const triangleMount: Way = [
   // the end: folded over him, knees squeezed, the head pulled up into it
   pair(sat({ p: [[0.04, 0.4, 0.38], [0, -0.45, 1], [0, 1, 0.45]], c: [[0, -1, 0.75], [0, 0.7, 1]], hL: L(opp('headBack', 0.03, 0.03, 0), [1, 0, 0], 'clasp'), hR: L(opp('headBack', -0.03, 0.03, 0), [-1, 0, 0], 'clasp') }), lifted(0.95, { hL: L([-0.5, 0.2, 0.3], [-0.8, 0.4, -0.2], 'open') })),
 ];
+
+// ------------------------------------------------------------------------------------------------ omoplata
+/** Face down on that shoulder, hips still up on his knees, the arm bent up behind him round the other man's hips. `flat`: driven down. */
+const facedown = (flat: number, e: Edit): BodyPose => body({ p: [[0.13, 0.38 - 0.08 * flat, -0.44 - 0.06 * flat], [0, -1, -0.25 + 0.2 * flat], [-0.06, -0.3 + 0.18 * flat, 1]], c: [[-0.25, -1, -0.2 + 0.1 * flat], [-0.12, -0.36 + 0.2 * flat, 1]], look: [0.7, -0.6, 0.5], hu: [-0.1, 0.1, 1],
+  hR: L([-0.4, 0.42, 0.04], [-1, -0.2, 0.3], 'open'), hL: post(0.5, 0.34), fL: L([0.36, 0.08, -0.74 - 0.2 * flat], [0.5, -0.8, 0.8], undefined, [0.1, -0.4, -1]), fR: L([0.06, 0.08, -0.82 - 0.2 * flat], [-0.1, -0.8, 0.8], undefined, [0, -0.4, -1]), ...e });
+/** Sat beside him, facing where his head points; the near leg over the shoulder, the other one over its ankle. */
+const over4 = { fL: L(opp('neckBack', 0.27, 0.02, 0.06), [-0.4, 1, 0.1], undefined, [0.9, 0.2, 0.3]), fR: L([0.14, 0.16, 0.5], [-0.6, 1, 0.5], undefined, [1, 0, 0.2]) };
+export const omoplata: Way = [
+  // the arm held at his own hip, the hips shoot out to that side and the leg comes up over the shoulder
+  pair(bowed(0.4, { hR: L([-0.06, 0.38, 0.12], [-0.8, 0, -0.4], 'open'), look: [0.1, -0.5, 0.9] }),
+    body({ p: [[-0.18, 0.2, 0.0], [0.1, 1, -0.2], [-0.55, 0.05, 0.85]], c: [[0.1, 1, -0.1], [-0.55, 0.15, 0.85]], look: [0.5, 0.7, -0.7], hu: [-0.4, 0.6, 0.7],
+      hR: L(opp('wristR', 0, 0, 0), [0.5, -0.5, 0.7], 'cup'), hL: L([-0.58, 0.05, 0.24], [-0.6, 0.4, -0.6], 'post', [0, -1, 0]),
+      fL: L([-0.1, 0.84, -0.12], [-0.9, 0.7, -0.1], undefined, [0.8, 0.5, -0.2]), fR: L([0.24, 0.3, -0.5], [1, 0.7, 0.2], undefined, [0, 0.3, -1]) })),
+  // round until he lies the other way, the leg chops his shoulder down
+  pair(facedown(-0.2, { hR: L([-0.34, 0.4, 0.06], [-0.8, 0, 0.5], 'open'), hL: post(0.44, 0.2) }),
+    body({ p: [[-0.38, 0.17, 0.0], [0.4, 1, 0.5], [-1, 0.25, -0.35]], c: [[0.4, 0.9, 0.4], [-0.9, 0.4, -0.35]], look: [0.9, 0.3, 0.3], hu: [-0.5, 1, -0.2],
+      hR: L(opp('wristR', 0, 0, 0), [-0.5, -0.3, 0.8], 'cup'), hL: L([-0.72, 0.05, -0.36], [-0.4, 0.3, -0.9], 'post', [0, -1, 0]),
+      fL: L(opp('neckBack', 0.2, 0.02, -0.08), [-0.4, 1, 0], undefined, [0.9, 0, 0.4]), fR: L([-0.12, 0.5, 0.5], [-0.3, 1, 0.5], undefined, [0.7, 0.3, 0.6]) })),
+  // sits up on the hip, near arm over his back so that he cannot roll out
+  pair(facedown(0, { hR: L([-0.38, 0.44, 0.02], [-1, 0.4, -0.6], 'open') }),
+    body({ p: [[-0.4, 0.16, -0.08], [0.35, 0.35, 1], [-0.35, 1, -0.35]], c: [[0.4, 0.1, 1], [-0.15, 1, -0.2]], look: [0.8, -0.5, 0.5],
+      hR: L([-0.76, 0.05, -0.3], [-0.7, 0.2, -0.6], 'post', [0, -1, 0]), hL: L(opp('lowerBack', 0.04, 0.06, 0), [0.4, 0.6, -0.5], 'cup'), ...over4 })),
+  pair(facedown(0.35, {}),
+    body({ p: [[-0.4, 0.16, -0.06], [0.3, 0.1, 1], [-0.12, 1, -0.05]], c: [[0.35, -0.35, 1], [0.05, 1, 0.3]], look: [0.7, -0.7, 0.6],
+      hR: L(opp('wristR', 0, 0, 0), [-0.9, 0.1, 0.1], 'cup'), hL: L(opp('lowerBack', 0.08, 0, 0), [0.4, 0.7, -0.4], 'cup'), ...over4 })),
+  // the end: hips forward, chest over his back, the hand carried past his spine toward his head
+  pair(facedown(0.9, { hR: L([-0.3, 0.5, 0.1], [-1, 0, 0.4], 'open'), hL: L([0.56, 0.08, 0.36], [0.8, 0.2, 0], 'open'), look: [0.8, -0.3, 0.6] }),
+    body({ p: [[-0.36, 0.17, 0.0], [0.25, -0.15, 1], [0.05, 1, 0.2]], c: [[0.35, -0.8, 1], [0.15, 0.8, 0.75]], look: [0.6, -0.8, 0.8],
+      hR: L(opp('wristR', 0, 0, 0), [-0.9, 0.3, 0.1], 'cup'), hL: L(opp('lowerBack', 0.1, 0.02, 0), [0.6, 0.6, 0], 'cup'), ...over4 })),
+];
