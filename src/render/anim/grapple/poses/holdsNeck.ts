@@ -1,0 +1,44 @@
+/** Chokes with the arms. Way of writing: holdsArm.ts. The choking arm is always the right one of a man behind or above. */
+import { Pos as P } from '../../../../shared/ids';
+import { L, body, edit, opp, own, pair, tweak } from './dsl';
+import type { Edit } from './dsl';
+import type { BodyPose, PairPose, V3 } from '../poseSpec';
+import { post, type Way } from './holdsArm';
+import { pos } from './moves';
+import { supine } from './postures';
+
+// ------------------------------------------------------------------------------------------------ rear naked choke
+/** Elbow under the chin, that hand in the crook of the other arm, the other hand behind the head. `f`: which way the man points who is being choked. */
+const four = (f: V3): Edit => ({ hR: L(own('bicepL', 0, 0.0, 0.01), [f[0] - 0.25, f[1] - 0.35, f[2]], 'clasp'), hL: L(opp('headBack', 0.01, 0.0, 0), [f[0] + 0.9, f[1] + 0.1, f[2]], 'cup') });
+/** Both hands on the arm at his throat, pulling down: one near the wrist, one near the elbow. */
+const tear: Edit = { hL: L(opp('wristR', 0.03, 0.03, -0.045), [0.8, -0.7, 0.2], 'hook'), hR: L(opp('wristR', 0.09, 0.09, -0.13), [-0.8, -0.7, 0.2], 'hook') };
+const rncSeat: Way = (() => {
+  const T = pos(P.BackControl), F: V3 = [0, 0, 1];
+  const on = (lean: number, e: Edit): BodyPose => edit(T.top, { p: [[0, 0.14, -0.2 + 0.02 * lean], [0, 0.45 + 0.25 * lean, 1], [0.03, 1, -0.45 - 0.35 * lean]], c: [[-0.05, 0.1 + 0.25 * lean, 1], [0.08, 1, -0.1 - 0.3 * lean]], look: [0.45, -0.05, 1], hu: [0.1, 1, -0.1], ...e });
+  const by = (lean: number, e: Edit): BodyPose => edit(T.bottom, { p: [[0, 0.14, 0.06 + 0.02 * lean], [0, 0.65 + 0.25 * lean, 1], [0, 1, -0.62 - 0.35 * lean]], c: [[0, 0.45 + 0.3 * lean, 1], [-0.05, 1, -0.45 - 0.35 * lean]], ...e });
+  return [
+    // the arm slides under the chin from behind while the other one holds him by the chest; he has it by the wrist
+    pair(on(0, { hR: L(opp('shoulderL', -0.06, 0.05, 0.05), [-0.4, -0.4, 1], 'open'), hL: L(opp('chest', 0.04, -0.05, 0.01), [0.9, -0.4, 0.1], 'cup') }), by(0, { ...tear, look: [0, -0.6, 1] })),
+    // hand onto the own biceps, the free hand goes behind the head
+    pair(on(0.2, { ...four(F), hL: L(opp('headBack', 0.09, 0.06, 0.02), [0.9, 0.3, 0.9], 'open') }), by(0.2, { ...tear, look: [0, -0.4, 1] })),
+    pair(on(0.45, four(F)), by(0.45, { ...tear, look: [0, 0.0, 1], fL: L([0.24, 0.08, 0.66], [0.35, 1, 0], undefined, [0.2, 0, 1]), fR: L([-0.28, 0.08, 0.72], [-0.35, 1, 0], undefined, [-0.2, 0, 1]) })),
+    // the end: shoulders back, chest out, the head pushed forward into it; his hips come up, his legs straighten
+    pair(on(1, { ...four(F), look: [0.4, 0.1, 1] }), by(1, { ...tear, look: [0.05, 0.5, 1], hu: [0, 1, -0.5], fL: L([0.3, 0.08, 0.84], [0.35, 1, 0], undefined, [0.2, 0.2, 1]), fR: L([-0.2, 0.08, 0.74], [-0.35, 1, 0], undefined, [-0.2, 0, 1]) })),
+  ];
+})();
+/** On his back, him flat on his belly or folded under: hooks in, chest down on him, the head is what comes up. `k`: how flat he has been driven. */
+const rncProne = (p: P): Way => {
+  const T = pos(p), turtle = p === P.Turtle, F: V3 = [0, -0.55, 1], h = (k: number): number => (turtle ? 0.43 - 0.16 * k : 0.13);
+  const by = (k: number, e: Edit): BodyPose => edit(T.bottom, { p: [[0, h(k), turtle ? -0.04 - 0.06 * k : 0], [0, -1, 0], [0, turtle ? -0.1 * (1 - k) : 0, 1]], c: [[0, -1, 0.1 + 0.1 * k], [0, turtle ? -0.36 + 0.5 * k : 0.1 + 0.2 * k, 1]], ...tear, ...e });
+  const on = (k: number, e: Edit): BodyPose => edit(T.top, { p: [[0, h(k) + 0.215, turtle ? -0.2 : -0.06], [0, -1, turtle ? 0.05 + 0.15 * k : 0.25], [0, turtle ? 0 + 0.15 * k : 0.25, 1]], c: [[-0.05, -1, turtle ? -0.15 + 0.3 * k : 0.2], [0.06, turtle ? -0.18 + 0.35 * k : 0.2, 1]], look: [0.45, -0.5, 0.9], hu: [0, 0.8, 0.6],
+    fL: L([0.2, turtle ? 0.16 : 0.1, turtle ? -0.5 : -0.4], [0.9, -0.35, 0.8], undefined, [-0.3, -0.2, -1]), fR: L([-0.2, turtle ? 0.16 : 0.1, turtle ? -0.5 : -0.4], [-0.9, -0.35, 0.8], undefined, [0.3, -0.2, -1]), ...e });
+  return [
+    pair(on(0, { hR: L(opp('shoulderL', -0.06, 0.05, 0.05), [-0.7, -0.4, 0.8], 'open'), hL: turtle ? L(opp('armpitL', 0, -0.03, 0.02), [0.9, 0.2, -0.2], 'cup') : post(0.34, 0.5) }), by(0, turtle ? { look: [0, -1, 0.3] } : { look: [0, -0.5, 1] })),
+    pair(on(0.15, { ...four(F), hL: L(opp('headBack', 0.09, 0.07, 0.02), [1, 0.5, 0.5], 'open') }), by(0.15, { look: [0, -0.7, 0.8], hu: [0, 0.8, 0.6] })),
+    pair(on(0.45, four(F)), by(0.45, { look: [0, -0.35, 1], hu: [0, 1, 0.3] })),
+    pair(on(1, { ...four(F), look: [0.45, -0.25, 1] }), by(1, { look: [0, 0.15, 1], hu: [0, 1, -0.1], fL: L([0.3, 0.08, -0.84], [0.5, -0.8, 0], undefined, [0.2, -0.4, -1]), fR: L([-0.3, 0.08, -0.8], [-0.5, -0.8, 0], undefined, [-0.2, -0.4, -1]) })),
+  ];
+};
+export const rnc = (p: P): Way => (p === P.BackMount || p === P.Turtle ? rncProne(p) : rncSeat);
+void body; void tweak; void post; void supine;
+export type { PairPose };

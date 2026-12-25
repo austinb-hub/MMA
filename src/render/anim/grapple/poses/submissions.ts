@@ -8,6 +8,7 @@ import { L, edit, flip, move, opp, own, pair, spin, tweak } from './dsl';
 import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
+import { rnc } from './holdsNeck';
 import { omoplata, triangleGuard, triangleMount } from './holdsLeg';
 import { americana, kimuraBottom, kimuraTop, armbarBack, armbarGuard, armbarTop } from './holdsArm';
 
@@ -21,7 +22,7 @@ const at3 = (p: P, a: [Edit, Edit], b: [Edit, Edit], c: [Edit, Edit]): Three => 
 
 // ------------------------------------------------------------------------------------------------ chokes from behind
 const peel: Edit = { hL: L(opp('wristR'), [0.7, -0.6, 0.2], 'cup'), hR: L(opp('elbowR'), [-0.7, -0.6, 0.2], 'cup') };
-const rnc = (p: P): Three => {
+const rncOld = (p: P): Three => {
   const c = pos(p).top.chest, down = c.fwd[1] < -0.45, f: [number, number, number] = down ? [0, -0.5, 1] : [0, -0.3, 1];
   const lie: Edit = p === P.BackMount ? { p: [[0, 0.32, -0.04], [0, -1, 0.35], [0, 0.35, 1]], c: [[0, -1, 0.1], [0, 0.12, 1]], look: [0.25, -0.4, 1], hu: [0, 1, 0.4] } : p === P.Turtle ? { p: [[0, 0.62, -0.2], [0, -1, 0.1], [0, 0.05, 1]], c: [[0, -1, -0.2], [0.08, -0.3, 1]], look: [0.4, -0.6, 0.9], hu: [0, 0.5, 1], fL: L([0.26, 0.09, -0.62], [0.7, -0.3, 0.9], undefined, [0.1, -0.5, -1]), fR: L([-0.26, 0.09, -0.62], [-0.7, -0.3, 0.9], undefined, [-0.1, -0.5, -1]) } : {};
   const chin: Edit = down ? { look: [0, -0.7, 0.8], hu: [0, 0.8, 0.6] } : { look: [0, -0.25, 1] }, up: Edit = down ? { look: [0, 0.1, 1], hu: [0, 1, 0] } : { look: [0, 0.35, 1] };
