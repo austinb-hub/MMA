@@ -66,7 +66,7 @@ const T = 0, B = 1;
 const E: readonly [P, number, S, Dir, number, Out, boolean?, number?][] = [
   // --- standing and front head
   [P.FrontHeadlock, T, S.Guillotine, tw, 0.15, null], [P.FrontHeadlock, T, S.Darce, sd, 0, null], [P.FrontHeadlock, T, S.Anaconda, tw, 0, null, true],
-  [P.SprawlPos, T, S.Guillotine, tw, 0.1, go(M.StandFromTurtle, P.CollarTie, true, PI)], [P.SprawlPos, T, S.Darce, sd, 0.05, null], [P.SprawlPos, T, S.Anaconda, tw, 0.1, null, true],
+  [P.SprawlPos, T, S.Guillotine, tw, 0.1, go(M.StandFromTurtle, P.CollarTie, true, PI)], [P.SprawlPos, T, S.Darce, sd, 0.05, null, false, -1], [P.SprawlPos, T, S.Anaconda, sd, 0.1, null, false, 1],
   [P.DoubleLegShot, B, S.Guillotine, tw, 0.05, go(M.FinishDouble, P.FullGuard, true)],
   [P.SingleLegHold, B, S.Guillotine, tw, 0, null], [P.SingleLegHold, B, S.Kimura, sd, -0.05, go(M.RunThePipe, P.SideControl, true)],
   [P.FenceClinch, B, S.Guillotine, tw, -0.2, null], [P.DoubleUnderhooks, B, S.Guillotine, tw, -0.25, null],

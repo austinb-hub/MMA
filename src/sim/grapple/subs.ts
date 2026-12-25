@@ -26,10 +26,10 @@ export const ST = {
   /** A commit sooner than this cannot be a reaction. */
   tooEarly: 10,
   /** Inside this he is held, outside that he is on his way out; what is left of a push while squeezing; and of a caught man's push the deeper it is on. */
-  held: 0.42, out: 0.62, squeezing: 0.46, caught: 1.1, deep: 0.16,
+  held: 0.42, out: 0.62, squeezing: 0.46, caught: 0.95, deep: 0.1, sink: 0.75,
   tighten: 0.0045, loosen: 0.0012, strain: 0.0042,
-  escape: 0.0195, leak: 0.0016,
-  commitGood: 0.2, commitBad: 0.09, commitCd: 42,
+  escape: 0.015, leak: 0.0016,
+  commitGood: 0.14, commitBad: 0.09, commitCd: 42,
   finishing: 0.72,
 };
 /** Attacker's edge in a submission, -1..1 or so. */
@@ -102,7 +102,7 @@ export function stepSub(s: MatchState, inputs: readonly [InputFrame, InputFrame]
   // ---------------------------------------------------------------- held in the middle, or out at the rim
   const qa = 1 + clamp((aa.submissions - 60) * 0.0085, -0.22, 0.32), qd = (1 + clamp((ad.submissionDefense - 60) * 0.006, -0.2, 0.25)) * stunned;
   const squeeze = held(ia, Btn.Sub) || held(ia, Btn.Grapple), spent = a.stamina < 0.06, mine = clamp(0.94 + g.edge * 0.2, 0.75, 1.15) * (squeeze ? ST.squeezing : 1), his = ST.caught * (1 - ST.deep * u.tightness);
-  stepWeight(s, inputs, g.top === A ? mine : his, g.top === A ? his : mine);
+  stepWeight(s, inputs, g.top === A ? mine : his, g.top === A ? his : mine, 1 + ST.sink * u.tightness);
   // where each of them is pushing, for whoever draws it or watches it
   u.ax = approach(u.ax, axis(ia.mx), 0.09); u.ay = approach(u.ay, axis(ia.mz), 0.09); u.dx = approach(u.dx, axis(id.mx), 0.09); u.dy = approach(u.dy, axis(id.mz), 0.09);
   const r = Math.sqrt(g.wx * g.wx + g.wz * g.wz), inside = r < ST.held, outside = r > ST.out; u.still = inside ? u.still + 1 : 0;

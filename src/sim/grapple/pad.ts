@@ -20,8 +20,8 @@ export interface PadMove {
   label: string; edge: Edge | null; sub: string; entry: SubEntry | null;
   /** The weight lies this way, -1..1. */
   lies: number; /** rough odds of the move, 0..1 */ chance: number;
-  /** on: can be done. open: the weight is there, now. off: against the weight, or not possible yet. stop: push here, he is going the other way. */
-  state: 'on' | 'open' | 'off' | 'stop';
+  /** on: can be done. open: the weight is there, now. off: against the weight, or not possible yet. stop: push here, he is going the other way. now: this is the move he is in. */
+  state: 'on' | 'open' | 'off' | 'stop' | 'now';
 }
 export interface GroundPad {
   moves: PadMove[];
@@ -43,8 +43,8 @@ export function groundPad(s: MatchState, who: number): GroundPad | null {
     const mine = u.attacker === who; pad.phase = mine ? 'attack' : 'caught'; pad.doing = SUB_DEFS[u.id].name;
     for (let n = 0; n < 4; n++) {
       const c = cell(n); pad.moves.push(c); if (u.stage === SubStage.Setup) continue;
-      if (mine) { const t = chainTarget(g.pos, role, u.id, c.dir); if (t !== Sub.None) { c.label = SUB_DEFS[t].name; c.state = u.cdA > 0 ? 'off' : c.lies > 0.25 ? 'open' : 'off'; c.chance = clamp01(0.35 + 0.4 * u.defense); } }
-      else if (c.lies > ST.held) { c.label = 'Out this way'; c.state = 'open'; }
+      if (mine) { const t = chainTarget(g.pos, role, u.id, c.dir); if (t !== Sub.None) { c.label = SUB_DEFS[t].name; c.state = u.cdA > 0 ? 'off' : c.lies > 0.25 ? 'open' : 'off'; c.chance = clamp01(0.35 + 0.4 * u.defense); } if (c.lies < -0.3 && c.state !== 'open') { c.label = 'Hold him'; c.state = 'stop'; } }
+      else { c.label = c.lies > ST.held ? 'Out this way' : 'Push out'; c.state = c.lies > ST.held ? 'open' : c.lies < -0.3 ? 'off' : 'on'; }
     }
     return pad;
   }
@@ -59,7 +59,7 @@ export function groundPad(s: MatchState, who: number): GroundPad | null {
     if (over) { c.state = 'off'; continue; }
     if (g.mover === who) {
       // The move that is on its way keeps its place; the others can still be gone over into.
-      const same = c.dir === running.dir && (c.dir !== Dir.Side || c.lane === g.lane); if (same) { c.label = running.label; c.state = 'open'; continue; }
+      const same = c.dir === running.dir && (c.dir !== Dir.Side || c.lane === g.lane); if (same) { c.label = running.label; c.state = 'now'; continue; }
       c.state = p > GT.switchBy || g.hold < 9 || !e || g.links >= GT.links ? 'off' : c.lies > 0.12 ? 'open' : c.lies < -0.12 ? 'off' : 'on'; continue;
     }
     // His way is mine turned round, so what stops him has the same name for both of us: he goes forward, I push forward.

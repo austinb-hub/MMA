@@ -1,0 +1,13 @@
+/** Pictures of the pad on the canvas in every phase: free, going, his move, holding, caught. --size=1280x720 --out=DIR --scenes=free,mine --q=medium [--url=] */
+import { mkdirSync } from 'node:fs';
+import { args, launch, openPage, serve } from './lib.mjs';
+const base = args.url ?? await serve(), out = args.out ?? '/tmp/ground', errors = []; mkdirSync(out, { recursive: true });
+const S = { free: "g.pos=16;g.top=0;g.wx=0.62;g.wz=-0.1;", under: "g.pos=17;g.top=1;g.wx=0.5;g.wz=0;", mine: "g.pos=14;g.top=0;g.move=27;g.mover=0;g.to=17;g.toTop=0;g.lane=-1;g.mt=28;g.mdur=80;g.hold=30;g.contest=0;g.wz=0.4;", his: "g.pos=20;g.top=1;g.move=32;g.mover=1;g.to=21;g.toTop=1;g.lane=-1;g.mt=18;g.mdur=80;g.hold=30;g.contest=0.2;g.wz=-0.5;", hold: "g.pos=21;g.top=0;Object.assign(g.sub,{id:1,attacker:0,stage:2,t:90,progress:.5,tightness:.5,defense:.3});g.wx=0.2;", caught: "g.pos=20;g.top=1;Object.assign(g.sub,{id:3,attacker:1,stage:2,t:90,progress:.5,tightness:.55,defense:.4});g.wx=-0.5;g.wz=0.45;" };
+const b = await launch(), [w, h] = (args.size ?? '1280x720').split('x').map(Number), p = await openPage(b, 'g', errors, { width: w, height: h });
+await p.addInitScript((q) => localStorage.setItem('headkicked.settings.v1', JSON.stringify({ name: 'Marit', quality: q, units: 'metric', hints: 'all', blood: 'full' })), args.q ?? 'medium');
+await p.goto(`${base}/?cpu=${args.pair ?? '1,3'}&auto&level=2&secs=120&rounds=3&seed=5&res=${args.res ?? 1}`); await p.waitForFunction(() => window.headkicked && document.querySelector('.hud'), null, { timeout: 180000 });
+for (const n of (args.scenes ?? Object.keys(S).join()).split(',')) {
+  await p.evaluate((set) => new Promise((ok) => { const c = window.headkicked; c.paused = false; const go = () => { const s = c.view().curr; if (s.phase === 1 && s.tick > 40) { for (const [i, f] of s.fighters.entries()) { f.mode = 1; f.action.kind = 0; f.action.strike = 0; f.stamina = 0.8; } const g = s.grapple; Object.assign(g, { x: 0, z: 0, yaw: Math.PI / 2, move: 0, side: 0, toSide: 0, wx: 0, wz: 0, wvx: 0, wvz: 0, links: 0, success: -1, control: 0.5, pressure: 0.5, posture: 0, lane: 0, cd: [0, 0] }); Object.assign(g.sub, { id: 0, attacker: -1, stage: 0 }); new Function('g', 's', set)(g, s); const t0 = s.tick; const later = () => { if (c.view().curr.tick > t0 + (window.runFor ?? 16)) { c.paused = true; ok(); } else requestAnimationFrame(later); }; later(); } else requestAnimationFrame(go); }; go(); }), S[n]);
+  await p.waitForTimeout(Number(args.wait ?? 5000)); await p.screenshot({ path: `${out}/${n}.png`, timeout: 120000 }); console.log(n);
+}
+console.log(errors.length ? errors.join('\n') : 'ok'); await b.close(); process.exit(0);

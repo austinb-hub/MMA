@@ -332,7 +332,7 @@ function contest(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit:
   if (!free && ground) {
     // Straight against it stops it, along with it helps it, and where the weight has gone since it began counts all the time.
     const k = 1 - 0.4 * fatigueOf(s.fighters[op]), x = -inputs[op].mx / 127, z = -inputs[op].mz / 127, along = clamp(e.dir === Dir.Toward ? x : e.dir === Dir.Away ? -x : z * g.lane, -1, 1), limp = s.fighters[op].body.stunTicks > 0 ? 0.5 : s.fighters[op].guard !== 0 ? WT.covering : 1;
-    target += along < 0 ? along * GT.against * k * limp : along * GT.along; if (stickDir(inputs[op]) < 0) target += GT.asleep;
+    target += along < 0 ? along * GT.against * k * limp : along * GT.along; if (stickDir(inputs[op]) < 0) target += GT.limp;
     target += GT.swing * (lies(g, who, e.dir, g.lane) - g.open);
   } else if (!free) {
     const guard = covers(s, op, inputs[op]), sd = stickDir(inputs[op]);

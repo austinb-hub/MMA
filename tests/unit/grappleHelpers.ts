@@ -4,7 +4,7 @@ import type { MatchState, SimEvent } from '../../src/shared/state';
 import type { InputFrame } from '../../src/shared/input';
 import { Btn } from '../../src/shared/input';
 import { MatchPhase, Mode, Move, Pos } from '../../src/shared/ids';
-import { tryEnterGrapple } from '../../src/sim/grapple';
+import { POSITIONS, tryEnterGrapple } from '../../src/sim/grapple';
 import type { GrappleEntry } from '../../src/sim/grapple';
 import { By, Dir, EDGES, Fam, PLAYER_EDGE_COUNT } from '../../src/sim/grapple/graph';
 import type { Edge } from '../../src/sim/grapple/graph';
@@ -52,8 +52,9 @@ export function play(s: MatchState, e: Edge, mover: number, log: Log, tries = 14
     const n0 = log.ev.length;
     for (let t = 0; t < 420; t++) {
       if (g.pos === Pos.None && e.to !== Pos.None) return false;
-      const go = press(e.fam, e.dir, right), drive: InputFrame = { b: 0, mx: STICK[e.dir][0], mz: STICK[e.dir][1] };
-      const inp = g.move === Move.None && g.sub.id === 0 ? (t % 2 === 0 ? go : IDLE) : drive;
+      // on the canvas each side is a move of its own, and the weight goes first
+      const down = e.lane ? e.lane > 0 : right, go = press(e.fam, e.dir, down), drive: InputFrame = { b: 0, mx: STICK[e.dir][0], mz: down ? STICK[e.dir][1] : -STICK[e.dir][1] }, early = t < 30 && e.fam === Fam.G && !POSITIONS[e.from].standing;
+      const inp = g.move === Move.None && g.sub.id === 0 ? (early ? drive : t % 2 === 0 ? go : IDLE) : drive;
       stepMatch(s, mover === 0 ? [inp, IDLE] : [IDLE, inp], log.emit);
       const r = log.ev.slice(n0).find((x) => x.type === 'grapple' && x.who === mover && x.move === e.move && x.outcome !== 'start');
       if (r && r.type === 'grapple') { if (r.outcome === 'success') return true; break; }

@@ -40,7 +40,7 @@ export function strength(s: MatchState, who: number): number {
     : top ? a.topControl * 0.6 + a.strength * 0.4 : a.guardWork * 0.4 + a.getUps * 0.25 + a.strength * 0.35;
   let v = 0.92 + clamp((skill - 70) * 0.007, -0.22, 0.22);
   if (top && u.id === Sub.None) v += WT.above * p.dominance;
-  v *= 1 - 0.5 * fatigueOf(f);
+  v *= 1 - (u.id !== Sub.None ? 0.28 : 0.5) * fatigueOf(f);
   if (f.stamina < 0.12) v *= u.id !== Sub.None ? 0.82 + 1.5 * f.stamina : 0.6 + 3.33 * f.stamina; // nobody lets go of his own neck because he is tired
   if (f.guard !== 0) v *= WT.covering;
   if (f.action.kind === ActionKind.Strike) v *= WT.punching;
@@ -48,14 +48,14 @@ export function strength(s: MatchState, who: number): number {
   return v;
 }
 /** One tick of pushing. `grip`: what each man's push is still worth beside what else he does (0..1). */
-export function stepWeight(s: MatchState, inputs: readonly [InputFrame, InputFrame], gripTop = 1, gripBottom = 1): void {
+export function stepWeight(s: MatchState, inputs: readonly [InputFrame, InputFrame], gripTop = 1, gripBottom = 1, /** A hold that is deep pulls back to the middle by itself. */ home = 1): void {
   const g = s.grapple; let fx = 0, fz = 0;
   for (let i = 0; i < 2; i++) {
     const k = seenBy(g, i), x = axis(inputs[i].mx), z = axis(inputs[i].mz); if (x === 0 && z === 0) continue;
     const l = Math.sqrt(x * x + z * z), n = l > 1 ? 1 / l : 1, v = strength(s, i) * (k > 0 ? gripTop : gripBottom);
     fx += x * n * v * k; fz += z * n * v * k; tire(s, i, WT.cost * Math.min(1, l));
   }
-  g.wvx += (fx * WT.push - g.wx * WT.home - g.wvx * WT.drag) * DT; g.wvz += (fz * WT.push - g.wz * WT.home - g.wvz * WT.drag) * DT;
+  g.wvx += (fx * WT.push - g.wx * WT.home * home - g.wvx * WT.drag) * DT; g.wvz += (fz * WT.push - g.wz * WT.home * home - g.wvz * WT.drag) * DT;
   g.wx += g.wvx * DT; g.wz += g.wvz * DT;
   const l = Math.sqrt(g.wx * g.wx + g.wz * g.wz); if (l > 1) { g.wx /= l; g.wz /= l; g.wvx *= 0.6; g.wvz *= 0.6; }
 }
