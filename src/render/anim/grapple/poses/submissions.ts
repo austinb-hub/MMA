@@ -8,7 +8,7 @@ import { L, edit, flip, move, opp, own, pair, spin, tweak } from './dsl';
 import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
-import { rnc } from './holdsNeck';
+import { guillotineGuard, rnc } from './holdsNeck';
 import { omoplata, triangleGuard, triangleMount } from './holdsLeg';
 import { americana, kimuraBottom, kimuraTop, armbarBack, armbarGuard, armbarTop } from './holdsArm';
 
@@ -21,17 +21,6 @@ const post = (x: number, z: number, y = 0.05): ReturnType<typeof L> => L([x, y, 
 const at3 = (p: P, a: [Edit, Edit], b: [Edit, Edit], c: [Edit, Edit]): Three => [tweak(pos(p), ...a), tweak(pos(p), ...b), tweak(pos(p), ...c)];
 
 // ------------------------------------------------------------------------------------------------ chokes from behind
-const peel: Edit = { hL: L(opp('wristR'), [0.7, -0.6, 0.2], 'cup'), hR: L(opp('elbowR'), [-0.7, -0.6, 0.2], 'cup') };
-const rncOld = (p: P): Three => {
-  const c = pos(p).top.chest, down = c.fwd[1] < -0.45, f: [number, number, number] = down ? [0, -0.5, 1] : [0, -0.3, 1];
-  const lie: Edit = p === P.BackMount ? { p: [[0, 0.32, -0.04], [0, -1, 0.35], [0, 0.35, 1]], c: [[0, -1, 0.1], [0, 0.12, 1]], look: [0.25, -0.4, 1], hu: [0, 1, 0.4] } : p === P.Turtle ? { p: [[0, 0.62, -0.2], [0, -1, 0.1], [0, 0.05, 1]], c: [[0, -1, -0.2], [0.08, -0.3, 1]], look: [0.4, -0.6, 0.9], hu: [0, 0.5, 1], fL: L([0.26, 0.09, -0.62], [0.7, -0.3, 0.9], undefined, [0.1, -0.5, -1]), fR: L([-0.26, 0.09, -0.62], [-0.7, -0.3, 0.9], undefined, [-0.1, -0.5, -1]) } : {};
-  const chin: Edit = down ? { look: [0, -0.7, 0.8], hu: [0, 0.8, 0.6] } : { look: [0, -0.25, 1] }, up: Edit = down ? { look: [0, 0.1, 1], hu: [0, 1, 0] } : { look: [0, 0.35, 1] };
-  return at3(p,
-    [{ hR: L(opp('neck', 0.03, 0, 0.02), [-0.6, 0.1, 0.8], 'hook'), hL: L(opp('chest', 0.06, -0.03, 0.01), [0.9, -0.3, 0.1], 'cup') }, { ...peel, ...chin }],
-    [{ ...lie, hR: L(own('bicepL', 0, 0, 0.02), f, 'hook'), hL: L(opp('headBack', 0.02, 0, 0), [1, 0.2, 0.1], 'cup') }, { ...peel }],
-    [{ hR: L(own('bicepL', 0, 0.02, 0.02), f, 'clasp'), hL: L(opp('headBack', 0.02, 0.04, 0), [1, 0.4, -0.1], 'cup'), look: [0.15, -0.2, 1], ...lie }, { ...peel, ...up }]);
-};
-
 // ------------------------------------------------------------------------------------------------ front chokes
 const fight: Edit = { hL: L(opp('wristR'), [-0.7, -0.5, 0], 'cup'), hR: L(opp('hipL', 0, 0.02, 0.02), [0.8, -0.2, 0], 'cup') };
 const guil: Edit = { hR: L(opp('chin', 0, -0.03, 0.01), [-0.8, -0.5, -0.1], 'hook'), hL: L(own('wristR', 0, 0, 0.01), [0.8, -0.5, 0], 'clasp') };
@@ -48,14 +37,6 @@ const guilFeet = (p: P): Three => {
   const over = (k: number): Edit => ({ p: [[-0.05, a[1] - (low ? 0.06 : 0.02) + 0.03 * k, z + 0.06 - 0.07 * k], [0, -0.6 + 0.3 * k, -1], [0, 1, -0.55 + 0.27 * k]], c: [[0.05, -1.1 + 0.4 * k, -1], [0.1, 1, -0.95 + 0.4 * k]], look: [0.1, -0.9 + 0.5 * k, -1] });
   const arms: Edit = { hR: L(opp('chin', 0, -0.03, 0.01), [0.8, -0.3, 0.3], 'hook'), hL: L(own('wristR', 0, 0, 0.01), [-0.8, -0.5, 0.2], 'clasp') };
   return at3(p, [under(0), { ...over(0), hR: arms.hR, hL: L(opp('upperBack'), [-0.8, 0, 0], 'cup') }], [under(1), { ...over(0.5), ...arms }], [under(2), { ...over(2), ...arms }]);
-};
-const guilGuard = (p: P): Three => {
-  const half = p === P.HalfGuard, base = p === P.ButterflyGuard || p === P.SeatedFence ? P.ClosedGuard : half ? P.HalfGuard : P.ClosedGuard;
-  const down: Edit = { p: [[half ? 0.12 : 0, 0.38, half ? -0.26 : -0.46], [0, -0.8, 0.9], [0, 0.7, 1]], c: [[0, -1, 0.35], [0.05, 0.3, 1]], look: [0.3, -0.8, 0.5], hu: [0, 0.4, 1], hL: post(0.42, 0.26), hR: L(opp('wristR'), [-0.7, 0.3, 0], 'cup') };
-  const arms: Edit = { hR: L(opp('chin', 0, -0.03, 0.01), [0.8, 0.2, 0.3], 'hook'), hL: L(own('wristR', 0, 0, 0.01), [-0.8, 0.2, 0.3], 'clasp') };
-  const mk = (e: Edit): PairPose => tweak(pos(base), down, { ...arms, ...e });
-  return [mk({ hL: L(opp('upperBack'), [-0.9, 0.2, 0], 'cup') }), mk({ p: [[0.02, 0.17, -0.04], [0.15, 0.9, -0.4], [-0.15, 0.4, 1]], c: [[0.1, 1, -0.3], [-0.25, 0.35, 1]] }),
-    mk({ p: [[0.04, 0.2, -0.1], [0.2, 0.8, -0.6], [-0.2, 0.25, 1]], c: [[0.1, 1, 0], [-0.35, 0.1, 1]], look: [-0.3, 0.8, 0.5], hu: [0, 0, 1] })];
 };
 /** D'Arce: arm under the near armpit, out by the neck, locked on the other bicep. Anaconda: the other way through, then a roll to the hip. */
 const headArm = (p: P, conda: boolean): Three => {
@@ -125,7 +106,7 @@ const AT: [S, P, 'top' | 'bottom', Three][] = [
   ...[P.BackControl, P.BackMount, P.RearStanding, P.Turtle].map((p): [S, P, 'top', Three] => [S.RearNakedChoke, p, T, rnc(p)]),
   [S.Guillotine, P.FrontHeadlock, T, guilTop(P.FrontHeadlock)], [S.Guillotine, P.SprawlPos, T, guilTop(P.SprawlPos)],
   ...[P.DoubleLegShot, P.SingleLegHold, P.FenceClinch, P.DoubleUnderhooks].map((p): [S, P, 'bottom', Three] => [S.Guillotine, p, B, guilFeet(p)]),
-  ...[P.FullGuard, P.ClosedGuard, P.ButterflyGuard, P.HalfGuard, P.SeatedFence].map((p): [S, P, 'bottom', Three] => [S.Guillotine, p, B, guilGuard(p)]),
+  ...[P.FullGuard, P.ClosedGuard, P.ButterflyGuard, P.HalfGuard, P.SeatedFence].map((p): [S, P, 'bottom', Three] => [S.Guillotine, p, B, guillotineGuard(p)]),
   ...[P.FrontHeadlock, P.SprawlPos, P.HalfGuard, P.SideControl, P.Turtle].map((p): [S, P, 'top', Three] => [S.Darce, p, T, headArm(p, false)]),
   ...[P.FrontHeadlock, P.SprawlPos, P.Turtle].map((p): [S, P, 'top', Three] => [S.Anaconda, p, T, headArm(p, true)]),
   ...[P.Mount, P.SideControl, P.HalfGuard].map((p): [S, P, 'top', Three] => [S.ArmTriangle, p, T, armTri(p)]),
