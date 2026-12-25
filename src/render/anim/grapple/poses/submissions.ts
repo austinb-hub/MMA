@@ -166,7 +166,7 @@ export const SUBS: Partial<Record<S, SubPoses>> = {};
 for (const [s, p, who, t] of AT) { const v = by(who, t); SUBS_AT[`${s}:${p}`] ??= v; SUBS_AT[`${s}:${p}:${who}`] = v; SUBS[s] ??= v; }
 for (const [s, p, who, t] of [
   [S.HeelHook, P.OpenGuardStanding, B, legsBottom(false)], [S.HeelHook, P.ButterflyGuard, B, legsBottom(false)], [S.Kneebar, P.OpenGuardStanding, B, legsBottom(true)],
-  [S.Kimura, P.Turtle, T, headArmKimura()], [S.Kimura, P.Turtle, B, kimuraFeet(P.Turtle)],
+  [S.Kimura, P.Turtle, T, kimuraTop(P.Turtle)], [S.Kimura, P.Turtle, B, kimuraFeet(P.Turtle)],
 ] as [S, P, 'top' | 'bottom', Three][]) { SUBS_AT[`${s}:${p}`] ??= by(who, t); SUBS_AT[`${s}:${p}:${who}`] = by(who, t); }
 /** Turtle top: reaches over for the far wrist. */
 function headArmKimura(): Three {

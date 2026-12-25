@@ -149,4 +149,34 @@ const kimuraWay: Way = [
     { hL: L([-0.44, 0.16, 0.18], [-1, 0.5, 0.3], 'fist'), hR: L(opp('hipR', 0, 0.02, 0.02), [0.5, -0.5, -0.6], 'cup'), look: [0.2, 1, 0] }),
   tweak(pos(P.SideControl), { p: [[0.54, 0.3, 0.42], [-0.5, -1, -0.05], [-1, 0.4, 0]], c: [[-0.3, -1, -0.15], [-1, 0.24, -0.1]], ...four, look: [-0.9, -0.5, -0.5] }, { ...kim.shut, hR: L(opp('hipR', 0, 0.02, 0.02), [0.5, -0.5, -0.6], 'cup') }),
   kimuraRise, kimuraEnd];
-export const kimuraTop = (p: P): Way => (p === P.SideControl ? kimuraWay : kimuraWay);
+/** From the head: straight up over the shoulder. */
+const kimuraHead: Way = [
+  tweak(pos(P.NorthSouth), { p: [[-0.02, 0.4, 1.06], [-0.1, -1, -0.5], [-0.05, 0.5, -1]], c: [[0, -1, -0.15], [-0.12, 0.15, -1]], hR: four.hR, hL: L([-0.46, 0.06, 0.6], [-1, 0.4, 0.3], 'post'), look: [-0.5, -0.7, -0.8] },
+    { hL: L([-0.42, 0.2, 0.14], [-1, 0.6, 0.3], 'fist'), hR: L(opp('shoulderL', 0, 0, 0.03), [0.9, 0.2, 0.2], 'cup'), look: [0.2, 1, 0.1] }),
+  tweak(pos(P.NorthSouth), { p: [[0.06, 0.45, 0.98], [-0.3, -0.9, -0.7], [-0.15, 0.75, -0.9]], c: [[-0.2, -1, -0.2], [-0.3, 0.2, -1]], ...four, look: [-0.7, -0.8, -0.4], hu: [-0.3, 0.6, -0.7], fL: L([-0.3, 0.08, 1.4], [-0.6, -0.4, -0.8], undefined, [-0.1, -0.5, 1]), fR: L([0.42, 0.08, 1.46], [0.6, -0.5, -0.8], undefined, [0.1, -0.5, 1]) }, kim.shut),
+  pair(edit(kimuraEnd.top, { p: [[0.22, 0.46, 0.84], [-0.6, -0.65, -0.7], [-0.4, 1, -0.3]], fL: L([-0.24, 0.08, 1.12], [-0.7, 0.8, -0.1], undefined, [-0.6, 0, -0.8]), fR: L([0.5, 0.08, 1.24], [0.3, -0.5, -1], undefined, [0.2, -0.5, 1]) }), kimuraRise.bottom),
+  kimuraEnd];
+/** One leg still caught: everything above the hips is the same, he twists over the arm where he is. */
+const halfLegs = (b: BodyPose): Edit => ({ fL: b.footL, fR: b.footR });
+const kimuraHalf: Way = (() => {
+  const T = pos(P.HalfGuard).top, B = pos(P.HalfGuard).bottom, k = halfLegs(B), on = (y: number, e: Edit): BodyPose => edit(T, { p: [[0.12, y, -0.22], [-0.2, -0.7, 0.8], [-0.08, 0.8, 0.8]], hu: [0, 1, 0.4], ...four, ...e });
+  return [
+    pair(on(0.36, { c: [[-0.2, -1, 0.3], [-0.2, 0.35, 1]], hL: L([0.3, 0.05, 0.62], [0.8, 0.3, -0.3], 'post', [0, -1, 0]), look: [-0.8, -0.8, 0.2] }), edit(B, { hL: L([-0.44, 0.18, 0.18], [-1, 0.6, 0.3], 'fist'), look: [0.2, 1, 0] })),
+    pair(on(0.38, { c: [[-0.35, -1, 0.15], [-0.42, 0.45, 1]], look: [-0.9, -0.7, 0] }), edit(B, { ...kim.shut, ...k, p: [[-0.02, 0.14, 0], [0.35, 1, -0.1], [0, 0.06, 1]], hR: L(opp('hipL', 0, 0.05, 0.02), [0.9, -0.3, 0], 'cup') })),
+    pair(on(0.43, { c: [[-0.5, -1, 0.05], [-0.5, 0.6, 1]], look: [-0.9, -0.8, -0.1] }), edit(B, { ...kim.lift, ...k, p: [[-0.02, 0.15, 0], [0.55, 0.9, -0.1], [0, 0.06, 1]], hR: L(opp('hipL', 0, 0.05, 0.02), [0.9, -0.3, 0], 'cup') })),
+    pair(on(0.46, { p: [[0.12, 0.46, -0.18], [-0.5, -0.65, 0.75], [-0.1, 0.9, 0.6]], c: [[-0.75, -1, -0.1], [-0.55, 0.65, 0.9]], look: [-1, -0.7, -0.2] }), edit(B, { ...kim.end, ...k, p: [[-0.02, 0.15, 0], [0.7, 0.75, -0.1], [0, 0.06, 1]], hR: L([0.5, 0.08, 0.36], [0.4, -0.3, -0.6], 'open') })),
+  ];
+})();
+/** On all fours he keeps the elbow in: the wrist is pulled out from under him, then the arm goes up his back. His left is on +X here. */
+const kimuraTurtle: Way = (() => {
+  const T = pos(P.Turtle), g: Edit = { hL: L(opp('wristL', 0, 0, 0), [0.9, 0.3, -0.4], 'clasp'), hR: L(own('wristL', 0, 0, 0), [-0.5, 0.8, 0.8], 'clasp') };
+  return [
+    tweak(T, { hL: g.hL, hR: L(opp('shoulderR', 0, 0, 0), [-0.9, 0.4, 0.3], 'cup'), c: [[-0.05, -1, 0.3], [-0.05, 0.3, 1]] }, { hL: L([0.24, 0.12, 0.46], [0.9, 0.2, 0], 'fist') }),
+    tweak(T, { p: [[0.3, 0.5, -0.3], [-0.3, -0.9, 1], [-0.12, 0.85, 0.8]], c: [[-0.15, -1, 0.3], [-0.1, 0.3, 1]], ...g, look: [0.4, -0.8, 0.6] }, { hL: L([0.36, 0.26, 0.16], [0.9, 0.4, 0.4], 'fist'), hR: L([-0.2, 0.05, 0.7], [-0.7, 0.1, -0.7], 'post') }),
+    tweak(T, { p: [[0.36, 0.52, -0.24], [-0.5, -0.8, 0.9], [-0.18, 0.95, 0.65]], c: [[-0.35, -1, 0.35], [-0.15, 0.42, 1]], ...g, look: [-0.1, -1, 0.5] }, { p: [[0, 0.4, -0.08], [-0.15, -1, -0.05], [0, -0.12, 1]], c: [[-0.25, -1, -0.3], [0, -0.42, 1]], hL: L([0.3, 0.46, 0.12], [1, 0.5, 0.5], 'fist'), hR: L([-0.26, 0.05, 0.72], [-0.7, 0.1, -0.6], 'post') }),
+    tweak(T, { p: [[0.38, 0.54, -0.2], [-0.6, -0.75, 0.85], [-0.2, 1, 0.55]], c: [[-0.5, -1, 0.35], [-0.2, 0.55, 1]], ...g, look: [-0.4, -1, 0.4] }, { p: [[0, 0.34, -0.12], [-0.25, -1, 0], [0, -0.08, 1]], c: [[-0.4, -1, -0.2], [0, -0.3, 1]], hL: L([0.14, 0.62, 0.16], [1, 0.4, 0.3], 'fist'), hR: L([-0.4, 0.05, 0.6], [-0.7, 0.1, -0.6], 'open'), look: [-0.8, -0.6, 0.5] }),
+  ];
+})();
+const kimuraKnee: Way = [
+  tweak(pos(P.KneeOnBelly), { hR: four.hR, hL: L(opp('shoulderL', 0, 0, 0.03), [0.2, 0.4, 1], 'post'), c: [[-1, -1, 0.05], [-0.9, 0.85, 0.05]], look: [-1, -1, 0] }, { hL: L([-0.4, 0.26, 0.16], [-1, 0.6, 0.3], 'fist'), look: [0.2, 1, 0] }), ...kimuraWay.slice(1)];
+export const kimuraTop = (p: P): Way => (p === P.NorthSouth ? kimuraHead : p === P.HalfGuard ? kimuraHalf : p === P.KneeOnBelly ? kimuraKnee : p === P.Turtle ? kimuraTurtle : kimuraWay);
