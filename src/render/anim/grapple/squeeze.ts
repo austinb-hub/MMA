@@ -33,7 +33,7 @@ const freeArm = (sub: number, top: boolean): number => (sub === Sub.Americana ||
 
 export class Squeeze {
   /** 0 bare, 1 set up, 2 locked, 3 the end of it: where the bodies are. */ depth = 0; private speed = 0; /** ...and with the pulls in it */ live = 0;
-  private readonly p: Pull = { e: 0, kind: 0, a: 0 }; private readonly h: Pull = { e: 0, kind: 0, a: 0 }; private lock = 0; private give = 0; private quiet = 0;
+  private readonly p: Pull = { e: 0, kind: 0, a: 0 }; private readonly h: Pull = { e: 0, kind: 0, a: 0 }; private lock = 0; /** 0..1: how firmly they are wound round each other. A closed hold is squeezed flesh: nobody is to be pushed out of it because it touches. */ get tight(): number { return Math.max(this.lock, smooth(0.6, 1.2, this.depth)); } private give = 0; private quiet = 0;
   private readonly was: [Goals, Goals] = [new Goals(), new Goals()];
   /** Where his palm comes down: on the canvas (-1) or on a bone of the other man, and which way out is. */ private aim = -2; private limb = 0; private readonly spot = v3(); private readonly out = v3(); private readonly from = v3(); private readonly fromQ: Quat = q4();
   forget(): void { this.depth = this.speed = this.live = this.lock = this.give = this.quiet = 0; this.aim = -2; }

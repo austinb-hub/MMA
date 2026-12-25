@@ -33,6 +33,7 @@ export class GrappleLayer {
   /** how far the top man has postured up */ private up = 0; private dt = 1 / 60; private was = false; private readonly blows = [new Blows(), new Blows()];
   private readonly store: PoseStore;
   constructor(private readonly f: [FighterAnim, FighterAnim]) { this.store = poseStore(f[0].rig, f[1].rig); this.pp = new PairPlayer([f[0].solver, f[1].solver], [f[0].g, f[1].g], this.store.cache); this.mat = new Mat(f, this.store); }
+  /** 0..1: a submission is closed (squeeze.ts). */ get tight(): number { return this.held || this.hold ? this.squeeze.tight : 0; }
   /** For the checks: poses that had to be solved in the middle of a frame. */ get late(): number { return this.pp.late; }
   private readonly mat: Mat;
   static active(s: MatchState): boolean { return s.grapple.pos !== Pos.None; }
