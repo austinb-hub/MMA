@@ -42,6 +42,7 @@ export class Squeeze {
   private readonly was: [Goals, Goals] = [new Goals(), new Goals()];
   /** Where his palm comes down: on the canvas (-1) or on a bone of the other man, and which way out is. */ private aim = -2; private limb = 0; private readonly spot = v3(); private readonly out = v3(); private readonly from = v3(); private readonly fromQ: Quat = q4();
   forget(): void { this.depth = this.speed = this.live = this.lock = this.give = this.quiet = 0; this.aim = -2; }
+  /** Nobody holds anybody like that any more. */ drop(): void { this.depth = this.speed = this.live = this.lock = this.give = 0; }
   /** Another hold. Out of one into the next he does not go back to the beginning: he is halfway there already. */ start(): void { this.depth = this.live = this.depth > 1 ? 0.5 : 0; this.speed = 0; }
 
   /** A tick nearer to where the state has the hold; `on`: there is one. */
