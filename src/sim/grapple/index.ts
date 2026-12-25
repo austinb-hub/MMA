@@ -603,6 +603,8 @@ export function letGo(s: MatchState, emit: Emit): boolean {
   const next = g.move !== M.None ? e : null; cageFrame(s, next); moveRoots(s, next);
   return true;
 }
+/** It is over and nobody is looking: whatever held them is gone. */
+export const drop = (s: MatchState): void => { if (s.grapple.pos !== P.None) leave(s); };
 /** Open gym, lessons and tests: a clean, settled position where the two of them already are. */
 export function placeInPosition(s: MatchState, pos: P, top: number, o: { side?: number; control?: number } = {}): void {
   const g = s.grapple, t = s.fighters[top], b = s.fighters[1 - top], p = POSITIONS[pos];

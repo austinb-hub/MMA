@@ -1,7 +1,7 @@
 /** The people round the fight who are not in it: the referee and those who work the corners. Described in the words of the people package (`looks.options`), like the models they are. */
 export interface Person { model: 'referee' | 'coach_man' | 'coach_woman'; /** metres */ height: number; /** what is chosen for them; without a `shirt` they wear the colour of their corner */ look: Readonly<Record<string, unknown>> }
 const part = (value: string, much: number): [string, number] => [value, much];
-export const REFEREE_MAN: Person = { model: 'referee', height: 1.83, look: { skin: 'b98566', hair: '3a3230', style: 1, beard: 0.7, beard_cut: 0, age: 44, 'face.square': 0.6, 'face.brow': 0.4, 'part.nose': part('nose_straight', 0.6), eyes: '3a2110', seed: 210 } };
+export const REFEREE_MAN: Person = { model: 'referee', height: 1.83, look: { skin: 'b98566', hair: '3a3230', style: 1, beard: 0.7, beard_cut: 0, age: 44, 'face.square': 0.6, 'face.brow': 0.4, 'part.nose': part('nose_straight', 0.6), eyes: '3a2110', seed: 210, 'body.chest': -0.8, 'body.muscle': -0.3 } };
 /** Coaches first; the last two are the ones who stop blood. */
 export const STAFF: Readonly<Record<string, Person>> = {
   hank: { model: 'coach_man', height: 1.80, look: { skin: '6b4a36', hair: 'b9b4ac', style: 1, beard: 0.95, age: 60, 'face.african': 0.8, 'face.square': 0.5, 'face.broken': 0.4, 'part.nose': part('nose_broad', 0.6), 'body.waist': 0.6, bulk: 1.04, eyes: '2a160b', seed: 77 } },

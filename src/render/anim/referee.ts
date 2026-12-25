@@ -6,21 +6,23 @@
 import { Mode, RefSignal } from '../../shared/ids';
 import { READY, RULES } from '../../sim/match/timing';
 import type { MatchState } from '../../shared/state';
-import { type Quat, type Vec, clampN, mix, norm, q4, qaxis, qeuler, qrot, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vset, vsub } from '../core/q';
+import { type Quat, type Vec, clampN, mix, norm, q4, qaxis, qeuler, qrot, qslerp, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
 import { Feet, type StanceSpot } from './feet';
 import { CLAV, CURL, FL, Goals, HUNCH, JAW, L_QW, THUMB, lo } from './goals';
 import { Joints } from './joints';
 import { BodySolver } from './solver';
 import { handFromPalm } from './pair';
+import { speaking } from './stage';
 
-const A = v3(), B = v3(), C = v3(), QY = q4(), PI2 = 2 * Math.PI, wrap = (a: number): number => a - PI2 * Math.round(a / PI2);
+const A = v3(), B = v3(), C = v3(), QY = q4(), HOLD = q4(), PI2 = 2 * Math.PI, wrap = (a: number): number => a - PI2 * Math.round(a / PI2);
 /** A value that is brought to where it is wanted by something with weight: no jolt at either end. */
 class Eased { v = 0; private s = 0; constructor(private readonly w: number) {} set(x: number): void { this.v = x; this.s = 0; } to(x: number, dt: number): number { for (let n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; n > 0; n--) { this.s += (this.w * this.w * (x - this.v) - 2 * this.w * this.s) * h; this.v += this.s * h; } return this.v; } }
 /** How far hips and feet turn towards the way he walks, radians. */ const TURN = 1.1;
 
+const NOBODY = [0, 0];
 export class RefAnim {
-  readonly solver: BodySolver; private readonly g = new Goals(); readonly feet: Feet; private readonly joints: Joints; private started = false; /** he backs away rather than turning round */ private backs = false;
+  /** How far his mouth is open. */ says = 0; readonly solver: BodySolver; private readonly g = new Goals(); readonly feet: Feet; private readonly joints: Joints; private started = false; /** he backs away rather than turning round */ private backs = false;
   private readonly spot: StanceSpot = { lead: 0, fwdLead: 0.05, fwdRear: -0.05, side: 0.12, toeLead: 0.12, toeRear: -0.12 };
   /** down on his haunches; hands up ready; hips turned; walking; looking (turn, nod) */
   private readonly low = new Eased(4.2); private readonly ready = new Eased(5); private readonly turn = new Eased(6); private readonly look = [new Eased(9), new Eased(8)]; private readonly lean = new Eased(5); private readonly wide = new Eased(12); private readonly held = new Eased(14);
@@ -28,8 +30,8 @@ export class RefAnim {
   private readonly want = [v3(), v3()]; private readonly none = [true, true]; private readonly free = [false, false];
   constructor(readonly rig: Rig) { this.solver = new BodySolver(rig); this.feet = new Feet(rig); this.joints = new Joints(this.solver); }
 
-  /** heads: where the two fighters' heads are; hold: the hand he lifts at the decision. */
-  update(p: MatchState, c: MatchState, al: number, dt: number, heads: [Vec, Vec], hold: Vec | null): void {
+  /** heads: where the two fighters' heads are; wrists, grips: what he holds at the decision, one of them goes up. */
+  update(p: MatchState, c: MatchState, al: number, dt: number, heads: [Vec, Vec], wrists: readonly [Vec, Vec] | null = null, grips: readonly number[] = NOBODY): void {
     const a = p.ref, r = c.ref, cut = !this.started || Math.hypot(r.x - a.x, r.z - a.z) > 0.5, k = cut ? 1 : al, x = a.x + (r.x - a.x) * k, z = a.z + (r.z - a.z) * k, yaw = a.yaw + wrap(r.yaw - a.yaw) * k, g = this.g, R = this.rig, K = R.k, s = this.solver, d = g.d, t = (r.t + k - 1) / 60, sig = r.signal, clock = c.tick - 1 + k, time = clock / 60;
     dt = Math.min(dt, 0.1); const vx = r.vx, vz = r.vz, sp = Math.hypot(vx, vz), going = smooth(0.05, 0.4, sp);
     // ---------------------------------------------------------------- how low, how ready
@@ -53,19 +55,19 @@ export class RefAnim {
     const roll = 0.05 * (shift - 0.5) * (1 - w) + 0.03 * this.feet.side * w, sway = 0.09 * this.feet.side * w; qeuler(g.pelvisQ, hipYaw + sway, 0.03 + 0.42 * cr + 0.015 * ahead, -roll); qeuler(g.chestQ, mix(hipYaw, yaw, 0.55) - 0.9 * sway, 0.05 + 0.72 * cr + 0.035 * ahead + 0.008 * breath, roll * 0.6); d[HUNCH] = 0.06 + 0.1 * cr; for (let i = 0; i < 2; i++) { d[CLAV + i * 2] = 0.04 + 0.1 * cr; d[CLAV + i * 2 + 1] = -0.02 + 0.015 * breath; }
     // eyes on the fight, whatever the hips do
     const T60 = t * 60, to2 = sig === RefSignal.Rules ? 0.5 - 0.5 * smooth(RULES[1] - 8, RULES[1] + 10, T60) + smooth(RULES[2] - 8, RULES[2] + 12, T60) - 0.5 * smooth(RULES[3] - 6, RULES[3] + 14, T60) : sig === RefSignal.Ready ? 0.5 - 0.5 * smooth(0, 8, T60) + smooth(READY.ask[1] - 8, READY.ask[1] + 6, T60) - 0.5 * smooth(READY.hand - 6, READY.hand + 10, T60) : 0.5; /* whom he is talking to: 0 blue, 1 red */ vlerp(A, heads[0], heads[1], to2); vsub(B, A, g.pelvis); B[1] = A[1] - (g.pelvis[1] + (0.66 - 0.2 * cr) * K); const l = Math.hypot(B[0], B[2]), to = clampN(wrap(Math.atan2(B[0], B[2]) - yaw), -1, 1), nod = clampN(-Math.atan2(B[1], Math.max(0.5, l)), -0.25, 0.75); if (cut) { this.look[0].set(to); this.look[1].set(nod); }
-    qeuler(g.headQ, yaw + this.look[0].to(to, dt), this.look[1].to(nod, dt), 0); const talks = sig === RefSignal.Fight || sig === RefSignal.Work || sig === RefSignal.FightBack || sig === RefSignal.Stop || sig === RefSignal.Separate || sig === RefSignal.Ready && t * 60 < READY.hand || sig === RefSignal.Rules; d[JAW] = talks && (t < 1.4 || sig === RefSignal.Rules && t < 4.6 && Math.sin(t * 2.9) > -0.75) ? 0.12 + 0.3 * Math.abs(Math.sin(time * 9)) : 0;
+    qeuler(g.headQ, yaw + this.look[0].to(to, dt), this.look[1].to(nod, dt), 0); const talks = sig === RefSignal.Fight || sig === RefSignal.Work || sig === RefSignal.FightBack || sig === RefSignal.Stop || sig === RefSignal.Separate || sig === RefSignal.Ready && t * 60 < READY.hand || sig === RefSignal.Rules; this.says = talks && (t < 1.4 || sig === RefSignal.Rules && t < 5) ? speaking(time * 1.15 + 2, 5) : 0; d[JAW] = talks && (t < 1.4 || sig === RefSignal.Rules && t < 4.6 && Math.sin(t * 2.9) > -0.75) ? 0.12 + 0.3 * Math.abs(Math.sin(time * 9)) : 0;
     for (let i = 0; i < 2; i++) { const f = F[i], o = i ? -1 : 1, y = f.yaw + o * (0.06 + 0.12 * cr); vcopy(g.pos[FL + i], f.ankle); g.q[FL + i].set(f.q); d[lo(FL + i) + L_QW] = 1; vset(g.pole[FL + i], Math.sin(y), 0, Math.cos(y)); s.plant[i] = f.down; }
     this.reachDown(); s.trunk(g);
     // ---------------------------------------------------------------- arms: offsets from each shoulder in his own frame, arm lengths
     const W = this.want, on = (u: number): number => smooth(0, 0.16, t) * (1 - smooth(u, u + 0.4, t)), chest = mix(hipYaw, yaw, 0.55), rest = (1 - going) * cr; qaxis(QY, 0, 1, 0, chest); const sc = Math.sin(chest), cc = Math.cos(chest);
     for (let i = 0; i < 2; i++) { const o = i ? -1 : 1, f = F[1 - i], swing = clampN((((f.x - F[i].x) * sc + (f.z - F[i].z) * cc) * 0.5) / K, -0.4, 0.4) * w; // the arm goes with the other leg
-      vset(W[i], o * 0.1, -0.945 + 0.22 * Math.abs(swing), 0.1 + 0.62 * swing); vset(A, -o * 0.08, -0.6, 0.5 + 0.15 * swing); vlerp(W[i], W[i], A, sat(rd) * (1 - 0.35 * going)); }
+      vset(W[i], o * 0.14, -1.075 + 0.22 * Math.abs(swing), 0.1 + 0.62 * swing); vset(A, -o * 0.08, -0.6, 0.5 + 0.15 * swing); vlerp(W[i], W[i], A, sat(rd) * (1 - 0.35 * going)); }
     let flat = 0, palmUp = 0; const put = (i: number, X: number, Y: number, Z: number, m: number): void => { vlerp(W[i], W[i], vset(A, X, Y, Z), m); }, both = (X: number, Y: number, Z: number, m: number): void => { put(0, X, Y, Z, m); put(1, -X, Y, Z, m); }; let talk = 0;
     switch (sig) {
       case RefSignal.Fight: { const m = on(0.75), cutDown = smooth(0.06, 0.24, t); put(1, 0.08, 0.1 - 0.75 * cutDown, 0.93 - 0.2 * cutDown, m); flat = m; talk = m; break; } // hand between them, and away
       case RefSignal.Rules: { // open hands to both; his own guard; a flat hand that comes down; two fists that meet
         const at = RULES.map((x) => x / 60), w = (i: number, end: number): number => smooth(at[i] - 0.12, at[i] + 0.22, t) * (1 - smooth(end - 0.12, end + 0.2, t)), a = w(0, at[1]), b = w(1, at[2]), c = w(2, at[3]), e = w(3, at[3] + 1.35), q = Math.sin(t * 7.5);
-        both(0.46 + 0.05 * q, -0.3 + 0.08 * q, 0.5, a); both(0.02, 0.16 + 0.04 * q, 0.34, b); put(1, -0.2, 0.14 - 0.34 * Math.max(0, Math.sin((t - at[2]) * 9)), 0.68, c); put(0, 0.3, -0.52, 0.3, c * 0.8); const meet = 0.5 - 0.5 * Math.cos(Math.min(1, Math.max(0, (t - at[3] - 0.25) / 0.7)) * PI2 * 1.5); both(mix(0.3, -0.1, meet), -0.1, 0.56, e);
+        both(0.3 + 0.03 * q, -0.52 + 0.05 * q, 0.56, a); both(-0.2, -0.14 + 0.03 * q, 0.44, b); put(1, 0.02, -0.2 - 0.26 * Math.max(0, Math.sin((t - at[2]) * 7)), 0.68, c); put(0, -0.02, -0.62, 0.42, c * 0.9); const meet = 0.5 - 0.5 * Math.cos(Math.min(1, Math.max(0, (t - at[3] - 0.25) / 0.7)) * PI2 * 1.5); both(mix(0.0, -0.31, meet), -0.36, 0.58, e);
         palmUp = Math.max(0.9 * a, 0.3 * c); talk = Math.max(a, b, c, e); break; }
       case RefSignal.Ready: { // to the one, to the other, then a hand between them until the bell
         const q = READY.ask[1] / 60, one = smooth(0, 0.2, t) * (1 - smooth(q - 0.12, q + 0.14, t)), two = smooth(q - 0.06, q + 0.16, t) * (1 - smooth(q + 0.5, q + 0.78, t)), go = smooth(READY.hand / 60 - 0.2, READY.hand / 60 + 0.12, t) * (1 - smooth(4.6, 5, t)), beat = 0.05 * Math.sin(t * 17); put(1, -0.66, -0.02 + beat, 0.6, one); put(0, 0.66, -0.02 + beat, 0.6, two); put(1, 0.08, 0.1, 0.9, go); flat = Math.max(0.35 * one, 0.35 * two, go); talk = Math.max(one, two, go); break; }
@@ -84,7 +86,7 @@ export class RefAnim {
       // hands in line with the forearm: palms to his sides, to the floor on his thighs, to the men when he stops them
       vsub(C, g.pos[i], sh); vmad(C, C, g.pole[i], -0.3 * R.armLen * (1 - fl)); norm(C); vset(B, -o * (1 - fl), -0.2 - knees * 1.6 + 1.6 * palmUp, 1.2 * fl); if (fl > 0.02) vset(A, 0, 1, 0), vlerp(C, C, A, 0.85 * fl), norm(C); qrot(B, QY, B); handFromPalm(g.q[i], R, i, B, C); d[lo(i) + L_QW] = 0.35 + 0.5 * Math.max(fl, palmUp, knees);
     }
-    if (hold) { const far = (i: number): number => { const q = s.pose.P[R.arm[i].root]; return Math.hypot(hold[0] - q[0], hold[2] - q[2]); }, i = far(0) < far(1) ? 0 : 1; vcopy(g.pos[i], hold); d[CURL + i] = 0.7; d[lo(i) + L_QW] = 0; }
+    if (wrists) for (const f of [0, 1]) if (grips[f] > 0) { const h = wrists[f], far = (i: number): number => { const q = s.pose.P[R.arm[i].root]; return Math.hypot(h[0] - q[0], h[2] - q[2]); }, i = far(0) < far(1) ? 0 : 1, u = grips[f], up = smooth(-0.1, 0.25, h[1] - s.pose.P[R.arm[i].root][1]); vlerp(g.pos[i], g.pos[i], h, u); vset(B, (i ? -1 : 1) * 0.6, mix(-0.4, -1, up), mix(-0.8, 0, up)); qrot(B, QY, B); vlerp(g.pole[i], g.pole[i], B, u); d[CURL + i] = mix(d[CURL + i], 0.8, u); d[THUMB + i] = mix(0.12, 0.6, u); vsub(C, h, s.pose.P[R.arm[i].root]); norm(C); vset(B, (i ? -1 : 1) * 0.5, -0.2, 0.8); qrot(B, QY, B); handFromPalm(HOLD, R, i, B, C); qslerp(g.q[i], g.q[i], HOLD, u); d[lo(i) + L_QW] = mix(d[lo(i) + L_QW], 0.4, u); }
     s.trunk(g); s.limbs(g); for (let i = 0; i < 2; i++) { this.none[i] = F[i].down; this.free[i] = true; } this.joints.limit(this.none, this.free, 0);
   }
   /** Where a hand rests on its thigh, a hand's breadth above the knee, from the leg as it was last drawn. */

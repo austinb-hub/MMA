@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { deserialize, serialize } from 'node:v8';
-import { REFEREE_MAN } from '../../data/crew';
+import { REFEREE_MAN, STAFF } from '../../data/crew';
 import { codeOf } from '../../data/presets';
 import { ROSTER } from '../../data/roster';
 import { decodeCustom, type CustomSpec } from '../../shared/custom';
@@ -41,6 +41,8 @@ const others = new Map<string, Kept>();
 export async function nodeReady(code: string): Promise<void> { if (!others.has(code)) others.set(code, await kept(code, () => made(decodeCustom(code) as CustomSpec))); }
 export const nodeRig = (roster: number): Rig => { const c = codeOf(roster), k = rigs[roster] ?? others.get(c); if (!k) throw new Error(`nodeReady() first: ${roster}`); return rigOf(k, c); };
 /** The referee, as the game builds him. */ export const nodeReferee = (): Rig => rigOf(official, 'referee');
+/** Somebody from a corner team, as the game builds him. */
+export async function nodeCrew(name: string): Promise<Rig> { return rigOf(await kept(`crew ${JSON.stringify(STAFF[name])}`, async () => { const k = await nodePeople(), m = STAFF[name], d = k.looks.plain(m.model); for (const o of k.looks.options(m.model)) if (o.id in m.look) k.looks.put(d, o, m.look[o.id]); const { fit, person } = await buildCrew(k, nodeFitter(), d, m.height); person.dispose(); return keep(fit); }), `crew ${name}`); }
 /** Skin and rig of a fighter somebody made. */
 export async function nodeShape(c: string | CustomSpec): Promise<{ rig: Rig; pos: Float32Array; body: RawBody }> { const s = typeof c === 'string' ? decodeCustom(c) : c; if (typeof s === 'string') throw new Error(s); const key = JSON.stringify(s), k = await kept(key, () => made(s)); return { rig: rigOf(k, key), pos: k.pos, body: k.body }; }
 /** Triangles of our skin by its points. */ export const nodeTri = (): Uint32Array => nodeFitter().weld.tri;

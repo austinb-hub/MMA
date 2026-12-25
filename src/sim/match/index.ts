@@ -8,15 +8,15 @@ import type { Emit, FighterState, MatchState } from '../../shared/state';
 import { JUDGES, MAX_ROUNDS } from '../../shared/state';
 import { ActionKind, Finish, Guard, MatchPhase, Mode, Phase, Region, RefSignal, Spot } from '../../shared/ids';
 import { DT, ROUND_BREAK_SECONDS, TICK_RATE, secs } from '../../shared/constants';
-import { clamp01, hypot2 } from '../../shared/math';
+import { clamp01, hypot2, yawTo } from '../../shared/math';
 import { chance } from '../../shared/rng';
 import type { MatchConfig } from '../index';
 import { decide, judgeRound, markRound, MARKS, roundWork, totals } from './judges';
 import { isGround, signal, stepReferee } from './referee';
-import { CORNER_Z, HOME_Z, MARK_Z, TOUCH_Z, comeOut, getLoose, offStool, placeAt, placeComing, settle, walkBoth } from './staging';
+import { CORNER_Z, HOME_Z, MARK_Z, TOUCH_Z, comeOut, getLoose, lineUp, offStool, placeAt, placeComing, settle, walkBoth } from './staging';
 import { BREAK, DECISION, GLOVE_OUT, INTRO, RISE, RISE_ON, SKIP_AFTER, STOPPED_TICKS } from './timing';
 import { legGone, recoverBetweenRounds } from '../combat';
-import { letGo, refView, refereeBreak } from '../grapple';
+import { drop, letGo, refView, refereeBreak } from '../grapple';
 
 export { BREAK, DECISION, INTRO, GLOVE_OUT, READY, RISE, RISE_ON, RULES, STOPPED_TICKS, introBeat, type IntroBeat } from './timing';
 export { decide, effective, roundWork, scoreRound, totals, JUDGE_EYES } from './judges';
@@ -65,6 +65,17 @@ function startRound(s: MatchState, emit: Emit): void {
   emit({ type: 'bell', tick: s.tick, kind: 'start' });
 }
 
+/** While the replays are on (the picture leaves the cage two seconds after the stoppage) the winner gets up off the man he has beaten and goes to the middle; it finds him there when it comes back. */
+const APART = secs(2) + 4;
+function apart(s: MatchState): void {
+  if (s.winner < 0) return; const w = s.fighters[s.winner], l = s.fighters[1 - s.winner], held = s.grapple.pos !== 0;
+  if (held) { const asleep = l.mode === Mode.Unconscious; drop(s); if (asleep) { l.mode = Mode.Unconscious; l.modeT = 400; l.fall.n = 0; } }
+  const turn = (): void => { w.yaw = hypot2(w.x, w.z) > 0.9 ? yawTo(w.x, w.z, 0, 0) : yawTo(l.x, l.z, w.x, w.z); }; // his back to it: he looks into the hall
+  if (!held && w.mode === Mode.Standing) { turn(); return; } settle(w, Mode.Standing);
+  // a step and a half from him, on the side of the middle
+  const d = hypot2(l.x, l.z), ux = d > 0.4 ? -l.x / d : s.winner ? 0 : 1, uz = d > 0.4 ? -l.z / d : s.winner ? 1 : 0; w.x = l.x + ux * 1.5; w.z = l.z + uz * 1.5; w.vx = w.vz = 0; turn();
+  if (l.mode !== Mode.Unconscious) { settle(l, Mode.Standing); l.yaw = yawTo(l.x, l.z, l.x + 1, l.z - 0.35); }
+}
 /** The contest is over. Bodies settle for a few seconds in Stopped before Over. */
 function finish(s: MatchState, kind: Finish, winner: number, emit: Emit): void {
   if (s.finish) return;
@@ -302,9 +313,9 @@ export function stepRules(s: MatchState, inputs: readonly [InputFrame, InputFram
     case MatchPhase.Intro: stepIntro(s, inputs, emit); break;
     case MatchPhase.Fighting: stepFighting(s, emit); break;
     case MatchPhase.RoundBreak: stepBreak(s, inputs, emit); break;
-    case MatchPhase.Stopped: if (s.phaseT >= STOPPED_TICKS || (s.phaseT > secs(3) && takeReady(s, inputs))) go(s, MatchPhase.Over); break;
+    case MatchPhase.Stopped: if (s.phaseT === APART) apart(s); if (s.phaseT >= STOPPED_TICKS || (s.phaseT > secs(3) && takeReady(s, inputs))) go(s, MatchPhase.Over); break;
     case MatchPhase.Decision:
-      leaveEachOther(s, 0.8, emit);
+      if (s.grapple.pos === 0) lineUp(s); else leaveEachOther(s, 0.8, emit);
       if (s.phaseT < DECISION.reveal && takeReady(s, inputs)) { s.phaseT = DECISION.reveal; s.readyMask = 0; }
       if (s.phaseT === DECISION.reveal) emit({ type: 'finish', tick: s.tick, finish: s.finish, winner: s.winner });
       if (s.phaseT >= DECISION.end) go(s, MatchPhase.Over);

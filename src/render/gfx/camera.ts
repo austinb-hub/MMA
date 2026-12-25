@@ -28,15 +28,16 @@ export function outline(s: Subject, p: Pose, x: number, z: number): void {
   for (const [b, r] of CORE) add(p.P[id[b]], r); if (!up) for (const [b, r] of REACH) add(p.P[id[b]], r); s.core = n; if (up) for (const [b, r] of REACH) add(p.P[id[b]], r); s.n = n;
 }
 /** A shot that is placed rather than solved: what it looks at, from which way and how far. Follows from the fight's clock alone, so it is the same on both screens. */
-interface Shot { /** A change of name is a cut. */ id: string; /** The man it is about, if one. */ who?: number; x: number; y: number; z: number; /** Look direction. */ yaw: number; /** Height of the lens. */ high: number; d: number; fov: number; soft: number; open?: boolean; /** House lights as this camera is exposed for them. */ bright?: number; dim?: number; /** How far a hand-held camera wanders, metres. */ hand?: number }
+interface Shot { /** A change of name is a cut. */ id: string; /** The man it is about, if one. */ who?: number; x: number; y: number; z: number; /** Look direction. */ yaw: number; /** Height of the lens. */ high: number; d: number; fov: number; soft: number; open?: boolean; /** House lights as this camera is exposed for them. */ bright?: number; dim?: number; /** A cut, also where pictures otherwise flow into each other. */ hard?: boolean; /** How far a hand-held camera wanders, metres. */ hand?: number }
 /** Where a camera is, told the way it moves: what it looks at, from which way, how far. `side`: how far to the right of the middle that stands, shares of half the picture. */
 interface Seen { x: number; y: number; z: number; yaw: number; pitch: number; d: number; fov: number; soft: number; side: number }
 const seen = (): Seen => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, d: 1, fov: 30, soft: 0.0085, side: 0 });
 /** Seconds a move takes: from menu to menu, into the introduction, from one man to the other, and in to the middle. */
 const MOVE = { menu: 1.15, hero: 2.5, next: 2.1, centre: 2.4 } as const;
 const smooth = (a: number, b: number, t: number): number => { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); }, mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+/** Seconds into the introduction: red listens, blue listens, back to all three. */ const TALK = [INTRO.rules / 60 + 0.9, INTRO.rules / 60 + 2.2, INTRO.touch / 60 - 0.1] as const;
 /** Seconds into the break at which each picture of the running order begins. From above while they walk to their corners, in once they sit. `own`: the corner of whoever sits at this screen. */
-const BREAK_ORDER: [number, 'own' | 'own2' | 'other' | 'house' | 'board' | 'crowd' | 'upOther' | 'rise' | 'ref'][] = [[1.5, 'house'], [5.4, 'own'], [11.4, 'other'], [16, 'own2'], [20.7, 'crowd'], [22.2, 'rise'], [25.4, 'upOther'], [27.15, 'ref']]; // while the house is on, the corner goes; then he gets up, on his own
+const BREAK_ORDER: [number, 'own' | 'ownFace' | 'ownPair' | 'other' | 'otherFace' | 'otherPair' | 'house' | 'board' | 'crowd' | 'upOther' | 'rise' | 'ref'][] = [[1.5, 'house'], [5.2, 'own'], [8.3, 'ownFace'], [10.6, 'otherPair'], [13.6, 'otherFace'], [15.8, 'ownPair'], [18.6, 'own'], [20.7, 'crowd'], [22.2, 'rise'], [25.4, 'upOther'], [27.15, 'ref']]; // while the house is on, the corner goes; then he gets up, on his own
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
 
@@ -99,10 +100,12 @@ export class Operator {
   private script(S: [Subject, Subject], local: 0 | 1, st: MatchState, t: number): Shot | null {
     const hall = 0.0085, man = (i: number, id: string, turn: number, d: number, y: number, high: number, fov: number, soft = hall): Shot => { const s = S[i]; return { id, who: i, x: s.x, y, z: s.z, yaw: s.yaw + Math.PI + turn, high, d, fov, soft, hand: 0.012 }; };
     if (st.phase === MatchPhase.Intro) {
-      const beat = introBeat(st.phaseT); if (beat !== 'blue' && beat !== 'red') return null; const i = beat === 'blue' ? 0 : 1, q = t - (i ? INTRO.red : INTRO.blue) / 60, side = (i ? 1 : -1) * (local ? -1 : 1), k = S[i].top / 2;
+      const beat = introBeat(st.phaseT); if (beat === 'centre') { // while he tells them the rules: the one listening, over the shoulder of the other
+        const n = t < TALK[1] ? 1 : 0; if (t < TALK[0] || t >= TALK[2] || Math.hypot(S[0].x - S[1].x, S[0].z - S[1].z) > 1.7) return null; const a = S[n], b = S[1 - n], u = (t - TALK[1 - n]) / 1.6, w = (n ? 1 : -1) * (local ? -1 : 1); return { id: `talk${n}`, who: n, hard: true, x: a.x, y: a.top - 0.2, z: a.z, yaw: Math.atan2(a.x - b.x, a.z - b.z) - (0.33 - 0.04 * u) * w, high: a.top - 0.14, d: mix(2.15, 2.0, u), fov: 21, soft: 0.0125, hand: 0.012 }; }
+      if (beat !== 'blue' && beat !== 'red') return null; const i = beat === 'blue' ? 0 : 1, q = t - (i ? INTRO.red : INTRO.blue) / 60, side = (i ? 1 : -1) * (local ? -1 : 1), k = S[i].top / 2;
       // They stand face to face in the middle, as the menu had them. Round to the front of the one, along the line between them to the other, all from the side this player will see the fight from. Only a page that opens in the middle of it starts at the roof.
       const end = (i ? INTRO.centre - INTRO.red : INTRO.red) / 60; if (!i && q < 1.6 && (!this.any || this.shotId === 'crane')) { const u = smooth(-0.6, 2.3, q); return { id: 'crane', x: 0, y: 0.4, z: 0, yaw: 1.38 + 0.24 * u, high: mix(11.2, 8.2, u), d: mix(21.5, 16.5, u), fov: 40, soft: 0.0012, open: true, dim: smooth(0, 0.7, q) }; }
-      const u = smooth(0.4, end, q); return man(i, `hero${i}`, (1.0 - 0.14 * u) * side, mix(3.5, 2.9, u), mix(1.36, 1.46, u) * k, 1.12 * k, 27);
+      const u = smooth(0.4, end, q); return man(i, `hero${i}`, (1.0 - 0.14 * u) * side, mix(3.9, 3.4, u), mix(1.42, 1.5, u) * k, 1.12 * k, 27);
     }
     if (st.phase === MatchPhase.RoundBreak && this.mode === 'corner') {
       let n = 0; while (n + 1 < BREAK_ORDER.length && t >= BREAK_ORDER[n + 1][0]) n++; const [from, what] = BREAK_ORDER[n], q = t - from, id = `break${n}`; if (what === 'crowd') return { ...this.people(q, 1), id };
@@ -111,29 +114,33 @@ export class Operator {
       if (what === 'ref') { const r = st.ref, u = smooth(0, 1.6, q); return { id, x: r.x, y: 1.34, z: r.z, yaw: r.yaw + Math.PI + 0.10 - 0.16 * u, high: 1.34, d: mix(2.75, 2.45, u), fov: 30, soft: 0.008, hand: 0.014 }; } // "You ready? You ready?"
       if (what === 'rise') { const s = S[local], w = local ? -1 : 1, u = smooth(0.3, 3.1, q), k = s.pts.length ? s.top : 1.8; return { id, who: local, x: s.x, y: k - 0.52, z: s.z, yaw: (local ? Math.PI : 0) + Math.PI + (0.52 - 0.34 * u) * w, high: mix(1.02, 1.3, u), d: mix(2.7, 3.15, u), fov: 30, soft: 0.008, hand: 0.014 }; } // the picture goes up with him
       if (what === 'upOther') { const i = 1 - local, w = i ? -1 : 1, u = smooth(0, 2.4, q), k = S[i].top / 2; return man(i, id, (0.44 - 0.3 * u) * w, mix(3.7, 3.3, u), 1.27 * k, 1.02 * k, 28); } // on their feet, getting loose, from below
-      const i = what === 'other' ? 1 - local : local, s = S[i], out = Math.atan2(s.x, s.z), w = i ? 1 : -1, u = Math.min(1, q / 10); return what === 'own2' ? { id, who: i, x: s.x, y: 1.0, z: s.z, yaw: out - (0.30 - 0.12 * u) * w, high: 1.36, d: mix(2.2, 1.85, u), fov: 27, soft: 0.009, hand: 0.014 } : { id, who: i, x: s.x, y: 0.93, z: s.z, yaw: out - (0.02 + 0.12 * u) * w, high: 1.5, d: mix(3.3, 3.0, u), fov: 30, soft: 0.0075, hand: 0.014 };
+      // The corner. `out` looks from the middle of the cage at the man on his stool; the coach kneels to his left, the cutman stands at his right.
+      const i = what.startsWith('other') ? 1 - local : local, s = S[i], out = Math.atan2(s.x, s.z), u = Math.min(1, q / 5), sn = Math.sin(out), cs = Math.cos(out), head = s.pts.length ? s.pts[1] : 1.3;
+      if (what.endsWith('Face')) return { id, who: i, x: s.x, y: head - 0.1, z: s.z, yaw: out - 0.1 + 0.05 * u, high: head + 0.02, d: mix(1.75, 1.62, u), fov: 21, soft: 0.0125, hand: 0.012 };
+      if (what.endsWith('Pair')) return { id, who: i, x: s.x - sn * 0.42, y: head - 0.17, z: s.z - cs * 0.42, yaw: out + 1.28 - 0.1 * u, high: head - 0.02, d: mix(2.7, 2.5, u), fov: 24, soft: 0.0105, hand: 0.014 }; // the two of them talking, from beside
+      return { id, who: i, x: s.x - sn * 0.2, y: 0.98, z: s.z - cs * 0.2, yaw: out + 0.12 - 0.2 * u, high: 1.42, d: mix(3.7, 3.3, u), fov: 28, soft: 0.0085, hand: 0.014 };
     }
     if (this.mode === 'winner' && st.phase === MatchPhase.Decision) {
       // Three men in a row, seen from where the referee looks, so nobody has his back to the house. Then in on the raised hand.
-      const [p, q] = S, r = st.ref, told = st.winner >= 0 && t > DECISION.reveal / 60 + 0.9, u = told ? smooth(0, 4, t - DECISION.reveal / 60 - 0.9) : smooth(0, 7, t), w = told ? S[st.winner] : null, mx = (p.x + q.x + r.x) / 3, mz = (p.z + q.z + r.z) / 3, k = w ? 0.55 : 0, face = Math.atan2(r.x - (p.x + q.x) / 2, r.z - (p.z + q.z) / 2), front = Math.hypot(r.x - (p.x + q.x) / 2, r.z - (p.z + q.z) / 2) > 0.35 ? face : r.yaw;
-      return { id: told ? 'raised' : 'verdict', x: mx + (w ? (w.x - mx) * k : 0), y: told ? 1.42 : 1.12, z: mz + (w ? (w.z - mz) * k : 0), yaw: front + Math.PI, high: told ? 1.18 : 1.3, d: told ? mix(4.1, 3.4, u) : mix(5.0, 4.4, u), fov: 28, soft: 0.0075, hand: 0.018 };
+      const [p, q] = S, r = st.ref, told = st.winner >= 0 && t > DECISION.reveal / 60 + 0.9, u = told ? smooth(0, 4, t - DECISION.reveal / 60 - 0.9) : smooth(0, 7, t), w = told ? S[st.winner] : null, mx = (p.x + q.x + r.x) / 3, mz = (p.z + q.z + r.z) / 3, k = w ? 0.55 : 0, front = Math.PI / 2; /* the side they line up for (staging.ts) */
+      return { id: told ? 'raised' : 'verdict', x: mx + (w ? (w.x - mx) * k : 0), y: told ? 1.5 : 1.12, z: mz + (w ? (w.z - mz) * k : 0), yaw: front + Math.PI, high: told ? 1.18 : 1.3, d: told ? mix(4.2, 3.7, u) : mix(5.0, 4.2, u), fov: 28, soft: 0.0075, hand: 0.018 };
     }
     if (this.mode === 'winner' && st.winner >= 0) {
-      const s = S[st.winner], q = t - 6.5, u = smooth(0, 3, q), up = Math.max(0.55, s.top - 0.62), toRef = wrap(Math.atan2(st.ref.x - s.x, st.ref.z - s.z) - s.yaw), away = Math.abs(toRef) < 1.6 && toRef !== 0 ? Math.sign(toRef) : st.winner ? -1 : 1; // from the side the referee is not on
-      return { id: 'winner', who: st.winner, x: s.x, y: up, z: s.z, yaw: s.yaw + Math.PI - (0.62 - 0.2 * u) * away, high: Math.max(0.7, up - 0.22), d: mix(3.9, 3.3, u), fov: 28, soft: 0.0075, hand: 0.02 };
+      const s = S[st.winner], q = t - 6.5, u = smooth(0, 3, q), up = Math.max(0.55, s.top - 0.46), toRef = wrap(Math.atan2(st.ref.x - s.x, st.ref.z - s.z) - s.yaw), away = Math.abs(toRef) < 1.6 && toRef !== 0 ? Math.sign(toRef) : st.winner ? -1 : 1; // from the side the referee is not on
+      return { id: 'winner', who: st.winner, x: s.x, y: up, z: s.z, yaw: s.yaw + Math.PI - (0.62 - 0.2 * u) * away, high: Math.max(0.7, up - 0.22), d: mix(4.5, 3.9, u), fov: 28, soft: 0.0095, hand: 0.02 };
     }
     return null;
   }
   /** Along the front rows, from just inside the barrier. */
   private people(q: number, n: number): Shot { const a = [5.44, 3.08][n] + q * 0.018; return { id: 'people', x: Math.sin(a) * 21, y: 1.5, z: Math.cos(a) * 21, yaw: a, high: 1.9, d: 14, fov: 27, soft: 0.0036, open: true, bright: 2.1, hand: 0.03 }; }
   private place(h: Shot, dt: number, t: number, flows: boolean): void {
-    const change = this.first || h.id !== this.shotId, moves = flows && this.any && change; if (moves) this.move(h.id === 'hero1' ? MOVE.next : MOVE.hero); const cut = change, e = 1 - Math.exp(-dt * 6), at = this.want.set(h.x, h.y, h.z); this.shotId = h.id; if (cut) this.at.copy(at); else this.at.lerp(at, e);
+    const change = this.first || h.id !== this.shotId, moves = flows && this.any && change && !h.hard; if (moves) this.move(h.id === 'hero1' ? MOVE.next : MOVE.hero); const cut = change, e = 1 - Math.exp(-dt * 6), at = this.want.set(h.x, h.y, h.z); this.shotId = h.id; this.close = !!h.hard; if (cut) this.at.copy(at); else this.at.lerp(at, e);
     const j = this.reduced ? 0 : (h.hand ?? 0) / h.d, w = (f: number, p: number): number => Math.sin(t * f + p) * 0.6 + Math.sin(t * f * 2.17 + p * 1.7) * 0.3 + Math.sin(t * f * 4.9 + p * 2.9) * 0.1;
     this.point(this.at.x, this.at.y, this.at.z, h.yaw + j * w(1.1, 1), Math.atan2(h.high - this.at.y, h.d) + j * w(1.4, 4), Math.hypot(h.d, h.high - this.at.y), h.fov, h.soft, this.lean, dt);
     this.open = !!h.open; this.who = h.who ?? -1; this.dim = h.dim ?? 1; this.bright = h.bright ?? 1; this.cutNow = cut && !moves; this.first = false; this.yaw = this.now.yaw;
   }
 
-  private lens = 30; /** The last picture belonged to a menu. */ private left = false;
+  private close = false; private lens = 30; /** The last picture belonged to a menu. */ private left = false;
   private behind(k: MenuShot, dt: number): void { const m = MENU_SHOTS[k], was = this.any; this.point(m.x, m.y, m.z, m.yaw, m.pitch, shotDistance(m, this.cam.aspect), m.fov, m.soft, m.side, dt); this.open = false; this.who = -1; this.dim = this.bright = 1; this.shotId = ''; this.yaw = m.yaw; this.vYaw = 0; this.left = true; this.cutNow = !was; this.first = true; }
   /** 0..1: the picture stands beside a page of text (results), the man it is about right of the middle. Eased. */ aside = 0; private lean = 0;
   /** `part`: how far the picture is into the present tick, 0..1. */
@@ -191,7 +198,7 @@ export class Operator {
     { const W = 12, q = Math.max(1, Math.ceil(dt * 120)), e2 = dt / q; for (let i = 0; i < q; i++) for (const k of ['x', 'y', 'z'] as const) { this.give[k] += (-W * W * this.gone[k] - 0.9 * W * this.give[k]) * e2; this.gone[k] += this.give[k] * e2; } if (this.first || this.reduced) { this.give.set(0, 0, 0); this.gone.set(0, 0, 0); } }
     // hands on the camera: slow drift, a nudge on a big shot
     this.kick *= Math.exp(-dt * 7); const j = this.reduced ? 0 : 1, nz = (f: number, p: number): number => Math.sin(this.t * f + p) * 0.6 + Math.sin(this.t * f * 2.17 + p * 1.7) * 0.4, far = 1 / Math.max(3, this.d);
-    const moves = this.first && flows && this.any; if (moves) this.move(st.phaseT < INTRO.marks && st.phase === MatchPhase.Intro ? MOVE.centre : 1.6); this.left = false; if (this.first && !moves) this.jump();
+    const moves = this.first && flows && this.any && !this.close; this.close = false; if (moves) this.move(st.phaseT < INTRO.marks && st.phase === MatchPhase.Intro ? MOVE.centre : 1.6); this.left = false; if (this.first && !moves) this.jump();
     this.point(this.at.x + this.gone.x, this.at.y + this.gone.y, this.at.z + this.gone.z, this.shot + (0.011 * nz(0.7, 3) + this.kick * 0.03 * Math.sin(this.t * 71)) * far * j, this.pitch + (0.01 * nz(1.1, 5) + this.kick * 0.026 * Math.sin(this.t * 83 + 1)) * far * j, this.d, this.lens, this.soft, this.lean, dt);
     this.cutNow = this.first && !moves; this.first = false;
   }

@@ -76,7 +76,7 @@ export function stepReferee(s: MatchState): void {
     // In the middle while they are introduced, touch gloves, rest, and wait for the cards.
     const between = s.phase === MatchPhase.Decision;
     move(s, between ? 0 : s.phase === MatchPhase.Intro ? 0.98 : 1.15, 0, 1.3, 4, between ? 0.55 : 0.9);
-    face(s, 0, 0, 0.2);
+    if (between) face(s, 6, 0, 0.06); else face(s, 0, 0, 0.2);
     return;
   }
   const down = isGround(s.grapple.pos) || a.mode === Mode.KnockedDown || b.mode === Mode.KnockedDown;

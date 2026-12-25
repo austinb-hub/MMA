@@ -31,7 +31,7 @@ export class Face {
       if (out) { effort = hurt = tired = exhale = 0; open = 0.75; } else if (f.mode === Mode.Walkout) { effort *= 0.3; }
     }
     const e = (c: number, to: number, r: number): number => c + (to - c) * (1 - Math.exp(-dt * r)), strain = effort * (1 - 0.6 * hurt);
-    this.brow = e(this.brow, sat((f && !out ? 0.24 : 0) + 0.8 * strain - 0.5 * dazed), 16); this.pain = e(this.pain, sat(0.95 * hurt + 0.3 * tired), hurt > this.pain ? 28 : 6); this.raise = e(this.raise, sat(0.75 * dazed - strain), 5);
+    this.brow = e(this.brow, sat((f && !out ? (s!.phase === MatchPhase.Intro ? 0.62 : 0.24) : 0) + 0.8 * strain - 0.5 * dazed), 16); this.pain = e(this.pain, sat(0.95 * hurt + 0.3 * tired), hurt > this.pain ? 28 : 6); this.raise = e(this.raise, sat(0.75 * dazed - strain), 5);
     this.lips = e(this.lips, sat(0.5 * strain * (1 - exhale) + 0.35 * hurt) * scale, 18); this.blow = e(this.blow, exhale * 0.75 * scale * (1 - 0.7 * hurt), 20); this.jaw = e(this.jaw, sat(open), out ? 5 : 14);
     // a blow to the head throws the jaw: it drops open, swings to the far side and comes back
     let knock = 0, swing = 0; if (f && f.react.region === Region.Head && reactT >= 0 && reactT < 26 && f.react.mag > 0) { const r = f.react, m = Math.min(1.2, r.mag) * (r.result === HitResult.Blocked ? 0.25 : r.result === HitResult.Partial ? 0.6 : 1), c = Math.cos(f.yaw), n = Math.sin(f.yaw); knock = m * Math.exp(-reactT / 6) * Math.max(0, Math.sin(reactT * 0.62)) * 0.5; swing = m * (r.dx * c - r.dz * n) * Math.exp(-reactT / 6.5) * Math.sin(reactT * 0.75) * 0.19; }

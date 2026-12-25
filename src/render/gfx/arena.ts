@@ -9,6 +9,7 @@
  * turns. The canvas is large, pale and close, and its bounce is what fills eyes and undersides.
  */
 import * as THREE from 'three';
+import type { Pose } from '../anim/solver';
 import { isLite, surface } from './lite';
 import type { MatchState } from '../../shared/state';
 import type { Night } from '../../sim/night';
@@ -49,10 +50,10 @@ export class Arena {
   warm(on: boolean): void { this.corners.warm(on); this.drops.warm(on); this.rig.visible = this.lamps.visible = true; if (on) { this.stains.warm(this.gl); this.cage.update(0, this.key.position, false); } }
   private aim(l: THREE.DirectionalLight, x: number, z: number, yaw: number, up: number): void { l.position.set(x + Math.sin(yaw) * Math.cos(up) * 8, 1 + Math.sin(up) * 8, z + Math.cos(yaw) * Math.cos(up) * 8); l.target.position.set(x, 1, z); }
   /** `open`: the camera stands somewhere in the hall and wants to see all of it. */
-  update(dt: number, s: MatchState, tick: number, cam: THREE.PerspectiveCamera, x: number, z: number, night: Night, open: boolean, dim: number, heads: readonly ArrayLike<number>[]): void {
+  update(dt: number, s: MatchState, tick: number, cam: THREE.PerspectiveCamera, x: number, z: number, night: Night, open: boolean, dim: number, heads: readonly ArrayLike<number>[], men: readonly [Pose, Pose]): void {
     const c = cam.position, look = Math.atan2(c.x - x, c.z - z); this.key.target.position.set(x * 0.7, 0, z * 0.7);
     this.aim(this.front, x, z, look + 0.98, 0.72); this.aim(this.fill, x, z, look - 0.95, 0.22); this.aim(this.rimL, x, z, look + Math.PI - 0.72, 0.62); this.aim(this.rimR, x, z, look + Math.PI + 0.85, 0.75);
-    this.cage.update(dt, c, open); this.corners.update(s, tick, dt, heads); this.hall.update(dt, s, tick, night); this.stains.update(this.gl, night, tick); this.cage.floorUniforms.uNow.value = tick / WHEN; this.lens.update(tick, cam.aspect, dim);
+    this.cage.update(dt, c, open); this.corners.update(s, tick, dt, heads, men); this.hall.update(dt, s, tick, night); this.stains.update(this.gl, night, tick); this.cage.floorUniforms.uNow.value = tick / WHEN; this.lens.update(tick, cam.aspect, dim);
     // the rig is over the picture nearly always: do not draw what nobody can see
     const top = Math.asin(Math.max(-1, Math.min(1, new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).y))) + (cam.fov * Math.PI) / 360, seen = c.y > 6 || Math.tan(top) * (Math.hypot(c.x, c.z) + 5) + c.y > 6.6; this.rig.visible = this.lamps.visible = seen; this.beams.visible = this.beamsOn && (seen || Math.tan(top) * 9 + c.y > 2.5);
   }

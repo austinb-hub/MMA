@@ -62,8 +62,8 @@ export const SHIN: BodyPose = {
 };
 /** On the stool between rounds. */
 export const STOOL: BodyPose = {
-  pelvis: { at: [0, 0.5, 0], fwd: [0, 0.25, 1], up: [0, 1, -0.25] }, chest: { fwd: [0, 0.18, 1], up: [0, 1, -0.18] }, head: { look: [0, 0.05, 1] },
-  handL: { at: { on: 'own.thighL', off: [0, -0.03, 0.02] }, pole: [1, -0.2, -0.3], grip: 'cup' }, handR: { at: { on: 'own.thighR', off: [0, -0.03, 0.02] }, pole: [-1, -0.2, -0.3], grip: 'cup' },
+  pelvis: { at: [0, 0.5, 0.03], fwd: [0, 0.22, 1], up: [0, 1, -0.22] }, chest: { fwd: [0, 0.12, 1], up: [0, 1, -0.12] }, head: { look: [0, 0.05, 1] },
+  handL: { at: { on: 'own.kneeL', off: [0.01, 0.075, -0.03] }, pole: [1, -0.5, -0.5], grip: 'cup', dir: [-0.15, -1, 0] }, handR: { at: { on: 'own.kneeR', off: [-0.01, 0.075, -0.03] }, pole: [-1, -0.5, -0.5], grip: 'cup', dir: [0.15, -1, 0] },
   footL: { at: [0.3, 0.08, 0.42], pole: [0.3, 0.4, 1], dir: [0.25, 0, 1] }, footR: { at: [-0.32, 0.08, 0.36], pole: [-0.3, 0.4, 1], dir: [-0.3, 0, 1] },
 };
 /** On his side round his liver, knees drawn up: the picture of a body shot. His head has gone away from the other man. */

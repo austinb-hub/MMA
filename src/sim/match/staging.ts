@@ -32,14 +32,14 @@ export function placeAt(f: FighterState, i: number, z: number): void {
 const WALK = 1.3, WALK_ACCEL = 1.8, TURN = 3.2;
 
 /** One tick of walking to a spot, then turning to face `faceZ` on the centre line. */
-export function walkTo(f: FighterState, x: number, z: number, faceZ: number): boolean {
+export function walkTo(f: FighterState, x: number, z: number, faceZ: number, faceX = 0): boolean {
   const dx = x - f.x, dz = z - f.z, d = Math.sqrt(dx * dx + dz * dz), there = d < 0.05;
   // Ease off over the last stride so nobody stops dead.
   const sp = there ? 0 : clamp(d * 2.2, 0.18, WALK + clamp((d - 2.5) * 0.3, 0, 0.7)) * (d > 0.45 ? clamp(0.25 + 1.1 * dcos(angleDelta(f.yaw, yawTo(f.x, f.z, x, z))), 0.12, 1) : 1); // he turns first and then walks
   f.kx = f.kz = 0; f.vx = approach(f.vx, there ? 0 : (dx / d) * sp, WALK_ACCEL * DT);
   f.vz = approach(f.vz, there ? 0 : (dz / d) * sp, WALK_ACCEL * DT);
   f.x += f.vx * DT; f.z += f.vz * DT;
-  const want = d > 0.45 ? yawTo(f.x, f.z, x, z) : yawTo(f.x, f.z, 0, faceZ);
+  const want = d > 0.45 ? yawTo(f.x, f.z, x, z) : yawTo(f.x, f.z, faceX, faceZ);
   f.yaw += clamp(angleDelta(f.yaw, want), -TURN * DT, TURN * DT);
   return there;
 }
@@ -67,6 +67,10 @@ export function comeOut(s: MatchState, left: number): void {
     // he walks through his mark as the bell goes, he does not stop on it
     if (on) glide(f, 0, e * (MARK_Z - 0.2), clamp((f.z * e - MARK_Z + 0.2) / (left * DT + 0.35), 0.35, 1.7), 4, 9); else glide(f, 0, e * MARK_Z, 0.78, 4);
   }
+}
+/** For the cards: one on either side of the referee, all three towards the same side of the hall. */
+export function lineUp(s: MatchState): void {
+  for (let i = 0; i < 2; i++) walkTo(s.fighters[i], 0, sideOf(i) * 0.74, sideOf(i) * 0.25, 2.4);
 }
 /** Both walk to `z` on their own side of the cage and face the middle. */
 export function walkBoth(s: MatchState, z: number): void {

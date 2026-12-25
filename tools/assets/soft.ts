@@ -80,5 +80,5 @@ export class Sheet {
 export const BLUE = [150, 185, 235], RED = [240, 165, 140];
 export const meshOf = (roster: number): Mesh => own(nodeRig(roster), String(roster));
 export const refereeMesh = (): Mesh => own(nodeReferee(), 'referee');
-function own(g: Rig, key: string): Mesh { const hit = cache.get(key); if (hit) return hit; const k = g.skin!(), n = k.pos.length / 3, m = { pos: Float32Array.from(k.pos), index: Uint16Array.from(k.tri), of: Uint16Array.from({ length: n }, (_, i) => i), bi: k.bi as Uint8Array, bw: k.bw as Uint8Array, n }; cache.set(key, m); return m; }
+export function own(g: Rig, key: string): Mesh { const hit = cache.get(key); if (hit) return hit; const k = g.skin!(), n = k.pos.length / 3, m = { pos: Float32Array.from(k.pos), index: Uint16Array.from(k.tri), of: Uint16Array.from({ length: n }, (_, i) => i), bi: k.bi as Uint8Array, bw: k.bw as Uint8Array, n }; cache.set(key, m); return m; }
 export const orbit = (at: number[], yaw: number, pitch: number, d: number, fov = 32): Cam => ({ at, fov, eye: [at[0] + Math.sin(yaw) * Math.cos(pitch) * d, at[1] + Math.sin(pitch) * d, at[2] + Math.cos(yaw) * Math.cos(pitch) * d] });
