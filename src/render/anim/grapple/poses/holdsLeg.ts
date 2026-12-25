@@ -35,4 +35,20 @@ export const triangleGuard: Way = [
     body({ p: [[0.04, 0.32, 0.04], [-0.1, 1, 0.25], [0.66, -0.35, 1]], c: [[-0.2, 1, -0.5], [0.62, 0.5, 1]], look: [-0.5, 0.6, -0.8], hu: [0.3, 0.7, 0.7],
       hL: L(opp('headBack', -0.03, 0.03, 0), [-0.7, 0.5, 0.5], 'clasp'), hR: L(opp('headBack', 0.03, 0.03, 0), [0.9, 0.3, 0.4], 'clasp'), fL: lock.fL!, fR: lock.fR! })),
 ];
-void tweak; void pos; void P;
+
+// ------------------------------------------------------------------------------------------------ triangle, sat on the chest
+/** The same lock from on top: his left neck against the right thigh, the shin under his neck, its ankle in the crook of the left knee. */
+const lifted = (up: number, e: Edit): BodyPose => edit(pos(P.Mount).bottom, { c: [[-0.35, 1, -0.2 - 0.25 * up], [0, 0.2 + 0.25 * up, 1]], look: [0, 0.8, -0.6 * up], hu: [0, 0.5, 1], hR: L([0.0, 0.62, 0.5], [0.6, 0.3, 0.5], 'open'), hL: L(opp('kneeR', 0, 0.04, 0.02), [-0.9, 0.2, -0.2], 'cup'), ...e });
+const sat = (e: Edit): BodyPose => edit(pos(P.Mount).top, { p: [[0.04, 0.4, 0.42], [0, -0.35, 1], [0, 1, 0.35]], c: [[0, -0.8, 1], [0, 0.9, 0.75]], look: [0, -1, 0.7], hu: [0, 0.7, 1],
+  fR: L([0.3, 0.14, 0.58], [-1, -0.3, 0.8], undefined, [1, 0.1, -0.1]), fL: L([0.28, 0.08, 0.2], [0.7, -0.5, 1], undefined, [-0.3, -0.2, -1]), ...e });
+export const triangleMount: Way = [
+  // high on the chest, his arm pulled across, one foot stepped up beside his head
+  tweak(pos(P.Mount), { p: [[0.02, 0.42, 0.28], [0, -0.45, 1], [0, 1, 0.45]], c: [[0, -1, 0.8], [0.05, 0.75, 1]], hL: L(opp('wristR', 0, 0, 0), [0.8, 0.2, -0.3], 'cup'), hR: L(opp('headBack', 0, 0, 0), [-0.9, 0.2, 0.1], 'cup'),
+    fL: L([0.32, 0.08, 0.02], [0.75, -0.2, 0.9], undefined, [0, -0.4, -1]), fR: L([-0.36, 0.08, 0.5], [-0.7, 0.7, 0.7], undefined, [-0.4, 0, 1]) }, { hR: L([0.04, 0.5, 0.46], [0.6, 0.3, 0.4], 'open'), hL: L(opp('kneeR', 0, 0.02, 0.02), [-0.9, 0, -0.2], 'cup') }),
+  // the head pulled up off the canvas, the shin slid through underneath it
+  pair(sat({ p: [[0.04, 0.42, 0.38], [0, -0.35, 1], [0, 1, 0.35]], hL: L(opp('wristR', 0, 0, 0), [0.8, 0, -0.3], 'cup'), hR: L(opp('headBack', 0, 0.02, 0), [-0.9, 0.2, 0.2], 'cup'), fR: L([0.02, 0.1, 0.72], [-1, -0.1, 0.5], undefined, [1, 0, 0.2]), fL: L([0.42, 0.08, 0.12], [0.75, -0.2, 0.9], undefined, [0.1, -0.4, -1]) }), lifted(0.6, {})),
+  pair(sat({ hL: L(opp('wristR', 0, 0, 0), [0.8, 0, -0.3], 'cup'), hR: L(opp('headBack', -0.02, 0.02, 0), [-0.9, 0.2, 0.2], 'cup') }), lifted(0.6, {})),
+  pair(sat({ hL: L(opp('headBack', 0.03, 0.02, 0), [0.9, 0.2, 0.1], 'cup'), hR: L(opp('headBack', -0.03, 0.02, 0), [-0.9, 0.2, 0.1], 'cup') }), lifted(0.8, { hL: L(opp('hipR', 0, 0.02, 0.02), [-0.9, 0, -0.3], 'post') })),
+  // the end: folded over him, knees squeezed, the head pulled up into it
+  pair(sat({ p: [[0.04, 0.4, 0.38], [0, -0.45, 1], [0, 1, 0.45]], c: [[0, -1, 0.75], [0, 0.7, 1]], hL: L(opp('headBack', 0.03, 0.03, 0), [1, 0, 0], 'clasp'), hR: L(opp('headBack', -0.03, 0.03, 0), [-1, 0, 0], 'clasp') }), lifted(0.95, { hL: L([-0.5, 0.2, 0.3], [-0.8, 0.4, -0.2], 'open') })),
+];

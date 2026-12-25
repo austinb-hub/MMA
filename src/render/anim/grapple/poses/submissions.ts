@@ -8,7 +8,7 @@ import { L, edit, flip, move, opp, own, pair, spin, tweak } from './dsl';
 import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
-import { triangleGuard } from './holdsLeg';
+import { triangleGuard, triangleMount } from './holdsLeg';
 import { armbarBack, armbarGuard, armbarTop } from './holdsArm';
 
 /** `enter`: what he does on the way from the bare position to `setup`: the limb is caught, the hips move, the leg swings over. */
@@ -124,16 +124,6 @@ const kimuraFeet = (p: P): Three => {
 
 // ------------------------------------------------------------------------------------------------ armbars
 // ------------------------------------------------------------------------------------------------ legs round the neck
-/** Same lock from on top: sat high on the chest, his head and one arm between the thighs. */
-const triangleMount: Three = (() => {
-  const under = (k: number): Edit => ({ hR: L([0.12, 0.56 + 0.02 * k, 0.4], [0.7, 0.2, 0], 'open'), hL: L(opp('kneeR', 0, 0, 0.02), [-0.9, 0, 0], 'cup'), look: [0.1, 1, -0.3], c: [[0, 1, -0.15], [0, 0.18, 1]] });
-  const on = (z: number, e: Edit): Edit => ({ p: [[0, 0.4, z], [0, -0.35, 1], [0, 1, 0.35]], c: [[0, -0.7, 1], [0, 0.95, 0.65]], hL: L(opp('wristR'), [0.7, 0, 0], 'cup'), hR: post(-0.34, 0.86), ...e });
-  return [
-    tweak(pos(P.Mount), on(0.3, { fL: L([0.32, 0.08, 0.1], [0.6, -0.2, 0.9], undefined, [0, -0.4, -1]), fR: L([-0.34, 0.08, 0.62], [-0.7, 0.5, 0.6], undefined, [-0.3, 0, 1]) }), under(0)),
-    tweak(pos(P.Mount), on(0.5, { fL: L([0.2, 0.1, 0.36], [0.7, 0.1, 0.9], undefined, [-0.6, -0.3, -0.7]), fR: L([0.04, 0.09, 0.9], [-0.9, 0.2, 0.5], undefined, [1, 0, 0]) }), under(1)),
-    tweak(pos(P.Mount), on(0.5, { p: [[0.03, 0.36, 0.48], [0, -0.6, 1], [0.05, 0.9, 0.6]], c: [[0, -1, 0.7], [0, 0.55, 1]], hL: L(opp('headBack', 0.03), [0.8, 0.2, 0], 'cup'), hR: L(opp('headBack', -0.03), [-0.8, 0.2, 0], 'cup'), fL: L([0.14, 0.12, 0.42], [0.7, 0.1, 0.9], undefined, [-0.7, -0.3, -0.6]), fR: L([0.06, 0.1, 0.86], [-0.9, 0.2, 0.5], undefined, [1, 0, 0]) }), { ...under(2), c: [[0, 1, -0.3], [0, 0.35, 1]] }),
-  ];
-})();
 /** Sat beside him, his right arm wrapped round the hips, both legs across the shoulder pinning it down. */
 const omoplata: Three = [
   tweak(pos(P.FullGuard), { p: [[0.04, 0.38, -0.42], [0, -0.8, 0.9], [0, 0.7, 1]], c: [[0, -1, 0.4], [0.05, 0.3, 1]], look: [0.2, -0.6, 1], hR: L([-0.32, 0.4, -0.06], [-0.4, -0.4, 0.8], 'open'), hL: post(0.38, 0.4) }, { p: [[-0.22, 0.2, 0.02], [0.5, 0.8, -0.3], [-0.5, 0.3, 0.8]], c: [[0.4, 0.8, -0.3], [-0.6, 0.55, 0.7]], hL: post(-0.72, 0.36), hR: L(opp('wristR'), [0.2, 0.6, 0.6], 'cup'), fR: L([0.16, 0.72, -0.1], [0.4, 0.8, 0.5], undefined, [1, 0, 0]), fL: L([-0.1, 0.66, -0.42], [-0.6, 0.9, 0.2], undefined, [0.8, 0.2, -0.5]) }),
