@@ -12,7 +12,7 @@ const TITLES = { striking: 'Hands and feet', defence: 'Not getting hit', clinch:
 const CODE = { ';': 'Semicolon', Space: 'Space', Shift: 'ShiftLeft' }, code = (l) => CODE[l] ?? `Key${l}`;
 const b = await launch(), p = await openPage(b, 'lessons', errors, { width: 900, height: 540 });
 const look = () => p.evaluate(() => {
-  const s = window.headkicked.view().curr, [me, him] = s.fighters, a = him.action, box = document.querySelector('.lesson'), pad = document.querySelector('.subpad'), txt = (e) => e?.textContent ?? '';
+  const s = window.headkicked.view().curr, [me, him] = s.fighters, a = him.action, box = document.querySelector('.lesson'), pad = document.querySelector('.groundpad'), txt = (e) => e?.textContent ?? '';
   return {
     step: Number(/Step (\d+)/.exec(txt(box?.querySelector('.num')))?.[1] ?? 0), done: /: done$|^That is all six/.test(txt(box?.querySelector('h2'))), good: /^Good/.test(txt(box?.querySelectorAll('p')[0])),
     fix: txt(box?.querySelector('.wrong')), groups: [...(box?.querySelectorAll('.lkeys .keys') ?? [])].map((g) => [...g.querySelectorAll('kbd')].map(txt)), say: txt(box?.querySelectorAll('p')[0]),

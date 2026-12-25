@@ -47,14 +47,16 @@ A browser cannot tell two keyboards apart, so it is the side that counts, on one
 | Grapple, submission, disengage | V, C, F | J, U, M | +, 9, 3 |
 | Explode, switch stance | E, R | ; [ | Enter, - |
 
-All of them can be changed under Controls: Left side, Right side, Controller 2. Player 2 stands on the right, so for him left is forward, on the feet and tied up; in a submission right is right for both. A controller that goes away pauses the fight, and any other one can take its place.
+All of them can be changed under Controls: Left side, Right side, Controller 2. Player 2 stands on the right, so for him left is forward. A controller that goes away pauses the fight, and any other one can take its place.
 
 On a phone the same works with controllers connected by Bluetooth or USB. The screen is kept awake during a fight.
 
 ## Directions
 On the feet, directions are screen directions. Your fighter starts on the left. "Toward him" is measured along the line between you; a key within 32 degrees of that line counts as exactly toward, so holding it never makes you drift round him.
 
-In the clinch and on the floor the mapping is fixed: **right = advance, left = back out, up or down = go round**. It does not flip when bodies turn over.
+In the clinch the mapping is fixed: **right = advance, left = back out, up or down = go round**.
+
+On the floor the display on the right is the whole of it. The stick pushes the weight, the dot. Four moves lie around it: get the dot over to one and press Grapple with that direction (Submission for the ones in the second row). When he moves, push back to stop him, or go along and press Grapple to take it over. In a submission: the one who holds keeps the dot in the middle and squeezes with Submission, the other gets it out over the rim. Guard covers, Disengage gets up. Nothing else is used there.
 
 ## Combinations
 Change sides with every press: `J` or `U`, then `K` or `I`, then `J` or `U` again (X or A, Y or B on a controller). Up to four. The third and fourth punch turn into hooks by themselves. From the third on hold `Q` (RB) for a special finish; every button has three, by itself, with `L` (LT) and with `;` (LB). The four buttons on the left of the screen show what goes on and what it gives.
@@ -68,10 +70,10 @@ Change sides with every press: `J` or `U`, then `K` or `I`, then `J` or `U` agai
 6. `Space` + `U`: lift the shin into a low kick.
 7. `L` + `H`: shoot. Do it behind a punch, never from far away.
 8. `F` or left + `H` when he shoots: sprawl.
-9. On your back: hold `Space` and left to make space, then left + `H` or left + `F`. Keep holding the direction until it is done: it helps the move along.
-10. In a submission the display on the right lights the keys to press and says what to do. The idea: the attacker moves the square away from the ring, keeps it there and holds `Y`. The defender puts the ring on the square and taps `E`.
+9. On the floor: push the dot to one side, then `H` that way. He pushes back? The other side is open now.
+10. Caught in a submission: get the dot out over the rim, away from where he pulls it.
 
-On the floor and in the clinch, keep the direction held down until the move is finished. Letting go half way loses it.
+In the clinch, keep the direction held down until the move is finished.
 
 Learn to fight, on the main menu, teaches all of this in six short sessions.
 
