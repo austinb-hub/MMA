@@ -151,7 +151,7 @@ class Renderer implements MatchRenderer {
   }
   private settle(most: Quality): void {
     if (this.q === 'lite') return; let ms = this.time(); this.note('timed', { level: this.q, ms }); if (ms > HOPELESS) throw new TooSlow(`${ms.toFixed(0)} ms a picture`);
-    for (const next of ['medium', 'high'] as const) { if (this.q === most || ms > EASY * 0.6 || next === this.q) continue; const was = this.q; if (next === 'medium' && was === 'high') continue; this.setQuality(next); ms = this.time(); this.note('timed', { level: next, ms }); if (ms > EASY) { this.setQuality(was); break; } }
+    for (const next of ['medium', 'high'] as const) { if (this.q === most || ms > EASY || next === this.q) continue; const was = this.q; if (next === 'medium' && was === 'high') continue; this.setQuality(next); ms = this.time(); this.note('timed', { level: next, ms }); if (ms > EASY * 1.3) { this.setQuality(was); break; } }
     while (ms > EASY * 1.8 && this.q !== 'low') { this.setQuality(this.q === 'high' ? 'medium' : 'low'); ms = this.time(); }
   }
   frame(view: FightView, events: SimEvent[], dt: number, local: 0 | 1): void {
