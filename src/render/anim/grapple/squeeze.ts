@@ -6,9 +6,10 @@
  * How deep a hold is comes from the state. Here that becomes something a body can do: it gets there with a speed of its own, and it breathes. Every pull is drawn
  * from the clock of the fight like the bursts in effort.ts: no memory, no dice, the same on both screens.
  */
-import { Mode, Pos, Sub, SubStage } from '../../../shared/ids';
+import { Mode, Sub, SubStage } from '../../../shared/ids';
 import { Btn } from '../../../shared/input';
 import type { MatchState } from '../../../shared/state';
+import { POSITIONS } from '../../../sim/grapple';
 import { type Quat, type Vec, clampN, cross, dot, norm, perp, q4, qaxis, qcopy, qmul, qrel, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vmad, vset, vsub } from '../../core/q';
 import type { FView, FighterAnim } from '../fighter';
 import { CLAV, Goals, HUNCH, JAW, LID } from '../goals';
@@ -24,7 +25,7 @@ interface Pull { e: number; kind: number; a: number }
 /** One pull about every `every` seconds: taken up in a fifth of it, held, let out slowly. */
 function pull(o: Pull, t: number, lane: number, every: number): Pull { const x = t / every + dice(lane, 3, 71), n = Math.floor(x), y = (x - n - 0.12 * dice(n, lane, 1)) / 0.88; o.kind = dice(n, lane, 2); o.a = dice(n, lane, 3) * 2 - 1; o.e = y <= 0 ? 0 : smooth(0, 0.24, y) * (1 - smooth(0.6, 1, y)) * (0.7 + 0.3 * dice(n, lane, 4)); return o; }
 
-const NECK = new Set<number>([Sub.RearNakedChoke, Sub.Guillotine, Sub.Triangle, Sub.Darce, Sub.Anaconda, Sub.ArmTriangle, Sub.NorthSouthChoke]), LEG = new Set<number>([Sub.Kneebar, Sub.HeelHook]);
+const NECK = new Set<number>([Sub.RearNakedChoke, Sub.Guillotine, Sub.Triangle, Sub.Darce, Sub.Anaconda, Sub.ArmTriangle, Sub.NorthSouthChoke]), LEG = new Set<number>([Sub.Kneebar, Sub.HeelHook]), DOWN = new Set<number>([Sub.Darce, Sub.Anaconda, Sub.Kneebar]);
 /** The arm of his that is not in it, laid out for side 0: 0 left, 1 right. */
 const freeArm = (sub: number, top: boolean): number => (sub === Sub.Americana || sub === Sub.Kimura && top || sub === Sub.Darce || sub === Sub.NorthSouthChoke ? 1 : 0);
 /** Seconds after giving up: when the palm comes down, and how long it is up in between. */ const FIRST = 0.36, AGAIN = 0.23, SLAPS = 3, HIGH = 0.15;
@@ -36,12 +37,12 @@ export class Squeeze {
   private readonly was: [Goals, Goals] = [new Goals(), new Goals()];
   /** Where his palm comes down: on the canvas (-1) or on a bone of the other man, and which way out is. */ private aim = -2; private limb = 0; private readonly spot = v3(); private readonly out = v3(); private readonly from = v3(); private readonly fromQ: Quat = q4();
   forget(): void { this.depth = this.speed = this.live = this.lock = this.give = this.quiet = 0; this.aim = -2; }
-  start(): void { this.depth = this.live = this.speed = 0; }
+  /** Another hold. Out of one into the next he does not go back to the beginning: he is halfway there already. */ start(): void { this.depth = this.live = this.depth > 1 ? 0.5 : 0; this.speed = 0; }
 
   /** A tick nearer to where the state has the hold; `on`: there is one. */
   step(s: MatchState, on: boolean, dt: number, /** seconds it takes to get into it at the least */ takes = 0.5): number {
     const g = s.grapple, u = g.sub, d = on ? s.fighters[1 - u.attacker] : null, over = d !== null && (d.mode === Mode.Tapped || d.mode === Mode.Unconscious), t = d ? d.modeT / 60 : 0;
-    let want = on ? Math.min(3, u.stage) - 1 + sat(u.progress * 1.15) * (1 - 0.3 * u.defense) : 0; if (over) want = 3 - 1.9 * smooth(FELT, FELT + OPENS, t);
+    let want = on ? Math.min(3, u.stage) - 1 + sat(u.progress * 1.15) * (1 - 0.3 * u.defense) : 0; if (over) want = 3 - (DOWN.has(u.id) && POSITIONS[g.pos].standing ? 0.4 /* he has pulled him down with it: there they stay */ : 1.9) * smooth(FELT, FELT + OPENS, t);
     const far = on && !over ? smooth(0.42, 0.85, Math.hypot(g.wx, g.wz)) : 0; this.give += (Math.max(far, on && !over ? 0.8 * u.defense : 0) - this.give) * (1 - Math.exp(-dt / 0.18));
     // stages jump in the state (a lock starts half tight, an escape is over in a tick); bodies have mass
     const k = Math.min(dt, 1 / 30), w = on ? 7 : 6, top = this.depth < 1 ? 1 / takes : 2; this.speed += (w * w * (want - this.depth) - 2 * w * this.speed) * k; this.speed = clampN(this.speed, -top, top); this.depth = clampN(this.depth + this.speed * k, 0, 3); if (!on && this.depth < 0.02) this.depth = this.speed = 0;
@@ -62,7 +63,7 @@ export class Squeeze {
     vmad(G.pelvis, G.pelvis, F, (neck ? 0.018 : 0.04) * e * k); tilt(G.chestQ, (neck ? 0.05 : -0.09) * e, 0.04 * this.p.a * e, 0); tilt(G.headQ, (neck ? 0.1 : -0.14) * e, 0.1 * this.p.a * e, 0); G.d[JAW] = Math.max(G.d[JAW], 0.12 * e); G.d[LID] = Math.max(G.d[LID], 0.35 * e);
     if (this.quiet > 0.5) return;
     // his answer: a bridge, a turn toward the free side, a leg that looks for something to push on; when it is nearly over only his neck and hand still say so
-    const h = this.h.e * on * tired * (1 - 0.45 * end), side = free ? -1 : 1, standing = g.pos === Pos.RearStanding || g.pos === Pos.FrontHeadlock || g.pos === Pos.FenceClinch || g.pos === Pos.SingleLegHold || g.pos === Pos.DoubleUnderhooks; qrot(R, V.pelvisQ, vset(R, 1, 0, 0)); qrot(U, V.pelvisQ, vset(U, 0, 1, 0));
+    const h = this.h.e * on * tired * (1 - 0.45 * end), side = free ? -1 : 1, standing = POSITIONS[g.pos].standing; qrot(R, V.pelvisQ, vset(R, 1, 0, 0)); qrot(U, V.pelvisQ, vset(U, 0, 1, 0));
     if (standing) { V.pelvis[1] -= 0.03 * h * kd; vmad(V.pelvis, V.pelvis, R, 0.03 * this.h.a * h * kd); tilt(V.chestQ, 0, 0.12 * this.h.a * h, 0); }
     else if (this.h.kind < 0.45) { V.pelvis[1] += 0.045 * h * kd; tilt(V.pelvisQ, 0, 0.06 * side * h, 0); }
     else { vmad(V.pelvis, V.pelvis, R, 0.045 * side * h * kd); tilt(V.pelvisQ, 0, 0.13 * side * h, 0); tilt(V.chestQ, 0, 0.09 * side * h, 0); }
