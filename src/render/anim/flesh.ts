@@ -190,7 +190,7 @@ export class Flesh {
   private left(K: Skins, lands: readonly ArrayLike<number>[], corner: readonly number[]): void {
     for (let m = 0; m < 2; m++) { K.men[m].begin(); vmad(this.still[m], this.still[m], this.still[m], -0.5); } for (const o of K.pairs) {
       const p = K.men[o.m].solid.parts[o.a], q = K.men[1 - o.m].solid.parts[o.b]; if (p.limb < 4 && lands[o.m][p.limb] > 0.02 || q.limb < 4 && lands[1 - o.m][q.limb] > 0.02) continue; /* a blow on its way in does its own pushing: the simulation says how far he goes back from it */ if (FINGER.test(p.name) || FINGER.test(q.name) || !K.ask(o, SOFT_SKIN + 0.004 + 0.02 * Math.max(hits(p, lands[o.m], corner[o.m]), hits(q, lands[1 - o.m], corner[1 - o.m])))) continue;
-      if (o.d > 0.022) { if (++o.stuck > 16) { o.stuck = -40; for (let k = 0; k < 3; k++) o.was[k] *= -1; } } else if (o.stuck > 0) o.stuck--; else if (o.stuck < 0) o.stuck++; // no way out on this side: then he belongs on the other
+      if (o.d > 0.022) { if (this.wound < 0.5 /* in a closed hold he is on the right side */ && ++o.stuck > 16) { o.stuck = -40; for (let k = 0; k < 3; k++) o.was[k] *= -1; } } else if (o.stuck > 0) o.stuck--; else if (o.stuck < 0) o.stuck++; // no way out on this side: then he belongs on the other
       const d = Math.min(0.04, o.d), w = this.share(o.m, o.out[1]), z = this.lies[0] && this.lies[1] ? 0 : w - 1; for (const [m, e] of [[o.m, w], [1 - o.m, z]] as const) { const s = this.still[m], g = e < 0 ? -1 : 1; let h = 0; for (let k = 0; k < 3; k++) h += s[k] * o.out[k] * g; if (h < d * Math.abs(e)) vmad(s, s, o.out, (d * Math.abs(e) - h) * g); }
     }
   }
