@@ -1,13 +1,13 @@
 """Stage 1: MakeHuman base mesh + morphs -> one shared topology and nine bodies in the runtime rig.
-usage: python3 tools/assets/bodies.py   (writes public/assets/bodies)"""
+usage: python3 tools/assets/bodies.py   (writes public/assets/contact)"""
 import json, os, re, subprocess, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mh
 from shapes import SHAPES
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'))
-OUT = f'{ROOT}/public/assets/bodies'
-TMP = os.environ.get('HEADKICKED_TMP', '/tmp')  # scratch files that skins.py and kit.py read
+OUT = f'{ROOT}/public/assets/contact'
+TMP = os.environ.get('HEADKICKED_TMP', '/tmp')  # scratch files for trying things
 NB = 13380  # body vertices come first in the base mesh
 
 # ---------------------------------------------------------------- runtime rig: name, parent, MakeHuman joint it pivots on
@@ -304,5 +304,5 @@ def main():
         fh.write(index.astype(np.uint16).tobytes()); fh.write(pos_of.astype(np.uint16).tobytes())
         fh.write((uv * 65535).round().astype(np.uint16).tobytes()); fh.write(wi[pos_of].tobytes()); fh.write(ww[pos_of].tobytes())
     np.savez(f'{TMP}/headkicked_shared.npz', quads=quads, inv=inv, pos_of=pos_of, uv=uv, W=W)
-    json.dump(meta, open(f'{OUT}/bodies.json', 'w'), separators=(',', ':'))
+    json.dump(meta, open(f'{OUT}/skin.json', 'w'), separators=(',', ':'))
 if __name__ == '__main__': main()

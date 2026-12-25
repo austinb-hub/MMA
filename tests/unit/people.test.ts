@@ -8,7 +8,7 @@ import { decodeCustom, encodeCustom, freshSpec, type CustomSpec } from '../../sr
 import { BEARD_CUTS, HAIRCUTS, PART_NAMES } from '../../src/shared/customFace';
 import { DESIGNS, INK_PLACES, SCAR_PLACES, SHORTS_DESIGNS, shortsText } from '../../src/shared/customKit';
 import { nodeFitter, nodePeople, PEOPLE } from '../../src/render/people/node';
-import { KIND, adopt } from '../../src/render/people/shade';
+import { FIXED, KIND, adopt, quick } from '../../src/render/people/shade';
 import { buildFighter } from '../../src/render/people/build';
 import { Places } from '../../src/render/people/wounds';
 import { personOf } from '../../src/render/people/look';
@@ -18,6 +18,10 @@ it('every surface of the package can be taken over, and its light stays its own'
   for (const n of Object.keys(k.shaders)) { const m = adopt(k.material(n), {}, n === 'mane'); expect(m.fragmentShader, n).toContain('void own_light()'); expect(m.fragmentShader, n).toContain('uLampAt'); expect(m.fragmentShader, n).not.toContain('NUM_SPOT_LIGHTS'); expect(m.vertexShader, n).not.toContain('modelViewMatrix *');
     // his surfaces to the letter, apart from the lids
     const body = (s: string): string => s.slice(s.indexOf('void own_fragment()'), s.indexOf('void main()')); expect(body(m.fragmentShader), n).toBe(body(k.shaders[n].fragment)); const light = (s: string): string => s.slice(s.indexOf('void own_light()'), s.indexOf('vec3 skin_ink') > 0 ? s.indexOf('vec3 skin_ink') : s.indexOf('void own_fragment()')); expect(light(m.fragmentShader), n).toBe(light(k.shaders[n].fragment)); }
+});
+it('what makes a surface quick on Windows still finds its places', async () => {
+  const k = await nodePeople(); for (const n of Object.keys(k.shaders)) { const was = k.shaders[n].fragment, now = quick(was, {}), corners = (s: string): number => [...s.matchAll(/(?:speck|hash)\(i \+ vec3\(1, ?1, ?1\)\)/g)].length; expect(corners(now), n).toBe(0); expect(now.split('vec4 x = vec4(a.x').length - 1, n).toBe(corners(was)); expect(now, n).not.toContain('i < 8; i++) if (scar'); }
+  const skin = adopt(k.material('skin', { head: true }), {}, false).fragmentShader; for (const f of FIXED) expect(skin).toMatch(new RegExp(`const bool ${f} = (true|false);`));
 });
 it('no surface asks for more pictures than a graphics card can hold', async () => { // the two shadows of the lamps come on top of what a material brings
   const k = await nodePeople(), p = await k.person(k.looks.finish({ ...k.looks.plain('man'), look: { ...k.looks.plain('man').look, ink_neck_l: 11, beard: 1, scar_brow_l: 1 } })); const seen = new Set<THREE.ShaderMaterial>(); p.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.ShaderMaterial; if (m) seen.add(m); });

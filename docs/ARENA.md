@@ -32,14 +32,12 @@ Feet in `Night` are placed from the stance, not from the drawn feet, so a print 
 | `camera.ts` | the broadcast camera of phase 3 (`SAFE_AREA` unchanged) and `script()`: the running order outside the rounds, a function of `phaseT` alone |
 
 ## Light
-One key from straight above, fixed in the world, with the only shadow map; its pool fades toward the fence, because the lamps hang over the middle. A front light well to one side models the bodies, a weak one stands opposite, and two strong ones from behind (cool on the left, warm on the right) draw the outline; these four turn with the camera, because of a ring of lamps those are the ones that count from any side. What the canvas throws back is worked out per point in skin and cloth (`GLOW` in `skinMaterial.ts`): strongest on undersides close to the floor. The canvas itself is a middle grey, so that the men are the brightest thing in the picture. `grade.ts`: a straight middle and a soft shoulder, so that light skin keeps its shape and dark skin its brightness.
+The cage: one key from straight above, fixed in the world, with a shadow map; its pool fades toward the fence, because the lamps hang over the middle. The canvas is a middle grey, so that the men are the brightest thing in the picture. `grade.ts`: a straight middle and a soft shoulder.
 
-## Skin, sweat and flesh (24 December 2026)
-- Anatomy: `tools/assets/muscles.py` lays each belly on the man's own skin from origin to insertion; `creator.py` bakes it into the layers everybody is painted from. No extra texture is read for it. How far it stands out follows what he is doing (`FighterMesh.strain`).
-- Highlights are broken up at three sizes: oil in patches (`sheen()`, baked into `_m`), one coarse and two fine reads of the pore tile. Sweat adds beads and tracks that run down with the fight's clock.
-- `FighterMesh.shake`: the wave a blow sends through cheek, belly or thigh. A function of `react` alone. `Face` takes blinks, glances and the shaken jaw from the clock and `react` too, so both screens show the same.
-- `folds.ts`: folds of loose cloth, one tile made in the browser; on the referee all of them, on shorts as the leg pulls.
-- Rebake: see Bodies in `docs/ANIMATION.md`.
+People are not lit by any of it. They have the two lamps of their package, a warm one in front and a cool one behind, that go with the camera (`render/people/light.ts`, `docs/PEOPLE.md`). The key of the cage only takes their shadow to the canvas.
+
+## Flesh
+- `FighterMesh.shake`: what a blow does to cheek, belly or thigh, the package's `dent`. A function of `react` alone. `Face` takes blinks, glances and the shaken jaw from the clock and `react` too, so both screens show the same.
 
 ## Running order
 Introductions: one move without a cut, from wherever the menu's camera is: round to blue, across to red, in to the three of them for the rules, back for the bell (`MOVE`, `Operator.move`). Only a page that opens in the middle of a fight starts at the roof. Break (order in `BREAK_ORDER`, `camera.ts`): the house from above while they walk, own corner, the other corner, own corner close, crowd (they stand up and the stools go), the other man on his feet, own man on his feet, the referee asking both; then the fight's camera, which stays. Stoppage: 2 s live and closing in, two takes of the finish (0.6 and 0.28 speed), the winner. Decision: the three men from the front, then in on the raised hand.

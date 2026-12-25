@@ -108,17 +108,15 @@ Degrees. "Norms" are what the sources give for ordinary healthy adults; "here" i
 Norms: CDC joint range of motion study (archive.cdc.gov/www_cdc_gov/ncbddd/jointrom), Australian DVA table 3.5.1 (clik.dva.gov.au), PMC9218764 table 1, Physiopedia "Range of Motion Normative Values". Where we allow more, mostly at the hip, it is a judgement for people who kick heads for a living, not a measured figure.
 
 ## Bodies
-`tools/assets` rebuilds everything from the CC0 MakeHuman files and CMU takes, in this order:
+`tools/assets` rebuilds rig and motion from the CC0 MakeHuman files and CMU takes, in this order:
 ```
-export HEADKICKED_TMP=<own folder> MMANAGER=<clone of austinb-hub/mmanager>
-python3 tools/assets/bodies.py    # the shared mesh and rig, scratch files for the next one
-python3 tools/assets/creator.py   # everything a person is made of: shape kit crew hair skin masks ink (one step at a time if named)
-python3 tools/assets/skins.py     # the pore tile
+export HEADKICKED_TMP=<own folder>
+python3 tools/assets/bodies.py   # the rig and the points bodies push each other with (public/assets/contact)
 python3 tools/assets/clips.py    # strikes cut from motion capture
 ```
 `MH_DATA` and `CMU_DATA` point at the sources. One shared topology (26,756 triangles, 65 bones). Skinning is dual-quaternion (`gfx/dqs.ts`).
 
-**Since 25 December 2026 the people are those of the MMAnager package** (`docs/PEOPLE.md`): fighters, referee and corner teams. Of our own bodies what is left is the rig, the shared skin (used to push bodies apart, not drawn), shorts, supports, tattoos and the muscle relief; `codeOf(i)` (`data/presets.ts`) gives the code of anybody on the roster.
+**Since 25 December 2026 the people are those of the MMAnager package** (`docs/PEOPLE.md`): fighters, referee and corner teams. Of our own bodies what is left is the rig, the shared skin (used to push bodies apart, not drawn), kept in `public/assets/contact`; `codeOf(i)` (`data/presets.ts`) gives the code of anybody on the roster.
 ### Scenes
 Everything around the fighting: `anim/stage.ts` (what a man does), `MatchAnim.stage` (when), `anim/referee.ts`, `gfx/crewPose.ts` (corners), `Operator.script` in `gfx/camera.ts` (pictures). All of it goes by the phase clock, so both screens show the same.
 - **Standing easy** is standing up straight: chest open, shoulders down, arms hanging all but straight (`relax` in `fighter.ts`). `mood.set` brings his stance back.
@@ -131,11 +129,10 @@ Everything around the fighting: `anim/stage.ts` (what a man does), `MatchAnim.st
 ### Skin, hair, cloth (phase 4)
 | File | What |
 |---|---|
-| `gfx/skinPaint.ts` | damage painted by the graphics card into two targets per man (face 4 px a mm on high, body), never uploaded. Channels: redness, depth, blood, wetness. Cuts and trails are ribbons traced over the skin |
+| `people/wounds.ts` | cuts, bruises, grazes and stains, drawn by the package from a list of at most twelve per man |
 | `gfx/swell.ts` | swelling as height and leaning normals, sent only when a level changes; beard and brows ride on it |
 | `gfx/softShadow.ts` | shadow edge without three's per-pixel noise (that was the dotted pattern on torsos) |
 | `tools/assets/bodies.py` | `vault` and `head_size` (skulls), `lifted` (corrective for raised arms, computed in the raised pose `raise.json`) |
-| `tools/assets/kit.py` | `shorts` builds garments from panels (rows at exact heights, lining inside), `strands` single hairs rooted in skin vertices |
 
 **What the fight leaves** is in `src/sim/night/wear.ts`: blows with place, strike and time, trails of blood with the direction that was down, stains on gloves, chest, arms and shorts, canvas burn, blood on the referee. Night steps it on confirmed ticks, encodes it for a player who comes back, and nothing in the simulation reads it. The state's per-spot levels say how bad a place is, the record says which blows made it and when. Ages move in steps of ten seconds and everything is rounded before painting, so the picture depends on the moment and not on when it was last painted.
 

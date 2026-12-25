@@ -51,6 +51,24 @@ void main() {`, 'main of the vertex shader');
 
 // ------------------------------------------------------------------------------------------------ fragment
 export interface Extra { /** text put before main, and lines run between the surface and its light */ pars?: string; surface?: string }
+/**
+ * The same picture for less work. On Windows a surface is compiled by Direct3D, which took eleven seconds for one skin and drew it slowly, for three reasons that change nothing of what is seen:
+ *   - one shader draws heads and bodies, men and women, and asks which it is at every point: here it is told once, so what the other needs is gone, pictures included;
+ *   - its noise works out eight corners one after the other, each from scratch: here all eight at once, with the same sums in the same order;
+ *   - a loop over the eight places of scars is written out eight times by the compiler, unless it cannot know that there are eight.
+ */
+export const FIXED = ['head', 'woman', 'hand', 'scanned_ears', 'painted_face', 'tattooed'] as const;
+const noise = (name: string): string => `float ${name}(vec3 p) {
+	vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	vec3 a = fract(i * 0.3183099 + 0.1) * 17.0, b = fract((i + 1.0) * 0.3183099 + 0.1) * 17.0;
+	vec4 x = vec4(a.x, b.x, a.x, b.x), y = vec4(a.y, a.y, b.y, b.y), xy = x * y, s = x + y, k = mix(fract(xy * a.z * (s + a.z)), fract(xy * b.z * (s + b.z)), f.z);
+	vec2 r = mix(k.xy, k.zw, f.y); return mix(r.x, r.y, f.x);
+}`;
+export function quick(src: string, fixed: Readonly<Record<string, boolean>>): string {
+  let s = src; for (const k in fixed) s = must(s, `uniform bool ${k};`, `const bool ${k} = ${fixed[k]};`, k);
+  if (/fract\(p\.x \* p\.y \* p\.z \* \(p\.x \+ p\.y \+ p\.z\)\)/.test(s)) s = s.replace(/float (\w+)\(vec3 p\) \{\s*vec3 i = floor\(p\)[;,][^{}]*?return mix\(mix\(mix\((?:speck|hash)\(i\)[^{}]*\}/g, (_, name: string) => noise(name));
+  return s.replaceAll('for (int i = 0; i < 8; i++) if (scar_near(p, i))', 'for (int i = 0; i < (dent_count < 0 ? 0 : 8); i++) if (scar_near(p, i))');
+}
 export function fragmentOf(src: string, kind: Kind, x: Extra = {}): string {
   let s = must(src, /#include <common>[\s\S]*?(?=vec4 none_\()/, `#include <common>\n${LAMP_PARS}\nuniform float uFade; ${kind === 'strands' ? '' : 'varying vec3 vBind;'} uniform vec2 uLids;\n`, 'head of the fragment shader');
   s = must(s, 'const float SPECULAR_AMOUNT = 0.0;', '#define SPECULAR_AMOUNT uLampHow.w', 'which of the two keys'); // 0 the friendly one of its creator, 1 the harder one it has for a cage
@@ -63,5 +81,6 @@ export function fragmentOf(src: string, kind: Kind, x: Extra = {}): string {
 /** One of his materials on our bones. `u`: what everything on one person shares; his own uniforms stay his, so what his code sets later arrives here too. */
 export function adopt(m: THREE.ShaderMaterial, u: Record<string, THREE.IUniform>, face: boolean, x: Extra = {}): THREE.ShaderMaterial {
   const kind = KIND[m.name]; if (!kind) throw new Changed(`people package: a new kind of material, "${m.name}"`);
-  return new THREE.ShaderMaterial({ name: `people-${m.name}`, uniforms: { ...m.uniforms, ...u }, vertexShader: vertexOf(m.vertexShader, kind, face), fragmentShader: fragmentOf(m.fragmentShader, kind, x), side: m.side, transparent: m.transparent, depthWrite: m.depthWrite, forceSinglePass: true, toneMapped: false });
+  const fixed = kind === 'skin' ? Object.fromEntries(FIXED.map((k) => [k, !!m.uniforms[k].value])) : {};
+  return new THREE.ShaderMaterial({ name: `people-${m.name}`, uniforms: { ...m.uniforms, ...u }, vertexShader: vertexOf(m.vertexShader, kind, face), fragmentShader: quick(fragmentOf(m.fragmentShader, kind, x), fixed), side: m.side, transparent: m.transparent, depthWrite: m.depthWrite, forceSinglePass: true, toneMapped: false });
 }

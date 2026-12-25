@@ -21,10 +21,6 @@ export function choice(b: Bench, f: Field, name: string, options: readonly strin
   const btns = options.map((t, v) => h('button', { type: 'button', class: 'btn', on: { click: () => b.set({ [f]: v, ...also?.(v) } as Partial<CustomSpec>, `${f}=${v}`) } }, about ? [h('strong', {}, t), h('span', {}, about[v])] : t)), el = h('div', { class: `choice ${about ? 'wide' : ''}`, role: 'group', 'aria-label': name }, h('span', { class: 'n' }, name), h('div', {}, btns));
   const sync = (): void => { const v = b.get()[f]; btns.forEach((x, i) => x.setAttribute('aria-pressed', String(i === v))); }; sync(); return { el, sync };
 }
-/** Several yes-or-no things kept in the bits of one number. */
-export function ticks(b: Bench, f: Field, name: string, options: readonly string[]): Control {
-  const btns = options.map((t, i) => h('button', { type: 'button', class: 'btn', on: { click: () => b.set({ [f]: b.get()[f] ^ (1 << i) } as Partial<CustomSpec>, `${f}=${i}`) } }, t)), el = h('div', { class: 'choice', role: 'group', 'aria-label': name }, h('span', { class: 'n' }, name), h('div', {}, btns)); const sync = (): void => { const v = b.get()[f]; btns.forEach((x, i) => x.setAttribute('aria-pressed', String(((v >> i) & 1) === 1))); }; sync(); return { el, sync };
-}
 /** Ready colours and, behind the last field, any other. */
 export function colour(b: Bench, f: Field, name: string, ready: readonly number[]): Control {
   const btns = ready.map((c) => h('button', { type: 'button', class: 'dot', style: `--c:${hex(c)}`, 'aria-label': `${name} ${hex(c)}`, on: { click: () => b.set({ [f]: c } as Partial<CustomSpec>, `${f}=${c}`) } })), any = h('input', { type: 'color', 'aria-label': `${name}: any colour` }), el = h('div', { class: 'choice', role: 'group', 'aria-label': name }, h('span', { class: 'n' }, name), h('div', { class: 'dots' }, btns, any));

@@ -155,7 +155,7 @@ The twelve are made of nothing but creator settings. Their skills are written ou
 
 **Points spend themselves until he spends them.** As long as nobody has touched a skill, a new height, reach or weight spends the points of the new body again (`untouched` in `src/ui/screens/creator.ts`). After that they are his own, and too many are pointed out with a way to have them spent.
 
-**Words on shorts** are laid on the cloth in space (`iron` in `ownCloth.ts`), so they do not follow the stretched seams of the garment.
+**Words on shorts** (waistband, left leg, right leg), tattoos by place, scars and patterns are the package's own (`shared/customKit.ts`, `docs/PEOPLE.md`).
 
 **Everybody is a creator fighter.** `presetOf(i)` in `src/data/presets.ts` gives any of the twenty as creator settings, inside every range and inside the points of his division, with exactly the skills, style and size he has in the roster (`tests/unit/custom.test.ts`). They are also drawn from these settings. **Ready heads** on the Face page are the seven head types of MMAnager (`src/data/faces.ts`): one click sets the whole page but origin, age and asymmetry, and a random fighter gets a mixture of two.
 

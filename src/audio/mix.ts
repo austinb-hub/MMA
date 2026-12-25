@@ -37,9 +37,14 @@ export class Mix {
   }
   /** A sound has been made. */
   add(m: Made): void {
-    const b = this.ctx.createBuffer(m.data.length, m.data[0].length, m.house ? HOUSE_RATE : RATE); m.data.forEach((d, i) => b.copyToChannel(d as Float32Array<ArrayBuffer>, i)); if (m.name === 'hall') { this.room.buffer = b; return; }
+    const b = this.ctx.createBuffer(m.data.length, m.data[0].length, m.house ? HOUSE_RATE : RATE); m.data.forEach((d, i) => b.copyToChannel(d as Float32Array<ArrayBuffer>, i)); if (m.name === 'hall') { this.room.buffer = this.fitted(b); return; }
     const l = this.takes.get(m.name) ?? []; l[m.take] = b; this.takes.set(m.name, l); if (m.name === 'murmur' || m.name === 'buzz' || m.name === 'clap' || m.name === 'music') this.bed(m.name, b);
     if (m.name === 'gasp' && m.take === 0) this.lungs();
+  }
+  /** An echo has to be in the rate the machine plays at, unlike everything else: many play at 48000. As loud as before: more samples, each a little less. */
+  private fitted(b: AudioBuffer): AudioBuffer {
+    const to = this.ctx.sampleRate, k = b.sampleRate / to; if (k === 1) return b; const n = Math.floor(b.length / k), o = this.ctx.createBuffer(b.numberOfChannels, n, to);
+    for (let c = 0; c < b.numberOfChannels; c++) { const from = b.getChannelData(c), d = o.getChannelData(c); for (let i = 0; i < n; i++) { const x = i * k, j = Math.floor(x), f = x - j; d[i] = ((from[j] ?? 0) * (1 - f) + (from[j + 1] ?? 0) * f) * k; } } return o;
   }
   private bed(name: House, b: AudioBuffer): void { const g = this.ctx.createGain(), s = this.ctx.createBufferSource(); g.gain.value = 0; s.buffer = b; s.loop = true; s.connect(g).connect(this.tone); s.start(0, 0); this.beds[name] = g; if (name !== 'murmur' && name !== 'buzz') return; const t = this.ctx.createBufferSource(); t.buffer = b; t.loop = true; t.playbackRate.value = 0.943; t.connect(g); t.start(0, b.duration * 0.47); } // two copies that never meet again
   private lungs(): void {

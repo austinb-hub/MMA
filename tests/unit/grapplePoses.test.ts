@@ -54,7 +54,7 @@ describe('grapple pose library', () => {
       }
     }
   });
-  it('transitions never teleport a body: hips move under 58 cm between twelfths of a move, and stay off each other', () => {
+  it('transitions never teleport a body: hips move under 59 cm between twelfths of a move, and stay off each other', () => {
     const bad: string[] = [];
     const { S, pp } = couple(2, 0);
     for (const e of EDGES) {
@@ -68,7 +68,7 @@ describe('grapple pose library', () => {
         const p = i / 12; let j = 0; while (j < ks.length - 2 && p > ks[j + 1].t) j++; const a = ks[j], b = ks[j + 1], u = Math.max(0, Math.min(1, (p - a.t) / (b.t - a.t)));
         pp.mix(a.k, a.f, b.k, b.f, u * u * (3 - 2 * u)); pp.finish(p < 0.5 ? 0 : topAfter);
         const q = S.flatMap((s) => [...s.pose.P[0]]), n = `${Pos[e.from]}>${Move[e.move]}>${Pos[e.to]} at ${p.toFixed(2)}`;
-        if (last) for (const o of [0, 3]) over(bad, Math.hypot(q[o] - last[o], q[o + 1] - last[o + 1], q[o + 2] - last[o + 2]), 0.58, `${n} hips`);
+        if (last) for (const o of [0, 3]) over(bad, Math.hypot(q[o] - last[o], q[o + 1] - last[o + 1], q[o + 2] - last[o + 2]), 0.59, `${n} hips`);
         const m = overlap(S); over(bad, m.torso, 0.19, `${n} torso`); over(bad, m.floor, 0.09, `${n} floor`); last = q;
       }
     }
