@@ -73,28 +73,31 @@ const newCode = (): string => { const r = crypto.getRandomValues(new Uint32Array
 const hosted = (): string | null => { try { return sessionStorage.getItem(HOSTING); } catch { return null; } };
 const remember = (c: string | null): void => { try { if (c) sessionStorage.setItem(HOSTING, c); else sessionStorage.removeItem(HOSTING); } catch { /* private mode: a reload then loses the room */ } };
 
-/** Browsers that met but could not connect get this long to find another way before the player is told. */
+/** Browsers that met but could not connect get this long to find another way before the host is told. */
 const BLOCKED_MS = 10000;
+/** How long a guest goes on trying once the two browsers have found each other. */
+const MET_MS = 900000;
 
 export class PeerLobby extends NetLobby {
   override readonly peer = true;
-  private readonly desk: { end: Host | Guest | null }; private readonly finger: () => number;
+  private readonly desk: { end: Host | Guest | null; met: boolean }; private readonly finger: () => number;
   constructor(env: LobbyEnv, private readonly short: boolean) {
     // There is no address to dial: whichever end is open right now is the connection.
-    const desk: { end: Host | Guest | null } = { end: null };
-    super({ ...env, dial: (e) => desk.end!.dial(e), patience: [7000, 20000], answerWithin: 45000 }); this.desk = desk; this.finger = () => env.fingerprint();
+    const desk: { end: Host | Guest | null; met: boolean } = { end: null, met: false };
+    super({ ...env, dial: (e) => desk.end!.dial(e), patience: [7000, 20000], get answerWithin() { return desk.met ? MET_MS : 45000; } }); this.desk = desk; this.finger = () => env.fingerprint();
   }
   private use(code: string, host: boolean): void {
     const end = this.desk.end; if (end?.code === code && host === end instanceof Host) return;
-    end?.close(); remember(host ? code : null);
+    end?.close(); this.desk.met = false; remember(host ? code : null);
     this.desk.end = host ? new Host(code, this.short, () => this.blocked(), this.finger(), () => this.emit('error', 'friend-version')) : new Guest(code, () => this.blocked(), () => this.hostLeft());
   }
+  /**
+   * No direct line. The relay does the rest, and if it cannot be reached right now (an address that is new, a router that has
+   * to be asked twice) both keep trying: whoever is waiting for a friend would only press the same button again.
+   */
   private blocked(): void {
-    const end = this.desk.end; if (end?.helped) return; /* the relay takes over */ 
-    setTimeout(() => {
-      if (this.desk.end !== end || !end || end.helped) return; if (end instanceof Host) { if (this.view && !this.view.players[1]) this.emit('error', 'path-blocked'); return; }
-      if (!end.connected && this.pending) { this.shut(); this.fail('path-blocked'); }
-    }, BLOCKED_MS);
+    const end = this.desk.end; if (!end || end.helped) return; if (end instanceof Guest) { this.desk.met = true; return; }
+    setTimeout(() => { if (this.desk.end === end && !end.helped && this.view && !this.view.players[1]) this.emit('error', 'path-blocked'); }, BLOCKED_MS);
   }
   private hostLeft(): void { this.shut(); this.forget(); this.drop(); this.fail('opponent-left'); }
   private shut(): void { const e = this.desk.end; this.desk.end = null; remember(null); if (e instanceof Host) e.farewell(); /* let the last words out */ if (e) setTimeout(() => e.close(), 200); }

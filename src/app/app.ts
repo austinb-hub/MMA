@@ -37,7 +37,7 @@ import { bloodAmount, loadSettings, reducedMotion, saveSettings, type HintLevel,
 const LOBBY_TEXT: Record<LobbyError, string> = {
   'room-not-found': 'Room not found', 'room-full': 'Room is full', 'server-unreachable': 'The game server is not answering', 'version-mismatch': 'There is a newer version. Reload the page.',
   'friend-version': 'Your friend has to reload the page', 'kicked-idle': 'Room closed', 'opponent-left': 'Your friend left', 'bad-fighter': 'That fighter is not allowed. Both reload the page.',
-  'path-blocked': 'No connection to your friend. Turn off VPNs or try another network.', 'server-full': 'The server is full', replaced: 'Room opened in another tab', 'server-restarted': 'The server was restarted',
+  'path-blocked': 'Still connecting to your friend', 'server-full': 'The server is full', replaced: 'Room opened in another tab', 'server-restarted': 'The server was restarted',
 };
 /** The same, when there is no server and the room is in the other player's browser. */
 const PEER_TEXT: Partial<Record<LobbyError, string>> = { 'server-unreachable': 'Your friend is not answering' };

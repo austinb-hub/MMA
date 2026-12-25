@@ -5,8 +5,8 @@
 import type { Line } from './meet';
 
 const TEXT = 0, FAST = 1, PING_MS = 25000;
-/** Waits between attempts. A relay that is not there is not asked for ever. */
-const AGAIN_MS = [1000, 3000, 8000, 20000, 60000];
+/** Waits between attempts: often for the first ten minutes, because somebody is waiting for his friend, then now and then. */
+const AGAIN_MS = 3000, OFTEN = 200, RARELY_MS = 30000;
 /** More than this waiting to go out and a fight packet is skipped. */
 const BACKLOG = 16384;
 const address = (): string | null => {
@@ -35,7 +35,7 @@ export function relay(code: string, onLine: (l: Line) => void, onGone: (id: stri
       const b = new Uint8Array(e.data as ArrayBuffer), l = others.get(b[0]); if (!l) return; if (b[1] === FAST) l.onFast(b.subarray(2)); else l.onText(dec.decode(b.subarray(2)));
     };
     s.onopen = () => { ping = window.setInterval(() => { if (s.readyState === 1) s.send('p'); }, PING_MS); };
-    s.onclose = () => { if (ws !== s) return; lose(); if (over) return; const wait = AGAIN_MS[Math.min(tries++, AGAIN_MS.length - 1)]; timer = window.setTimeout(() => void dial(room), wait); };
+    s.onclose = () => { if (ws !== s) return; lose(); if (over) return; const wait = tries++ < OFTEN ? AGAIN_MS : RARELY_MS; timer = window.setTimeout(() => void dial(room), wait); };
   };
   if (!over) void roomOf(code).then(dial);
   return { get up() { return ws?.readyState === 1; }, leave() { over = true; clearTimeout(timer); lose(); ws?.close(); ws = null; } };
