@@ -1,6 +1,6 @@
 /**
  * Submissions as they are drawn in a fight: the simulation runs one to the tap, everything the picture adds is on it (squeezes, strain, the overlap stage of flesh.ts, the tap).
- *   npx tsx tools/sub-live.ts Triangle:FullGuard Armbar:Mount [--pairs 2-3] [--at 0.5,1,2,3,t0.4,t0.6,t0.9,t2.2] [--views q1] [--w 330 --h 220 --far 2.3 --side 0] [--noflesh 1] [--sleep 1] [--out /tmp/subs/live.png]
+ *   npx tsx tools/sub-live.ts Triangle:FullGuard Armbar:Mount [--pairs 2-3] [--at 0.5,1,2,3,t0.4,t0.6,t0.9,t2.2] [--views q1] [--w 330 --h 220 --far 2.3 --side 0] [--noflesh 1] [--reach 0.05: how far flesh.ts may move a trunk] [--sleep 1] [--out /tmp/subs/live.png]
  * `--at`: a number is the first moment the hold is that deep (0 bare .. 3 the end), tN is N seconds after he gives up. Colours as in sub-lab.ts. Also printed: how far each hand
  * and foot is drawn from where the choreography put it (cm, worst of the whole hold), and the fastest thing on the picture (cm a tick).
  */
@@ -15,6 +15,7 @@ const list = SUB_ENTRIES.filter((e, i) => SUB_ENTRIES.findIndex((q) => q.sub ===
 const check = opt.check === '1', sheet = check ? null : new Sheet(W * at.length, H * list.length * pairs.length * views.length); let row = 0;
 for (const [a, b] of pairs) {
   const r = new Rig2(a, b), F = r.an.f, M = [meshOf(a), meshOf(b)]; const flesh = (r.an as unknown as { flesh: { part: (...q: unknown[]) => void } }).flesh, part = flesh.part.bind(flesh), before = Array.from({ length: 8 }, () => [0, 0, 0]), off = new Float64Array(8), ends = (i: number, l: number): ArrayLike<number> => F[i].solver.pose.P[l < 2 ? F[i].rig.arm[l].end : F[i].rig.leg[l - 2].end]; let on = false;
+  if (opt.reach) for (const t of (flesh as unknown as { t: object[] }).t) Object.defineProperty(t, 'reach', { get: () => +opt.reach, set: () => {} });
   flesh.part = (...q): void => { for (let k = 0; k < 8; k++) { const e = ends(k >> 2, k & 3); before[k] = [e[0], e[1], e[2]]; } if (opt.noflesh !== '1') part(...q); if (on) for (let k = 0; k < 8; k++) { const e = ends(k >> 2, k & 3); off[k] = Math.max(off[k], Math.hypot(e[0] - before[k][0], e[1] - before[k][1], e[2] - before[k][2]) * 100); } };
   for (const e of list) {
     settle(r, e.pos, 0, side); const A = e.role, g = r.s.grapple, sq = (r.an as unknown as { pair: { squeeze: { depth: number } } }).pair.squeeze; startSub(r.s, A as 0 | 1, e, 0.6, () => {}); g.edge = 0.6; off.fill(0); on = true; let col = 0, tap = 0, fast = 0, fastAt = ''; const old: number[][] = [];
