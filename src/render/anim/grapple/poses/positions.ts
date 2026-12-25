@@ -158,15 +158,17 @@ const fullGuard: PairPose = pair(
     fL: L([-0.26, 0.34, -0.54], [-1, 0.9, 0.35], undefined, [0.5, -0.5, -0.7]), fR: L([0.26, 0.3, -0.56], [1, 0.9, 0.35], undefined, [-0.5, -0.5, -0.7]),
   }),
 );
+// his legs are round the waist and the ankles crossed behind it, the head is pulled down and one arm is held: from here he cannot be hit hard and cannot be passed
 const closedGuard: PairPose = pair(
   body({
-    p: [[0, 0.34, -0.4], [0, -0.55, 1], [0, 0.9, 0.75]], c: [[0, -1, 0.6], [0, 0.55, 1]], look: [0.2, -0.7, 1], hu: [0, 1, 0.6],
-    hL: L(opp('belly', -0.1, 0.06, 0), [0.8, 0.2, -0.5], 'post'), hR: L(opp('belly', 0.1, 0.06, 0), [-0.8, 0.2, -0.5], 'post'), ...kneel,
+    p: [[0, 0.33, -0.3], [0, -0.5, 1], [0, 1, 0.62]], c: [[0, -1, 0.7], [0, 0.66, 1]], look: [0.25, -0.6, 1], hu: [0, 1, 0.6],
+    hL: L([0.27, 0.05, 0.3], [0.8, 0.4, -0.5], 'post', [0, -1, 0]), hR: L(opp('bicepL', 0, 0, 0), [-0.8, 0.2, -0.5], 'cup'), ...kneel,
+    fL: L([0.24, 0.07, -0.56], [0.55, -0.5, 1], undefined, [0, -0.3, -1]), fR: L([-0.24, 0.07, -0.56], [-0.55, -0.5, 1], undefined, [0, -0.3, -1]),
   }),
   body({
-    p: [[0, 0.17, -0.09], [0, 0.85, -0.55], [0, 0.55, 1]], c: [[0, 1, -0.1], [0, 0.1, 1]], look: [-0.1, 1, -0.6], hu: [0, 0.6, 1],
-    hL: L(opp('upperBack', -0.06, 0.02, 0), [-0.9, 0.3, 0], 'cup'), hR: L(opp('neckBack', 0, 0, 0), [0.9, 0.3, 0], 'cup'),
-    fL: L(opp('lowerBack', 0.07, 0.02, -0.055), [-1, 0.55, 0.1], undefined, [0.75, -0.4, -0.5]), fR: L(opp('lowerBack', -0.07, 0.08, -0.12), [1, 0.55, 0.1], undefined, [-0.75, -0.4, -0.5]),
+    p: [[0, 0.17, 0.02], [0, 0.97, -0.24], [0, 0.24, 1]], c: [[0, 1, -0.05], [0, 0.05, 1]], look: [-0.15, 1, -0.5], hu: [0, 0.5, 1],
+    hL: L(opp('elbowR', 0, 0, 0), [-0.9, 0.1, 0], 'cup'), hR: L(opp('neckBack', 0, 0, 0), [0.9, 0.3, 0], 'cup'),
+    fL: L([0.05, 0.56, -0.6], [-1, 0.75, 0.1], undefined, [0.8, -0.1, -0.5]), fR: L([-0.05, 0.64, -0.6], [1, 0.75, 0.1], undefined, [-0.8, -0.1, -0.5]),
   }),
 );
 // one knee caught between his legs, the other leg out wide for balance; underneath, the outside leg over the caught calf, the inside leg hooked under it, half on his side with an arm under the shoulder
@@ -294,8 +296,8 @@ const backMount: PairPose = pair(
 );
 const turtle: PairPose = pair(
   body({
-    p: [[0.22, 0.5, -0.4], [-0.15, -0.8, 1], [-0.1, 0.8, 0.9]], c: [[-0.1, -1, 0.4], [-0.12, 0.35, 1]], look: [0.2, -0.3, 1], hu: [0, 1, 0.3],
-    hL: L(opp('armpitL', 0, -0.03, 0), [0.9, 0.2, -0.2], 'cup'), hR: L(opp('belly', -0.1, 0, 0), [-0.9, 0.2, -0.3], 'hook'),
+    p: [[0.24, 0.52, -0.34], [-0.25, -0.95, 0.75], [-0.12, 0.6, 1]], c: [[-0.12, -1, 0.12], [-0.1, 0.1, 1]], look: [0.3, -0.5, 1], hu: [0, 1, 0.3],
+    hL: L([0.34, 0.06, 0.5], [0.9, 0.3, -0.3], 'post', [0, -1, 0]), hR: L(opp('belly', -0.1, 0.04, 0), [-0.9, 0.3, -0.1], 'hook'),
     fL: L([0.52, 0.08, -0.36], [0.5, 0.7, 0.7], undefined, [0.3, 0, 1]), fR: L([-0.02, 0.08, -0.98], [-0.2, -0.7, 0.8], undefined, [0, -0.5, -1]),
   }),
   body({
