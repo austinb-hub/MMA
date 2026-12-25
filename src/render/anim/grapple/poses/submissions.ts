@@ -8,6 +8,7 @@ import { L, edit, flip, move, opp, own, pair, spin, tweak } from './dsl';
 import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
+import { triangleGuard } from './holdsLeg';
 import { armbarBack, armbarGuard, armbarTop } from './holdsArm';
 
 /** `enter`: what he does on the way from the bare position to `setup`: the limb is caught, the hips move, the leg swings over. */
@@ -123,16 +124,6 @@ const kimuraFeet = (p: P): Three => {
 
 // ------------------------------------------------------------------------------------------------ armbars
 // ------------------------------------------------------------------------------------------------ legs round the neck
-/** Right leg over his left shoulder, shin across the back of the neck, the ankle under the left knee. His right arm is trapped inside with his head. */
-const triangle: Three = (() => {
-  const in1 = (k: number): Edit => ({ p: [[0, 0.4 - 0.02 * k, -0.52], [0, -0.6 - 0.15 * k, 1], [0, 0.85 - 0.2 * k, 0.8]], c: [[0, -0.95, 0.5 - 0.22 * k], [0.02, 0.45 - 0.2 * k, 1]], look: [0, -0.8, 0.6 - 0.1 * k], hu: [0, 0.6, 1], hR: L([0.14, 0.36, 0.22 + 0.03 * k], [-0.2, -0.8, -0.4], 'open'), hL: k === 0 ? post(0.4, 0.12) : L(opp('hipR', 0, 0.02, 0), [0.8, 0.2, -0.3], 'cup') });
-  const lock = (k: number): Edit => ({ fR: L(opp('neckBack', -0.2, -0.03, -0.01), [1, 0.75, 0.3], undefined, [-0.7, -0.6, -0.3]), fL: L(opp('upperBack', -0.06, -0.2 - 0.03 * k, -0.03), [-1, 1, 0.6], undefined, [0.5, -0.5, -0.7]) });
-  return [
-    tweak(pos(P.FullGuard), in1(0), { p: [[0, 0.2, -0.06], [0, 0.9, -0.5], [0, 0.35, 1]], hL: L(opp('wristR'), [-0.7, -0.2, 0.2], 'cup'), hR: L(opp('headBack'), [0.8, 0.2, 0], 'cup'), fR: L([0.24, 0.8, -0.4], [0.8, 0.7, 0.4], undefined, [-0.4, 0.4, -0.8]), fL: L([-0.32, 0.36, -0.62], [-0.9, 0.7, 0.2], undefined, [0, 0.2, -1]) }),
-    tweak(pos(P.FullGuard), in1(1), { p: [[0.02, 0.3, -0.1], [0, 1, 0.15], [0.12, -0.25, 1]], c: [[0, 1, 0], [0.12, 0, 1]], hL: L(opp('headBack', -0.02), [-0.8, 0.3, 0.2], 'cup'), hR: L(opp('headBack', 0.03), [0.8, 0.3, 0.2], 'cup'), ...lock(0) }),
-    tweak(pos(P.FullGuard), in1(2), { p: [[0.04, 0.36, -0.1], [0, 1, 0.3], [0.3, -0.4, 1]], c: [[0, 1, 0.05], [0.4, -0.05, 1]], hL: L(opp('headBack', -0.02, 0.02), [-0.8, 0.4, 0.3], 'clasp'), hR: L(opp('headBack', 0.03, 0.02), [0.8, 0.4, 0.3], 'clasp'), ...lock(1) }),
-  ];
-})();
 /** Same lock from on top: sat high on the chest, his head and one arm between the thighs. */
 const triangleMount: Three = (() => {
   const under = (k: number): Edit => ({ hR: L([0.12, 0.56 + 0.02 * k, 0.4], [0.7, 0.2, 0], 'open'), hL: L(opp('kneeR', 0, 0, 0.02), [-0.9, 0, 0], 'cup'), look: [0.1, 1, -0.3], c: [[0, 1, -0.15], [0, 0.18, 1]] });
@@ -182,7 +173,7 @@ const AT: [S, P, 'top' | 'bottom', Three][] = [
   ...[P.Mount, P.SideControl, P.KneeOnBelly, P.NorthSouth, P.BackMount].map((p): [S, P, 'top', Three] => [S.Armbar, p, T, armbarTop(p)]),
   [S.Armbar, P.BackControl, T, armbarBack],
   [S.Armbar, P.FullGuard, B, armbarGuard], [S.Armbar, P.ClosedGuard, B, armbarGuard],
-  [S.Triangle, P.FullGuard, B, triangle], [S.Triangle, P.ClosedGuard, B, triangle], [S.Triangle, P.Mount, T, triangleMount],
+  [S.Triangle, P.FullGuard, B, triangleGuard], [S.Triangle, P.ClosedGuard, B, triangleGuard], [S.Triangle, P.Mount, T, triangleMount],
   [S.Omoplata, P.FullGuard, B, omoplata], [S.Omoplata, P.ClosedGuard, B, omoplata],
   ...[P.OpenGuardStanding, P.FullGuard, P.ButterflyGuard].map((p): [S, P, 'top', Three] => [S.HeelHook, p, T, legs(false)]),
   [S.Kneebar, P.OpenGuardStanding, T, legs(true)],
