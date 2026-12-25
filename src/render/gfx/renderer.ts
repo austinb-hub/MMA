@@ -146,7 +146,7 @@ class Renderer implements MatchRenderer {
   /** Milliseconds the card needs for one whole picture. Reading a pixel back makes it finish. */
   private time(): number {
     const g = this.gl, A = this.arena!, px = new Uint8Array(4), ctx = g.getContext(); let best = 1e9; this.op.cam.position.set(0, 1.5, -5); this.op.cam.lookAt(0, 1, 0); this.op.cam.updateMatrixWorld();
-    for (let i = 0; i < 4; i++) { const t = performance.now(); A.before(this.op.cam, [], 0, 0, false); g.render(this.scene, this.op.cam); ctx.readPixels(0, 0, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, px); if (i) best = Math.min(best, performance.now() - t); } // the first one still sends things
+    const began = performance.now(); for (let i = 0; i < 4 || i < 60 && best > EASY * 0.6 && performance.now() - began < 450 /* a fast card asleep needs a moment to wake up: the first few pictures of a big one took 23 ms */; i++) { const t = performance.now(); A.before(this.op.cam, [], 0, 0, false); g.render(this.scene, this.op.cam); ctx.readPixels(0, 0, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, px); if (i) best = Math.min(best, performance.now() - t); } // the first one still sends things
     return best;
   }
   private settle(most: Quality): void {
