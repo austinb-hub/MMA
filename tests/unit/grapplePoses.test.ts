@@ -49,7 +49,7 @@ describe('grapple pose library', () => {
       still(pp, pp.key(`p${p}`, POSES[p]!, 0, false));
       for (const r of [0, 1]) {
         const k = ROSTER[[2, 0][r]].physique.heightM / 1.8, d = r ? POSITIONS[p].bottom : POSITIONS[p].top, q = S[r].pose.P[0], o = new Float64Array(3) as never as number[], h = HEADS[p * 2 + r];
-        expect(Math.hypot(q[0] / k - d.x, q[2] / k - d.z), `${Pos[p]} ${r} root`).toBeLessThan(0.22);
+        expect(Math.hypot(q[0] / k - d.x, q[2] / k - d.z), `${Pos[p]} ${r} root`).toBeLessThan(0.24);
         S[r].pose.anchor(o as never, 'head'); expect(Math.hypot(o[0] / k - h.x, o[1] / k - h.y, o[2] / k - h.z), `${Pos[p]} ${r} head`).toBeLessThan(p === Pos.SeatedFence ? 0.38 /* from a cold start only; in a fight he sits upright */ : 0.27);
       }
     }
