@@ -15,7 +15,7 @@ import { Blows } from './blows';
 import { Effort } from './effort';
 import { Struggle } from './struggle';
 import { Mat } from './mat';
-import { going, hold, movements, rest } from './mats';
+import { type Movement, along, going, hold, movements, rest } from './mats';
 import type { Track } from './track';
 import { type PoseStore, poseStore } from './poseStore';
 import { POSES, POSES_UP, SUBS, SUBS_AT, clipFor } from './poses';
@@ -75,11 +75,11 @@ export class GrappleLayer {
   /** On the canvas and nobody is going anywhere: in the bare position, sat up to hit, or some way into a hold. Each of these is a movement too, and he is somewhere in it. */
   private depthAt = 0; private inHold = ''; private lie(s: MatchState, dt: number): void {
     const g = s.grapple, sub = g.sub, top = g.top, M = this.mat, deep = sub.id && sub.stage !== SubStage.None ? hold(g.pos as Pos, sub.id, sub.attacker, top) : null, into = deep && this.store.ready(deep) ? deep : null, at = `${g.pos}:${top}${g.side}`;
-    if (this.heldAt !== at) { this.held = null; this.heldAt = at; } if (into) { const id = `${into.id}${g.side}`; if (!this.held || this.inHold !== id) { this.inHold = id; this.depthAt = 0; this.up = 0; this.held = M.track(into, g.side); } }
-    if (this.held) { const want = into ? Math.min(3, sub.stage) - 1 + sat(sub.progress * 1.15) * (1 - 0.3 * sub.defense) : 0, sp = dt * (into ? 2.6 : 2.2); this.depthAt += Math.max(-sp, Math.min(sp, want - this.depthAt)); M.lay(this.inHold, this.held, this.depthAt / 3, this.fs, dt); if (!into && this.depthAt <= 0) this.held = null; return; }
+    if (this.heldAt !== at) { this.held = null; this.heldAt = at; } if (into) { const id = `${into.id}${g.side}`; if (!this.held || this.inHold !== id) { this.inHold = id; this.depthAt = 0; this.up = 0; this.held = M.track(into, g.side); this.heldWay = into; } }
+    if (this.held) { const want = into ? Math.min(3, sub.stage) - 1 + sat(sub.progress * 1.15) * (1 - 0.3 * sub.defense) : 0, sp = dt * (into ? 2.6 : 2.2); this.depthAt += Math.max(-sp, Math.min(sp, want - this.depthAt)); M.lay(this.inHold, this.held, along(this.heldWay!, this.depthAt), this.fs, dt); if (!into && this.depthAt <= 0) this.held = null; return; }
     const way = rest(g.pos as Pos, top)!, want = POSES_UP[g.pos as Pos] ? smooth(0.6, 0.15, g.pressure) : 0, sp = dt * 2.4; this.up += Math.max(-sp, Math.min(sp, want - this.up)); M.lay(`${way.id}${g.side}`, M.track(way, g.side), this.up, this.fs, dt);
   }
-  private heldAt = ''; private held: Track | null = null;
+  private heldAt = ''; private held: Track | null = null; private heldWay: Movement | null = null;
   private settled(s: MatchState, from: PairKeyGoals): void {
     const g = s.grapple, sub = g.sub, pp = this.pp, m = g.side === 1, d = sub.id ? SUBS_AT[`${sub.id}:${g.pos}:${sub.attacker === g.top ? 'top' : 'bottom'}`] ?? SUBS_AT[`${sub.id}:${g.pos}`] ?? SUBS[sub.id as keyof typeof SUBS] : undefined, on = d !== undefined && sub.stage !== SubStage.None, id = sub.id * 2 + (sub.attacker === g.top ? 1 : 0);
     if (on && (!this.hold || this.holdId !== id)) { this.hold = [this.away ?? from, pp.key('', d.setup, g.top, m), pp.key('', d.locked, g.top, m), pp.key('', d.finishing, g.top, m)]; this.holdId = id; this.depth = 0; this.up = 0; }

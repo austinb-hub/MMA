@@ -8,10 +8,13 @@ import { L, edit, flip, move, opp, own, pair, spin, tweak } from './dsl';
 import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
+import { armbarBack, armbarTop } from './holdsArm';
 
-export interface SubPoses { by: 'top' | 'bottom'; setup: PairPose; locked: PairPose; finishing: PairPose }
-type Three = readonly [PairPose, PairPose, PairPose];
-const by = (who: 'top' | 'bottom', t: Three): SubPoses => ({ by: who, setup: t[0], locked: t[1], finishing: t[2] });
+/** `enter`: what he does on the way from the bare position to `setup`: the limb is caught, the hips move, the leg swings over. */
+export interface SubPoses { by: 'top' | 'bottom'; enter: readonly PairPose[]; setup: PairPose; locked: PairPose; finishing: PairPose }
+/** The last three are setup, locked and finishing, whatever comes before them is the way in. */
+type Three = readonly PairPose[];
+const by = (who: 'top' | 'bottom', t: Three): SubPoses => { const n = t.length; return { by: who, enter: t.slice(0, n - 3), setup: t[n - 3], locked: t[n - 2], finishing: t[n - 1] }; };
 const post = (x: number, z: number, y = 0.05): ReturnType<typeof L> => L([x, y, z], [Math.sign(x) * 0.7, 0.3, -0.3], 'post', [0, -1, 0]);
 const at3 = (p: P, a: [Edit, Edit], b: [Edit, Edit], c: [Edit, Edit]): Three => [tweak(pos(p), ...a), tweak(pos(p), ...b), tweak(pos(p), ...c)];
 
@@ -119,16 +122,6 @@ const kimuraFeet = (p: P): Three => {
 };
 
 // ------------------------------------------------------------------------------------------------ armbars
-/** Finished lying back across him, his right arm between the thighs, attacker's head toward +X. He is on his back, head +Z. */
-const juji: Three = [
-  pair(edit(sit, { p: [[0.36, 0.3, 0.46], [-1, -0.1, 0], [0.15, 1, 0]], c: [[-1, -0.4, 0], [-0.1, 1, 0]], hL: L(opp('wristR', 0, 0.02), [0.4, 0.2, 0.9], 'hook'), hR: L(opp('elbowR'), [0.4, 0.2, -0.9], 'hook'), look: [-1, -0.7, 0], fL: L([-0.02, 0.1, 0.98], [-0.6, 0.9, 0.3], undefined, [-1, 0, 0.2]), fR: L([0.1, 0.12, 0.02], [-0.6, 0.9, -0.3], undefined, [-1, 0, -0.2]) }),
-    edit(supine, { hR: L(opp('chest', 0, -0.04, 0.02), [0.6, 0.2, -0.6], 'fist'), hL: L(own('wristR'), [-0.3, 0.8, 0], 'clasp'), look: [0.3, 1, 0] })),
-  pair(edit(supine, { p: [[0.36, 0.17, 0.46], [-0.25, 1, 0], [1, 0.25, 0]], c: [[-0.35, 1, 0], [1, 0.4, 0]], hL: L(opp('wristR', 0, 0, 0), [-0.2, -0.3, 0.9], 'hook'), hR: L(opp('wristR', 0, 0.06, 0), [-0.2, -0.3, -0.9], 'hook'), look: [-0.7, 0.8, 0], hu: [1, 0.6, 0], fL: L([-0.36, 0.22, 0.86], [-0.5, 1, 0.2], undefined, [-1, -0.2, 0]), fR: L([-0.4, 0.27, 0.34], [-0.5, 1, -0.2], undefined, [-1, -0.2, 0]) }),
-    edit(supine, { hR: L([0.76, 0.42, 0.46], [0, 0, -1], 'fist'), hL: L(opp('shinL'), [-0.6, 0.5, 0], 'cup'), look: [-0.4, 1, 0] })),
-  pair(edit(supine, { p: [[0.33, 0.26, 0.46], [-0.1, 1, 0], [1, -0.1, 0]], c: [[-0.05, 1, 0], [1, 0.05, 0]], hL: L(opp('wristR', 0, 0, 0), [-0.2, -0.3, 0.9], 'hook'), hR: L(opp('wristR', 0, 0.06, 0), [-0.2, -0.3, -0.9], 'hook'), look: [-0.2, 1, 0], hu: [1, 0.1, 0], fL: L([-0.34, 0.17, 0.84], [-0.4, 1, 0.2], undefined, [-1, -0.4, 0]), fR: L([-0.36, 0.22, 0.34], [-0.4, 1, -0.2], undefined, [-1, -0.4, 0]) }),
-    edit(supine, { hR: L([0.86, 0.3, 0.46], [0, 0, -1], 'fist'), hL: L([-0.42, 0.3, 0.5], [-0.6, 0.5, 0], 'open'), look: [-0.7, 1, 0.1] })),
-];
-const jujiBack: Three = juji.map((q) => pair(move(q.top, Math.PI, 0, 0, 0.05), move(q.bottom, Math.PI, 0, 0, 0.05))) as unknown as Three;
 /**
  * From guard, on his right arm (-X): the attacker cuts the angle, head away to that side, hips under the shoulder, so that his legs
  * lie across the other man: the right one over the back of the neck, the left one across the ribs. Then knees together and hips up.
@@ -201,8 +194,8 @@ const AT: [S, P, 'top' | 'bottom', Three][] = [
   ...[P.SideControl, P.HalfGuard, P.KneeOnBelly, P.Mount].map((p): [S, P, 'top', Three] => [S.Americana, p, T, americana(p)]),
   ...[P.FullGuard, P.ClosedGuard, P.ButterflyGuard, P.HalfGuard, P.SeatedFence].map((p): [S, P, 'bottom', Three] => [S.Kimura, p, B, kimuraBottom(p)]),
   ...[P.RearStanding, P.SingleLegHold].map((p): [S, P, 'bottom', Three] => [S.Kimura, p, B, kimuraFeet(p)]),
-  ...[P.Mount, P.SideControl, P.KneeOnBelly, P.NorthSouth, P.BackMount].map((p): [S, P, 'top', Three] => [S.Armbar, p, T, juji]),
-  [S.Armbar, P.BackControl, T, jujiBack],
+  ...[P.Mount, P.SideControl, P.KneeOnBelly, P.NorthSouth, P.BackMount].map((p): [S, P, 'top', Three] => [S.Armbar, p, T, armbarTop(p)]),
+  [S.Armbar, P.BackControl, T, armbarBack],
   [S.Armbar, P.FullGuard, B, armbarGuard], [S.Armbar, P.ClosedGuard, B, armbarGuard],
   [S.Triangle, P.FullGuard, B, triangle], [S.Triangle, P.ClosedGuard, B, triangle], [S.Triangle, P.Mount, T, triangleMount],
   [S.Omoplata, P.FullGuard, B, omoplata], [S.Omoplata, P.ClosedGuard, B, omoplata],
