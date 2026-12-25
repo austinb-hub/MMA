@@ -50,24 +50,35 @@ export const rnc = (p: P): Way => (p === P.BackMount || p === P.Turtle ? rncPron
 // ------------------------------------------------------------------------------------------------ guillotine, from underneath
 /** The head under the right armpit, that forearm across the throat, the other hand pulling it up; legs locked high round him. */
 const choke = (hL?: Edit['hL']): Edit => ({ hR: L(opp('neck', -0.05, 0.0, 0.07), [1, 0.6, 0.1], 'fist'), hL: hL ?? L(own('wristR', 0, 0, 0.01), [-0.8, 0.5, 0.4], 'clasp') });
-export const guillotineGuard = (p: P): Way => {
-  const half = p === P.HalfGuard, base = half ? pos(p) : pos(P.ClosedGuard), T = base.top, B = base.bottom, hx = half ? 0.13 : -0.05, dx = half ? 0 : 0.12, dy = half ? 0.1 : 0;
-  const legs: Edit = half ? {} : { fL: L(opp('lowerBack', 0.02, 0.02, -0.2), [-1, 0.3, 0.1], undefined, [0.75, -0.3, -0.5]), fR: L(opp('lowerBack', 0.1, 0.04, -0.13), [1, 0.1, 0], undefined, [-0.75, -0.3, -0.5]) };
+const guillotineClosed: Way = (() => {
+  const { top: T, bottom: B } = pos(P.ClosedGuard), wrist = L(opp('wristR', 0.03, 0.03, -0.045), [-0.8, 0, -0.3], 'hook');
+  const legs: Edit = { fL: L(opp('lowerBack', 0.06, -0.06, -0.2), [-1, 0.2, 0.1], undefined, [0.75, -0.3, -0.5]), fR: L(opp('lowerBack', 0.14, -0.04, -0.12), [1, -0.2, 0], undefined, [-0.75, -0.3, -0.5]) };
   // him: hips up behind, head pulled down past the ribs; one hand on the wrist, the other over the back or on the canvas
-  const by = (low: number, e: Edit): BodyPose => edit(T, { p: [[hx, half ? 0.35 : 0.42, half ? -0.28 : -0.52], [0, -1, half ? 0.75 : 0.5], [half ? 0.1 : 0.03, half ? 0.72 : 0.48, 1]], c: [[half ? -0.05 : 0, -1, 0.25 - 0.15 * low], [half ? 0.12 : 0.05, (half ? 0.32 : 0.26) - 0.08 * low, 1]], look: [0, -1, 0.1], hu: [0.1, -0.1, 1],
+  const by = (low: number, e: Edit): BodyPose => edit(T, { p: [[-0.1, 0.42, -0.52], [0, -1, 0.5], [0.03, 0.48, 1]], c: [[0, -1, 0.25 - 0.15 * low], [0.16, 0.26 - 0.08 * low, 1]], look: [0, -1, 0.1], hu: [0.1, -0.1, 1],
     hR: L(opp('hipL', 0, 0.02, 0.02), [-0.8, -0.2, 0], 'cup'), hL: L([0.46, 0.05, 0.16], [0.8, 0.5, 0.2], 'post', [0, -1, 0]), ...e });
-  const on = (e: Edit): BodyPose => edit(B, { ...legs, look: [0.3, 0.3, -0.9], hu: [0, 0.8, 0.6], ...e });
+  const on = (e: Edit): BodyPose => edit(B, { ...legs, look: [0.3, 0.3, -0.9], hu: [0, 0.8, 0.6], ...choke(), ...e });
   return [
     // sat up on the hand, the other arm over the neck and round under the throat
-    pair(by(0, { p: [[hx * 0.6, half ? 0.35 : 0.42, half ? -0.28 : -0.54], [0, -0.8, 0.8], [0.05, 0.7, 0.8]], c: [[0, -1, 0.35], [0.14, 0.25, 1]], look: [0, -1, 0.3] }),
-      on({ p: [[half ? -0.03 : -0.04, 0.16, -0.02], [0.1, 0.4, -1], [-0.05, 1, 0.4]], c: [[0.15, -0.1, -1], [-0.14, 1, 0]], look: [0.2, -0.6, -0.9], fL: half ? B.footL : L([-0.32, 0.2, -0.56], [-0.9, 0.8, 0], undefined, [0, 0, -1]), fR: half ? B.footR : L([0.36, 0.2, -0.56], [0.9, 0.8, 0], undefined, [0, 0, -1]), ...choke(L([-0.46, 0.05, 0.36], [-0.6, 0.3, 0.7], 'post', [0, -1, 0])) })),
+    pair(by(0, { p: [[-0.06, 0.42, -0.54], [0, -0.8, 0.8], [0.05, 0.7, 0.8]], c: [[0, -1, 0.35], [0.14, 0.25, 1]], look: [0, -1, 0.3] }),
+      on({ p: [[-0.04, 0.16, -0.02], [0.1, 0.4, -1], [-0.11, 1, 0.4]], c: [[0.2, -0.1, -1], [-0.26, 1, 0]], look: [0.2, -0.6, -0.9], fL: L([-0.32, 0.2, -0.56], [-0.9, 0.8, 0], undefined, [0, 0, -1]), fR: L([0.36, 0.2, -0.56], [0.9, 0.8, 0], undefined, [0, 0, -1]), ...choke(L([-0.46, 0.05, 0.36], [-0.6, 0.3, 0.7], 'post', [0, -1, 0])) })),
     // back down with it, hands joined, the legs close
-    pair(by(0.3, {}), on({ p: [[0.02 - 0.7 * dy, 0.17, -0.08], [-0.05, 0.85, -0.5], [-0.05 - dx, 0.45, 1]], c: [[0.3, 0.85, -0.6], [-0.14 - 1.5 * dx, half ? 0.36 : 0.55, 1]], ...choke() })),
-    pair(by(0.6, { hR: L(opp('wristR', 0.03, 0.03, -0.045), [-0.8, 0, -0.3], 'hook') }), on({ p: [[0.02 - 0.7 * dy, 0.17, -0.09], [-0.05, 0.9, -0.45], [-0.06 - dx, 0.4, 1]], c: [[0.35, 0.9, -0.5], [-0.2 - 1.5 * dx, half ? 0.32 : 0.45, 1]], ...choke() })),
+    pair(by(0.3, {}), on({ p: [[0.02, 0.17, -0.08], [-0.05, 0.85, -0.5], [-0.17, 0.45, 1]], c: [[0.3, 0.85, -0.6], [-0.32, 0.55, 1]] })),
+    pair(by(0.6, { hR: wrist }), on({ p: [[0.02, 0.17, -0.09], [-0.05, 0.9, -0.45], [-0.18, 0.4, 1]], c: [[0.35, 0.9, -0.5], [-0.38, 0.45, 1]] })),
     // the end: hips away, back arched, the elbow of the choking arm toward the ceiling
-    pair(by(1, { hR: L(opp('wristR', 0.03, 0.03, -0.045), [-0.8, 0, -0.3], 'hook'), hL: L([0.48, 0.12, 0.2], [0.8, 0.3, -0.2], 'open') }), on({ p: [[0.02 - 0.8 * dy, 0.18, -0.12], [-0.05, 0.9, -0.55], [-0.08 - dx, 0.35, 1]], c: [[0.4, 0.95, -0.2], [-0.28 - 1.5 * dx, 0.2, 1]], look: [0.1, 0.8, -0.6], hu: [-0.2, 0.5, 1], ...choke() })),
+    pair(by(1, { hR: wrist, hL: L([0.48, 0.12, 0.2], [0.8, 0.3, -0.2], 'open') }), on({ p: [[0.02, 0.18, -0.12], [-0.05, 0.9, -0.55], [-0.2, 0.35, 1]], c: [[0.4, 0.95, -0.2], [-0.46, 0.2, 1]], look: [0.1, 0.8, -0.6], hu: [-0.2, 0.5, 1] })),
   ];
-};
+})();
+/** With one leg caught the hips of both stay where they are: chests and arms do it, he lies off to the side of the caught leg to make room for the head. */
+const guillotineHalf: Way = (() => {
+  const { top: T, bottom: B } = pos(P.HalfGuard), by = (k: number, e: Edit): BodyPose => edit(T, { c: [[0, -1, 0.3 - 0.15 * k], [0.08, 0.24 - 0.14 * k, 1]], look: [0, -1, 0.1], hu: [0.1, -0.1, 1], hL: L([0.5, 0.05, 0.2], [0.8, 0.5, 0.2], 'post', [0, -1, 0]), hR: L(opp('wristR', 0.03, 0.03, -0.045), [-0.8, 0, -0.3], 'hook'), ...e });
+  const on = (k: number, e: Edit): BodyPose => edit(B, { p: [[-0.05, 0.14, 0], [0.3, 1, -0.2], [-0.15, 0.2, 1]], c: [[0.4, 0.95, -0.6 + 0.3 * k], [-0.36, 0.55 - 0.2 * k, 1]], look: [0.4, 0.4 + 0.4 * k, -0.8], hu: [0, 0.8, 0.6], ...choke(), ...e });
+  return [
+    pair(by(0, { hR: L([-0.4, 0.05, 0.1], [-0.9, 0.3, -0.3], 'post', [0, -1, 0]) }), on(0, { c: [[0.4, 0.7, -0.8], [-0.4, 0.7, 0.8]], ...choke(L([-0.6, 0.05, 0.44], [-0.6, 0.3, 0.7], 'post', [0, -1, 0])) })),
+    pair(by(0.3, {}), on(0.2, {})), pair(by(0.6, {}), on(0.5, {})),
+    pair(by(1, { hL: L([0.52, 0.12, 0.26], [0.8, 0.3, -0.2], 'open') }), on(1, { hu: [-0.2, 0.5, 1] })),
+  ];
+})();
+export const guillotineGuard = (p: P): Way => (p === P.HalfGuard ? guillotineHalf : guillotineClosed);
 
 // ------------------------------------------------------------------------------------------------ d'arce and anaconda: neck and one arm in the same loop
 /**

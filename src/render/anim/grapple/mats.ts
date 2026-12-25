@@ -22,7 +22,7 @@ export function going(g: Going): Movement | null {
 }
 /** Moments a change of position is laid out in, and one from down to up. */ export const MOMENTS = 27, SMALL = 15;
 const poses = (way: string, top: number, p: readonly PairPose[], moments: number): Movement => ({ id: `${way}/${top}`, way, top, moments, keys: p.map((pose, i) => ({ t: i / (p.length - 1), pose, top, flip: false, f: HERE })) });
-/** Moments from one key to the next: on the way in, into the lock, to the end of it. */ const IN = 8, LOCK = 8, END = 7;
+/** Moments from one key to the next: on the way in, into the lock, to the end of it. */ const IN = 10, LOCK = 9, END = 8;
 /** Into a hold: from the bare position by way of what he does to get there, then its three keys. */
 export function hold(pos: Pos, sub: Sub, attacker: number, top: number): Movement | null {
   const r = attacker === top ? 'top' : 'bottom', d = SUBS_AT[`${sub}:${pos}:${r}`] ?? SUBS_AT[`${sub}:${pos}`] ?? SUBS[sub as keyof typeof SUBS], bare = POSES[pos]; if (!d || !bare) return null;

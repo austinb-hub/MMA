@@ -80,7 +80,7 @@ export class Loom {
   private close(f: number, i: number, l: number, h: Hold, weight: number): void {
     const { S, w } = this, me = S[i], t = h.who === 1 ? me : S[1 - i], an = t.rig.anchors[h.anchor], d = l < 2 ? me.rig.arm[l] : me.rig.leg[l - 2], end = w.at(f, i, l < 2 ? K.WrL + l : K.AnL + l - 2); vadd(A, an.off, h.off); t.pose.point(B, an.bone, A);
     if (l < 2) me.pose.point(A, d.end, me.rig.palmPoint[l]); else { vcopy(A, me.pose.P[d.end]); if (!h.hasOff) { surfaceNormal(C, t, h.anchor); vmad(B, B, C, 0.045); } } vsub(D, B, A); const far = norm(D), most = Math.min(far, 0.35); for (let k = 0; k < 3; k++) D[k] *= most;
-    for (const j of pointsOf(t.rig.names[an.bone])) w.tie(f, end, w.at(f, h.who === 1 ? i : 1 - i, j), weight, w.gapFrom(end, D, w.at(f, h.who === 1 ? i : 1 - i, j)));
+    for (const j of pointsOf(t.rig.names[an.bone])) w.tie(f, end, w.at(f, h.who === 1 ? i : 1 - i, j), l < 2 ? weight : weight * 0.4, w.gapFrom(end, D, w.at(f, h.who === 1 ? i : 1 - i, j)));
   }
   /** When each hand and foot goes, within the way from one key to the next. */
   private windows(a: TrackKey, b: TrackKey): { w0: number; w1: number; same: boolean; h: number }[] {
