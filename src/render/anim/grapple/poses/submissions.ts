@@ -9,7 +9,7 @@ import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
 import { anaconda, armTriangle, northSouth, darce, guillotineGuard, rnc } from './holdsNeck';
-import { omoplata, triangleGuard, triangleMount } from './holdsLeg';
+import { legLock, omoplata, triangleGuard, triangleMount } from './holdsLeg';
 import { americana, kimuraBottom, kimuraTop, armbarBack, armbarGuard, armbarTop } from './holdsArm';
 
 /** `enter`: what he does on the way from the bare position to `setup`: the limb is caught, the hips move, the leg swings over. */
@@ -74,17 +74,6 @@ const kimuraFeet = (p: P): Three => {
 // ------------------------------------------------------------------------------------------------ armbars
 // ------------------------------------------------------------------------------------------------ legs round the neck
 // ------------------------------------------------------------------------------------------------ leg locks
-/** Attacker (as top) has sat back with his right leg (+X) between the thighs. Both on the canvas, feet toward each other. */
-const legs = (knee: boolean): Three => {
-  const h = (z: number): BodyPose => edit(supine, { p: [[0, 0.14, 0.16 + z], [0.1, 0.9, -0.5], [0, 0.6, 1]], c: [[0, 0.6, -1], [0, 1, 0.75]], look: [0, 0.2, -1], hu: [0, 1, 0.3], hL: post(-0.42, 0.52 + z), hR: post(0.42, 0.56 + z), fL: L([-0.24, 0.3, -0.42], [-0.5, 1, 0], undefined, [0, 0.4, -1]), fR: L([0.22, 0.34, -0.66], [0.3, 1, 0.1], undefined, [0, 0.6, -1]) });
-  const a = (lean: number, e: Edit): BodyPose => edit(back(supine, 0), { p: [[0.1, 0.16, -0.36], [knee ? 0.35 : -0.1, 0.8, 0.6 - lean * 0.3], [knee ? 0.1 : 0.05, 0.75 - lean, -1]], c: [[knee ? 0.4 : -0.2, 0.7, 0.7 - lean * 0.4], [0, 0.85 - lean, -0.9]], look: [0.1, 0.5, 1], hu: [0, 1, -0.4], fL: L([0.36, 0.24, 0.2], [0.7, 0.8, 0.2], undefined, [-0.3, 0.3, 1]), fR: L([-0.1, 0.22, 0.2], [-0.6, 0.9, 0.3], undefined, [0.3, 0.2, 1]), ...e });
-  const heel: Edit = { hL: L(opp('ankleR', 0, 0.02, -0.03), [0.7, -0.5, -0.4], 'hook'), hR: L(own('wristL'), [-0.7, -0.4, -0.4], 'clasp') }, ankle: Edit = { hL: L(opp('ankleR', 0, 0.06, 0.02), [0.8, -0.2, -0.4], 'hook'), hR: L(opp('shinR', 0, -0.05, 0.02), [-0.8, -0.2, -0.4], 'hook') };
-  const grip = knee ? ankle : heel;
-  return [pair(a(0, { hL: L(opp('shinR'), [0.8, -0.3, 0], 'cup'), hR: L(opp('ankleR'), [-0.7, -0.3, 0], 'cup') }), h(0)), pair(a(0.3, grip), h(0)),
-    pair(a(knee ? 0.7 : 0.5, { ...grip, ...(knee ? { p: [[0.1, 0.25, -0.34], [0.35, 1, 0.2], [0.1, -0.05, -1]] as Edit['p'] } : { p: [[0.08, 0.17, -0.34], [-0.5, 0.8, 0.3], [0.05, 0.2, -1]] as Edit['p'] }) }), edit(h(0.02), knee ? {} : { p: [[0, 0.16, 0.14], [0.6, 0.7, -0.4], [0, 0.4, 1]], c: [[0.6, 0.6, -0.4], [0, 0.6, 1]] }))];
-};
-const legsBottom = (knee: boolean): Three => legs(knee).map((q) => flip(pair(spin(q.top), spin(q.bottom)))) as unknown as Three;
-
 // ------------------------------------------------------------------------------------------------ registry
 const T = 'top', B = 'bottom';
 const AT: [S, P, 'top' | 'bottom', Three][] = [
@@ -105,15 +94,15 @@ const AT: [S, P, 'top' | 'bottom', Three][] = [
   [S.Armbar, P.FullGuard, B, armbarGuard], [S.Armbar, P.ClosedGuard, B, armbarGuard],
   [S.Triangle, P.FullGuard, B, triangleGuard], [S.Triangle, P.ClosedGuard, B, triangleGuard], [S.Triangle, P.Mount, T, triangleMount],
   [S.Omoplata, P.FullGuard, B, omoplata], [S.Omoplata, P.ClosedGuard, B, omoplata],
-  ...[P.OpenGuardStanding, P.FullGuard, P.ButterflyGuard].map((p): [S, P, 'top', Three] => [S.HeelHook, p, T, legs(false)]),
-  [S.Kneebar, P.OpenGuardStanding, T, legs(true)],
-  [S.Kneebar, P.HalfGuard, B, legsBottom(true)], [S.Kneebar, P.RearStanding, B, legsBottom(true)], [S.Kneebar, P.Turtle, B, legsBottom(true)],
+  ...[P.OpenGuardStanding, P.FullGuard, P.ButterflyGuard].map((p): [S, P, 'top', Three] => [S.HeelHook, p, T, legLock(p, false, false)]),
+  [S.Kneebar, P.OpenGuardStanding, T, legLock(P.OpenGuardStanding, true, false)],
+  ...[P.HalfGuard, P.RearStanding, P.Turtle].map((p): [S, P, 'bottom', Three] => [S.Kneebar, p, B, legLock(p, true, true)]),
 ];
 /** Key `${Sub}:${Pos}`; `${Sub}:${Pos}:bottom` when both men can do it from there. */
 export const SUBS_AT: Record<string, SubPoses> = {};
 export const SUBS: Partial<Record<S, SubPoses>> = {};
 for (const [s, p, who, t] of AT) { const v = by(who, t); SUBS_AT[`${s}:${p}`] ??= v; SUBS_AT[`${s}:${p}:${who}`] = v; SUBS[s] ??= v; }
 for (const [s, p, who, t] of [
-  [S.HeelHook, P.OpenGuardStanding, B, legsBottom(false)], [S.HeelHook, P.ButterflyGuard, B, legsBottom(false)], [S.Kneebar, P.OpenGuardStanding, B, legsBottom(true)],
+  [S.HeelHook, P.OpenGuardStanding, B, legLock(P.OpenGuardStanding, false, true)], [S.HeelHook, P.ButterflyGuard, B, legLock(P.ButterflyGuard, false, true)], [S.Kneebar, P.OpenGuardStanding, B, legLock(P.OpenGuardStanding, true, true)],
   [S.Kimura, P.Turtle, T, kimuraTop(P.Turtle)], [S.Kimura, P.Turtle, B, kimuraFeet(P.Turtle)],
 ] as [S, P, 'top' | 'bottom', Three][]) { SUBS_AT[`${s}:${p}`] ??= by(who, t); SUBS_AT[`${s}:${p}:${who}`] = by(who, t); }

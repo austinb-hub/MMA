@@ -1,7 +1,7 @@
 /** Holds made with the legs round neck and arm: triangle, omoplata. Way of writing: holdsArm.ts. */
-import { L, body, edit, opp, own, pair, tweak } from './dsl';
+import { L, body, edit, flip, opp, own, pair, spin, tweak } from './dsl';
 import type { Edit } from './dsl';
-import type { BodyPose } from '../poseSpec';
+import type { BodyPose, PairPose } from '../poseSpec';
 import { bowed, post, type Way } from './holdsArm';
 import { pos } from './moves';
 import { Pos as P } from '../../../../shared/ids';
@@ -82,3 +82,46 @@ export const omoplata: Way = [
     body({ p: [[-0.36, 0.17, 0.0], [0.25, -0.15, 1], [0.05, 1, 0.2]], c: [[0.35, -0.8, 1], [0.15, 0.8, 0.75]], look: [0.6, -0.8, 0.8],
       hR: L(opp('wristR', 0, 0, 0), [-0.9, 0.3, 0.1], 'cup'), hL: L(opp('lowerBack', 0.1, 0.02, 0), [0.6, 0.6, 0], 'cup'), ...over4 })),
 ];
+
+// ------------------------------------------------------------------------------------------------ leg locks
+/**
+ * The frame of both: the man who is caught lies with his head toward +Z, the other one with his head toward -Z. Heel hook: on his right leg (+X). Both on their backs, the
+ * knee caught between the thighs, one foot on the hip, one hooked behind the thigh, the foot under the left armpit with the heel in the crook of the arm.
+ */
+const heelGrip = { hL: L(opp('ankleR', 0, 0.0, -0.03), [0.8, -0.5, -0.4], 'hook'), hR: L(own('wristL', 0, 0, 0), [-0.7, -0.6, -0.3], 'clasp') };
+const heelA = (k: number, e: Edit): BodyPose => body({ p: [[0.12, 0.15 + 0.03 * k, -0.28], [0.05 - 0.35 * k, 0.8, 0.6 - 0.2 * k], [0.02, 0.62 - 0.3 * k, -1]], c: [[0 - 0.6 * k, 0.75, 0.75 - 0.25 * k], [0.05 + 0.1 * k, 0.75 - 0.45 * k, -1]], look: [-0.1 - 0.3 * k, 0.4, 1], hu: [0, 1, -0.4], ...heelGrip,
+  fL: L([0.36, 0.3, 0.2], [0.75, 0.9, 0], undefined, [-0.2, 0.7, 0.7]), fR: L([-0.12, 0.2, 0.16], [-0.6, 1, 0.1], undefined, [0.3, 0.5, 0.8]), ...e });
+const heelD = (k: number, e: Edit): BodyPose => body({ p: [[-0.02, 0.15, 0.24], [0.05 - 0.55 * k, 0.9 - 0.2 * k, -0.45 + 0.2 * k], [0, 0.5 - 0.25 * k, 1]], c: [[-0.7 * k, 0.75, -0.8 + 0.4 * k], [0, 0.8 - 0.4 * k, 0.9]], look: [0.2 - 0.3 * k, 0.1, -1], hu: [0, 1, 0.2],
+  hL: post(-0.42, 0.62), hR: post(0.44, 0.66), fR: L([0.3, 0.34, -0.54], [0.4, 1, 0.1], undefined, [0.5, 0.8, -0.4]), fL: L([-0.32, 0.08, -0.3], [-0.5, 1, 0], undefined, [-0.2, 0, -1]), ...e });
+const heelEnd: Way = [pair(heelA(0, {}), heelD(0, {})), pair(heelA(0.35, {}), heelD(0.3, {})),
+  pair(heelA(1, {}), heelD(1, { hL: L([-0.5, 0.06, 0.5], [-0.6, 0.2, 0.3], 'post', [0, -1, 0]), hR: L([0.1, 0.36, 0.2], [0.8, 0.4, 0.4], 'open'), fL: L([-0.44, 0.1, -0.26], [-0.8, 0.8, 0], undefined, [-0.6, 0, -0.8]) }))];
+/**
+ * Kneebar: on his left leg, him turned on his right side with it. The other one lies on his side along that leg, hips at the knee, both thighs round the thigh, the shin
+ * hugged to his chest with the heel by his ear; then the hips go forward and the shoulders back.
+ */
+const kneeGrip = { hL: L(opp('ankleL', 0.04, 0.02, -0.03), [0.4, 0.8, -0.3], 'hook'), hR: L(own('wristL', 0, 0, 0), [0.4, -0.7, -0.2], 'clasp') };
+const kneeA = (k: number, e: Edit): BodyPose => body({ p: [[0.3 - 0.05 * k, 0.19, -0.2], [-1, 0.12 + 0.05 * k, 0.05], [0.05 + 0.2 * k, 0.08, -1]], c: [[-1, 0.1, 0.0 - 0.1 * k], [0.12 + 0.45 * k, 0.12, -1]], look: [-0.9, 0.3, -0.3 + 0.5 * k], hu: [0.2, 0.2, -1], ...kneeGrip,
+  fL: L([-0.3, 0.36, 0.0], [-0.4, 0.7, 0.8], undefined, [-0.8, 0, 0.6]), fR: L([-0.28, 0.12, -0.12], [-0.4, -0.1, 0.9], undefined, [-0.9, 0, 0.4]), ...e });
+const kneeD = (k: number, e: Edit): BodyPose => body({ p: [[-0.08, 0.17, 0.26], [0.85, 0.55, -0.1], [0, 0.1, 1]], c: [[0.8 - 0.3 * k, 0.8, -0.2], [0.05, 0.5 - 0.2 * k, 1]], look: [0.7, 0.2, -0.8], hu: [0, 1, 0.4],
+  hR: post(0.34, 0.72), hL: L(opp('hipL', 0, 0.03, -0.02), [-0.3, 0.8, 0.3], 'post'), fL: L([0.12, 0.33, -0.53 - 0.12 * k], [1, 0.3, 0], undefined, [0.9, 0.3, -0.3]), fR: L([-0.02, 0.08, -0.4], [0.8, -0.1, -0.2], undefined, [0.6, 0, -0.8]), ...e });
+const kneeEnd: Way = [pair(kneeA(0, {}), kneeD(0, {})), pair(kneeA(0.35, {}), kneeD(0.4, {})), pair(kneeA(1, {}), kneeD(1, { hL: L([0.2, 0.5, 0.3], [-0.4, 0.8, 0.4], 'open'), look: [0.5, 0.7, -0.4] }))];
+const turned = (q: PairPose): PairPose => flip(pair(spin(q.top), spin(q.bottom)));
+/** `knee`: which of the two. `below`: the man who does it was the one underneath. */
+export const legLock = (p: P, knee: boolean, below: boolean): Way => {
+  const end = knee ? kneeEnd : heelEnd, B = pos(p); if (below) return [...way(p, knee), ...end.map(turned)];
+  const S = p === P.OpenGuardStanding, top = B.top, bot = B.bottom;
+  // from on top: the leg is wrapped, he steps in between and sits back with it
+  return [pair(edit(top, { p: [[0.06, S ? 0.62 : 0.42, -0.46], [0.1, -0.2, 1], [0.05, 1, 0.1]], c: [[0.05, -0.35, 1], [0.12, 1, 0.3]], look: [0, -0.5, 1], ...(knee ? { hR: L(opp('kneeBackL', 0, 0, 0), [-0.7, -0.4, 0], 'hook'), hL: L(opp('shinL', 0, 0, 0.02), [0.7, -0.3, 0], 'cup') } : { hL: L(opp('ankleR', 0, 0.05, 0), [0.8, -0.4, -0.2], 'hook'), hR: L(opp('shinR', 0, 0.05, 0.02), [-0.7, -0.4, 0], 'cup') }),
+    fL: L([0.36, 0.08, -0.3], [0.4, 0.5, 1], undefined, [0.2, 0, 1]), fR: L([-0.04, 0.08, -0.12], [-0.3, 0.6, 1], undefined, [-0.1, 0, 1]) }),
+    edit(bot, { p: [[0, 0.15, 0.1], [0, 0.85, -0.55], [0, 0.55, 1]], ...(knee ? { fL: L([-0.02, 0.62, -0.44], [-0.4, 0.8, 0.2], undefined, [0, 1, -0.4]), fR: L([0.36, 0.3, -0.34], [0.7, 0.8, 0], undefined, [0.3, 0, -1]) } : { fR: L([0.32, 0.56, -0.5], [0.4, 0.9, 0.2], undefined, [0.1, 1, -0.4]), fL: L([-0.32, 0.3, -0.36], [-0.7, 0.8, 0], undefined, [-0.3, 0, -1]) }), hL: post(-0.4, 0.36), hR: post(0.42, 0.4) })), ...end];
+};
+/** From underneath: the leg is caught from the back, the hips turn in under it and he is taken down onto his seat. */
+function way(p: P, knee: boolean): Way {
+  const Q = pos(p), stand = p === P.OpenGuardStanding, turtle = p === P.Turtle, z = stand ? -0.6 : -0.52, leg = knee ? 'L' : 'R', s = knee ? 1 : -1; // his left leg is on +X here, his right one on -X
+  const by = (e: Edit): BodyPose => edit(Q.top, { p: [[0, stand ? 0.62 : 0.42, z], [0, 0.0, 1], [0, 1, -0.1]], c: [[0, -0.15, 1], [0, 1, 0.1]], look: [0, -0.5, 1], hL: L([0.4, stand ? 0.6 : 0.4, z + 0.2], [0.7, -0.2, -0.5], 'open'), hR: L([-0.4, stand ? 0.6 : 0.4, z + 0.2], [-0.7, -0.2, -0.5], 'open'), ...e });
+  const catching: Edit = { hL: L(opp(`kneeBack${leg}` as 'kneeBackL', 0, -0.04, 0), [-0.8, -0.2, 0.3], 'hook'), hR: L(opp(`shin${leg}` as 'shinL', 0, 0.03, 0.02), [0.8, -0.2, 0.3], 'hook') };
+  const foot = L([0.16 * s, 0.08, z + 0.3], [0.2 * s, 0.6, 1], undefined, [0.1 * s, 0, 1]), back = L([-0.2 * s, 0.08, z - 0.34], [-0.2 * s, stand ? 0.2 : -0.6, 1], undefined, stand ? [-0.2 * s, 0, 1] : [0, -0.4, -1]);
+  return [pair(by(s > 0 ? { fL: foot, fR: back } : { fR: foot, fL: back }),
+    turtle ? edit(Q.bottom, { p: [[-0.1, 0.36, 0.0], [0.5, -0.8, -0.4], [-0.3, 0.2, 1]], c: [[0.6, -0.8, -0.6], [-0.3, 0.1, 1]], look: [0.6, -0.6, -0.8], hu: [0, 0.4, 1], ...catching })
+      : edit(Q.bottom, { p: [[-0.1 * s, 0.17, 0.0], [0.3 * s, 0.9, -0.4], [-0.2 * s, 0.3, 1]], c: [[0.3 * s, 0.75, -0.7], [-0.15 * s, 0.7, 1]], look: [0.2 * s, 0.2, -1], hu: [0, 1, 0.3], ...catching, fL: L([-0.24, 0.3, -0.5], [-0.8, 0.9, 0], undefined, [0, 0.6, -0.8]), fR: L([0.24, 0.3, -0.5], [0.8, 0.9, 0], undefined, [0, 0.6, -0.8]) }))];
+}
