@@ -3,10 +3,31 @@
 Owner: Agent 2. Code: `src/sim/grapple`. Poses: `src/render/anim/grapple/poses`.
 The option tables at the bottom are generated from the code: `npx tsx tools/grapple-doc.ts`.
 
-## Controls: one scheme everywhere
+## On the canvas: the weight
+
+One idea carries the whole ground game (`weight.ts`): **where the weight of the two of them lies**, a point in a square, the same for both.
+
+- Both sticks push it. It has mass (`WT`): it builds up speed, comes home when nobody pushes, and a tired man pushes less. Pushing one way and then the other is how it is got moving.
+- Every position gives each man **four moves**, one a direction: right, left, up, down (`graph.ts`; tables at the end). A move works when the weight already lies its way and fails when it lies the other way. Sub + direction is a submission by the same rule.
+- **Stopping one**: push straight back. That holds it up, and it carries the weight to the other side, where the next move is open: he can **switch** (Grapple + direction in the middle of his own move; up to `GT.links` in a row).
+- **Countering one**: go along with it. Once the weight has gone over, Grapple + that direction takes it over from him.
+- **Guard** covers head and body and pushes weakly. **Disengage** stands up, or lets go.
+- Directions are the same for both on one screen: right is toward the head of the man underneath for whoever is on top, and forward for the one below. The camera stands so that right on the stick is right on the screen. In a direction and a button the order does not matter; Grapple alone takes the way the weight lies.
+
+So nobody wins by pressing faster: a man who mashes pushes into nothing or into the counter (`tools/ground-lab.ts 40 3 3 mash`).
+
+**Submissions** are the same square. Catching it: the weight has to stay in the middle while he sinks it in. Then the one who holds keeps it in the middle (`ST.held`) and squeezes with Sub; the one who is caught gets it to the rim (`ST.out`) and is out. Grapple or Sub + direction goes over into another one when the weight lies that way.
+
+`pad.ts` works out what is open, half open, shut or his to stop, and is read by the display (`ui/groundPad.ts`), the hints, the lessons and the CPU, so that what is shown is what is true. State: `g.wx, g.wz, g.wvx, g.wvz` (seen by the man on top), `g.lane`, `g.aim`, `g.links`, `g.open`, `g.mv`.
+
+Measured, CPU 3 against CPU 3 (`tools/ground-lab.ts`): 24 moves a minute, 37% of them work, 4.6 switches, 6.8 counters, nothing going on 15% of the time.
+
+What follows is the clinch, which works by directions and Guard as before; "How a move is decided" holds for both, with the weight in the place of Guard + direction on the canvas.
+
+## Controls: tied up on the feet
 
 Directions are relative to your opponent: **toward** them, **away** from them, or to the **side** (left or right).
-While tied up or on the canvas the mapping is fixed on screen: right = toward, left = away, up/down = side.
+While tied up the mapping is fixed on screen: right = toward, left = away, up/down = side.
 
 | You press | It means |
 |---|---|
@@ -17,10 +38,10 @@ While tied up or on the canvas the mapping is fixed on screen: right = toward, l
 | **Burst** + direction | The same option as Grapple, exploded: quicker and stronger, about twice the stamina, and it costs more position when it fails. |
 | **Sub** + direction | Go for a submission (**Mod** for the alternate set). |
 | **Disengage** | Get out: break the clinch, stand up, let them up, drop the leg. |
-| **Guard** (hold) | Fight hands standing. Frames underneath. Settle your weight on top. Also covers your head; with **Body**, your ribs. |
+| **Guard** (hold) | Fight hands. Also covers your head; with **Body**, your ribs. |
 | **Guard** + direction, while they are doing something | Stop it. **Answer like with like**: they advance, hold toward; they go round, hold side; they pull you, hold away. The one exception is a shot: hips **away**. |
 | Punch and kick buttons | Strikes, where the position allows. **Mod** = elbow, **Body** = body, **Power** = load it up. |
-| Stick alone | Standing: walk them about. On top: toward = weight on, away = posture up. Underneath: away = hips out, toward = hold them close. |
+| Stick alone | Walk them about. |
 
 A command pressed slightly early is remembered for 14 ticks (0.23 s).
 
@@ -50,36 +71,11 @@ Constants in `GT`, `contest.ts`. Tests: `tests/unit/guard-bar.test.ts`, `grapple
 - `pressure` 0..1: top's weight. 1 = chest to chest, 0 = postured up. High pressure smothers frames and strikes alike; low pressure gives punches room (up to 2x the power) and gives the bottom fighter room to move. Every punch thrown lowers pressure and control.
 - `posture` -1..1: +1 the bottom fighter has frames and space, -1 they are flattened.
 
-So escapes are earned in two steps: frame (Guard, stick away) until there is space, then move. And ground-and-pound is a trade: damage for position.
+Ground-and-pound is a trade: damage for position.
 
 ## The Thai clinch
 
 `posture` works on the feet too, here only. The man with the plum breaks it with **Guard** (grip) and stick **away** (pulling); the other holds it up with **Guard** (frames) and stick **away** (hips back, chest up). Below -0.35 the head is down and **Power** + kick becomes a knee to the head. Above that the same button is a knee to the body. Broken posture also makes snap-downs and dumps easier; good posture makes every way out easier.
-
-## The submission pad
-
-**Setup.** The attacker is catching it (`sub.progress`). Defender: hold **Guard** to fight the hands (slows it by a quarter and builds the escape). A **Sub** or **Burst** tap in the first 45% is worth over a quarter of an escape; later it is worth little. Only one tap every 0.7 s counts, and a tap in the first 10 ticks is a guess: it does nothing and doubles the wait.
-
-**Locked, then Finishing.** Both players have a marker on the same pad. `(ax, ay)` is the attacker's grip, `(dx, dy)` the defender's answer, both driven straight by the stick (`mx` = first axis, `mz` = second). Each marker moves at a limited speed.
-
-- *Covered* means the markers are closer than 0.36.
-- **Attacker:** steer away from the defender's marker, stop, and hold **Sub**. A squeeze only bites once the grip has been still for 5 ticks and is not covered. Squeezing while covered loosens the hold and burns double stamina. **Grapple** + direction changes to another submission; **Disengage** lets go. From guard, **Grapple** + side turns a locked submission into a sweep.
-- **Defender:** steer onto the attacker's marker. While covering, the escape (`sub.defense`) builds. Tap **Sub** or **Burst** to explode: covered it is worth a fifth of the escape, uncovered it tightens the hold. Cooldown 42 ticks, so mashing loses. **Guard** strengthens the defence but slows the marker.
-- `tightness` over 0.72 = Finishing: `danger` climbs, four times slower while covered. At 1 it is over. 14% of the time the fighter will not tap: chokes put them to sleep, joints do more damage.
-- `tightness` 0 or `defense` 1 = out. From some positions a lost submission costs the position (an armbar from mount puts you on your back).
-
-### Between two people
-
-Scripted players who see the pad 20 to 30 ticks late (250 ms to react plus 80 to 150 ms of network), 240 attempts a row. The defender points at the grip and explodes once he has covered it.
-
-| Attacker, defender | Finished |
-|---|---|
-| Anyone, against a man who does nothing or mashes | 99 to 100% |
-| Holds Sub and never moves, against correct answers | 0% |
-| Average on average, correct answers | 32% (triangle 23, rear naked choke 60, guillotine from guard near 0) |
-| Best attacker on worst defender, correct answers | 65% (was 100% before phase 3) |
-
-Latency from 20 to 30 ticks changed these by 3 points. No real person has tried it.
 
 ## For other systems
 
@@ -97,23 +93,6 @@ Latency from 20 to 30 ticks changed these by 3 points. No real person has tried 
 ## Weight classes
 
 Heavyweights: moves take 1.22x as long, cost 1.35x, scrambles and get-ups are harder (`WEIGHT_CLASSES.scramble`, `getUp`), and being underneath recovers less.
-
-## Measured (22 December, phase 4, CPU level 2; re-run the tools after any change)
-
-Phase 3 and phase 4 on the same fresh seeds, 720 fights a class each (`tools/balance.ts --ai --n=60`, seeds moved by 5,000,003), clinch and ground spells from 144 fights a class (`tools/grapple-cpu.ts 12 2`).
-
-| What | Lightweight, before / now | Heavyweight, before / now |
-|---|---|---|
-| Win rates, lowest and highest | 39 to 58% / 44 to 56% | 43 to 55% / 44 to 54% |
-| Finishes | 48 / 49% | 64 / 61% |
-| Submissions, share of fights | 15 / 17% | 13 / 13% |
-| Share of the fight spent grappling | 28 / 28% | 32 / 32% |
-| Takedowns a fight | 4.8 / 5.0 | 1.5 / 1.6 |
-| Mean clinch and ground spell | 4.7, 22.5 s / 4.8, 20.4 s | 12.6, 45.9 s / 12.6, 46.3 s |
-
-The naked-shot figures from phase 1 (mean 21 to 27% ending on top) were not measured again.
-
-Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mostly on the floor; a 16-tick rollback 0.3 ms on average.
 
 ## Known weak spots
 
@@ -366,23 +345,22 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Ride them down | Turtle, on top |
-| Grapple away | Stand up with the head | Front headlock, on top |
-| Grapple side | Spin to the back | Back control, on top |
-| Sub away | Guillotine to guard | Closed guard, underneath |
+| Grapple right | Ride him down | Turtle, on top |
+| Grapple left | Stand up with the head | Front headlock, on top |
+| Grapple up or down | Spin to the back | Back control, on top |
 | Disengage | Back away | Standing |
-| Sub toward | Guillotine | Submission |
-| Sub side | D'Arce choke | Submission |
-| Mod+Sub toward | Anaconda choke | Submission |
+| Sub right | Guillotine | Submission |
+| Sub up | D'Arce choke | Submission |
+| Sub down | Anaconda choke | Submission |
 
 **Shot stuffed**
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Re-shoot | Single leg, on top |
-| Grapple away | Fight up to the feet | Collar tie |
-| Grapple side | Sit out | Scramble |
-| Mod+Grapple toward | Roll to guard | Full guard, underneath |
+| Grapple right | Drive back in | Single leg, on top |
+| Grapple left | Fight up to the feet | Collar tie |
+| Grapple up | Sit out | Scramble |
+| Grapple down | Roll to guard | Full guard, underneath |
 | Disengage | Fight up to the feet | Collar tie |
 
 ### Scramble
@@ -391,10 +369,10 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Win the scramble: top | Side control, on top |
-| Grapple side | Win the scramble: back | Turtle, on top |
-| Grapple away | Get to your feet | Standing |
-| Mod+Grapple toward | Shoot out of it | Double leg, on top |
+| Grapple right | Get on top | Side control, on top |
+| Grapple left | Get to your feet | Standing |
+| Grapple up | Go behind | Turtle, on top |
+| Grapple down | Shoot out of it | Double leg, on top |
 | Disengage | Get to your feet | Standing |
 
 ### Full guard
@@ -403,28 +381,25 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Knee through to half guard | Half guard, on top |
-| Grapple away | Posture up | Full guard |
-| Grapple side | Pass around the legs | Side control, on top |
+| Grapple right | Knee through | Half guard, on top |
+| Grapple left | Stand up | Standing over the guard, on top |
+| Grapple up or down | Pass round the legs | Side control, on top |
 | Disengage | Stand up | Standing over the guard, on top |
-| Sub away | Heel hook | Submission |
+| Sub left | Heel hook | Submission |
 
 **Playing guard** (can strike)
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Close the guard | Closed guard, underneath |
-| Grapple away | Butterfly hooks | Butterfly guard, underneath |
-| Grapple side | Scissor sweep | Mount, on top |
-| Mod+Grapple away | Hip escape, make space | Full guard |
-| Mod+Grapple side | Hip bump sweep | Mount, on top |
+| Grapple right | Close the guard | Closed guard, underneath |
+| Grapple left | Butterfly hooks | Butterfly guard, underneath |
+| Grapple up or down | Scissor sweep | Mount, on top |
 | Disengage (near fence) | Scoot to the fence | Seated on the fence, underneath |
-| Disengage | Technical stand-up | Standing |
-| Sub toward | Triangle choke | Submission |
-| Sub side | Armbar | Submission |
-| Sub away | Guillotine | Submission |
-| Mod+Sub side | Kimura | Submission |
-| Mod+Sub toward | Omoplata | Submission |
+| Disengage | Stand up | Standing |
+| Sub left | Guillotine | Submission |
+| Sub right | Triangle choke | Submission |
+| Sub up | Armbar | Submission |
+| Sub down | Kimura | Submission |
 
 ### Closed guard
 
@@ -432,26 +407,24 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Break the guard open | Full guard, on top |
-| Grapple away | Posture up | Closed guard |
-| Grapple side | Open and slide the knee | Half guard, on top |
+| Grapple right | Break it open | Full guard, on top |
+| Grapple left | Stand to open it | Standing over the guard, on top |
+| Grapple up or down | Slide the knee | Half guard, on top |
 | Disengage | Stand to open it | Standing over the guard, on top |
 
 **Guard closed** (can strike)
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Arm drag to the back | Back control, on top |
-| Grapple away | Open to butterfly | Butterfly guard, underneath |
-| Grapple side | Scissor sweep | Mount, on top |
-| Mod+Grapple away | Open and frame | Full guard, underneath |
-| Mod+Grapple side | Hip bump sweep | Mount, on top |
+| Grapple right | Hip bump sweep | Mount, on top |
+| Grapple left | Open to butterfly | Butterfly guard, underneath |
+| Grapple up | Scissor sweep | Mount, on top |
+| Grapple down | Arm drag to the back | Back control, on top |
 | Disengage | Open and stand up | Standing |
-| Sub toward | Triangle choke | Submission |
-| Sub side | Armbar | Submission |
-| Sub away | Guillotine | Submission |
-| Mod+Sub side | Kimura | Submission |
-| Mod+Sub toward | Omoplata | Submission |
+| Sub left | Guillotine | Submission |
+| Sub right | Triangle choke | Submission |
+| Sub up | Armbar | Submission |
+| Sub down | Omoplata | Submission |
 
 ### Half guard
 
@@ -459,30 +432,29 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Step through to mount | Mount, on top |
-| Grapple away | Posture up | Half guard |
-| Grapple side | Free the knee: side control | Side control, on top |
-| Mod+Grapple toward | Crossface, flatten them | Half guard |
+| Grapple right | Step to mount | Mount, on top |
+| Grapple left | Stand up | Standing over the guard, on top |
+| Grapple up | Free the knee | Side control, on top |
+| Grapple down | Slice the knee across | Knee on belly, on top |
 | Disengage | Stand up | Standing over the guard, on top |
-| Sub toward | Kimura | Submission |
-| Sub side | D'Arce choke | Submission |
-| Sub away | Arm triangle | Submission |
-| Mod+Sub toward | Americana | Submission |
+| Sub right | Arm triangle | Submission |
+| Sub left | Americana | Submission |
+| Sub up | D'Arce choke | Submission |
+| Sub down | Kimura | Submission |
 
 **Holding half guard** (can strike)
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Underhook, up to the leg | Single leg, on top |
-| Grapple away | Recover full guard | Full guard, underneath |
-| Grapple side | Half guard sweep | Half guard |
-| Mod+Grapple toward | Deep half to the back | Back control, on top |
-| Mod+Grapple away | Hip escape, make space | Half guard |
+| Grapple right | Underhook, up to the leg | Single leg, on top |
+| Grapple left | Recover the guard | Full guard, underneath |
+| Grapple up | Half guard sweep | Half guard |
+| Grapple down | Deep half to the back | Back control, on top |
 | Disengage (near fence) | Scoot to the fence | Seated on the fence, underneath |
 | Disengage | Turn to the knees | Turtle, underneath |
-| Sub toward | Kimura | Submission |
-| Sub away | Guillotine | Submission |
-| Sub side | Kneebar | Submission |
+| Sub left | Guillotine | Submission |
+| Sub right | Kneebar | Submission |
+| Sub up or down | Kimura | Submission |
 
 ### Side control
 
@@ -490,27 +462,24 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Knee across to mount | Mount, on top |
-| Grapple away | Knee on belly | Knee on belly, on top |
-| Grapple side | Walk to north-south | North-south, on top |
-| Mod+Grapple toward | Crossface, settle the weight | Side control |
-| Disengage | Stand up, let them up | Standing |
-| Sub toward | Americana | Submission |
-| Sub side | Kimura | Submission |
-| Sub away | Arm triangle | Submission |
-| Mod+Sub toward | Armbar | Submission |
-| Mod+Sub side | D'Arce choke | Submission |
+| Grapple right | Knee across to mount | Mount, on top |
+| Grapple left | Knee on belly | Knee on belly, on top |
+| Grapple up | Walk to north-south | North-south, on top |
+| Grapple down | Turn him to his knees | Turtle, on top |
+| Disengage | Stand up | Standing |
+| Sub right | Americana | Submission |
+| Sub left | Arm triangle | Submission |
+| Sub up | Kimura | Submission |
+| Sub down | Armbar | Submission |
 
 **Pinned**
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Bridge and roll | Full guard, on top |
-| Grapple away | Hip escape to guard | Full guard, underneath |
-| Grapple side | Catch half guard | Half guard, underneath |
-| Mod+Grapple away | Frame, make space | Side control |
-| Mod+Grapple toward | Underhook out the back door | Single leg, on top |
-| Mod+Grapple side | Granby roll | Scramble |
+| Grapple right | Out the back door | Single leg, on top |
+| Grapple left | Bridge and roll | Full guard, on top |
+| Grapple up | Catch half guard | Half guard, underneath |
+| Grapple down | Hip escape to guard | Full guard, underneath |
 | Disengage (near fence) | Scoot to the fence | Seated on the fence, underneath |
 | Disengage | Turn to the knees | Turtle, underneath |
 
@@ -520,21 +489,21 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Back to side control | Side control, on top |
-| Grapple away | Knee on belly | Knee on belly, on top |
-| Grapple side | Spin to mount | Mount, on top |
-| Disengage | Stand up, let them up | Standing |
-| Sub toward | North-south choke | Submission |
-| Sub side | Kimura | Submission |
-| Sub away | Armbar | Submission |
+| Grapple right | Back to side control | Side control, on top |
+| Grapple left | Knee on belly | Knee on belly, on top |
+| Grapple up or down | Spin to mount | Mount, on top |
+| Disengage | Stand up | Standing |
+| Sub right | North-south choke | Submission |
+| Sub left | Armbar | Submission |
+| Sub up or down | Kimura | Submission |
 
 **Pinned**
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Bridge and roll | Side control, on top |
-| Grapple away | Swing the legs back to guard | Full guard, underneath |
-| Grapple side | Roll out | Scramble |
+| Grapple right | Swing the legs to guard | Full guard, underneath |
+| Grapple left | Bridge and roll | Side control, on top |
+| Grapple up or down | Roll out | Scramble |
 | Disengage | Turn to the knees | Turtle, underneath |
 
 ### Knee on belly
@@ -543,21 +512,21 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Slide to mount | Mount, on top |
-| Grapple away | Posture up to strike | Knee on belly |
-| Grapple side | Settle to side control | Side control, on top |
-| Disengage | Stand up, let them up | Standing |
-| Sub toward | Armbar | Submission |
-| Sub side | Kimura | Submission |
-| Sub away | Americana | Submission |
+| Grapple right | Slide to mount | Mount, on top |
+| Grapple left | Settle to side control | Side control, on top |
+| Grapple up or down | Spin round the head | North-south, on top |
+| Disengage | Stand up | Standing |
+| Sub right | Americana | Submission |
+| Sub left | Kimura | Submission |
+| Sub up or down | Armbar | Submission |
 
 **Pinned**
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Hook the leg, come up | Single leg, on top |
-| Grapple away | Hip escape to guard | Full guard, underneath |
-| Grapple side | Catch half guard | Half guard, underneath |
+| Grapple right | Hook the leg, come up | Single leg, on top |
+| Grapple left | Catch half guard | Half guard, underneath |
+| Grapple up or down | Hip escape to guard | Full guard, underneath |
 | Disengage | Turn to the knees | Turtle, underneath |
 
 ### Mount
@@ -566,26 +535,23 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Climb high, settle | Mount |
-| Grapple away | Posture up to strike | Mount |
-| Grapple side | Take the back | Back control, on top |
-| Mod+Grapple side | Back to side control | Side control, on top |
-| Disengage | Stand up, let them up | Standing |
-| Sub toward | Americana | Submission |
-| Sub side | Armbar | Submission |
-| Sub away | Triangle choke | Submission |
-| Mod+Sub toward | Arm triangle | Submission |
-| Mod+Sub side | Kimura | Submission |
+| Grapple right | Climb high | Mount |
+| Grapple left | Back to side control | Side control, on top |
+| Grapple up or down | Take the back | Back control, on top |
+| Disengage | Stand up | Standing |
+| Sub right | Arm triangle | Submission |
+| Sub left | Triangle choke | Submission |
+| Sub up | Armbar | Submission |
+| Sub down | Americana | Submission |
 
 **Under mount**
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Bridge and roll | Full guard, on top |
-| Grapple away | Elbow escape to guard | Full guard, underneath |
-| Grapple side | Elbow escape to half guard | Half guard, underneath |
-| Mod+Grapple away | Frame, make space | Mount |
-| Disengage | Turn over (gives the back) | Back mount, underneath |
+| Grapple right | Elbow escape to guard | Full guard, underneath |
+| Grapple left | Bridge and roll | Full guard, on top |
+| Grapple up or down | Elbow escape to half | Half guard, underneath |
+| Disengage | Turn over | Back mount, underneath |
 
 ### Back control
 
@@ -593,21 +559,22 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Flatten them out | Back mount, on top |
-| Grapple away | Give it up for side control | Side control, on top |
-| Grapple side | Roll to mount | Mount, on top |
+| Grapple right | Flatten him out | Back mount, on top |
+| Grapple left | Drop to side control | Side control, on top |
+| Grapple up or down | Roll to mount | Mount, on top |
 | Disengage | Unhook and stand | Standing |
-| Sub toward | Rear naked choke | Submission |
-| Sub side | Armbar | Submission |
+| Sub right | Rear naked choke | Submission |
+| Sub left | Rear naked choke | Submission |
+| Sub up or down | Armbar | Submission |
 
 **Back taken**
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Turn in to their guard | Full guard, on top |
-| Grapple away | Stand up with them on you | Standing back control, underneath |
-| Grapple side | Slide the hips to the mat | Half guard, underneath |
-| Disengage | Stand up with them on you | Standing back control, underneath |
+| Grapple right | Turn into his guard | Full guard, on top |
+| Grapple left | Stand up with him on you | Standing back control, underneath |
+| Grapple up or down | Slide the hips out | Half guard, underneath |
+| Disengage | Stand up with him on you | Standing back control, underneath |
 
 ### Back mount
 
@@ -615,20 +582,21 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Hips in, flatten | Back mount |
-| Grapple away | Posture up to strike | Back mount |
-| Grapple side | Slide off to side control | Side control, on top |
-| Disengage | Stand up, let them up | Standing |
-| Sub toward | Rear naked choke | Submission |
-| Sub side | Armbar | Submission |
+| Grapple right | Hips in | Back mount |
+| Grapple left | Slide off to side control | Side control, on top |
+| Grapple up or down | Roll with the hooks in | Back control, on top |
+| Disengage | Stand up | Standing |
+| Sub right | Rear naked choke | Submission |
+| Sub left | Rear naked choke | Submission |
+| Sub up or down | Armbar | Submission |
 
 **Flattened out**
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Turn to face them | Mount, underneath |
-| Grapple away | Get to the knees | Turtle, underneath |
-| Grapple side | Slide out to half guard | Half guard, underneath |
+| Grapple right | Turn to face him | Mount, underneath |
+| Grapple left | Get to the knees | Turtle, underneath |
+| Grapple up or down | Slide out to half guard | Half guard, underneath |
 | Disengage | Get to the knees | Turtle, underneath |
 
 ### Turtle
@@ -637,27 +605,27 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Hooks in | Back control, on top |
-| Grapple away | Spin to the head | Front headlock, on top |
-| Grapple side | Roll them to their back | Side control, on top |
-| Mod+Grapple toward | Flatten them out | Back mount, on top |
-| Disengage | Stand up, let them up | Standing |
-| Sub toward | Rear naked choke | Submission |
-| Sub side | D'Arce choke | Submission |
-| Mod+Sub toward | Anaconda choke | Submission |
-| Sub away | Kimura | Submission |
+| Grapple right | Hooks in | Back control, on top |
+| Grapple left | Spin to the head | Front headlock, on top |
+| Grapple up | Roll him over | Side control, on top |
+| Grapple down | Flatten him out | Back mount, on top |
+| Disengage | Stand up | Standing |
+| Sub right | Rear naked choke | Submission |
+| Sub left | Anaconda choke | Submission |
+| Sub up | D'Arce choke | Submission |
+| Sub down | Kimura | Submission |
 
 **On hands and knees**
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Turn in on the leg | Single leg, on top |
-| Grapple away | Stand up | Standing back control, underneath |
-| Grapple side | Sit out | Scramble |
-| Mod+Grapple side | Granby roll to guard | Full guard, underneath |
+| Grapple right | Turn in on the leg | Single leg, on top |
+| Grapple left | Stand up | Standing back control, underneath |
+| Grapple up | Sit out | Scramble |
+| Grapple down | Roll to guard | Full guard, underneath |
 | Disengage | Stand up | Standing back control, underneath |
-| Sub toward | Kneebar | Submission |
-| Sub side | Kimura | Submission |
+| Sub right | Kneebar | Submission |
+| Sub up or down | Kimura | Submission |
 
 ### Seated on the fence
 
@@ -665,22 +633,21 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Drag down and mount | Mount, on top |
-| Grapple away | Posture up to strike | Seated on the fence |
-| Grapple side | Pull the legs out flat | Half guard, on top |
-| Mod+Grapple side | Go round to the back | Turtle, on top |
-| Disengage | Back off, let them up | Standing |
+| Grapple right | Drag down and mount | Mount, on top |
+| Grapple left | Pull the legs out flat | Half guard, on top |
+| Grapple up or down | Go round to the back | Turtle, on top |
+| Disengage | Back off | Standing |
 
 **Sat against the fence** (can strike)
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Underhook, slide up | Clinch on the fence, underneath |
-| Grapple away | Wall walk | Clinch on the fence, underneath |
-| Grapple side | Post and break away | Standing |
+| Grapple right | Underhook, slide up | Clinch on the fence, underneath |
+| Grapple left | Wall walk | Clinch on the fence, underneath |
+| Grapple up or down | Post and break away | Standing |
 | Disengage | Wall walk | Clinch on the fence, underneath |
-| Sub toward | Guillotine | Submission |
-| Sub side | Kimura | Submission |
+| Sub left | Guillotine | Submission |
+| Sub up or down | Kimura | Submission |
 
 ### Standing over the guard
 
@@ -688,23 +655,23 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Drop into the guard | Full guard, on top |
-| Grapple away | Back off, let them up | Standing |
-| Grapple side | Throw the legs by | Side control, on top |
-| Disengage | Back off, let them up | Standing |
-| Sub toward | Heel hook | Submission |
-| Sub side | Kneebar | Submission |
+| Grapple right | Drop into the guard | Full guard, on top |
+| Grapple left | Back off | Standing |
+| Grapple up or down | Throw the legs by | Side control, on top |
+| Disengage | Back off | Standing |
+| Sub left | Heel hook | Submission |
+| Sub up or down | Kneebar | Submission |
 
 **On their back** (can strike)
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Sit up to butterfly | Butterfly guard, underneath |
-| Grapple away | Technical stand-up | Standing |
-| Grapple side | Tripod sweep | Full guard, on top |
-| Disengage | Technical stand-up | Standing |
-| Sub toward | Heel hook | Submission |
-| Sub side | Kneebar | Submission |
+| Grapple right | Sit up to butterfly | Butterfly guard, underneath |
+| Grapple left | Stand up | Standing |
+| Grapple up or down | Tripod sweep | Full guard, on top |
+| Disengage | Stand up | Standing |
+| Sub right | Heel hook | Submission |
+| Sub up or down | Kneebar | Submission |
 
 ### Butterfly guard
 
@@ -712,27 +679,20 @@ Cost: `stepMatch` as a whole about 50 microseconds a tick with the CPU fight mos
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Flatten into half guard | Half guard, on top |
-| Grapple away | Posture up | Butterfly guard |
-| Grapple side | Pass around the hooks | Side control, on top |
+| Grapple right | Flatten him | Half guard, on top |
+| Grapple left | Stand up | Standing over the guard, on top |
+| Grapple up or down | Pass round the hooks | Side control, on top |
 | Disengage | Stand up | Standing over the guard, on top |
-| Sub away | Heel hook | Submission |
+| Sub left | Heel hook | Submission |
 
 **Hooks in** (can strike)
 
 | Input | Option | Leads to |
 |---|---|---|
-| Grapple toward | Come up on the leg | Single leg, on top |
-| Grapple away | Back to full guard | Full guard, underneath |
-| Grapple side | Butterfly sweep | Half guard, on top |
-| Mod+Grapple toward | Close the guard | Closed guard, underneath |
-| Disengage | Technical stand-up | Standing |
-| Sub toward | Guillotine | Submission |
-| Sub side | Kimura | Submission |
-| Sub away | Heel hook | Submission |
-
-## The timed sprawl (`sprawl.ts`)
-
-Against a shot from the outside (`entry` = 1, double or single) the defender has one try: `Disengage` once (`Grapple` + away does the same). His hips arrive `hipsTake` ticks later (4 fresh, up to 9.5 empty, 5 more when he was caught swinging or has just been hit). They must arrive inside `sprawlWindow`, in ticks since the two touched, which is 5 ticks after the shot begins: 10 to 17 against a fresh shooter, 12 to 32 against an empty one, a little wider or narrower by takedown defence against takedowns. In time it stops 96% (60% with his head ringing). Up to 5 ticks outside it still leans on the shot, further out it helps the shooter. Hips that were already back when the shot came are a guess and worth little, so holding or hammering the key is no defence. Bracing (`Guard` + direction), the whizzer and the neck work as before.
-
-`grapple.hips` counts down to the arrival (-1: tried), `grapple.slow` is the delay, event `sprawl` carries how many ticks he was off. The CPU aims at the middle of the window from what it has seen, with an error by level (`Ground.sprawl`). In presses after the first movement of the shot (`tools/probe/sprawl.ts`): both fresh 12 to 18 ticks, tired shooter about 4 to 32, tired defender 8 to 14, both tired 8 to 26.
+| Grapple right | Come up on the leg | Single leg, on top |
+| Grapple left | Back to full guard | Full guard, underneath |
+| Grapple up or down | Butterfly sweep | Half guard, on top |
+| Disengage | Stand up | Standing |
+| Sub left | Guillotine | Submission |
+| Sub right | Heel hook | Submission |
+| Sub up or down | Kimura | Submission |

@@ -14,11 +14,11 @@ function after(was: Vec, to: Vec, most: number): boolean {
 export class Steady {
   private readonly up = Array.from({ length: 4 }, () => v3()); private readonly low = Array.from({ length: 4 }, () => v3()); private on = false;
   forget(): void { this.on = false; }
-  /** The limbs as they have been solved, limited to what they can have done since the last tick. */
-  keep(S: BodySolver, dt: number): void {
-    const P = S.pose, R = S.rig; for (let l = 0; l < 4; l++) {
+  /** The limbs as they have been solved, limited to what they can have done since the last tick. True when one had to be held back. */
+  keep(S: BodySolver, dt: number): boolean {
+    const P = S.pose, R = S.rig; let any = false; for (let l = 0; l < 4; l++) {
       const arm = l < 2, d = arm ? R.arm[l] : R.leg[l - 2], W = P.W[arm ? R.id.upper : R.id.hips], u = this.up[l], v = this.low[l]; vsub(D, P.P[d.mid], P.P[d.root]); norm(D); qrotInv(B, W, D); vsub(D, P.P[d.end], P.P[d.mid]); norm(D); qrotInv(K, W, D); if (!this.on) { vcopy(u, B); vcopy(v, K); continue; }
-      const x = after(u, B, UPPER * dt), y = after(v, K, LOWER * dt); if (!x && !y) continue; qrot(D, W, u); vmad(A, P.P[d.root], D, d.a); qrot(B, W, v); vmad(A, A, B, d.b); const low = arm ? 0.045 : 0.06; if (A[1] < low) A[1] = low; vsub(K, A, P.P[d.root]); norm(K); vcopy(B, D); if (perp(B, K) < 0.02) S.kneeOf(B, K, l); qcopy(Q, P.W[d.end]); if (arm) S.hangArm(l, A, S.able(l, Q), B); else S.hang(l - 2, A, Q, B);
-    } this.on = true; S.caps.update();
+      const x = after(u, B, UPPER * dt), y = after(v, K, LOWER * dt); if (!x && !y) continue; any = true; qrot(D, W, u); vmad(A, P.P[d.root], D, d.a); qrot(B, W, v); vmad(A, A, B, d.b); const low = arm ? 0.045 : 0.06; if (A[1] < low) A[1] = low; vsub(K, A, P.P[d.root]); norm(K); vcopy(B, D); if (perp(B, K) < 0.02) S.kneeOf(B, K, l); qcopy(Q, P.W[d.end]); if (arm) S.hangArm(l, A, S.able(l, Q), B); else S.hang(l - 2, A, Q, B);
+    } this.on = true; if (any) S.caps.update(); return any;
   }
 }
