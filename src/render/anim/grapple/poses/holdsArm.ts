@@ -92,3 +92,36 @@ export const armbarBack: Way = [
       hL: L(own('wristR', 0, 0, 0), [0.6, 0.7, 0], 'clasp'), hR: L([-0.06, 0.6, -0.4], [-0.4, 0.4, 0.7], 'fist'),
       fL: L([0.22, 0.08, 0.6], [0.3, 1, 0], undefined, [0.1, 0, 1]), fR: L([-0.22, 0.08, 0.62], [-0.3, 1, 0], undefined, [-0.1, 0, 1]) })),
   ...jujiEnd.slice(1).map(about)];
+
+// ------------------------------------------------------------------------------------------------ from guard: him on his knees between the legs, head +Z, his right arm on -X
+/** Kneeling, bent over `low` (0 upright on his arms .. 1 pulled flat), hips at height y. */
+export const bowed = (low: number, e: Edit): BodyPose => {
+  const y = 0.41 - 0.08 * low;
+  return body({ p: [[0.02, y, -0.55], [0, -0.7 - 0.3 * low, 1 - 0.75 * low], [0, 0.75 - 0.72 * low, 1]], c: [[0, -1, 0.5 - 0.5 * low], [0, 0.45 - 0.5 * low, 1]], look: [0, -0.8, 0.7], hu: [0, 0.6, 1],
+    hL: post(0.42, 0.06), hR: post(-0.42, 0.06), fL: L([0.24 + 0.03 * low, 0.07, -0.92 - 0.04 * low], [0.45 + 0.4 * low, -0.5, 1], undefined, [-0.1, -0.3, -1]), fR: L([-0.24 - 0.03 * low, 0.07, -0.92 - 0.04 * low], [-0.45 - 0.4 * low, -0.5, 1], undefined, [0.1, -0.3, -1]), ...e });
+};
+/** The hips climb and turn out from under him until he lies across: one leg over the back, the other over the neck, the arm between them. */
+export const armbarGuard: Way = [
+  pair(bowed(0.35, { hR: L(opp('chest', 0.03, 0.03, 0.04), [-0.8, 0, -0.5], 'fist'), look: [-0.1, -0.7, 0.8] }),
+    body({ p: [[-0.05, 0.22, -0.06], [0.05, 0.95, -0.4], [-0.3, 0.2, 1]], c: [[0, 1, -0.1], [-0.35, 0.05, 1]], look: [0.2, 0.8, -0.6], hu: [-0.3, 0.6, 1],
+      hL: L(opp('wristR', 0, 0, 0), [-0.8, -0.5, 0.3], 'hook'), hR: L(opp('elbowR', 0, 0, 0), [0.6, -0.5, 0.5], 'cup'),
+      fL: L([-0.24, 0.32, -0.56], [-0.9, 0.7, 0.3], undefined, [0.2, 0.3, -0.9]), fR: L([0.16, 0.68, -0.42], [0.9, 0.7, 0.5], undefined, [-0.4, 0.4, -0.8]) })),
+  pair(bowed(0.7, { hR: L([-0.4, 0.44, 0.16], [-0.7, 0.5, -0.4], 'fist'), hL: post(0.44, 0.02), look: [0.1, -0.8, 0.6] }),
+    body({ p: [[-0.26, 0.24, -0.02], [0.2, 1, -0.1], [-0.85, -0.05, 0.6]], c: [[0.15, 1, 0], [-0.85, 0, 0.6]], look: [0.7, 0.7, -0.4], hu: [-0.7, 0.6, 0.5],
+      hL: L(opp('wristR', 0, 0, 0), [-0.4, -0.8, -0.6], 'hook'), hR: L(opp('wristR', 0, 0.06, 0), [-0.2, -0.6, 0.9], 'hook'),
+      fL: L([0.04, 0.58, -0.38], [-0.8, 0.9, -0.2], undefined, [0.8, 0.1, -0.5]), fR: L([0.2, 0.68, -0.1], [-0.1, 1, 0.5], undefined, [0.9, 0.1, -0.3]) })),
+  // set up: across him, legs down on neck and back, he clasps his hands and drives his weight in
+  pair(bowed(0.9, { hR: L([-0.4, 0.44, 0.04], [-0.6, 0.4, -0.7], 'fist'), hL: L(own('wristR', 0, 0.02, 0), [0.5, -0.8, 0.3], 'clasp'), look: [0.3, -0.7, 0.5] }),
+    body({ p: [[-0.38, 0.2, -0.05], [0.15, 1, 0], [-1, -0.05, 0.12]], c: [[0.3, 1, 0], [-1, 0.2, 0.1]], look: [1, 0.7, 0], hu: [-0.7, 1, 0],
+      hL: L(opp('wristR', 0, 0, 0), [-0.4, -0.9, -0.7], 'hook'), hR: L(opp('wristR', 0, 0.06, 0), [-0.4, -0.9, 0.7], 'hook'),
+      fL: L([0.24, 0.52, -0.3], [-0.4, 1, -0.2], undefined, [1, -0.2, -0.1]), fR: L([0.26, 0.5, 0.12], [-0.4, 1, 0.1], undefined, [1, -0.3, 0]) })),
+  pair(bowed(1, { hR: L([-0.6, 0.5, -0.02], [-0.3, -0.7, -0.6], 'fist', [0, 0, 1]), hL: post(0.38, 0.14), look: [0.4, -0.8, 0.4] }),
+    body({ p: [[-0.38, 0.23, -0.05], [0.15, 1, 0], [-1, -0.2, 0.08]], c: [[0.1, 1, 0], [-1, 0, 0.08]], look: [0.8, 1, 0], hu: [-1, 0.6, 0],
+      hL: L(opp('wristR', 0, 0, 0), [-0.3, -0.7, -1], 'hook'), hR: L(opp('wristR', 0, 0.06, 0), [-0.3, -0.7, 1], 'hook'),
+      fL: L([0.24, 0.47, -0.26], [-0.4, 1, -0.1], undefined, [1, -0.3, 0]), fR: L([0.26, 0.44, 0.12], [-0.4, 1, 0], undefined, [1, -0.4, 0]) })),
+  // the end: hips up under a straight arm, knees squeezed, heels pulling him flat
+  pair(bowed(1, { p: [[0.03, 0.34, -0.57], [0.1, -1, 0.1], [0, 0, 1]], hR: L([-0.74, 0.44, -0.05], [0, -1, -0.2], 'fist', [0, 0, 1]), hL: L([0.34, 0.12, 0.3], [0.8, -0.2, 0], 'open'), look: [0.6, -0.8, 0.3] }),
+    body({ p: [[-0.38, 0.29, -0.05], [0.05, 1, 0], [-1, -0.4, 0.05]], c: [[0, 1, 0], [-1, -0.08, 0.05]], look: [0.3, 1, 0], hu: [-1, 0.2, 0],
+      hL: L(opp('wristR', 0, 0, 0), [-0.2, -0.6, -1], 'hook'), hR: L(opp('wristR', 0, 0.06, 0), [-0.2, -0.6, 1], 'hook'),
+      fL: L([0.22, 0.43, -0.22], [-0.4, 1, 0], undefined, [1, -0.4, 0]), fR: L([0.24, 0.4, 0.1], [-0.4, 1, 0], undefined, [1, -0.5, 0]) })),
+];

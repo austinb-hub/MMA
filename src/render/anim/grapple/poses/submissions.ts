@@ -8,7 +8,7 @@ import { L, edit, flip, move, opp, own, pair, spin, tweak } from './dsl';
 import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
-import { armbarBack, armbarTop } from './holdsArm';
+import { armbarBack, armbarGuard, armbarTop } from './holdsArm';
 
 /** `enter`: what he does on the way from the bare position to `setup`: the limb is caught, the hips move, the leg swings over. */
 export interface SubPoses { by: 'top' | 'bottom'; enter: readonly PairPose[]; setup: PairPose; locked: PairPose; finishing: PairPose }
@@ -122,21 +122,6 @@ const kimuraFeet = (p: P): Three => {
 };
 
 // ------------------------------------------------------------------------------------------------ armbars
-/**
- * From guard, on his right arm (-X): the attacker cuts the angle, head away to that side, hips under the shoulder, so that his legs
- * lie across the other man: the right one over the back of the neck, the left one across the ribs. Then knees together and hips up.
- */
-const armbarGuard: Three = (() => {
-  const caught = (k: number): Edit => ({ p: [[0.06, 0.4 - 0.02 * k, -0.52], [0, -0.55 - 0.12 * k, 1], [-0.05, 0.85 - 0.15 * k, 0.75]], c: [[-0.15 * k, -0.95, 0.55 - 0.15 * k], [-0.1 * k, 0.45 - 0.15 * k, 1]], look: [-0.3 * k, -0.8, 0.7], hu: [0, 0.6, 1], hR: k ? L(opp('chest', 0, 0.02, 0.05), [0.1, -1, -0.2], 'fist') : L(opp('chest', -0.05, 0, 0.03), [-0.6, -0.6, -0.4], 'fist'), hL: k > 1 ? L(own('wristR', 0, 0.05), [0.7, 0.3, 0], 'cup') : post(0.4, 0.06) });
-  const arms = (k: number): Edit => (k ? { hL: L(opp('wristR'), [-0.5, -0.4, -0.7], 'hook'), hR: L(opp('wristR', 0, 0.06), [-0.3, -0.4, 0.8], 'hook') } : { hL: L(opp('wristR'), [-0.7, -0.4, -0.2], 'cup'), hR: L(opp('headBack'), [0.8, 0.2, 0], 'cup') });
-  const over = (k: number): Edit => ({ fR: L(opp('neckBack', 0.22, 0, 0.03 + 0.03 * k), [-0.1, 1, 0.3], undefined, [0.7, -0.7, 0.1]), fL: L(opp('upperBack', 0.22, -0.2, -0.02 + 0.02 * k), [-0.4, 1, -0.3], undefined, [0.7, -0.7, -0.2]) });
-  return [
-    tweak(pos(P.FullGuard), caught(0), { ...arms(0), p: [[-0.08, 0.2, -0.06], [0.05, 0.95, -0.4], [-0.35, 0.2, 1]], c: [[0, 1, -0.2], [-0.4, 0.05, 1]], fL: L([-0.34, 0.34, -0.5], [-0.8, 0.8, 0.2], undefined, [0.3, 0.2, -0.9]), fR: L([0.32, 0.6, -0.4], [0.8, 0.8, 0.4], undefined, [0, 0.5, -1]) }),
-    tweak(pos(P.FullGuard), caught(1), { ...arms(1), ...over(0), p: [[-0.24, 0.27, -0.04], [0.15, 1, -0.05], [-0.85, -0.12, 0.5]], c: [[0.05, 1, 0], [-0.88, -0.05, 0.45]], look: [0.6, 0.9, -0.2], hu: [-0.8, 0.4, 0.4] }),
-    tweak(pos(P.FullGuard), caught(2), { ...arms(2), ...over(1), p: [[-0.22, 0.36, -0.04], [0.1, 1, 0], [-0.85, -0.38, 0.5]], c: [[0.05, 1, 0], [-0.88, -0.1, 0.45]], look: [0.2, 1, -0.1], hu: [-0.9, 0.1, 0.4] }),
-  ];
-})();
-
 // ------------------------------------------------------------------------------------------------ legs round the neck
 /** Right leg over his left shoulder, shin across the back of the neck, the ankle under the left knee. His right arm is trapped inside with his head. */
 const triangle: Three = (() => {
