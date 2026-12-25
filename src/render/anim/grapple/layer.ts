@@ -7,7 +7,7 @@ import { ActionKind, Guard, Limb, Move, Pos, SubStage } from '../../../shared/id
 import { STRIKES } from '../../../sim/combat/strikes';
 import type { MatchState } from '../../../shared/state';
 import { LANDING, POSITIONS, moveFrames } from '../../../sim/grapple';
-import { type Quat, qaxis, qmul, qrot, sat, smooth, q4, v3, vcopy, vset } from '../../core/q';
+import { type Quat, clampN, qaxis, qmul, qrot, sat, smooth, q4, v3, vcopy, vset } from '../../core/q';
 import type { FView, FighterAnim } from '../fighter';
 import { FL, Goals, HUNCH } from '../goals';
 import { type Frame, PairPlayer, type PairKeyGoals, toWorld } from '../pair';
@@ -109,8 +109,9 @@ export class GrappleLayer {
     turn(a.chestQ, 0.08 * whip); a.pelvis[1] -= 0.012 * blow; turn(a.headQ, 0.12 * whip);
   }
   /** Underneath and under fire: hands up, or elbows down, for as long as he holds his guard; and when it is beaten open his arms are out of the way. */
+  /** Hands have weight: they come up and go down, they are not there. */ private readonly coverV = [[0, 0, 0], [0, 0, 0]];
   private shield(s: MatchState, dt: number): void {
-    const g = s.grapple; for (let i = 0; i < 2; i++) { const f = s.fighters[i], c = this.mat.cover[i], under = i !== g.top && !g.sub.id && f.action.kind !== ActionKind.Strike && g.move === Move.None, want = [under && f.guard === Guard.High ? 1 : 0, under && f.guard === Guard.Low ? 1 : 0, under && f.guardOut > 0 ? 0.9 * smooth(0, 16, f.guardOut) : 0]; if (want[2] > 0) want[0] = want[1] = 0; for (let q = 0; q < 3; q++) c[q] += (want[q] - c[q]) * (1 - Math.exp(-dt * (q === 2 && want[q] > c[q] ? 20 : 12))); }
+    const g = s.grapple; for (let i = 0; i < 2; i++) { const f = s.fighters[i], c = this.mat.cover[i], under = i !== g.top && !g.sub.id && f.action.kind !== ActionKind.Strike && g.move === Move.None, want = [under && f.guard === Guard.High ? 1 : 0, under && f.guard === Guard.Low ? 1 : 0, under && f.guardOut > 0 ? 0.9 * smooth(0, 16, f.guardOut) : 0]; if (want[2] > 0) want[0] = want[1] = 0; for (let q = 0; q < 3; q++) { const e = q === 2 && want[q] > c[q] ? 34 : 20, u = this.coverV[i], h = Math.min(dt, 1 / 30); u[q] = (u[q] + (want[q] - c[q]) * e * e * h) / (1 + 2 * e * h + e * e * h * h); c[q] = clampN(c[q] + u[q] * h, 0, 1); } }
   }
   private readonly effort = new Effort(); private readonly struggle = new Struggle();
   /** Where the ball of each foot belongs in the pose they are heading for: [x, z, yaw]. */

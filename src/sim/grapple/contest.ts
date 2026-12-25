@@ -27,7 +27,7 @@ export const GT = {
   /** Gone over from one move into another in mid-air. */
   switched: 0.14, switchBy: 0.62, /** How far the weight has to have gone for him to go with it; and how often one exchange can turn. */ withIt: 0.28, links: 4,
   /** Defender's Guard + the right direction / wrong direction / no direction; right direction without Guard. */
-  match: 0.55, wrong: -0.06, guard: 0.22, lean: 0.24, asleep: 0.12,
+  match: 0.55, wrong: -0.06, guard: 0.22, lean: 0.24, asleep: 0.12, /** the same on the canvas: a man who just lies there is moved */ limp: 0.2,
   effort: 0.1,
   /** Lost for each time running the same move has just failed. */
   stale: 0.1,
@@ -38,7 +38,7 @@ export const GT = {
   /** Stamina a second just for being on the canvas: on top; underneath; and for his weight, by how bad the place is. */
   riding: 0.0032, pinned: 0.0022, carrying: 0.0042,
   /** What a fuller tank than his is worth, per unit of difference: getting up and out, taking down, everything else. */
-  fresherUp: 0.42, fresherDown: 0.36, fresher: 0.2, fresherCap: 0.22, /** However empty he is, the way out from under never gets harder than this for it. */ emptyMost: 0.5,
+  fresherUp: 0.42, fresherDown: 0.36, fresher: 0.2, fresherCap: 0.22, /** However empty he is, the way out from under never gets harder than this for it. */ emptyMost: 0.32,
   /** The man on top has just tried something and failed, or lost a submission: the way up is open for a moment. */
   opening: 0.3,
   /** Held in the same bad place, he works out how it is done: most it adds, and from when until when (ticks). */
@@ -93,7 +93,7 @@ export function advantage(s: MatchState, who: number, e: Edge, /** which way sid
     // the fence holds a defender up
     if (e.takedown && g.fence > 0.5) v -= 0.08;
   } else v -= (me.body.leftArm + me.body.rightArm) * 0.06;
-  if (g.tried[who] === e.move) v -= (ground ? 1.9 : 1) * GT.stale * g.triedN[who]; // the same thing again: they have seen it
+  if (g.tried[who] === e.move) v -= GT.stale * (ground ? 1.7 * Math.min(2, g.triedN[who]) : g.triedN[who]); // the same thing again: they have seen it
   if (op.react.t < 20 && op.react.mag > 0.25) v += 0.16;
   const dm = ROSTER[me.def].physique.massKg - ROSTER[op.def].physique.massKg;
   return v + clamp(dm / 60, -0.2, 0.2) * (isTop && ground ? 1 : 0.5);

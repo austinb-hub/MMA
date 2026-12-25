@@ -103,7 +103,7 @@ function onCanvas(s: MatchState, who: number, pad: GroundPad): AvailableMove[] {
   const a = s.fighters[who].action, busy = ready(s, who) ? 0 : Math.ceil(a.startup + a.active + a.recovery * 0.6 - a.t), wait = pad.phase === 'free' ? Math.max(g.cd[who], busy) : 0;
   for (const c of pad.moves) {
     if (c.state === 'stop') out.push({ kind: 'defend', id: g.move, label: `Stop it: ${pad.doing.toLowerCase()}`, b: 0, mx: c.mx, mz: c.mz, hold: true, chance: clamp01(0.5 - 0.6 * (g.contest - 0.2)), cost: 0.02 });
-    else if (c.edge && (pad.phase === 'free' || (pad.phase === 'his' ? c.state === 'open' : c.state !== 'off' && !(c.edge.move === g.move && c.edge.to === g.to && c.lane === g.lane))))
+    else if (c.edge && (pad.phase === 'free' || (pad.phase === 'his' ? c.state === 'open' : c.state === 'open' || c.state === 'on')))
       out.push({ wait, kind: 'move', id: c.edge.move, label: c.label, b: Btn.Grapple, mx: c.mx, mz: c.mz, hold: false, chance: c.chance, cost: labour(c.edge) * wc.staminaCost, danger: risk(c.edge) });
     if (c.entry && pad.phase === 'free') out.push({ wait, kind: 'sub', id: c.entry.sub, label: c.sub, b: Btn.Sub, mx: c.mx, mz: c.mz, hold: false, chance: clamp01(0.3 + 0.55 * (subAdvantage(s, who, c.entry.sub, c.entry.ease) + 0.4 * c.lies)), cost: 0.016 * wc.staminaCost, danger: c.entry.out ? 0.6 : 0.25 });
   }

@@ -5,7 +5,7 @@
  * Laying out is where people come from: nobody moves everything at once. Hips lead and the rest comes after them. A foot that stands stays until the
  * other one has been set down, then is lifted and put somewhere else. A hand lets go, reaches and takes hold while the other one keeps its grip.
  */
-import { type Quat, type Vec, dist, dot, norm, perp, q4, qarc, qconj, qcopy, qdot, qexp, qlog, qmul, qrel, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vmad, vset, vsub } from '../../core/q';
+import { type Quat, type Vec, dist, dot, len, norm, perp, q4, qarc, qconj, qcopy, qdot, qexp, qlog, qmul, qrel, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vmad, vset, vsub } from '../../core/q';
 import type { Rig } from '../../body/rig';
 import { CURL, FL, GOALS_N, Goals, L_QW, THUMB, lo } from '../goals';
 import { type Frame, type Hold, type KeyCache, type PairKeyGoals, PairPlayer, mirrorKey, surfaceNormal, toWorld } from '../pair';
@@ -134,14 +134,18 @@ export function playTrack(t: Track, p: number, f: Frame, out: readonly [Goals, G
 }
 const SMOOTH: number[] = [0, 1, 2]; for (let l = 0; l < 4; l++) for (let k = 0; k < 3; k++) SMOOTH.push(lo(l) + k);
 /** What a man is different by from where a movement has him: he did not begin from the bare position (sat up to punch, still in a hold, on his feet a moment ago). It is let go of on the way. */
+/** Where a hand is seen from his chest, a foot seen from his hips. */
+const away = (o: Vec, g: Goals, l: number): void => { vsub(A, g.pos[l], g.pelvis); qrotInv(o, l < 2 ? g.chestQ : g.pelvisQ, A); }, LOC = [v3(), v3(), v3(), v3()];
 export class Drift {
-  private readonly v = Array.from({ length: 8 }, () => v3()); t = 9;
+  private readonly v = Array.from({ length: 16 }, () => v3()); t = 9;
   /** `had`: where he is. `has`: where the movement would have him. Wrists and ankles in both. */
-  take(had: Goals, has: Goals): void { const v = this.v, turn = (o: Vec, x: Quat, y: Quat): void => { qconj(Q2, x); qmul(Q, y, Q2); qlog(o, Q); }; vsub(v[0], had.pelvis, has.pelvis); turn(v[1], has.pelvisQ, had.pelvisQ); turn(v[2], has.chestQ, had.chestQ); turn(v[3], has.headQ, had.headQ); for (let l = 0; l < 4; l++) vsub(v[4 + l], had.pos[l], has.pos[l]); this.t = 0; }
-  give(g: Goals, dt: number, lasts: number): void { if (this.t >= lasts) return; const w = 1 - smooth(0, lasts, this.t), v = this.v; this.t += dt; const turn = (q: Quat, o: Vec): void => { vset(A, o[0] * w, o[1] * w, o[2] * w); qexp(Q, A); qmul(Q2, Q, q); qcopy(q, Q2); }; vmad(g.pelvis, g.pelvis, v[0], w); turn(g.pelvisQ, v[1]); turn(g.chestQ, v[2]); turn(g.headQ, v[3]); for (let l = 0; l < 4; l++) { vmad(g.pos[l], g.pos[l], v[4 + l], w); if (g.pos[l][1] < 0.05) g.pos[l][1] = 0.05; } }
+  take(had: Goals, has: Goals): void { const v = this.v, turn = (o: Vec, x: Quat, y: Quat): void => { qconj(Q2, x); qmul(Q, y, Q2); qlog(o, Q); }; vsub(v[0], had.pelvis, has.pelvis); turn(v[1], has.pelvisQ, had.pelvisQ); turn(v[2], has.chestQ, had.chestQ); turn(v[3], has.headQ, had.headQ); /* hands and feet go with the body they hang on, round it and not through it */ for (let l = 0; l < 4; l++) { away(C, had, l); away(D, has, l); vsub(v[4 + l], C, D); /* and the way knees, elbows, hands and feet point: a man who changes his mind halfway does not turn his leg over in an instant */ vcopy(A, had.pole[l]); norm(A); vcopy(B, has.pole[l]); norm(B); qarc(Q3, B, A); qlog(v[8 + l], Q3); turn(v[12 + l], has.q[l], had.q[l]); } let far = len(v[1]) / 2.4 + len(v[0]); for (let l = 0; l < 4; l++) far = Math.max(far, len(v[4 + l]) / 1.1); this.long = 1 + 1.3 * sat(far - 0.15); this.t = 0; }
+  /** The further he is from where the movement would have him, the longer it takes. */ private long = 1;
+  /** Still on his way from the one to the other, and a little after. */ busy(lasts0: number): boolean { return this.t < lasts0 * this.long + 0.2; }
+  give(g: Goals, dt: number, lasts0: number): void { const lasts = lasts0 * this.long; if (this.t >= lasts) { if (this.t < 9) this.t += dt; return; } for (let l = 0; l < 4; l++) away(LOC[l], g, l); const w = 1 - smooth(0, lasts, this.t), v = this.v; this.t += dt; const turn = (q: Quat, o: Vec): void => { vset(A, o[0] * w, o[1] * w, o[2] * w); qexp(Q, A); qmul(Q2, Q, q); qcopy(q, Q2); }; vmad(g.pelvis, g.pelvis, v[0], w); turn(g.pelvisQ, v[1]); turn(g.chestQ, v[2]); turn(g.headQ, v[3]); for (let l = 0; l < 4; l++) { vmad(LOC[l], LOC[l], v[4 + l], w); qrot(A, l < 2 ? g.chestQ : g.pelvisQ, LOC[l]); vadd(g.pos[l], g.pelvis, A); if (g.pos[l][1] < 0.05) g.pos[l][1] = 0.05; const o = v[8 + l]; vset(A, o[0] * w, o[1] * w, o[2] * w); qexp(Q, A); qrot(g.pole[l], Q, g.pole[l]); turn(g.q[l], v[12 + l]); } }
 }
 /** A drawn body as goals with wrists and ankles. */
-export function asGoals(S: BodySolver, o: Goals): void { const P = S.pose, id = S.rig.id; vcopy(o.pelvis, P.P[id.hips]); qcopy(o.pelvisQ, P.W[id.hips]); qcopy(o.chestQ, P.W[id.upper]); qcopy(o.headQ, P.W[id.head]); for (let l = 0; l < 4; l++) vcopy(o.pos[l], P.P[(l < 2 ? S.rig.arm[l] : S.rig.leg[l - 2]).end]); }
+export function asGoals(S: BodySolver, o: Goals): void { const P = S.pose, id = S.rig.id; vcopy(o.pelvis, P.P[id.hips]); qcopy(o.pelvisQ, P.W[id.hips]); qcopy(o.chestQ, P.W[id.upper]); qcopy(o.headQ, P.W[id.head]); for (let l = 0; l < 4; l++) { const d = l < 2 ? S.rig.arm[l] : S.rig.leg[l - 2]; vcopy(o.pos[l], P.P[d.end]); qcopy(o.q[l], P.W[d.end]); vsub(A, P.P[d.mid], P.P[d.root]); vsub(B, P.P[d.end], P.P[d.root]); norm(B); perp(A, B); if (A[0] * A[0] + A[1] * A[1] + A[2] * A[2] > 0.5) vcopy(o.pole[l], A); } }
 /** Bodies as a movement has them. */
 export function pose(S: BodySolver, g: Goals): void { PALM.copy(g); for (let l = 0; l < 2; l++) { qrot(A, g.q[l], S.rig.palmPoint[l]); vadd(PALM.pos[l], g.pos[l], A); } S.trunk(PALM); for (let l = 0; l < 4; l++) if (l < 2) { hand(S, g, l); } else S.hang(l - 2, g.pos[l], g.q[l], g.pole[l]); S.caps.update(); }
 function hand(S: BodySolver, g: Goals, l: number): void { S.hangArm(l, g.pos[l], ZERO, g.pole[l]); qrel(Q, S.fore[l], g.q[l]); if (Q[3] < 0) for (let k = 0; k < 4; k++) Q[k] *= -1; qcopy(Q3, Q); S.hangArm(l, g.pos[l], Q3, g.pole[l]); }

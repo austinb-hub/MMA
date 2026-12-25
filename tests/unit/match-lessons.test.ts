@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LESSONS } from '../../src/app/lessons';
 import { standApart } from '../../src/app/situations';
 import { createMatch, stepMatch } from '../../src/sim';
-import { NEUTRAL_INPUT, type InputFrame } from '../../src/shared/input';
+import { Btn, NEUTRAL_INPUT, type InputFrame } from '../../src/shared/input';
 import type { SimEvent } from '../../src/shared/state';
 import { ROSTER } from '../../src/data/roster';
 import { MatchPhase } from '../../src/shared/ids';
@@ -23,8 +23,8 @@ describe('lessons', () => {
         const far = Math.hypot(s.fighters[0].x - s.fighters[1].x, s.fighters[0].z - s.fighters[1].z) > 1.15 && s.grapple.pos === 0;
         const u = s.grapple.sub, his = s.fighters[1].action, seen = his.strike !== 0 && his.t >= 4 && his.t < his.startup + 6, go = reactive && st.partner ? seen : down;
         const me: InputFrame = { b: go ? b : 0, mx: reactive && !go ? (far ? 90 : 0) : mx * 127 || (far ? 90 : 0), mz: reactive && !go ? 0 : mz * 127 };
-        // Being submitted: chase the grip, as the step says, and break out only when it is covered.
-        if (u.id !== 0 && u.attacker === 1) { me.mx = Math.round(u.ax * 127); me.mz = Math.round(u.ay * 127); me.b = Math.hypot(u.ax - u.dx, u.ay - u.dy) < 0.4 && t % 8 === 0 ? b : 0; }
+        // A hold: bring the weight back to the middle and squeeze there; caught, push for the edge, turn, and explode out there.
+        if (u.id !== 0) { const g = s.grapple, k = g.top === 0 ? 1 : -1, x = g.wx * k, z = g.wz * k, r = Math.hypot(x, z); if (u.attacker === 0) { me.mx = Math.abs(x) > 0.15 ? -Math.sign(x) * 127 : 0; me.mz = Math.abs(z) > 0.15 ? -Math.sign(z) * 127 : 0; me.b = r < 0.4 ? Btn.Sub : 0; } else { me.mx = Math.floor(t / (36 + tries * 5)) % 2 ? 127 : -127; me.mz = 0; me.b = r > 0.62 && t % 8 < 4 ? Btn.Burst : 0; } }
         const ev: SimEvent[] = [], him = st.partner ? st.partner(s) : NEUTRAL_INPUT;
         stepMatch(s, [me, him], (e) => ev.push(e)); s.clock = s.rules.roundTicks;
         if (st.done(s, ev, memo)) done = t;
