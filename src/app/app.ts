@@ -15,6 +15,8 @@ import { adjust, focusFirst, moveFocus } from '../ui/focus';
 import type { Photograph } from '../ui/condition';
 import { Hud } from '../ui/hud';
 import { controlsScreen } from '../ui/screens/controls';
+import { menuGlyphs } from '../ui/glyphs';
+import { osk, type Osk } from '../ui/osk';
 import { graphicsScreen } from '../ui/screens/graphics';
 import { creditsScreen } from '../ui/screens/credits';
 import { codeScreen, waitScreen, type WaitScreen } from '../ui/screens/online';
@@ -118,6 +120,9 @@ export class App {
     void learnKeyboardLayout();
     { const c = this.graphics.read(); this.report.add('page opened', { at: new Date().toISOString(), build: ME, card: c.name, ok: c.ok, chosen: this.settings.picture, memory: this.graphics.memory }); }
     this.input.onNav = (n, r) => this.nav(n, r);
+    const hands = (): void => { document.documentElement.dataset.device = this.input.device; menuGlyphs(document.documentElement); }; hands(); this.input.onDevice = hands;
+    // The hands are off it, so nothing may go on happening to him that he could still stop.
+    this.input.onPad = (here) => { this.say(here ? 'Controller connected' : 'Controller disconnected'); if (!here && this.input.device === 'gamepad' && this.input.fighting) this.screen?.away?.(); };
     addEventListener('resize', () => this.resize());
     // Dragging the window to a screen with another pixel density does not count as a resize everywhere.
     const density = (): void => { matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.('change', () => { this.resize(); density(); }, { once: true }); }; density();
@@ -136,6 +141,10 @@ export class App {
       requestAnimationFrame(tick);
       const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now;
       this.input.poll(now);
+      // A page that redraws itself can take the cursor away with the button it stood on. With a mouse nobody notices.
+      if (this.input.device === 'gamepad' && !this.input.fighting && (!document.activeElement || document.activeElement === document.body)) { const p = this.letters?.el.isConnected ? this.letters.el : this.pauseEl ?? this.screen?.el; if (p) focusFirst(p.querySelector('[role=dialog]:not([hidden])') ?? p); }
+      if (this.input.turn) this.screen?.turn?.(this.input.turn * dt * 2.8);
+      if (this.input.scroll) this.scroller()?.scrollBy(0, -this.input.scroll * dt * innerHeight * 1.6);
       this.cage.frame(dt); this.screen?.frame?.(now, dt);
     };
     requestAnimationFrame(tick);
@@ -156,7 +165,7 @@ export class App {
   /** `held`: this screen draws the cage itself. */
   private show(s: Screen, held = false, bench = false): void {
     this.trip++; if (performance.now() - this.saidAt > 1200) this.toast.hidden = true; // it was about the last screen
-    this.pauseEl = null; this.input.capture = null; this.input.setFighting(false); this.wait(false);
+    this.pauseEl = null; this.sub = null; this.letters = null; this.input.capture = null; this.input.setFighting(false); this.wait(false);
     const old = this.screen; old?.dispose?.(); if (!bench) { this.closeBench(); this.cage.unpark(); }
     if (held) this.cage.held = true; else if (s.shot) { this.cage.shot(s.shot); this.cage.release(); } this.screen = s;
     // The old one fades where it is, on the mat or beside it, while the camera is already leaving.
@@ -185,9 +194,17 @@ export class App {
   private saidAt = 0;
   private say(text: string): void { this.saidAt = performance.now(); this.toast.textContent = text; this.toast.hidden = false; clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => { this.toast.hidden = true; }, 6000); }
 
+  private letters: Osk | null = null;
+  /** A page opened from the pause menu. */
+  private sub: Screen | null = null;
+  /** The part of the page that is longer than its window. */
+  private scroller(): Element | null { const p = this.pauseEl ?? this.screen?.el; return p ? [...p.querySelectorAll('.body, .panel'), p].find((e) => e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'hidden') ?? null : null; }
   private nav(n: NavIntent, repeat: boolean): boolean {
     const page = this.pauseEl ?? this.screen?.el;
     if (!page) return false;
+    if (this.letters && !this.letters.el.isConnected) this.letters = null;
+    if (this.letters && this.input.device === 'gamepad') return this.letters.nav(n, repeat);
+    if (n === 'erase') return false;
     // A question laid over a page is all there is until it is answered.
     const root = page.querySelector<HTMLElement>('[role=dialog]:not([hidden])') ?? page;
     if (n === 'pause' && !this.pauseEl) return this.screen?.nav?.(n, repeat) ?? false;
@@ -198,19 +215,22 @@ export class App {
       this.audio?.ui('back'); b.click(); return true;
     }
     if (this.input.fighting) return false;
-    if (!this.pauseEl && root === page && this.screen?.nav?.(n, repeat)) return true;
+    if (root === page && (this.pauseEl ? this.sub?.el === page ? this.sub : null : this.screen)?.nav?.(n, repeat)) return true;
     if (n === 'confirm') {
       const e = document.activeElement;
       if (repeat || !(e instanceof HTMLElement) || !root.contains(e)) return false;
       // Text fields handle their own Enter key.
+      if (e instanceof HTMLInputElement && e.matches('input:not([type=range]):not([readonly])') && this.input.device === 'gamepad') { this.audio?.ui('confirm'); this.letters = osk(e, page, (x) => this.audio?.ui(x), () => { this.letters = null; }); return true; }
       if (e.matches('input:not([type=range])')) return false;
       this.audio?.ui('confirm'); e.click(); return true;
     }
     if (n === 'tabPrev' || n === 'tabNext') return false;
     if (adjust(n, repeat)) return true;
+    // Reading further down with the cursor still at the top: up means back up the page before it means the next button.
+    const long = this.scroller(), step = innerHeight * 0.25; if (n === 'up' && long && long.scrollTop > 0 && (document.activeElement?.getBoundingClientRect().bottom ?? 0) < long.getBoundingClientRect().top + 4) { long.scrollBy({ top: -step }); return true; }
     if (moveFocus(root, n)) { if (!repeat) this.audio?.ui('move'); return true; }
     // Nothing further that way: long pages scroll instead.
-    if (n === 'up' || n === 'down') { root.scrollBy({ top: (n === 'down' ? 1 : -1) * innerHeight * 0.25 }); return true; }
+    if (n === 'up' || n === 'down') { (long ?? root).scrollBy({ top: (n === 'down' ? 1 : -1) * step }); return true; }
     return false;
   }
 
@@ -349,8 +369,8 @@ export class App {
       const inner = (title: string, kids: HTMLElement[]): void => { box.replaceChildren(h('h1', {}, title), h('div', { class: 'stack' }, kids)); box.querySelector<HTMLElement>('button')?.focus(); };
       const box = h('div', { class: 'box' }), online = session.status.online;
       const sub = (make: (back: () => void) => Screen): void => {
-        const s = make(() => { s.dispose?.(); s.el.remove(); over.inert = false; this.pauseEl = over; menu(); });
-        over.inert = true; el.append(s.el); this.pauseEl = s.el; focusFirst(s.el);
+        const s = make(() => { this.sub = null; s.dispose?.(); s.el.remove(); over.inert = false; this.pauseEl = over; menu(); });
+        over.inert = true; el.append(s.el); this.pauseEl = s.el; this.sub = s; focusFirst(s.el);
       };
       const menu = (): void => inner(online ? 'The fight is still on' : 'Paused', [
         button(online ? 'Back to the fight' : 'Resume', resume, { class: 'main', data: { back: 1 } }),

@@ -12,6 +12,7 @@ import type { HintLevel } from '../app/settings';
 import { h, live, styler, toggler } from './dom';
 import { STRIKES, isFinisher, nameOf } from '../sim/combat';
 import { comboKeys, hintRows, keyFor, keys, standingRows, type AvailableMove } from './hints';
+import { cap } from './glyphs';
 import { condition, conditionNote, type Condition, type Photograph } from './condition';
 import { cornerAdvice } from './advice';
 import { announce } from './announce';
@@ -125,7 +126,7 @@ export class Hud {
     const rows = held ? [] : standingRows(s, this.me), alarm = rows.some((r) => r.urgent || r.next);
     if ((this.hintWait -= dt) > 0 && alarm === this.alarm) return; this.hintWait = held ? 0.1 : 0.25; this.alarm = alarm;
     if (held) rows.push(...hintRows(s, this.me, this.o.moves(s, this.me)));
-    const dev = this.o.input.device, key = `${dev}|${held}|${rows.map((r) => `${r.label}${Math.round(r.chance * 5)}${r.urgent}${r.later}${r.next}${r.special}`).join('|')}`;
+    const dev = this.o.input.device, key = `${dev}${this.o.input.version}|${held}|${rows.map((r) => `${r.label}${Math.round(r.chance * 5)}${r.urgent}${r.later}${r.next}${r.special}`).join('|')}`;
     if (key === this.hintKey) return; this.hintKey = key;
     this.hintBox.classList.toggle('standing', !held);
     this.hintBox.replaceChildren(...rows.map((r) => h('div', { class: `hint ${r.urgent ? 'urgent' : ''} ${r.later ? 'later' : ''} ${r.next ? 'next' : ''} ${r.special ? 'special' : ''}` }, keys(comboKeys(this.o.input, r.bits, r.mx, r.mz)), h('span', {}, r.label, r.hold && h('small', {}, 'hold')),
@@ -175,7 +176,7 @@ export class Hud {
           h('header', {}, h('h2', {}, `End of round ${s.round}`), h('p', {}, 'Next round in ', left)),
           h('table', { class: 'stats' }, h('caption', { class: 'sr' }, `Round ${s.round} statistics`), h('thead', {}, h('tr', {}, h('th', { style: 'text-align:left' }, ROSTER[s.fighters[l].def].last), h('th', {}), h('th', { style: 'text-align:right' }, ROSTER[s.fighters[r].def].last))), h('tbody', {},
             row('Significant strikes', a.sigLanded, b.sigLanded), row('Strikes thrown', a.thrown, b.thrown), row('Knockdowns', a.knockdowns, b.knockdowns), s.rules.striking ? null : [row('Takedowns', a.tdLanded, b.tdLanded), row('Control time', a.controlTicks, b.controlTicks, t)])),
-          h('div', { class: 'advice' }, h('h3', {}, 'Your corner'), [this.o.advice?.() ?? '', ...cornerAdvice(s, this.me)].filter(Boolean).slice(0, 2).map((x) => h('p', {}, x)), h('p', { class: 'soft' }, 'Hold ', h('kbd', {}, keyFor(this.o.input, 'disengage')), ' to have your corner stop the fight.')));
+          h('div', { class: 'advice' }, h('h3', {}, 'Your corner'), [this.o.advice?.() ?? '', ...cornerAdvice(s, this.me)].filter(Boolean).slice(0, 2).map((x) => h('p', {}, x)), h('p', { class: 'soft' }, 'Hold ', cap(keyFor(this.o.input, 'disengage')), ' to have your corner stop the fight.')));
       }
     }
     if (key) this.breakClock(clockText(BREAK.end - s.phaseT));
@@ -186,11 +187,11 @@ export class Hud {
     const canSkip = (s.phase === MatchPhase.Intro && s.phaseT < INTRO.marks) || (s.phase === MatchPhase.RoundBreak && s.phaseT < BREAK.ask) || (s.phase === MatchPhase.Decision && s.phaseT < DECISION.reveal) || (s.phase === MatchPhase.Stopped && s.phaseT > secs(3));
     const mine = (s.readyMask >> this.me) & 1, theirs = (s.readyMask >> (1 - this.me)) & 1;
     const gloves = s.phase === MatchPhase.Intro && s.phaseT > 60 && s.phaseT < INTRO.fight - secs(0.5);
-    const key = !gloves && (!canSkip || s.phaseT < secs(1.5)) ? '' : `${gloves}${canSkip}${mine}${theirs}${this.o.input.device}`;
+    const key = !gloves && (!canSkip || s.phaseT < secs(1.5)) ? '' : `${gloves}${canSkip}${mine}${theirs}${this.o.input.device}${this.o.input.version}`;
     if (key === this.promptKey) return; this.promptKey = key;
     this.prompt.classList.toggle('on', key !== '');
     if (!key) return;
-    const k = h('kbd', {}, comboKeys(this.o.input, READY_BUTTONS)[0] ?? 'Space'), hand = gloves ? [h('span', { class: 'gloves' }, h('kbd', {}, comboKeys(this.o.input, GLOVE_BUTTONS & Btn.LeadPunch)[0] ?? 'J'), ' hold to touch gloves, let go to pull away')] : [];
+    const k = cap(comboKeys(this.o.input, READY_BUTTONS)[0] ?? 'Space'), hand = gloves ? [h('span', { class: 'gloves' }, cap(comboKeys(this.o.input, GLOVE_BUTTONS & Btn.LeadPunch)[0] ?? 'J'), ' hold to touch gloves, let go to pull away')] : [];
     this.prompt.replaceChildren(...hand, ...(!canSkip ? [] : mine ? [`You want to skip. Waiting for ${this.o.online ? 'your opponent' : 'the other corner'}`] : theirs && this.o.online ? ['Your opponent wants to skip. ', k, ' to agree'] : [k, this.o.online ? ' to skip, if you both agree' : ' to skip']));
   }
 

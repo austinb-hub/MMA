@@ -1,7 +1,7 @@
 import type { CameraMode, MatchRenderer } from '../shared/renderer';
 import type { MatchSession } from '../shared/session';
 import type { MatchState, SimEvent } from '../shared/state';
-import { MatchPhase, Mode } from '../shared/ids';
+import { HitResult, MatchPhase, Mode } from '../shared/ids';
 import { secs } from '../shared/constants';
 import { cloneState } from '../shared/stateCodec';
 import { BREAK, INTRO } from '../sim/match';
@@ -53,8 +53,17 @@ export class FightRunner {
     const waits = this.waits(v.curr); if (waits !== this.waited) { this.waited = waits; this.hooks.onWait?.(waits); }
     const audio = this.audio(); if (audio) audio.night = session.night;
     audio?.update(v.prev, v.curr, events, dt, me);
-    this.hooks.onFrame(v.curr, events, dt);
+    this.feel(events, me); this.hooks.onFrame(v.curr, events, dt);
     if (!this.over && v.curr.phase === MatchPhase.Over) { this.over = true; this.hooks.onOver(cloneState(v.curr)); }
+  }
+  /** What a blow is like in the hands: taking one is heavy, landing one is a tick. Only the strongest thing of a moment. */
+  private feel(events: SimEvent[], me: number): void {
+    let heavy = 0, light = 0, ms = 0; const add = (h: number, l: number, t: number): void => { if (h + l > heavy + light) { heavy = h; light = l; ms = t; } };
+    for (const e of events) {
+      if (e.type === 'contact') { const p = Math.min(1.4, e.power), hit = e.result === HitResult.Clean || e.result === HitResult.Partial; if (e.result === HitResult.Miss || e.result === HitResult.Slipped) continue; if (e.victim === me) add(hit ? 0.25 + p * 0.6 : 0.12, hit ? 0.3 + p * 0.4 : 0.3, hit ? 90 + p * 130 : 60); else add(0, hit ? 0.15 + p * 0.35 : 0.1, 50); }
+      else if (e.type === 'knockdown' || e.type === 'slam') add(e.who === me ? 1 : 0.4, 0.8, e.who === me ? 420 : 200); else if (e.type === 'rocked' && e.who === me) add(0.8, 0.8, 320); else if (e.type === 'guardBreak' && e.who === me) add(0.7, 0.5, 200);
+    }
+    if (ms) this.input.rumble(heavy, light, ms);
   }
   private waited = false;
   private waits(s: MatchState): boolean { const st = this.session.status; return st.online && s.tick === 0 && (st.phase === 'loading' || st.phase === 'countdown') && st.opponent === 'ok'; }

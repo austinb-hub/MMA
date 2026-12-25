@@ -10,6 +10,7 @@ import type { InputManager } from '../input';
 import { ST } from '../sim/grapple/subs';
 import { h, live, styler, toggler } from './dom';
 import { keyFor } from './hints';
+import { cap } from './glyphs';
 import { SUB_NAME } from './text';
 
 type Say = 'reach' | 'early' | 'move' | 'hold' | 'squeeze' | 'squeezing' | 'cover' | 'centre' | 'now' | 'stay';
@@ -60,11 +61,11 @@ export function subPad(): { el: HTMLElement; update(s: MatchState, me: number, i
     lit.up(a.mz < 0); lit.down(a.mz > 0); lit.left(a.mx < 0); lit.right(a.mx > 0);
     // Words change no faster than they can be read, except the two that are about timing.
     if (a.say !== last && (last === null || a.say === 'now' || last === 'now' || ++held > 12)) { last = a.say; held = 0; } else if (a.say === last) held = 0;
-    const k = `${mine}${q.attacker}${q.id}${input.device}${last}`;
+    const k = `${mine}${q.attacker}${q.id}${input.device}${input.version}${last}`;
     if (k === key) return; key = k;
     setTitle(name.replace(/^./, (c) => c.toUpperCase())); const [a1, d1] = q.attacker ? ['red', 'blue'] : ['blue', 'red']; setWho(mine ? `You have him: keep the ${a1} square away from the ${d1} ring` : `You are caught: move the ${d1} ring onto the ${a1} square`);
     atk.className = `atk ${q.attacker ? 'red' : 'blue'}`; def.className = `def ${q.attacker ? 'blue' : 'red'}`;
-    const K = (n: string): HTMLElement => h('kbd', {}, n), sub = K(keyFor(input, 'sub')), burst = K(keyFor(input, 'burst')), guard = K(keyFor(input, 'guard'));
+    const K = cap, sub = K(keyFor(input, 'sub')), burst = K(keyFor(input, 'burst')), guard = K(keyFor(input, 'guard'));
     const pad = input.device === 'gamepad'; arrow.up.textContent = pad ? '▲' : keyFor(input, 'up'); arrow.down.textContent = pad ? '▼' : keyFor(input, 'down'); arrow.left.textContent = pad ? '◀' : keyFor(input, 'left'); arrow.right.textContent = pad ? '▶' : keyFor(input, 'right');
     const words: Record<Say, (string | HTMLElement)[]> = {
       reach: ['Hold ', sub, ' while you work for the grip'], move: ['He has you covered. Move away'], hold: ['Good. Keep holding that way'], squeeze: ['Clear. Squeeze: hold ', sub], squeezing: ['Tightening. Keep ', sub, ' held'],

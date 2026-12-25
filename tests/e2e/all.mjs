@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { args, buildGame } from './lib.mjs';
-const here = dirname(fileURLToPath(import.meta.url)), names = (args.only ?? 'engines,site,versions,creator,creator-online,creator-keys,online,lessons,player,robust,dropout,net,cpu-fight,sizes,tour,host,bodies,duo').split(','), t0 = Date.now(), secs = (t) => ((Date.now() - t) / 1000).toFixed(0);
+const here = dirname(fileURLToPath(import.meta.url)), names = (args.only ?? 'engines,site,versions,creator,creator-online,creator-keys,pad,online,lessons,player,robust,dropout,net,cpu-fight,sizes,tour,host,bodies,duo').split(','), t0 = Date.now(), secs = (t) => ((Date.now() - t) / 1000).toFixed(0);
 buildGame(); console.log(`built (${secs(t0)} s)`);
 /** The two-screen comparison only fails when it is told to be strict; a brawl with a reload in it touches everything it compares. */
 const ARGS = { duo: ['--strict', '--brawl', '--rtt=80', '--fps=30:144', '--seed=1,4', '--refresh=200', '--fighters=0,2'] };

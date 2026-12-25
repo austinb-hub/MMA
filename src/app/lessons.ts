@@ -146,9 +146,9 @@ export function runLesson(host: PracticeHost, l: Lesson, flow: LessonFlow): Prom
         h('p', { class: 'soft num stepno' }, `Step ${at + 1} of ${l.steps.length}`), h('div', { class: 'steps', 'aria-hidden': 'true' }, l.steps.map((_, i) => h('i', { class: i < at || (i === at && hold > 0) ? 'done' : i === at ? 'now' : '' }))));
     };
     el.append(box);
-    let dev = host.input.device;
+    let dev = `${host.input.device}${host.input.version}`;
     return {
-      frame: () => { if (dirty || dev !== host.input.device) { dirty = false; dev = host.input.device; draw(host.input); if (over) { host.input.setFighting(false); box.querySelector<HTMLElement>('button')?.focus(); } } },
+      frame: () => { const d = `${host.input.device}${host.input.version}`; if (dirty || dev !== d) { dirty = false; dev = d; draw(host.input); if (over) { host.input.setFighting(false); box.querySelector<HTMLElement>('button')?.focus(); } } },
       menu: [['Set this step up again', restart], ['Skip this step', () => { hold = 1; }], ['All lessons', flow.list]],
     };
   }, 'off');

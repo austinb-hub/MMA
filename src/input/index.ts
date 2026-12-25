@@ -2,20 +2,25 @@ import { Btn, type InputFrame } from '../shared/input';
 import { ACTIONS, ACTION_BIT, learnKeycap, loadBindings, saveBindings, type Action, type Bindings, type Device } from './bindings';
 import { HeldFrame, toFighterFrame } from './direction';
 import { Latch } from './latch';
+import { brandOf, loadPadPrefs, menuButtons, padLook, savePadPrefs, type PadPrefs } from './pads';
 
 export * from './bindings';
+export * from './pads';
 export { toFighterFrame };
 
 /** Menu intents, from either device. */
-export type NavIntent = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'tabPrev' | 'tabNext';
+export type NavIntent = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'tabPrev' | 'tabNext' | 'erase';
 
-const STICK_DEAD = 0.22, TRIGGER_ON = 0.35, TRIGGER_OFF = 0.22;
-const stick = (x: number, y: number): [number, number] => {
+const TRIGGER_ON = 0.35, TRIGGER_OFF = 0.22;
+const stick = (x: number, y: number, dead: number): [number, number] => {
   const m = Math.hypot(x, y);
-  if (m < STICK_DEAD) return [0, 0];
-  const k = Math.min(1, (m - STICK_DEAD) / (0.95 - STICK_DEAD)) / m;
+  if (m < dead) return [0, 0];
+  const k = Math.min(1, (m - dead) / (0.95 - dead)) / m;
   return [x * k, y * k];
 };
+
+/** Pads that do not follow the standard mapping report the d-pad as one axis with eight positions, clockwise from the top. */
+const hat = (v: number | undefined, down: Set<string>): void => { if (v === undefined || Math.abs(v) > 1.01) return; const k = Math.round(((v + 1) * 7) / 2); if (k === 7 || k < 2) down.add('b12'); if (k > 0 && k < 4) down.add('b15'); if (k > 2 && k < 6) down.add('b13'); if (k > 4) down.add('b14'); };
 
 /** Keyboard and gamepad to InputFrame. One instance lives for the whole app. */
 export class InputManager {
@@ -23,6 +28,14 @@ export class InputManager {
   /** Last device touched: control hints show its labels. */
   device: Device = 'keyboard';
   onDevice: (d: Device) => void = () => {};
+  /** The controller went away, or came back. */
+  onPad: (here: boolean) => void = () => {};
+  prefs: PadPrefs = loadPadPrefs();
+  /** Goes up whenever a key or a button changes its meaning or its look. */
+  version = 0;
+  /** The stick that does not walk through menus: how far a page should be moving, and somebody on show turning, -1..1. */
+  scroll = 0; turn = 0;
+  private pad: Gamepad | null = null; private lost = false; private menuStick: [number, number] = [0, 0];
   /** Menu navigation. Returns true when the intent was used, so the key's default action is suppressed. */
   onNav: (n: NavIntent, repeat: boolean) => boolean = () => false;
   /** Set while the controls screen waits for a new binding. */
@@ -49,6 +62,7 @@ export class InputManager {
   private readonly off: (() => void)[] = [];
 
   constructor(target: Window = window) {
+    padLook.swapped = this.prefs.swapped; if (this.prefs.icons !== 'auto') padLook.brand = this.prefs.icons;
     const on = <K extends keyof WindowEventMap>(k: K, f: (e: WindowEventMap[K]) => void): void => {
       target.addEventListener(k, f, { capture: true });
       this.off.push(() => target.removeEventListener(k, f, { capture: true }));
@@ -113,9 +127,12 @@ export class InputManager {
   poll(nowMs: number): void {
     let pad: Gamepad | null = null;
     try {
-      for (const p of navigator.getGamepads?.() ?? []) if (p?.connected && p.buttons.length >= 12 && (!pad || p.timestamp > pad.timestamp)) pad = p;
+      for (const p of navigator.getGamepads?.() ?? []) if (p?.connected && p.buttons.length >= 10 && (!pad || p.timestamp > pad.timestamp)) pad = p;
     } catch { /* Blocked by permissions policy: keyboard still works. */ }
+    if (!pad !== !this.pad) { if (!pad) { this.lost = true; this.onPad(false); } else if (this.lost) { this.lost = false; this.onPad(true); } }
+    this.pad = pad; if (pad && this.prefs.icons === 'auto') { const b = brandOf(pad.id); if (b !== padLook.brand) { padLook.brand = b; this.version++; this.onDevice(this.device); } }
     if (!pad) {
+      this.scroll = this.turn = 0;
       if (this.padDown.size || this.padMove[0] || this.padMove[1]) { this.padDown.clear(); this.padMove = [0, 0]; this.padHead = [0, 0]; this.refresh(); }
       return;
     }
@@ -124,11 +141,13 @@ export class InputManager {
       const c = `b${i}`, was = this.padDown.has(c);
       if (i === 6 || i === 7 ? b.value > (was ? TRIGGER_OFF : TRIGGER_ON) : b.pressed) down.add(c);
     });
-    this.padMove = stick(pad.axes[0] ?? 0, -(pad.axes[1] ?? 0));
-    this.padHead = stick(pad.axes[2] ?? 0, -(pad.axes[3] ?? 0));
+    if (pad.mapping !== 'standard') hat(pad.axes[9], down);
+    const l = stick(pad.axes[0] ?? 0, -(pad.axes[1] ?? 0), this.prefs.dead), r = stick(pad.axes[2] ?? 0, -(pad.axes[3] ?? 0), this.prefs.dead); this.menuStick = l; this.scroll = this.fighting ? 0 : r[1]; this.turn = this.fighting ? 0 : r[0];
+    [this.padMove, this.padHead] = this.prefs.swapped ? [r, l] : [l, r];
     if (this.padHead[0] || this.padHead[1]) down.add('rs');
     const fresh = [...down].filter((c) => !this.padDown.has(c));
-    if (fresh.length || this.padMove[0] || this.padMove[1]) this.setDevice('gamepad');
+    // A worn stick that never quite rests must not take the hints away from somebody at the keyboard.
+    if (fresh.length || Math.hypot(...this.padMove) > 0.5) this.setDevice('gamepad');
     this.padDown = down;
     if (this.capture) { const c = fresh.find((x) => x !== 'rs'); if (c) this.capture('gamepad', c); return; }
     this.padNav(down, fresh, nowMs);
@@ -138,11 +157,13 @@ export class InputManager {
   private padNav(down: Set<string>, fresh: string[], now: number): void {
     if (fresh.includes('b9')) this.onNav('pause', false);
     if (this.fighting) return;
-    if (fresh.includes('b0')) this.onNav('confirm', false);
-    if (fresh.includes('b1')) this.onNav('back', false);
+    const m = menuButtons();
+    if (fresh.includes(m.yes)) this.onNav('confirm', false);
+    if (fresh.includes(m.no)) this.onNav('back', false);
+    if (fresh.includes('b2')) this.onNav('erase', false);
     if (fresh.includes('b4')) this.onNav('tabPrev', false);
     if (fresh.includes('b5')) this.onNav('tabNext', false);
-    const [x, y] = this.padMove;
+    const [x, y] = this.menuStick;
     const dirs: [NavIntent, boolean][] = [['up', down.has('b12') || y > 0.6], ['down', down.has('b13') || y < -0.6], ['left', down.has('b14') || x < -0.6], ['right', down.has('b15') || x > 0.6]];
     for (const [n, on] of dirs) {
       const t = this.navHeld.get(n);
@@ -167,7 +188,18 @@ export class InputManager {
     return { b, ...toFighterFrame(sx, sy, this.held.yaw(sx, sy, this.cameraYaw, facing, this.live), facing, digital) };
   };
 
-  setBindings(d: Device, b: Bindings): boolean { this.bindings[d] = b; return saveBindings(this.bindings); }
+  /** What is held on the controller now, for the picture of it. */
+  get padButtons(): ReadonlySet<string> { return this.padDown; }
+  setPrefs(p: Partial<PadPrefs>): void {
+    this.prefs = { ...this.prefs, ...p }; savePadPrefs(this.prefs); padLook.swapped = this.prefs.swapped; padLook.brand = this.prefs.icons === 'auto' ? (this.pad ? brandOf(this.pad.id) : 'xbox') : this.prefs.icons;
+    this.version++; this.onDevice(this.device); if (p.rumble) this.rumble(0.6, 0.6, 160);
+  }
+  /** Shake what he holds: the heavy motor, the light one, 0..1. */
+  rumble(heavy: number, light: number, ms: number): void {
+    if (!this.prefs.rumble || this.device !== 'gamepad') return; const a = this.pad?.vibrationActuator as { playEffect?(k: string, o: object): Promise<unknown> } | undefined;
+    try { void a?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, heavy), weakMagnitude: Math.min(1, light) })?.catch?.(() => {}); } catch { /* Not on this one. */ }
+  }
+  setBindings(d: Device, b: Bindings): boolean { this.version++; this.bindings[d] = b; return saveBindings(this.bindings); }
   /** Hand control to the fight or back to menus. Anything held is dropped so it cannot leak across. */
   setFighting(on: boolean): void { this.fighting = on; this.releaseAll(); }
   releaseAll(): void {

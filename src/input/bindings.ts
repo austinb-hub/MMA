@@ -1,4 +1,5 @@
 import { Btn } from '../shared/input';
+import { padName } from './pads';
 
 /** Everything a player can do in a fight. Directions are screen directions; the rest map to one Btn bit. */
 export const ACTIONS = [
@@ -37,7 +38,7 @@ export const DEFAULT_KEYS: Bindings = {
   body: ['KeyL'], mod: ['Semicolon'], power: ['KeyQ'], guard: ['Space'], head: ['ShiftLeft'],
   grapple: ['KeyH'], sub: ['KeyY'], burst: ['KeyE'], switchStance: ['KeyR'], disengage: ['KeyF'],
 };
-/** Standard mapping. Left stick moves and the right stick moves the head, so those need no button. */
+/** Standard mapping. One stick moves and the other moves the head, so those need no button, but can have one. */
 export const DEFAULT_PAD: Bindings = {
   up: [], down: [], left: [], right: [],
   leadPunch: ['b2'], rearPunch: ['b3'], leadKick: ['b0'], rearKick: ['b1'],
@@ -45,10 +46,6 @@ export const DEFAULT_PAD: Bindings = {
   grapple: ['b11'], sub: ['b12'], burst: ['b10'], switchStance: ['b13'], disengage: ['b15'],
 };
 
-const PAD_LABEL: Record<string, string> = {
-  b0: 'A', b1: 'B', b2: 'X', b3: 'Y', b4: 'LB', b5: 'RB', b6: 'LT', b7: 'RT', b8: 'Back', b9: 'Start',
-  b10: 'L3', b11: 'R3', b12: 'D-pad up', b13: 'D-pad down', b14: 'D-pad left', b15: 'D-pad right', rs: 'Right stick',
-};
 const KEY_LABEL: Record<string, string> = {
   Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Right shift',
   Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`',
@@ -74,7 +71,7 @@ export function learnKeycap(code: string, key: string): void {
   try { localStorage.setItem(KEYS_STORE, JSON.stringify(Object.fromEntries(layout))); } catch { /* Private mode: learned for this visit. */ }
 }
 export function codeLabel(code: string): string {
-  if (code === 'rs' || /^b\d+$/.test(code)) return PAD_LABEL[code] ?? `Button ${code.slice(1)}`;
+  if (/^([lr]s|b\d+)$/.test(code)) return padName(code);
   return layout.get(code) ?? KEY_LABEL[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
 }
 
@@ -91,7 +88,7 @@ export function loadBindings(): Record<Device, Bindings> {
     const raw = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Record<Device, Partial<Bindings>>>;
     for (const d of ['keyboard', 'gamepad'] as const) for (const a of ACTIONS) {
       const v = raw[d]?.[a];
-      if (Array.isArray(v) && v.every((x) => typeof x === 'string' && !RESERVED.has(x))) out[d][a] = v;
+      if (Array.isArray(v) && v.every((x) => typeof x === 'string' && !RESERVED.has(x))) out[d][a] = d === 'gamepad' && a === 'head' && !v.includes('rs') ? ['rs', ...v] : v;
     }
   } catch { /* Private mode or damaged data: play with defaults. */ }
   return out;
@@ -99,11 +96,21 @@ export function loadBindings(): Record<Device, Bindings> {
 export function saveBindings(b: Record<Device, Bindings>): boolean {
   try { localStorage.setItem(STORE, JSON.stringify(b)); return true; } catch { return false; }
 }
-/** Bind `code` to `action`, taking it away from whatever held it. Returns the action that lost it. */
-export function rebind(b: Bindings, action: Action, code: string): Action | null {
+/** Up to two buttons for one action. The stick that moves the head is not one of them: it always works. */
+export const SLOTS = 2;
+export const boundTo = (b: Bindings, a: Action): string[] => b[a].filter((c) => c !== 'rs');
+/**
+ * Put `code` in one of the places of `action`. If another action had it, that one gets what was here before, so two
+ * actions change places and nothing is lost. Returns the other action.
+ */
+export function rebind(b: Bindings, action: Action, code: string, slot = 0): Action | null {
   if (RESERVED.has(code)) return null;
-  let lost: Action | null = null;
-  for (const a of ACTIONS) if (a !== action && b[a].includes(code)) { b[a] = b[a].filter((c) => c !== code); lost = a; }
-  b[action] = [code];
-  return lost;
+  const stick = b[action].filter((c) => c === 'rs'), own = boundTo(b, action), old = own[slot]; if (old === code) return null;
+  if (own.includes(code)) { own.reverse(); b[action] = [...stick, ...own]; return null; }
+  let other: Action | null = null;
+  for (const a of ACTIONS) if (a !== action && b[a].includes(code)) { b[a] = b[a].flatMap((c) => (c !== code ? [c] : old ? [old] : [])); other = a; }
+  if (slot < own.length) own[slot] = code; else own.push(code);
+  b[action] = [...stick, ...own]; return other;
 }
+/** Empty the second place. The first is only ever changed for another. */
+export function unbind(b: Bindings, action: Action, slot: number): void { const code = boundTo(b, action)[slot]; b[action] = b[action].filter((c) => c !== code); }

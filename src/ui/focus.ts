@@ -27,7 +27,7 @@ export function moveFocus(root: Element, dir: NavIntent): boolean {
   best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   return true;
 }
-export function focusFirst(root: Element): void { (root.querySelector<HTMLElement>('[data-first]') ?? list(root)[0])?.focus({ preventScroll: true }); }
+export function focusFirst(root: Element): void { (root.querySelector<HTMLElement>('[data-first]:not([disabled])') ?? list(root)[0])?.focus({ preventScroll: true }); }
 /** Left and right nudge a slider or step through a choice instead of leaving it. */
 export function adjust(dir: NavIntent, repeat = false): boolean {
   const e = document.activeElement; if (dir !== 'left' && dir !== 'right') return false;

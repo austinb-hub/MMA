@@ -42,7 +42,7 @@ export function selectScreen(first: SelectModel, act: SelectActions): SelectScre
   let m = first; const lists = [roll(0, act), roll(1, act)] as const, places = [h('div', { class: 'place blue' }), h('div', { class: 'place red' })], mid = h('div', { class: 'middle' }), row = h('div', { class: 'front' }), classes = h('nav', { class: 'weights', 'aria-label': 'Weight class' }), name = h('input', { class: 'yourname', maxlength: 18, autocomplete: 'nickname', spellcheck: 'false', placeholder: 'Your name', 'aria-label': 'Your name' });
   name.addEventListener('change', () => act.name?.(name.value.trim())); name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); name.blur(); } });
   // ---- the room's code, or somebody else's typed in its place
-  let typing = false; const shown = redrawer();
+  let typing = false, moved = false; const shown = redrawer();
   const room = (slot: number): HTMLElement => {
     const r = m.room!; if (!typing) return h('section', { class: `roll room ${slot ? 'red' : 'blue'}` }, h('h2', {}, 'Room code'), h('p', { class: `roomcode ${r.busy ? 'busy' : ''}`, data: { url: r.url } }, r.code || '·····'), button('Enter a code', () => { typing = true; draw(); places[slot].querySelector('input')?.focus(); }, { class: 'line' }));
     const i = h('input', { class: 'code', id: 'code', maxlength: 5, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Room code' }), go = (): void => { if (i.value.length === 5) act.code?.(i.value); else i.focus(); };
@@ -54,14 +54,14 @@ export function selectScreen(first: SelectModel, act: SelectActions): SelectScre
     m.sides.forEach((s, i) => { if (s) { if (lists[i].el.parentElement !== places[i]) places[i].replaceChildren(lists[i].el); lists[i].draw(s, m); } });
     const none = m.sides.findIndex((s) => !s); shown(none < 0 || !m.room ? 'none' : `${none}${typing}${m.room.code}${m.room.busy}`, () => { if (none >= 0) places[none].replaceChildren(m.room ? room(none) : ''); else typing = false; });
     onClasses(JSON.stringify([m.weightClass, m.weights]), () => keep(classes, () => classes.replaceChildren(...CLASS_ORDER.map((c) => h('button', { type: 'button', data: { k: c }, 'aria-pressed': String(c === m.weightClass), disabled: !m.weights, on: { click: () => { if (c !== m.weightClass) act.weight(c); } } }, WEIGHT_CLASSES[c].name)))));
-    onMid(JSON.stringify(m.go), () => { const g = m.go; keep(mid, () => mid.replaceChildren(...(g ? [h('button', { type: 'button', class: `go ${g.colour} ${g.text.length > 8 ? 'two' : ''}`, disabled: !!g.off, data: { k: 'go', first: 1 }, on: { click: act.go } }, g.text)] : []))); });
+    onMid(JSON.stringify(m.go), () => { const g = m.go; keep(mid, () => mid.replaceChildren(...(g ? [h('button', { type: 'button', class: `go ${g.colour} ${g.text.length > 8 ? 'two' : ''}`, disabled: !!g.off, data: { k: 'go', first: 1 }, on: { click: act.go } }, g.text)] : []))); /* what he came for, unless he has gone somewhere himself */ if (g && !g.off && !moved && (document.activeElement === document.body || document.activeElement?.matches('.back'))) mid.querySelector('button')?.focus({ preventScroll: true }); });
     onRow(JSON.stringify([m.settings.map((s) => [s.label, s.value]), m.fixed]), () => keep(row, () => row.replaceChildren(...m.settings.map((s) => h('div', { class: 'set', role: 'group', 'aria-label': s.label }, h('span', {}, s.label), h('div', {}, s.options.map(([v, t]) => h('button', { type: 'button', style: s.wide ? `--w:${s.wide}px` : 'padding:0 30px', data: { k: `${s.label}${v}` }, 'aria-pressed': String(v === s.value), disabled: !!m.fixed, on: { click: () => s.change(v) } }, t))))))));
     if (m.name !== undefined && document.activeElement !== name) name.value = m.name;
   };
   draw();
   return { shot: 'face', update(n) { m = n; draw(); },
     // Enter on whoever is chosen already means: him.
-    nav(n, repeat) { const e = document.activeElement; if (n === 'confirm' && !repeat && e instanceof HTMLElement && e.matches('.man.on')) { act.go(); return true; }
+    nav(n, repeat) { moved = true; const e = document.activeElement; if (n === 'confirm' && !repeat && e instanceof HTMLElement && e.matches('.man.on')) { act.go(); return true; }
       if (n !== 'tabPrev' && n !== 'tabNext') return false; if (m.weights && !(e instanceof HTMLInputElement)) { const k = CLASS_ORDER.length, i = CLASS_ORDER.indexOf(m.weightClass); act.weight(CLASS_ORDER[(i + (n === 'tabNext' ? 1 : -1) + k) % k]); } return true; },
     el: h('main', { class: 'screen select' }, h('header', { class: 'bar' }, button('Back', act.back, { class: 'back', data: { back: 1 } }), classes, act.name && name), h('div', { class: 'floor' }, places, mid, row)) };
 }

@@ -4,19 +4,24 @@ import { Btn } from '../shared/input';
 import { ActionKind, Mode, Move } from '../shared/ids';
 import { STRIKES, buttonsFor, continuations, flowsInto, isFinisher, strikeFor } from '../sim/combat';
 import { shotComing } from '../sim/grapple';
-import type { InputManager } from '../input';
-import { actionForBit, codeLabel, type Action } from '../input';
+import { actionForBit, codeLabel, type Action, type Bindings, type Device } from '../input';
 import { h } from './dom';
+import { cap } from './glyphs';
+
+/** Whose keys to name: the input manager, or a page showing the other device. */
+export interface Reader { readonly bindings: Record<Device, Bindings>; readonly device: Device }
 
 /** Mirrors sim/grapple's AvailableMove. */
 export interface AvailableMove { kind: 'move' | 'sub' | 'strike' | 'defend' | 'escape'; id: number; label: string; b: number; mx: number; mz: number; hold: boolean; chance: number; cost: number; danger?: number; wait?: number }
 
 const ORDER = [Btn.Guard, Btn.Mod, Btn.Body, Btn.Power, Btn.Head, Btn.Grapple, Btn.Sub, Btn.Burst, Btn.Disengage, Btn.LeadPunch, Btn.RearPunch, Btn.LeadKick, Btn.RearKick, Btn.SwitchStance];
-export function keyFor(input: InputManager, a: Action): string { const c = input.bindings[input.device][a][0]; return c ? codeLabel(c) : input.device === 'gamepad' ? 'Left stick' : 'unbound'; }
+/** The key's name, or 'pad:' and the button for glyphs.ts to draw. */
+export function keyFor(input: Reader, a: Action): string { const pad = input.device === 'gamepad', stick = STICK[a], c = input.bindings[input.device][a][0]; return pad ? (stick ? `pad:ls-${stick}` : c ? `pad:${c}` : 'Not set') : c ? codeLabel(c) : 'Not set'; }
+const STICK: Partial<Record<Action, string>> = { up: 'up', down: 'down', left: 'left', right: 'right' };
 /** Keys for a combination, in the order the hands reach for them. */
-export function comboKeys(input: InputManager, bits: number, mx = 0, mz = 0): string[] {
+export function comboKeys(input: Reader, bits: number, mx = 0, mz = 0): string[] {
   const out: string[] = [];
-  if (input.device === 'gamepad') { if (mx || mz) out.push(`Stick ${mx > 0 ? 'right' : mx < 0 ? 'left' : mz > 0 ? 'down' : 'up'}`); }
+  if (input.device === 'gamepad') { if (mx || mz) out.push(keyFor(input, mx > 0 ? 'right' : mx < 0 ? 'left' : mz > 0 ? 'down' : 'up')); }
   else {
     if (mx) out.push(keyFor(input, mx > 0 ? 'right' : 'left'));
     // Sideways works both ways round on the ground; showing one is enough.
@@ -25,7 +30,7 @@ export function comboKeys(input: InputManager, bits: number, mx = 0, mz = 0): st
   for (const b of ORDER) if (bits & b) { const a = actionForBit(b); if (a) out.push(keyFor(input, a)); }
   return out;
 }
-export const keys = (labels: string[]): HTMLElement => h('span', { class: 'keys' }, labels.map((l, i) => [i > 0 && h('span', { class: 'plus' }, '+'), h('kbd', {}, l)]));
+export const keys = (labels: string[]): HTMLElement => h('span', { class: 'keys' }, labels.map((l, i) => [i > 0 && h('span', { class: 'plus' }, '+'), cap(l)]));
 
 export interface HintRow { label: string; bits: number; mx: number; mz: number; hold: boolean; chance: number; urgent: boolean; /** Cannot be done for a moment yet, or does not follow from what he has just thrown. */ later?: boolean; /** Flows out of the strike he is throwing. */ next?: boolean; /** The end of a combination that can be had no other way. */ special?: boolean }
 /** The few options worth showing right now. */
@@ -72,8 +77,8 @@ export function standingRows(s: MatchState, me: number): HintRow[] {
 }
 
 /** The half dozen things a first fight needs, on the device in his hands. */
-export function quickKeys(input: InputManager): HTMLElement {
-  const K = (...a: Action[]): HTMLElement[] => a.map((x) => h('kbd', {}, keyFor(input, x)));
-  const rows: [HTMLElement[], string][] = [[input.device === 'keyboard' ? K('up', 'left', 'down', 'right') : [h('kbd', {}, 'Left stick')], 'Move'], [K('leadPunch', 'rearPunch'), 'Punch'], [K('leadKick', 'rearKick'), 'Kick'], [K('guard'), 'Block'], [K('grapple'), 'Grab'], [K('disengage'), 'Let go, stand up']];
+export function quickKeys(input: Reader): HTMLElement {
+  const K = (...a: Action[]): HTMLElement[] => a.map((x) => cap(keyFor(input, x)));
+  const rows: [HTMLElement[], string][] = [[input.device === 'keyboard' ? K('up', 'left', 'down', 'right') : [cap('pad:ls')], 'Move'], [K('leadPunch', 'rearPunch'), 'Punch'], [K('leadKick', 'rearKick'), 'Kick'], [K('guard'), 'Block'], [K('grapple'), 'Grab'], [K('disengage'), 'Let go, stand up']];
   return h('p', { class: 'quickkeys' }, rows.map(([k, t]) => h('span', {}, k, ` ${t}`)));
 }

@@ -77,6 +77,7 @@ export function creatorScreen(first: CustomSpec, isNew: boolean, act: CreatorAct
     enter() { open(0); const b = act.studio(); b.fail = fail; stage.append(b.canvas); b.view.then((v) => { if (over) return; view = v; fit(); v.relax(SECTIONS[Math.max(0, at)].relax); v.focus('body'); v.show(s); }, fail); },
     frame: (n, dt) => { if (!view) return; owed += dt; if (n - lastDraw < act.gap) return; lastDraw = n; view.frame(owed); owed = 0; stage.classList.toggle('working', view.working); if (!wait.hidden && !failed) { bar.style.setProperty('--len', String(Math.round(Math.min(1, view.progress) * 100))); if (view.ready && !view.working) { wait.hidden = true; stage.classList.add('there'); } } },
     nav(n) { if (n !== 'tabPrev' && n !== 'tabNext') return false; const k = (at + 1 + (n === 'tabNext' ? 1 : -1) + tabs.length) % tabs.length; open(k - 1); tabs[k].focus(); return true; },
+    turn(dx) { view?.turn(dx, 0); },
     resize: fit, dispose() { removeEventListener('beforeunload', closing); over = true; cancelAnimationFrame(drawn); view = null; },
   };
 }

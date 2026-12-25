@@ -1,6 +1,6 @@
 # Controls
 
-In a fight the left side of the screen lists what you can do now with your own keys: strikes at this distance on the feet, moves with their odds when tied up or on the floor (dimmed ones are not possible for a moment). Settings has it on always, only when tied up, or never. Everything can be changed under Controls, Change keys and buttons. The full list of techniques with your own keys is on the same screen, read from the simulation's strike table, so it is always right. The technique table itself is in `docs/COMBAT.md`; every grappling option by position is in `docs/GRAPPLING.md`.
+In a fight the left side of the screen lists what you can do now with your own keys: strikes at this distance on the feet, moves with their odds when tied up or on the floor (dimmed ones are not possible for a moment). Settings has it on always, only when tied up, or never. Everything can be changed under Controls, Change buttons, also from the pause menu. The full list of techniques with your own keys is on the same screen, read from the simulation's strike table, so it is always right. The technique table itself is in `docs/COMBAT.md`; every grappling option by position is in `docs/GRAPPLING.md`.
 
 ## Keyboard
 Keys are physical positions, so the layout works the same on AZERTY and QWERTZ. The game shows your keyboard's own letters: Chrome and Edge tell it, elsewhere it learns each key's name the first time you press it.
@@ -17,7 +17,7 @@ Keys are physical positions, so the layout works the same on AZERTY and QWERTZ. 
 
 The right hand rests on J K L ; and does not have to move. The left thumb owns guard.
 
-## Gamepad (Xbox names)
+## Controller (Xbox names)
 | Input | Does | Input | Does |
 |---|---|---|---|
 | Left stick | Move | Right stick | Slip, pull, duck |
@@ -27,6 +27,11 @@ The right hand rests on J K L ; and does not have to move. The left thumb owns g
 | R3 | Grapple | L3 | Explode |
 | D-pad up | Submission | D-pad down | Switch stance |
 | D-pad right | Disengage, feint | Start | Pause |
+
+D-pad left and View are free. The game shows the buttons of the controller in use (Xbox, PlayStation, Nintendo), or the ones chosen under Button icons. Blows shake it. If it goes away in the middle of a fight against the CPU, the fight pauses.
+
+## Changing buttons
+Controls has three pages, for the keyboard and for the controller: Moves, Combos, Change buttons. LB and RB turn them. Every action has room for two buttons. A button that is already taken changes places with the one it replaces, and the page says which action that was. Esc or Start calls it off, and so do eight seconds of nothing. Movement and head movement always work on their sticks and can have a button as well. For the controller there are also: which stick moves, dead zone, vibration, button icons.
 
 ## Directions
 On the feet, directions are screen directions. Your fighter starts on the left. "Toward him" is measured along the line between you; a key within 32 degrees of that line counts as exactly toward, so holding it never makes you drift round him.
@@ -50,7 +55,7 @@ On the floor and in the clinch, keep the direction held down until the move is f
 Learn to fight, on the main menu, teaches all of this in six short sessions.
 
 ## Menus
-Arrow keys, W A S D or the d-pad move. Enter, Space or A confirms. Esc or B goes back. Q and E or the shoulder buttons change division on the select screen and the page in the creator.
+Arrow keys, W A S D or the d-pad move. Enter, Space or A confirms. Esc or B goes back (with Nintendo buttons A confirms and B goes back, where they are printed). With a controller A on a text field brings up letters: X deletes, Start or B is done. The right stick scrolls a long page and turns the fighter in the creator. Q and E or the shoulder buttons change division on the select screen and the page in the creator.
 
 In the creator, left and right move a slider by one step, and faster the longer they are held. Ctrl+Z takes back, Ctrl+Y or Ctrl+Shift+Z brings it again, Ctrl+S saves. Drag the fighter to turn him, scroll to come closer, double click to see all of him.
 

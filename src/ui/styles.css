@@ -17,8 +17,9 @@
 /* 16 px at 1280x720, and the same picture at 4K. Ultra-wide is limited by height, not width. */
 html { font-size: clamp(12px, min(1.25vw, 2.2222vh), 72px); }
 * { box-sizing: border-box; margin: 0; }
-body { font: 400 1rem/1.45 var(--face); color: var(--ink); background: #8b8580; overflow: hidden; -webkit-font-smoothing: antialiased; }
-#app { position: fixed; inset: 0; overflow: hidden; }
+body { font: 400 1rem/1.45 var(--face); color: var(--ink); background: #8b8580; overflow: clip; -webkit-font-smoothing: antialiased; }
+/* clip, not hidden: a browser scrolls a hidden box to whatever gets the focus, and on the mat that may still be far outside while the camera is on its way */
+#app { position: fixed; inset: 0; overflow: clip; }
 h1, h2, h3 { font-stretch: 112%; font-weight: 800; line-height: 1; letter-spacing: -0.02em; text-wrap: balance; }
 button, input, select { font: inherit; color: inherit; }
 a { color: inherit; }
@@ -56,7 +57,7 @@ a { color: inherit; }
 .pick .btn { background: none; padding: 0.4rem 1rem 0.44rem; min-height: 2.3rem; text-align: center; font-weight: 720; } .pick .btn + .btn { box-shadow: inset 0.15rem 0 var(--ink); }
 .pick .btn:hover:not([disabled]) { background: rgb(243 241 236 / 0.45); } .pick .btn[aria-pressed='true'], .pick .btn[aria-pressed='true']:hover { background: var(--ink); color: var(--chalk); }
 
-.screen { position: absolute; inset: 0; overflow: hidden; }
+.screen { position: absolute; inset: 0; overflow: clip; }
 .screen > * { animation: come 0.3s 0.12s ease-out both; }
 /* What lies on the mat comes when the camera is nearly there: on the way it is a drawing seen from the side. */ .screen > .floor { animation: come 0.45s 0.62s ease-out both; } .cage:not(.live) + div .floor { animation-delay: 0.1s; }
 .going, .locked > * { pointer-events: none; } .going { opacity: 0; transition: opacity 0.24s ease-out; } .locked > * { opacity: 0 !important; transition: opacity 0.3s; animation: none !important; }
@@ -108,8 +109,23 @@ input[type='range']::-webkit-slider-runnable-track { height: 0.4rem; background:
 input[type='range']::-webkit-slider-thumb { appearance: none; width: 0.9rem; height: 1.9rem; margin-top: -0.75rem; background: var(--chalk); border: 0.17rem solid var(--ink); border-radius: 0; }
 input[type='range']::-moz-range-thumb { width: 0.6rem; height: 1.6rem; background: var(--chalk); border: 0.17rem solid var(--ink); border-radius: 0; }
 .page .row + div > .row { margin-top: 1.1rem; }
-.binds { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.2rem 2rem; margin-top: 1rem; }
-.bind { display: flex; justify-content: space-between; align-items: center; background: none; border: 0; border-bottom: 0.07rem solid var(--ink-soft); padding: 0.35rem 0.3rem; cursor: pointer; text-align: left; min-height: 2.5rem; font-weight: 600; } .bind:hover { background: var(--canvas-lit); } .bind.wait { background: var(--chalk); }
+.binds { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 2.2rem; margin-top: 1rem; }
+.bind { display: flex; align-items: center; gap: 0.35rem; border-bottom: 0.07rem solid var(--ink-soft); min-height: 2.7rem; font-weight: 600; } .bind > span:first-child { flex: 1; }
+.slot { appearance: none; background: none; border: 0; border-radius: 0; min-width: 3rem; min-height: 2.3rem; padding: 0 0.3rem; font-weight: 700; cursor: pointer; } .slot:hover:not([disabled]) { background: var(--canvas-lit); } .slot.none { color: var(--ink-soft); font-size: 1.2rem; } .slot[disabled] { visibility: hidden; } .slot.wait { background: var(--chalk); padding: 0 0.6rem; font-size: 0.9rem; white-space: nowrap; }
+.two { position: relative; } .off { appearance: none; background: none; border: 0; font-size: 1.1rem; line-height: 1; padding: 0.4rem; margin-right: -0.4rem; cursor: pointer; font-weight: 800; } .off:hover { background: var(--canvas-lit); }
+/* Buttons of a controller. */
+kbd.pad { background: none !important; border: 0; padding: 0; min-width: 0; line-height: 0; vertical-align: -0.42em; } kbd.pad svg { height: 1.72em; width: auto; display: block; }
+.keys:has(.pad) { display: inline-flex; align-items: center; gap: 0.12rem; } .slot kbd.pad { vertical-align: middle; } .slot kbd.pad svg { height: 1.9rem; } .moves kbd.pad svg { height: 1.55rem; }
+.padmap { display: grid; grid-template-columns: 1fr 17rem 1fr; gap: 1rem; align-items: center; margin-top: 1.3rem; } .padmap ul { list-style: none; padding: 0; display: grid; gap: 0.16rem; } .padmap li { display: flex; align-items: center; gap: 0.55rem; font-weight: 600; font-size: 0.92rem; line-height: 1.15; min-height: 1.75rem; padding: 0 0.3rem; } .padmap li.free { opacity: 0.45; } .padmap li.down { background: var(--chalk); } .padmap ul:first-child li { flex-direction: row-reverse; text-align: right; } .padmap li kbd { flex: none; } .padmap li kbd svg { height: 1.55rem; }
+.padpic { width: 100%; overflow: visible; } .padpic .shell { fill: var(--ink); } .padpic .key { fill: #464c57; stroke: var(--chalk); stroke-width: 1; } .padpic .cap { fill: #6a717d; } .padpic .key.down, .padpic .key.down + .cap { fill: var(--chalk); }
+.padset { margin-top: 1.8rem; }
+/* What the shoulder buttons and B do in a menu, while a controller is in the hands. */
+[data-device='gamepad'] :is(.bar .back, .weights, .turn2, .tabs)::before, [data-device='gamepad'] :is(.weights, .turn2, .tabs)::after { content: ''; flex: none; align-self: center; width: 2.1rem; height: 1.6rem; background: var(--pad-prev) center / contain no-repeat; } [data-device='gamepad'] :is(.weights, .turn2, .tabs)::after { background-image: var(--pad-next); } .turn2 { display: flex; align-items: center; gap: 0.5rem; }
+[data-device='gamepad'] .weights { gap: 0; } [data-device='gamepad'] .weights button { padding: 0 0.72rem; } [data-device='gamepad'] .yourname { margin-right: 1.2rem; width: 8.4rem; }
+[data-device='gamepad'] .bar .back { display: flex; align-items: center; gap: 0.6rem; padding-left: 1.6rem; } [data-device='gamepad'] .bar .back::before { width: 1.6rem; background-image: var(--pad-back); }
+/* Letters for a controller. */
+.osk { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 12; background: var(--bar); color: var(--chalk); padding: 1.1rem 1.6rem 1.5rem; display: grid; gap: 0.45rem; justify-items: center; animation: none !important; } .osk .typed { font-size: 2rem; font-weight: 800; font-stretch: 100%; min-height: 2.6rem; line-height: 2.6rem; background: #22252c; width: 100%; padding: 0 1rem; white-space: pre; overflow: hidden; margin-bottom: 0.4rem; }
+.osk .line { display: flex; gap: 0.45rem; } .osk .btn { background: #2b2f38; color: var(--chalk); min-width: 3.2rem; min-height: 2.9rem; padding: 0.3rem 0.6rem; font-size: 1.25rem; text-align: center; } .osk .btn:hover { background: #3a404b; } .osk .tools .btn { font-size: 1rem; padding: 0.3rem 1rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem; } .osk .space { min-width: 12rem; } .osk .btn:focus { background: var(--chalk); color: var(--ink); outline: none; box-shadow: none; }
 .moves { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1.4rem 2.2rem; margin-top: 1.4rem; } .moves h3 { font-size: 1.15rem; margin-bottom: 0.45rem; }
 .moves table, .stats { border-collapse: collapse; width: 100%; } .moves td { padding: 0.26rem 0.5rem 0.26rem 0; border-bottom: 0.06rem solid var(--canvas-worn); font-size: 0.92rem; vertical-align: middle; } .moves td:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
 /* The combo book: each press is a block of its own, so that what is held together is seen together. */

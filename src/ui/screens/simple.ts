@@ -36,4 +36,4 @@ export function settingsScreen(s: Settings, change: (p: Partial<Settings>) => vo
     one('Units', [['metric', 'Metric'], ['imperial', 'Imperial']] as const, s.units, (v) => change({ units: v })),
     memory && line('CPU memory', forgotten), line('Graphics report', copy))) };
 }
-export const touchScreen = (proceed: () => void): Screen => ({ shot: 'blue', el: page('Connect a keyboard or gamepad', null, h('div', { class: 'row ways' }, button('Continue', proceed, { class: 'main' }))) });
+export const touchScreen = (proceed: () => void): Screen => ({ shot: 'blue', el: page('Connect a keyboard or controller', null, h('div', { class: 'row ways' }, button('Continue', proceed, { class: 'main' }))) });
