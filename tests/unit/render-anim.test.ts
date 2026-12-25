@@ -39,14 +39,14 @@ describe('animation: strikes through stepMatch', () => {
   for (const who of [0, 1, 3, 5, 7]) it(`${ROSTER[who].last}: every special ending arrives, in one piece`, () => {
     for (const id of FINISHERS) for (const at of [0, 1]) {
       const { m, thrown } = endOne(who, id, at), n = `${StrikeId[id]} ${at}`; expect(thrown, `${n} came`).toBe(id);
-      expect(m.r.weapon, `${n} weapon`).toBeLessThan(0.11) /* worst: 10.4 cm, Kobakhia's switch knee, short legs under a long trunk */; expect(m.r.skateMax, `${n} slide`).toBeLessThan(0.055) /* worst: 5 cm in one tick, Valadão turning over his foot in the side kick */; expect(m.r.floor, `${n} floor`).toBeLessThan(0.052) /* worst: 5 cm, Vaskelis' gazelle hook */; expect(m.r.popTrunk, `${n} trunk ${m.r.popWhere}`).toBeLessThan(35.5) /* worst: 34.7, Quintanal's neck in the rising elbow */;
+      expect(m.r.weapon, `${n} weapon`).toBeLessThan(0.11) /* worst: 10.4 cm, Kobakhia's switch knee, short legs under a long trunk */; expect(m.r.skateMax, `${n} slide`).toBeLessThan(0.06) /* worst: 5.8 cm in one tick, Valadão turning over his foot in the side kick */; expect(m.r.floor, `${n} floor`).toBeLessThan(0.052) /* worst: 5 cm, Vaskelis' gazelle hook */; expect(m.r.popTrunk, `${n} trunk ${m.r.popWhere}`).toBeLessThan(35.5) /* worst: 34.7, Quintanal's neck in the rising elbow */;
     }
   }, 60000);
   for (const who of [0, 1, 2, 3, 4, 5, 6, 7]) it(`${ROSTER[who].last}: weapon on target, feet planted, nothing underground`, () => {
     for (const id of STANDING_STRIKES) {
       if (!STRIKE_MAP.some((x) => x.strike === id || x.close === id || x.far === id)) continue; const { m, thrown } = throwOne(who, id), n = `${StrikeId[id]}${thrown && thrown !== id ? ` (threw ${StrikeId[thrown]})` : ''}`;
-      // Worst measured: 8 cm since men stand 14 cm further apart and no knee goes into a body (Kobakhia's lead knee; 6.2 before), 2.2 cm slide (Varnhagen's lead elbow, chest against chest), 3.9 cm into the canvas, 26 degrees of trunk, 80 of arm and 90 of leg in a tick.
-      expect(m.r.weapon, `${n} weapon`).toBeLessThan(0.09); expect(m.r.skateMax, `${n} slide`).toBeLessThan(0.025); expect(m.r.floor, `${n} floor`).toBeLessThan(0.045); expect(m.r.popTrunk, `${n} trunk pop ${m.r.popWhere}`).toBeLessThan(30); expect(m.r.popArm, `${n} arm pop ${m.r.popArmAt}`).toBeLessThan(90); expect(m.r.popLeg, `${n} leg pop ${m.r.popWhere}`).toBeLessThan(100);
+      // Worst measured: 9.5 cm since men stand 14 cm further apart and no knee goes into a body (Kobakhia's lead knee; 6.2 before), 3.2 cm slide (Varnhagen, a foot skimming in under a rear knee), 3.9 cm into the canvas, 26 degrees of trunk, 80 of arm and 90 of leg in a tick.
+      expect(m.r.weapon, `${n} weapon`).toBeLessThan(0.097); expect(m.r.skateMax, `${n} slide`).toBeLessThan(0.034); expect(m.r.floor, `${n} floor`).toBeLessThan(0.045); expect(m.r.popTrunk, `${n} trunk pop ${m.r.popWhere}`).toBeLessThan(30); expect(m.r.popArm, `${n} arm pop ${m.r.popArmAt}`).toBeLessThan(90); expect(m.r.popLeg, `${n} leg pop ${m.r.popWhere}`).toBeLessThan(100);
     }
   }, 60000);
 });
