@@ -1,6 +1,6 @@
 /** Chokes with the arms. Way of writing: holdsArm.ts. The choking arm is always the right one of a man behind or above. */
 import { Pos as P } from '../../../../shared/ids';
-import { L, body, edit, opp, own, pair, tweak } from './dsl';
+import { L, body, edit, move, opp, own, pair, tweak } from './dsl';
 import type { Edit } from './dsl';
 import type { BodyPose, PairPose, V3 } from '../poseSpec';
 import { post, type Way } from './holdsArm';
@@ -62,5 +62,43 @@ export const guillotineGuard = (p: P): Way => {
     pair(by(1, { hR: L(opp('wristR', 0.03, 0.03, -0.045), [-0.8, 0, -0.3], 'hook'), hL: L([0.48, 0.12, 0.2], [0.8, 0.3, -0.2], 'open') }), on({ p: [[0.02 - 0.8 * dy, 0.18, -0.12], [-0.05, 0.9, -0.55], [-0.08 - dx, 0.35, 1]], c: [[0.4, 0.95, -0.2], [-0.28 - 1.5 * dx, 0.2, 1]], look: [0.1, 0.8, -0.6], hu: [-0.2, 0.5, 1], ...choke() })),
   ];
 };
+
+// ------------------------------------------------------------------------------------------------ d'arce and anaconda: neck and one arm in the same loop
+/**
+ * Written for a man on his knees with his head toward -Z, hips at z 0.68 (the sprawl); his left is on -X. D'arce: the right arm goes in under his left armpit, past the
+ * throat, out behind the neck into the crook of the left arm, whose hand lies on his back. He is knocked over onto his other side, chest to chest with the man on top.
+ */
+const loop = { hR: L(own('bicepL', 0, 0, 0.01), [-0.4, -1, 0.4], 'clasp'), hL: L(opp('upperBack', 0.02, -0.04, -0.01), [0.5, 0.3, -1], 'cup') };
+/** `over`: 0 on his knees, 1 on his side. */
+const tipped = (over: number, e: Edit): BodyPose => body({ p: [[0.03 + 0.03 * over, 0.42 - 0.25 * over, 0.66], [-1.1 * over, -1 + 0.85 * over, 0.05], [0, -0.1 + 0.1 * over, -1]], c: [[-1.1 * over, -1 + 0.85 * over, 0.15 - 0.15 * over], [-0.03, -0.32 + 0.3 * over, -1]], look: [-0.9 * over, -1 + 0.5 * over, -0.2], hu: [0, 0, -1],
+  hL: L(opp('upperBack', 0.08, -0.08, 0), [-0.2, 1, 0.3], 'cup'), hR: L([0.16, 0.06, -0.2 + 0.1 * over], [0.8, 0, 0.5], 'fist'),
+  fL: L([-0.18 - 0.14 * over, 0.08 + 0.12 * over, 1.1 - 0.02 * over], [-0.2 - 0.8 * over, -1 + 1.2 * over, -0.8 + 0.5 * over], undefined, [0, -0.4, 1]), fR: L([0.18 - 0.2 * over, 0.08, 1.12], [0.2 - 0.9 * over, -1 + 0.9 * over, -0.8 + 0.4 * over], undefined, [0, -0.4, 1]), ...e });
+const darceTop = (k: number, e: Edit): BodyPose => body({ p: [[-0.36 - 0.06 * k, 0.42 - 0.18 * k, -0.26 + 0.02 * k], [0.8, -0.9, 0.3], [0.75, 0.6 - 0.35 * k, 0.4]], c: [[0.35, -1, 0.1], [0.95, 0.42 - 0.27 * k, 0.4]], look: [0.8, -0.8, 0.4], hu: [0.5, 0.8, 0], ...loop,
+  fL: L([-0.7 - 0.36 * k, 0.08, -0.76 + 0.02 * k], [0.4, -0.9 + 0.2 * k, -0.2], undefined, [-0.7, -0.8, -0.2]), fR: L([-0.82 - 0.3 * k, 0.08, -0.24 + 0.04 * k], [0.4, -0.9 + 0.2 * k, 0.3], undefined, [-0.7, -0.8, 0.1]), ...e });
+const darceIn: Way = [
+  pair(darceTop(0, { p: [[-0.22, 0.44, -0.42], [0.4, -0.9, 0.8], [0.35, 0.7, 0.8]], c: [[0.2, -1, 0.35], [0.4, 0.45, 1]], hR: L(opp('neck', 0.02, 0.02, 0.07), [-0.7, -0.9, 0.2], 'open'), hL: L(opp('upperBack', 0.06, 0, 0), [0.9, 0.3, -0.3], 'cup'), fL: L([-0.02, 0.08, -1.0], [0.5, -0.5, 0.8], undefined, [0, -0.6, -1]), fR: L([-0.5, 0.08, -0.86], [-0.4, -0.5, 0.8], undefined, [-0.2, -0.6, -1]) }), tipped(0, { hL: L([-0.24, 0.05, 0.0], [-0.8, 0.2, 0.4], 'post') })),
+  pair(darceTop(0.2, {}), tipped(0.3, {})), pair(darceTop(0.6, {}), tipped(0.8, {})),
+  // the end: hips low, chest heavy, everything squeezed small
+  pair(darceTop(1, { look: [0.6, -0.8, 0.7] }), tipped(1.05, { hR: L([0.3, 0.08, 0.16], [0.8, 0.2, 0.3], 'open'), fL: L([-0.34, 0.2, 1.0], [-1, 0.2, -0.3], undefined, [0, -0.2, 1]), fR: L([0.12, 0.08, 1.2], [-0.6, -0.1, -0.4], undefined, [0, -0.4, 1]) }))];
+/** Anaconda: the other way through, from the neck out under the armpit, and he lies down on that hip with it instead of on top, knees walking in. Written for the same man, on his right (+X). */
+const conda = { hL: L(own('bicepR', 0, 0, 0.01), [0.4, -1, 0.4], 'clasp'), hR: L(opp('upperBack', -0.02, -0.04, -0.01), [-0.4, 1, -0.6], 'cup') };
+const flipX = (q: PairPose): PairPose => { const v = (a: V3): V3 => [-a[0], a[1], a[2]], n = (s: string): string => (s.endsWith('L') ? s.slice(0, -1) + 'R' : s.endsWith('R') ? s.slice(0, -1) + 'L' : s), l = (g: BodyPose['handL']): BodyPose['handL'] => ({ ...g, at: Array.isArray(g.at) ? v(g.at) : { on: n(g.at.on) as never, ...(g.at.off ? { off: v(g.at.off) } : {}) }, ...(g.pole ? { pole: v(g.pole) } : {}), ...(g.dir ? { dir: v(g.dir) } : {}) });
+  const m = (b: BodyPose): BodyPose => ({ pelvis: { at: v(b.pelvis.at), fwd: v(b.pelvis.fwd), up: v(b.pelvis.up) }, chest: { fwd: v(b.chest.fwd), up: v(b.chest.up) }, head: b.head.up ? { look: v(b.head.look), up: v(b.head.up) } : { look: v(b.head.look) }, handL: l(b.handR), handR: l(b.handL), footL: l(b.footR), footR: l(b.footL) }); return pair(m(q.top), m(q.bottom)); };
+const condaIn: Way = (() => {
+  const near = darceIn.map(flipX), lying = (k: number, e: Edit): BodyPose => body({ p: [[0.5 - 0.04 * k, 0.24 - 0.07 * k, -0.4 + 0.04 * k], [-0.9, -0.3 + 0.35 * k, -0.35], [-0.5, 0.25 - 0.1 * k, 0.8]], c: [[-0.95, -0.45 + 0.35 * k, -0.3], [-0.5, 0.3 - 0.08 * k, 0.8]], look: [-0.7, -0.4, 0.6], hu: [0, 0.6, 0.8], ...conda,
+    fL: L([0.72 + 0.04 * k, 0.09, -0.34 + 0.4 * k], [-0.1, 0.1, 1], undefined, [0.6, -0.2, -0.6]), fR: L([0.84 - 0.12 * k, 0.09, -0.6 + 0.62 * k], [-0.1, 0.8 - 0.2 * k, 0.7], undefined, [0.6, -0.2, -0.4]), ...e });
+  const mirrored = (over: number, e: Edit): BodyPose => edit(flipX(pair(tipped(over, {}), tipped(over, {}))).bottom, e);
+  return [near[0], pair(edit(near[1].top, conda), near[1].bottom), pair(lying(0.3, {}), near[2].bottom), pair(lying(1, {}), mirrored(1.05, { hL: L([-0.32, 0.08, 0.16], [-0.8, 0.2, 0.3], 'open') }))];
+})();
+/** From behind a turtle he first comes round to the head. The sprawl's frame, turned about. */
+const toTurtle = (q: PairPose): PairPose => pair(move(q.top, Math.PI, 0, 0, 0.64), move(q.bottom, Math.PI, 0, 0, 0.64));
+const round: PairPose = pair(edit(pos(P.Turtle).top, { p: [[0.5, 0.52, 0.42], [-0.9, -0.8, 0.2], [-0.4, 1, 0.2]], c: [[-0.8, -1, 0.2], [-0.7, 0.7, 0.3]], look: [-0.7, -0.8, 0.4], hL: L(opp('neckBack', 0, 0, 0), [0.2, 0.4, 1], 'cup'), hR: L(opp('upperBack', 0.05, -0.1, 0), [0, 0.6, -1], 'cup'),
+  fL: L([0.66, 0.08, 0.82], [-0.5, 0.7, 0.5], undefined, [-0.8, 0, 0.5]), fR: L([0.86, 0.08, 0.16], [-0.6, -0.4, -0.3], undefined, [0.7, -0.6, -0.2]) }), pos(P.Turtle).bottom);
+/** From the top of half guard: he has turned in on his side with an arm under the shoulder; the way in is under that arm. The caught leg stays where it is. */
+const darceHalf: Way = (() => { const T = pos(P.HalfGuard).top, B = pos(P.HalfGuard).bottom, by = (k: number, e: Edit): BodyPose => edit(B, { p: [[-0.03, 0.15, 0], [0.5 + 0.3 * k, 1 - 0.3 * k, -0.1], [0.02, 0.08, 1]], c: [[0.75 + 0.25 * k, 0.8 - 0.6 * k, 0], [0.02, 0.08, 1]], look: [1, 0.2, -0.2], hu: [0, 0, 1], hL: L(opp('upperBack', 0.08, -0.08, 0), [0.2, 1, -0.3], 'cup'), hR: L([0.16, 0.07, 0.7], [0.3, -0.3, -0.9], 'fist'), ...e });
+  const on = (k: number, e: Edit): BodyPose => edit(T, { p: [[0.27 + 0.03 * k, 0.34 - 0.04 * k, -0.06], [-0.35, -0.9, 0.6], [-0.2, 0.6, 0.9]], c: [[-0.4, -1, 0.05], [-0.4, 0.32 - 0.1 * k, 1]], look: [-0.8, -0.8, 0.3], hu: [-0.4, 0.8, 0.4], hR: L(own('bicepL', 0, 0, 0.01), [0.4, -1, -0.5], 'clasp'), hL: L(opp('upperBack', 0.02, -0.04, -0.01), [0.4, 0.8, 0.8], 'cup'), ...e });
+  return [pair(on(0, { hR: L(opp('neck', 0.02, 0.0, 0.07), [0.6, -0.8, -0.4], 'open'), hL: L(opp('headBack', 0, 0, 0), [0.7, 0.3, 0.6], 'cup') }), by(0, {})), pair(on(0.2, {}), by(0.4, {})), pair(on(0.6, {}), by(0.8, {})), pair(on(1, {}), by(1, { hR: L([0.4, 0.1, 0.36], [0.6, 0.3, -0.7], 'open') }))]; })();
+export const darce = (p: P): Way => (p === P.Turtle ? [round, ...darceIn.map(toTurtle)] : p === P.HalfGuard ? darceHalf : darceIn);
+export const anaconda = (p: P): Way => (p === P.Turtle ? [round, ...condaIn.map(toTurtle)] : condaIn);
 void body; void tweak; void post; void supine;
 export type { PairPose };

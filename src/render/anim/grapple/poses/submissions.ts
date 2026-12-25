@@ -8,7 +8,7 @@ import { L, edit, flip, move, opp, own, pair, spin, tweak } from './dsl';
 import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
-import { guillotineGuard, rnc } from './holdsNeck';
+import { anaconda, darce, guillotineGuard, rnc } from './holdsNeck';
 import { omoplata, triangleGuard, triangleMount } from './holdsLeg';
 import { americana, kimuraBottom, kimuraTop, armbarBack, armbarGuard, armbarTop } from './holdsArm';
 
@@ -107,8 +107,8 @@ const AT: [S, P, 'top' | 'bottom', Three][] = [
   [S.Guillotine, P.FrontHeadlock, T, guilTop(P.FrontHeadlock)], [S.Guillotine, P.SprawlPos, T, guilTop(P.SprawlPos)],
   ...[P.DoubleLegShot, P.SingleLegHold, P.FenceClinch, P.DoubleUnderhooks].map((p): [S, P, 'bottom', Three] => [S.Guillotine, p, B, guilFeet(p)]),
   ...[P.FullGuard, P.ClosedGuard, P.ButterflyGuard, P.HalfGuard, P.SeatedFence].map((p): [S, P, 'bottom', Three] => [S.Guillotine, p, B, guillotineGuard(p)]),
-  ...[P.FrontHeadlock, P.SprawlPos, P.HalfGuard, P.SideControl, P.Turtle].map((p): [S, P, 'top', Three] => [S.Darce, p, T, headArm(p, false)]),
-  ...[P.FrontHeadlock, P.SprawlPos, P.Turtle].map((p): [S, P, 'top', Three] => [S.Anaconda, p, T, headArm(p, true)]),
+  ...[P.FrontHeadlock, P.SprawlPos, P.HalfGuard, P.SideControl, P.Turtle].map((p): [S, P, 'top', Three] => [S.Darce, p, T, p === P.FrontHeadlock || p === P.SideControl ? headArm(p, false) : darce(p)]),
+  ...[P.FrontHeadlock, P.SprawlPos, P.Turtle].map((p): [S, P, 'top', Three] => [S.Anaconda, p, T, p === P.FrontHeadlock ? headArm(p, true) : anaconda(p)]),
   ...[P.Mount, P.SideControl, P.HalfGuard].map((p): [S, P, 'top', Three] => [S.ArmTriangle, p, T, armTri(p)]),
   [S.NorthSouthChoke, P.NorthSouth, T, nsChoke],
   ...[P.SideControl, P.HalfGuard, P.NorthSouth, P.KneeOnBelly, P.Mount].map((p): [S, P, 'top', Three] => [S.Kimura, p, T, kimuraTop(p)]),
