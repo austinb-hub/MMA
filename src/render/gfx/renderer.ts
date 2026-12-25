@@ -164,9 +164,10 @@ class Renderer implements MatchRenderer {
   }
   // ------------------------------------------------------------------ behind the menus
   private menu: { a: MatchState; b: MatchState; t: number; owed: number; up: number } | null = null;
+  private shown: MenuShot | null = null;
   /** Which shot the menus want, null to leave them. */
   shot(m: MenuShot | null): void {
-    this.op.show(m); if (this.arena) this.arena.cage.hush = m === 'face' ? 'most' : m === 'top' ? 'near' : null; this.op.aside = 0; this.last = null; if (!m || this.menu || !this.pair) return; const f = this.pair, make = (): MatchState => createMatch({ seed: 1, weightClass: ROSTER[f[0]].weightClass, fighters: [f[0], f[1]], rounds: 3, roundSeconds: 300, intro: true });
+    this.op.show(m); this.shown = m; this.op.aside = 0; this.last = null; if (!m || this.menu || !this.pair) return; const f = this.pair, make = (): MatchState => createMatch({ seed: 1, weightClass: ROSTER[f[0]].weightClass, fighters: [f[0], f[1]], rounds: 3, roundSeconds: 300, intro: true });
     this.menu = { a: make(), b: make(), t: 0, owed: 0, up: 1 }; this.own = null; this.night = null; this.sweat.fill(0); this.again = null; this.take = -1; this.tape = new Tape(); this.anim!.menu = true; if (this.pic) this.anim = this.anew(); this.op.set('intro');
   }
   /** The two after a fight, as they were before it: nothing they did is left in them. */
@@ -212,7 +213,7 @@ class Renderer implements MatchRenderer {
     while (ms > EASY * 1.8 && this.q !== 'low') { this.setQuality(this.q === 'high' ? 'medium' : 'low'); ms = this.time(); }
   }
   frame(view: FightView, events: SimEvent[], dt: number, local: 0 | 1): void {
-    const A = this.arena; if (!this.anim || !A) return; const menu = this.menu !== null && view.prev === this.menu.a; if (!menu) this.enter(view.curr); if (!menu && this.wary) { this.wary = false; this.seen = 0; this.probe.on = true; } if (this.probe.on && this.seen++ >= CHECKED) { this.probe.on = false; this.note('first pictures checked', { things: this.probe.draws }); } this.gl.info.reset(); if (!this.skipDraw && !this.probe.left('portraits')) { this.photo.take(this.meshes, (view.conf ?? view.curr).fighters, this.op.cam, A.key, () => { this.probe.at('portraits'); return !this.probe.fell; }); } const night = this.night ?? this.keepNight(view.curr, events); this.onEvents(events, view.curr); if (!view.reel && !menu) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
+    const A = this.arena; if (!this.anim || !A) return; const menu = this.menu !== null && view.prev === this.menu.a; if (!menu) this.enter(view.curr); A.cage.hush = !menu ? null : this.shown === 'face' ? 'most' : this.shown === 'top' ? 'near' : null; /* asked at every picture: a fight begins without the menus saying goodbye */ if (!menu && this.wary) { this.wary = false; this.seen = 0; this.probe.on = true; } if (this.probe.on && this.seen++ >= CHECKED) { this.probe.on = false; this.note('first pictures checked', { things: this.probe.draws }); } this.gl.info.reset(); if (!this.skipDraw && !this.probe.left('portraits')) { this.photo.take(this.meshes, (view.conf ?? view.curr).fighters, this.op.cam, A.key, () => { this.probe.at('portraits'); return !this.probe.fell; }); } const night = this.night ?? this.keepNight(view.curr, events); this.onEvents(events, view.curr); if (!view.reel && !menu) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
     if (again) this.anim.update(view.prev, view.curr, view.alpha, dt); an.update(prev, curr, alpha, again ? dt * TAKES[again.take].speed : dt);
     let ground = 0; const D = this.skipDraw || this.q === 'lite' ? null : an.dent(dt);
     for (let i = 0; i < 2; i++) {
