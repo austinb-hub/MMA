@@ -10,7 +10,7 @@ import { POSES, POSES_UP, SUBS, SUBS_AT, clipFor } from './poses';
 /** One key: when, which pose of the book, who is on top in it, whether it is wanted on the other side, and where the pair's frame is by then. */
 export interface MoveKey { t: number; pose: PairPose; top: number; flip: boolean; f: Frame }
 /** Everything is laid out for side 0; the other side is its mirror image. `id`: this movement with this man on top. `way`: the movement whoever is on top. */
-export interface Movement { id: string; way: string; top: number; keys: MoveKey[]; moments: number }
+export interface Movement { id: string; way: string; top: number; keys: MoveKey[]; moments: number; /** a hold: how far along it is set up, and how far locked */ marks?: readonly [number, number] }
 const HERE: Frame = { x: 0, z: 0, yaw: 0 };
 export type Going = Pick<GrappleState, 'pos' | 'move' | 'to' | 'top' | 'toTop' | 'side' | 'toSide' | 'mover' | 'entry'>;
 /** Standing men walk; the footwork has them. Everything else is a movement: on the canvas, down to it, and up from it as far as the last key. */
@@ -22,8 +22,16 @@ export function going(g: Going): Movement | null {
 }
 /** Moments a change of position is laid out in, and one from down to up. */ export const MOMENTS = 27, SMALL = 15;
 const poses = (way: string, top: number, p: readonly PairPose[], moments: number): Movement => ({ id: `${way}/${top}`, way, top, moments, keys: p.map((pose, i) => ({ t: i / (p.length - 1), pose, top, flip: false, f: HERE })) });
-/** Into a hold: from the bare position by way of its three keys. */
-export function hold(pos: Pos, sub: Sub, attacker: number, top: number): Movement | null { const r = attacker === top ? 'top' : 'bottom', d = SUBS_AT[`${sub}:${pos}:${r}`] ?? SUBS_AT[`${sub}:${pos}`] ?? SUBS[sub as keyof typeof SUBS], bare = POSES[pos]; return d && bare ? poses(`s${sub}:${pos}:${r}`, top, [bare, d.setup, d.locked, d.finishing], MOMENTS) : null; }
+/** Moments from one key to the next: on the way in, into the lock, to the end of it. */ const IN = 10, LOCK = 9, END = 8;
+/** Into a hold: from the bare position by way of what he does to get there, then its three keys. */
+export function hold(pos: Pos, sub: Sub, attacker: number, top: number): Movement | null {
+  const r = attacker === top ? 'top' : 'bottom', d = SUBS_AT[`${sub}:${pos}:${r}`] ?? SUBS_AT[`${sub}:${pos}`] ?? SUBS[sub as keyof typeof SUBS], bare = POSES[pos]; if (!d || !bare) return null;
+  const p = [bare, ...d.enter, d.setup, d.locked, d.finishing], n = p.length - 1, at = p.map((_, i) => i <= n - 2 ? i * IN : i === n - 1 ? (n - 2) * IN + LOCK : (n - 2) * IN + LOCK + END), all = at[n], way = `s${sub}:${pos}:${r}`;
+  return { id: `${way}/${top}`, way, top, moments: all + 1, marks: [at[n - 2] / all, at[n - 1] / all], keys: p.map((pose, i) => ({ t: at[i] / all, pose, top, flip: false, f: HERE })) };
+}
+/** How far along its movement a hold is that is `deep` (0 bare, 1 set up, 2 locked, 3 the end of it). */
+export function along(m: Movement, deep: number): number { const [a, b] = m.marks ?? [1 / 3, 2 / 3], d = Math.max(0, Math.min(3, deep)); return d < 1 ? a * d : d < 2 ? a + (b - a) * (d - 1) : b + (1 - b) * (d - 2); }
+/** Seconds a man needs to get into a hold: a third for every place his arms and legs pass on the way. */ export const takes = (m: Movement): number => Math.max(0.5, (0.36 * (m.marks?.[0] ?? 0) * (m.moments - 1)) / IN);
 /** The bare position, and sat up to hit where there is such a thing. */
 export function rest(pos: Pos, top: number): Movement | null { const bare = POSES[pos], up = POSES_UP[pos]; return bare ? poses(`u${pos}`, top, [bare, up ?? bare], up ? SMALL : 3) : null; }
 

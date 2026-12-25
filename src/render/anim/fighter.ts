@@ -95,6 +95,7 @@ export class FighterAnim {
   }
   /** For flesh.ts: feet that stand, limbs that are landing a blow. */ readonly stands = [false, false]; readonly lands = new Float64Array(4); /** ...with 0 hand or foot, 1 elbow or knee, 2 shin */ corner = 0;
   /** What is drawn in the end is what everything later goes on from. */ drew(): void { this.soles(); this.human(true); this.soles(); this.solver.caps.update(); this.last.copy(this.solver.pose); this.seen.update(); for (let i = 0; i < 2; i++) vcopy(this.shown[i], this.solver.pose.P[this.rig.id[i ? 'toeR' : 'toeL']]); }
+  /** Something has been put right after that: this is what everything goes on from. */ goesOnFrom(): void { this.last.copy(this.solver.pose); this.seen.update(); for (let i = 0; i < 2; i++) vcopy(this.shown[i], this.solver.pose.P[this.rig.id[i ? 'toeR' : 'toeL']]); }
   /** A foot on its way comes down on the canvas, not through it. */
   private soles(): void { if (this.grounded) return; const S = this.solver, P = S.pose; for (let i = 0; i < 2; i++) { if (this.stands[i] && this.stood[i] > 0.3) continue; const e = this.rig.leg[i].end; vcopy(BALL, P.P[e]); S.sole(i, P.W[e], BALL); if (BALL[1] - P.P[e][1] < 5e-4) continue; S.kneeOf(this.axis, F3, 2 + i); qcopy(this.pinQ, P.W[e]); S.hang(i, BALL, this.pinQ, this.axis); } }
   /** After the masses have moved: what is drawn is what everything later goes on from, and a man pushed past his feet takes a step. */

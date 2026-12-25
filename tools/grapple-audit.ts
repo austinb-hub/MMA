@@ -105,7 +105,7 @@ export function begin(s: MatchState, e: Edge, mover: number, toSide: number): vo
   g.mdur = Math.max(8, Math.round(MOVE_DEFS[e.move].dur * WEIGHT_CLASSES[s.weightClass].grappleTime));
 }
 export const edgeName = (e: Edge): string => `${Pos[e.from]}>${Move[e.move]}>${Pos[e.to]}`;
-const settle = (r: Rig2, pos: Pos, top: number, side: number, n = 24): void => { r.s = r.fresh(1); placeInPosition(r.s, pos, top, { side }); (r.an as unknown as { pair: { rest(): void } }).pair.rest(); /* nothing carries over from the last case */ r.an.f.forEach((f) => { f.reset(); f.solver.forget(); }); r.clear(); for (let t = 0; t < n; t++) r.tick([IDLE, IDLE], false); };
+export const settle = (r: Rig2, pos: Pos, top: number, side: number, n = 24): void => { r.s = r.fresh(1); placeInPosition(r.s, pos, top, { side }); (r.an as unknown as { pair: { rest(): void } }).pair.rest(); /* nothing carries over from the last case */ r.an.f.forEach((f) => { f.reset(); f.solver.forget(); }); r.clear(); for (let t = 0; t < n; t++) r.tick([IDLE, IDLE], false); };
 
 type Case = { name: string; run: (r: Rig2) => void };
 export function cases(kind: string): Case[] {
@@ -122,9 +122,9 @@ export function cases(kind: string): Case[] {
   if (kind === 'subs') for (const u of SUB_ENTRIES) for (const side of [0, 1]) for (const end of ['tap', 'escape', 'early']) out.push({ name: `${Sub[u.sub]}@${Pos[u.pos]} ${u.role ? 'bot' : 'top'} s${side} ${end}`, run: (r) => {
     settle(r, u.pos, 0, side); const A = u.role === 0 ? 0 : 1, g = r.s.grapple; startSub(r.s, A, u, 0.6, () => {}); g.edge = 0.6;
     for (let t = 0; t < 620 && (g.sub.id || g.move) && r.s.fighters[1 - A].mode === Mode.Grappling; t++) {
-      const inp: [InputFrame, InputFrame] = [IDLE, IDLE]; if (end !== 'early' || t < 30) inp[A] = { b: Btn.Sub, mx: 127, mz: 0 }; if (end === 'early' && t === 30) g.sub.defense = 1; if (end === 'escape' && g.sub.stage >= SubStage.Locked && g.sub.t > 50) g.sub.defense = 1.1 /* more than the leak of one tick */; r.tick(inp);
+      const inp: [InputFrame, InputFrame] = [IDLE, IDLE]; if (end !== 'early' || t < 30) inp[A] = { b: Btn.Sub, mx: Math.round(-127 * Math.max(-1, Math.min(1, g.wx * 4))), mz: Math.round(-127 * Math.max(-1, Math.min(1, g.wz * 4))) }; if (end === 'early' && t === 30) g.sub.defense = 1; if (end === 'escape' && g.sub.stage >= SubStage.Locked && g.sub.t > 50) g.sub.defense = 1.1 /* more than the leak of one tick */; r.tick(inp);
     }
-    for (let t = 0; t < 30; t++) r.tick([IDLE, IDLE]);
+    for (let t = 0; t < (end === 'tap' ? 130 : 45); t++) r.tick([IDLE, IDLE]);
   } });
   if (kind === 'strikes') for (const p of POSITIONS) { if (!p.id) continue; const seen = new Set<string>(); for (const role of [0, 1]) if (role ? p.strikes.bottom : p.strikes.top) for (const [bn, b] of KEYS) for (const press of [1, 0]) for (const side of [0, 1]) out.push({ name: `${bn}@${p.name.replace(/ /g, '')} ${role ? 'bot' : 'top'} s${side} ${press ? 'heavy' : 'postured'}`, run: (r) => {
     settle(r, p.id, 0, side); const g = r.s.grapple, A = role; g.pressure = press; g.posture = role ? 0 : -0.5; for (let t = 0; t < 30; t++) { g.pressure = press; r.tick([IDLE, IDLE], false); } let id = 0;
