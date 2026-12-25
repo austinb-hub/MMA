@@ -10,8 +10,8 @@ import { BREAK, DECISION, GLOVE_BUTTONS, INTRO, READY, READY_BUTTONS, RULES, int
 import type { Hands } from '../input';
 import type { HintLevel } from '../app/settings';
 import { h, live, styler, toggler } from './dom';
-import { STRIKES, isFinisher, nameOf } from '../sim/combat';
-import { comboKeys, hintRows, keyFor, keys, standingRows, type AvailableMove } from './hints';
+import { LONGEST, STRIKES, isFinisher, nameOf, seqLength } from '../sim/combat';
+import { comboKeys, hintRows, keyFor, keys, standingRows, strikePad, type AvailableMove } from './hints';
 import { cap } from './glyphs';
 import { condition, conditionNote, type Condition, type Photograph } from './condition';
 import { cornerAdvice } from './advice';
@@ -40,7 +40,7 @@ export class Hud {
   private readonly again = h('p', { class: 'again' }, 'Replay'); /** The renderer is showing the finish again. */ readonly replay = toggler(this.again, 'on');
   private readonly soon = h('p', { class: 'soon num', role: 'status' }); private readonly soonText = live(this.soon); private readonly soonOn = toggler(this.soon, 'on');
   /** A list and a display for submissions for everybody who plays here: his own on his own side. */
-  private readonly players: { who: 0 | 1; input: Hands; box: HTMLElement; key: string; wait: number; alarm: boolean; pad: ReturnType<typeof subPad> }[];
+  private readonly players: { who: 0 | 1; input: Hands; box: HTMLElement; key: string; wait: number; alarm: string; pad: ReturnType<typeof subPad> }[];
   private readonly third = h('section', { class: 'third' }); private thirdKey = '';
   private readonly panel = h('section', { class: 'breakpanel', hidden: true }); private panelKey = '';
   private readonly net = h('p', { class: 'net num' }); private readonly netText = live(this.net);
@@ -49,7 +49,7 @@ export class Hud {
 
   constructor(private readonly session: MatchSession, private readonly o: HudOptions) {
     const me = (this.me = session.localIndex), order = [me, 1 - me];
-    this.players = [o.input, ...(o.second ? [o.second] : [])].map((input, k) => ({ who: (k ? 1 - me : me) as 0 | 1, input, box: h('section', { class: `hints ${k ? 'other' : ''}`, 'aria-label': o.second ? `Player ${k + 1}, options` : 'Your options' }), key: '', wait: 0, alarm: false, pad: subPad() }));
+    this.players = [o.input, ...(o.second ? [o.second] : [])].map((input, k) => ({ who: (k ? 1 - me : me) as 0 | 1, input, box: h('section', { class: `hints ${k ? 'other' : ''}`, 'aria-label': o.second ? `Player ${k + 1}, options` : 'Your options' }), key: '', wait: 0, alarm: '', pad: subPad() }));
     const clock = h('span', { class: 'clock num' }), round = h('span', { class: 'roundno' }), mid = h('div', { class: 'mid' }, clock, round);
     this.clock = live(clock); this.round = live(round); this.late = toggler(mid, 'late');
     const cards = order.map((i, k) => {
@@ -95,8 +95,8 @@ export class Hud {
   /** A combination while it grows, and the moment it falls apart: his to use, yours to learn from. */
   private moment(s: MatchState, i: number): void {
     const f = s.fighters[i], says = this.say[i], a = f.action;
-    if (f.mode === Mode.Standing && f.offbeat > 0) { says.text = 'Off rhythm'; says.t = 0.5; }
-    else if (a.kind === ActionKind.Strike && a.combo > 0 && f.mode === Mode.Standing) { says.text = isFinisher(a.strike) ? `${STRIKES[a.strike].name}!` : nameOf(a.seq) || `Combination of ${a.combo + 1}`; says.t = isFinisher(a.strike) ? 1.4 : 0.7; }
+    if (f.mode === Mode.Standing && f.offbeat > 0) { says.text = seqLength(a.seq) >= LONGEST ? 'Combination over' : 'Same side twice'; says.t = 0.5; }
+    else if (a.kind === ActionKind.Strike && a.combo > 0 && f.mode === Mode.Standing) { says.text = isFinisher(a.strike) ? `${STRIKES[a.strike].name}!` : nameOf(a.seq) || `${a.combo + 1} hits`; says.t = isFinisher(a.strike) ? 1.4 : 0.7; }
   }
   private readonly timing = (events: SimEvent[]): void => { for (const e of events) if (e.type === 'sprawl' && (this.o.second || e.who === this.me)) { const says = this.say[e.who]; says.text = e.off === 0 ? 'Sprawl in time' : e.off < 0 ? 'Sprawl too early' : 'Sprawl too late'; says.t = 1.6; } };
 
@@ -124,13 +124,15 @@ export class Hud {
     const held = s.fighters[p.who].mode === Mode.Grappling, on = s.phase === MatchPhase.Fighting && !(this.o.second && s.grapple.sub.id !== 0) && (this.o.hints() === 'all' || (this.o.hints() === 'grappling' && held));
     if (!on) { if (p.key) { p.key = ''; p.box.replaceChildren(); } return; }
     // A few times a second is plenty, and lets the eye settle on a list. Danger does not wait.
-    const rows = held ? [] : standingRows(s, p.who), alarm = rows.some((r) => r.urgent || r.next);
+    const rows = held ? [] : standingRows(s, p.who), four = held ? null : strikePad(s, p.who), alarm = four ? four.map((c) => c.state[1] + c.label).join() + rows.filter((r) => r.urgent || r.next || r.special).map((r) => r.label).join() : rows.some((r) => r.urgent) ? '!' : '';
     if ((p.wait -= dt) > 0 && alarm === p.alarm) return; p.wait = held ? 0.1 : 0.25; p.alarm = alarm;
     if (held) rows.push(...hintRows(s, p.who, this.o.moves(s, p.who)));
-    const dev = p.input.device, key = `${dev}${p.input.version}|${held}|${rows.map((r) => `${r.label}${Math.round(r.chance * 5)}${r.urgent}${r.later}${r.next}${r.special}`).join('|')}`;
+    const dev = p.input.device, key = `${dev}${p.input.version}|${held}|${four?.map((c) => c.label + c.state) ?? ''}|${rows.map((r) => `${r.label}${Math.round(r.chance * 5)}${r.urgent}${r.later}${r.next}${r.special}`).join('|')}`;
     if (key === p.key) return; p.key = key;
     p.box.classList.toggle('standing', !held);
-    p.box.replaceChildren(...rows.map((r) => h('div', { class: `hint ${r.urgent ? 'urgent' : ''} ${r.later ? 'later' : ''} ${r.next ? 'next' : ''} ${r.special ? 'special' : ''}` }, keys(comboKeys(p.input, r.bits, r.mx, r.mz)), h('span', {}, r.label, r.hold && h('small', {}, 'hold')),
+    // Kicks lie over punches on a keyboard and under them on a controller, so that is how they are shown.
+    const order = dev === 'keyboard' ? [2, 3, 0, 1] : [0, 1, 2, 3];
+    p.box.replaceChildren(...(four ? [h('div', { class: 'four' }, order.map((k) => h('div', { class: `cell ${four[k].state}` }, keys(comboKeys(p.input, four[k].bits)), h('span', {}, four[k].label))))] : []), ...rows.map((r) => h('div', { class: `hint ${r.urgent ? 'urgent' : ''} ${r.later ? 'later' : ''} ${r.next ? 'next' : ''} ${r.special ? 'special' : ''}` }, keys(comboKeys(p.input, r.bits, r.mx, r.mz)), h('span', {}, r.label, r.hold && h('small', {}, 'hold')),
         r.chance >= 0 && h('span', { class: 'odds', role: 'img', 'aria-label': `${Math.round(r.chance * 100)} percent`, style: `--p:${Math.round(r.chance * 100)}%` }))));
   }
 

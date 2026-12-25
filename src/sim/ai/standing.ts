@@ -9,6 +9,7 @@ import { ROSTER } from '../../data/roster';
 import { limbSide, rangeScale } from '../combat/body';
 import { STRIKES, isLegStrike } from '../combat/strikes';
 import { alone, flowsInto } from '../combat/chain';
+import { seqLength } from '../combat/comboBook';
 import { fatigueOf, legDamage } from '../combat/condition';
 import { effective } from '../match/judges';
 import { fenceDistance } from '../cage';
@@ -276,7 +277,8 @@ export class Standing {
       if ((me.prevButtons & (Btn.Grapple | Btn.Sub)) !== 0) return out;
       out.b = ENTRY_BITS[beat]; out.mx = beat === Entry.TieUp ? 0 : 100; this.plan.shift(); this.planAt = now; return out;
     }
-    const load = this.easy ? false : !seen.hurt ? this.dice.chance(0.16 * this.k.heavy) && me.stamina > 0.55 : this.dice.chance(0.5 * this.k.heavy);
+    // Commit on the third strike is a special end. He asks for that when he wants it.
+    const load = this.easy || (a.kind === ActionKind.Strike && seqLength(a.seq) >= 2) ? false : !seen.hurt ? this.dice.chance(0.16 * this.k.heavy) && me.stamina > 0.55 : this.dice.chance(0.5 * this.k.heavy);
     const bits = pressFor(beat, sc, load), button = bits & (Btn.LeadPunch | Btn.RearPunch | Btn.LeadKick | Btn.RearKick);
     if (!bits) { this.drop(); return out; }
     if ((me.prevButtons & button) !== 0) return out; // let go before pressing again

@@ -3,8 +3,8 @@ import type { FighterDef } from '../../shared/fighter';
 import { Btn } from '../../shared/input';
 import { StrikeId as S, Weapon, Zone } from '../../shared/ids';
 import { COMBO_BOOK } from '../combat/comboBook';
-import { STRIKES, isKick, isLegStrike } from '../combat/strikes';
-import { STRIKE_MAP, mapStrike } from '../combat/strikemap';
+import { STRIKES, isFinisher, isKick, isLegStrike } from '../combat/strikes';
+import { STRIKE_MAP, buttonsFor, mapStrike } from '../combat/strikemap';
 
 /** Grappling entries that can end a combination. Negative so they never collide with a StrikeId. */
 export enum Entry { TieUp = -1, Double = -2, Single = -3, Plum = -4, Guillotine = -5 }
@@ -14,7 +14,7 @@ export const isEntry = (b: Beat): b is Entry => b < 0;
 
 /** Buttons that give `id` at this (range-scaled) distance, or 0 if nothing does from here. */
 export function pressFor(id: S, scaled: number, load: boolean): number {
-  let found = 0;
+  let found = 0; if (isFinisher(id)) return buttonsFor(id);
   for (const e of STRIKE_MAP) {
     if (e.strike !== id && e.close !== id && e.far !== id) continue;
     if (mapStrike(e.button, e.mods, scaled, false) !== id) continue;
@@ -56,7 +56,7 @@ export const COUNTERS: readonly Beat[][] = [[S.Cross], [S.Cross, S.LeadHook], [S
 export const INTERCEPT: readonly Beat[][] = [[S.RearUppercut], [S.Cross, S.LeadHook], [S.RearKnee], [S.LeadHook], [S.RearTeep], [S.Jab, S.Cross]];
 /** Chest to chest there is no room for a straight punch. */
 export const INSIDE: readonly Beat[][] = [[S.RearElbow, S.LeadElbow], [S.LeadElbow, S.RearUppercut], [S.RearUppercut, S.LeadHook], [S.RearKnee], [S.LeadBodyHook, S.RearUppercut], [S.LeadUppercut]];
-export const SWARM: readonly Beat[][] = [[S.Cross, S.LeadHook, S.RearUppercut], [S.LeadHook, S.RearUppercut, S.LeadHook], [S.Jab, S.Cross, S.LeadHook, S.Cross], [S.LeadBodyHook, S.LeadHook, S.Cross], [S.RearElbow, S.LeadElbow]];
+export const SWARM: readonly Beat[][] = [[S.Cross, S.LeadHook, S.BoloPunch], [S.LeadHook, S.RearUppercut, S.LeadHook], [S.Jab, S.Cross, S.LeadHook, S.Cross], [S.LeadBodyHook, S.LeadHook, S.Cross], [S.RearElbow, S.LeadElbow]];
 
 /** How well one beat suits this man, 0..~1.5. */
 function fit(f: FighterDef, b: Beat): number {
@@ -70,7 +70,7 @@ function fit(f: FighterDef, b: Beat): number {
   return (0.35 + 0.9 * (1 - st.kickBias)) * (a.handSpeed + a.handPower) * 0.006;
 }
 /**
- * The combinations that end in something special (sim/combat/comboBook.ts). They belong to nobody: everyone who can remember that many beats throws them,
+ * The combinations with a special end (sim/combat/comboBook.ts). They belong to nobody: everyone who can remember that many beats throws them,
  * each as often as his style asks for hands, legs, elbows or a show. All of it from attributes and style, so it holds for whoever is on the roster.
  */
 const SPECIAL = 0.55;

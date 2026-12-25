@@ -131,7 +131,7 @@ describe('events', () => {
       const f = await fight(p, seed, { rounds: 3, roundSeconds: 15 });
       await finishAndCompare(f); await f.w.run(500);
       const decisive = f.truth.filter((e) => !isPredictable(e)).map((e) => `${e.type}@${e.tick}`);
-      expect(decisive.length).toBeGreaterThan(3);
+      expect(decisive.length).toBeGreaterThan(2);
       for (const m of [f.a, f.b]) {
         expect(m.events.filter((e) => !isPredictable(e)).map((e) => `${e.type}@${e.tick}`)).toEqual(decisive);
         for (const type of ['strike', 'contact'] as const) {

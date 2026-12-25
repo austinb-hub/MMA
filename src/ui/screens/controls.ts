@@ -2,7 +2,7 @@ import type { Screen } from '../../app/screen';
 import { Btn } from '../../shared/input';
 import type { InputManager } from '../../input';
 import { ACTIONS, ACTION_LABEL, RESERVED, SLOTS, boundTo, codeLabel, defaults, deviceOf, rebind, share, unbind, type Action, type Layout } from '../../input';
-import { COMBO_BOOK, STRIKES, buttonsFor, type BookCombo } from '../../sim/combat';
+import { ENDINGS, STRIKES } from '../../sim/combat';
 import { STRIKE_MAP } from '../../sim/combat/strikemap';
 import { button, h } from '../dom';
 import { cap, glyph } from '../glyphs';
@@ -11,7 +11,7 @@ import { padPicture } from '../padPicture';
 import { page, pick } from '../parts';
 
 type Tab = 'moves' | 'combos' | 'bindings';
-const { LeadKick, RearKick, Power, Mod, Body } = Btn;
+const { LeadPunch, RearPunch, LeadKick, RearKick, Power, Mod, Body } = Btn;
 /** Every technique with the keys that throw it, read from the simulation's own strike map; and rebinding. */
 export function controlsScreen(input: InputManager, back: () => void): Screen {
   let tab: Tab = 'moves', dev: Layout = input.device, was = input.device, drawnAt = input.version, over = false, giveUp = 0;
@@ -41,15 +41,16 @@ export function controlsScreen(input: InputManager, back: () => void): Screen {
     ]),
     table('With any strike', [move('More power', comboKeys(look, Power), '(hold)'), move('To the body', comboKeys(look, Body), '(hold)'), move('Hooks and teeps', comboKeys(look, Mod), '(hold)')]));
 
-  /** The whole combo book, press by press. */
+  /** The rule as buttons, a few that show it, and the twelve special ends where their buttons are. */
   const combos = (): HTMLElement => {
-    const row = (b: BookCombo): HTMLElement => h('tr', {}, h('td', {}, b.name, b.ends !== undefined && h('small', {}, b.steps.map((x, i) => (i ? STRIKES[x].name.toLowerCase() : STRIKES[x].name)).join(', '))), h('td', { class: 'combo' }, b.steps.map((x) => h('span', { class: 'press' }, keys(comboKeys(look, buttonsFor(x)))))));
-    const plain = COMBO_BOOK.filter((b) => b.ends === undefined), special = COMBO_BOOK.filter((b) => b.ends !== undefined), ends = [...new Set(special.map((b) => b.ends!))];
-    return h('div', {},
-      h('h3', { class: 'part' }, 'Special endings'), h('div', { class: 'moves book' }, ends.map((e) => table(STRIKES[e].name, special.filter((b) => b.ends === e).map(row)))),
-      h('h3', { class: 'part' }, 'Basic combos'), h('div', { class: 'moves book' },
-        table('Two strikes', plain.filter((b) => b.steps.length === 2).map(row)), table('Three and four strikes', plain.filter((b) => b.steps.length > 2).map(row))),
-    );
+    const side = (...a: Action[]): HTMLElement => h('span', { class: 'press' }, a.map((x) => cap(keyFor(look, x)))), left = (): HTMLElement => side('leadPunch', 'leadKick'), right = (): HTMLElement => side('rearPunch', 'rearKick');
+    const row = (name: string, ...press: number[]): HTMLElement => h('tr', {}, h('td', {}, name), h('td', { class: 'combo' }, press.map((b) => h('span', { class: 'press' }, keys(comboKeys(look, b))))));
+    const mods = [Power, Power | Body, Power | Mod], limbs = [LeadPunch, RearPunch, LeadKick, RearKick];
+    return h('div', { class: 'combopage' },
+      h('h3', {}, 'Change sides'), h('p', { class: 'rule' }, left(), right(), left(), right()),
+      h('div', { class: 'moves book' }, h('table', {}, h('tbody', {}, row('One-two', LeadPunch, RearPunch), row('One-two, hook', LeadPunch, RearPunch, LeadPunch), row('One-two, hook, low kick', LeadPunch, RearPunch, LeadPunch, RearKick), row('Double jab, cross', LeadPunch, LeadPunch, RearPunch), row('One-two, low kick', LeadPunch, RearPunch, RearKick), row('Low kick, hook', RearKick, LeadPunch)))),
+      h('h3', {}, 'Special finish, third hit or later'),
+      h('table', { class: 'ends' }, h('thead', {}, h('tr', {}, h('th', {}), mods.map((m) => h('th', {}, keys(comboKeys(look, m)))))), h('tbody', {}, limbs.map((b, l) => h('tr', {}, h('th', {}, keys(comboKeys(look, b))), ENDINGS[l].map((e) => h('td', {}, STRIKES[e].name)))))));
   };
   /** Waiting for a button. It gives up by itself: on a controller there is no other key that always means no. */
   const ask = (a: Action, slot: number, btn: HTMLElement): void => {

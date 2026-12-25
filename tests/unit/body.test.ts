@@ -13,7 +13,7 @@ import { masher } from '../../tools/probe/masher';
 
 it('two men who press everything at once keep their joints in range, stay out of each other and never jump from one attack to the next', () => {
   const hit = closest(), v = new Float64Array(CHANNELS), lo = new Float64Array(CHANNELS), hi = new Float64Array(CHANNELS), Q = q4(); let men = 0, up = 0, out = 0, deep = 0, whip = 0, worst = 0, where = '';
-  for (const [F, seed] of [[[2, 3], 52], [[6, 7], 56]] as [[number, number], number][]) {
+  for (const [F, seed] of [[[2, 3], 52], [[6, 7], 56], [[0, 1], 61], [[4, 5], 62]] as [[number, number], number][]) {
     const s = createMatch({ seed, weightClass: ROSTER[F[0]].weightClass, fighters: F, rounds: 3, roundSeconds: 300 }), who = [masher(seed + 1), masher(seed + 77)], an = new MatchAnim([nodeRig(F[0]), nodeRig(F[1])], F, nodeClips()), books = an.f.map((f) => new Anatomy(f.rig)), last = [0, 1].map(() => ({ q: new Map<string, Float64Array>(), at: -9 }));
     for (let t = 0; t < 1800; t++) {
       const p = cloneState(s); stepMatch(s, [who[0](), who[1]()]); an.update(p, s, 1, 1 / 60); const standing = !s.grapple.pos && s.fighters.every((f) => f.mode === Mode.Standing);
@@ -25,4 +25,4 @@ it('two men who press everything at once keep their joints in range, stay out of
     }
   }
   expect(up).toBeGreaterThan(400); expect(out / men, where).toBeLessThan(0.002); expect(worst, where).toBeLessThan(8); expect(deep / up).toBeLessThan(0.05) /* by the capsules, which are up to 4 cm off his skin: tests/unit/solid.test.ts asks the skin itself */; expect(whip).toBeLessThan(4);
-}, 60000);
+}, 120000);

@@ -13,9 +13,9 @@ export { STRIKE_MAP, buttonsFor, mapStrike } from './strikemap';
 export { neutralHeadY, neutralHeadForward, rangeScale, strikePoint } from './body';
 export { StrikeOutcome, TUNE, applyStrike, clearAction, fatigueOf, knockDown, legDamage, legGone, mobility, recoverBetweenRounds, resolveStrikeTiming, spendStamina, stepCondition, vision } from './condition';
 export type { StrikeOpts, Timing } from './condition';
-export { strikeFor } from './fight';
+export { inCombination, strikeFor } from './fight';
 export { flowsInto } from './chain';
-export { COMBO_BOOK, continuations, isCombination, nameOf, type BookCombo } from './comboBook';
+export { COMBO_BOOK, ENDINGS, LONGEST, canEnd, endingFor, goesOn, isCombination, nameOf, seqLength, type BookCombo } from './comboBook';
 export { FEINT_DIR, fenceGap } from './move';
 
 export function createFighterState(def: number, corner: number): FighterState {

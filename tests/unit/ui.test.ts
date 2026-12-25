@@ -1,7 +1,7 @@
 /** What the screen tells a player has to be true. Hints and coaching are pressed through the real simulation. */
 import { describe, expect, it } from 'vitest';
 import { announce, blowName } from '../../src/ui/announce';
-import { standingRows } from '../../src/ui/hints';
+import { standingRows, strikePad } from '../../src/ui/hints';
 import { damageColour } from '../../src/ui/condition';
 import { subAdvice } from '../../src/ui/subPad';
 import { SUB_NAME } from '../../src/ui/text';
@@ -48,12 +48,12 @@ describe('options on the feet', () => {
     let checked = 0;
     for (const [a, b] of [[0, 1], [3, 2], [5, 6], [7, 4]]) for (let z = 0.36; z < 1.1; z += 0.06) {
       const look = fresh(a, b); standApart(look, z);
-      for (const r of standingRows(look, 0)) {
-        if (!(r.bits & (Btn.LeadPunch | Btn.RearPunch | Btn.LeadKick | Btn.RearKick))) continue;
+      for (const mods of [0, Btn.Body, Btn.Mod, Btn.Power]) { look.fighters[0].prevButtons = mods; for (const c of strikePad(look, 0)!) {
+        const r = { label: c.label, bits: c.bits | mods }; expect(c.state).toBe('on');
         const s = fresh(a, b); standApart(s, z); let got = 0; stepMatch(s, [{ b: r.bits, mx: 0, mz: 0 }, N], (e) => { if (e.type === 'strike' && e.who === 0) got = e.strike; });
         for (let t = 0; t < 4 && !got; t++) stepMatch(s, [{ b: r.bits, mx: 0, mz: 0 }, N], (e) => { if (e.type === 'strike' && e.who === 0) got = e.strike; });
         expect(STRIKES[got].name, `${r.label} at ${(z * 2).toFixed(2)} m`).toBe(r.label); checked++;
-      }
+      } }
     }
     expect(checked).toBeGreaterThan(150);
   });
@@ -63,6 +63,15 @@ describe('options on the feet', () => {
     const d = fresh(); standApart(d, 0.6); d.fighters[0].mode = Mode.KnockedDown; d.fighters[0].downT = 0; d.fighters[0].body.stun = 0.2;
     expect(standingRows(d, 0)[0].label).toBe('Get up'); expect(standingRows(d, 1).map((r) => r.label)).toContain('Follow him down');
     stepMatch(d, [{ b: standingRows(d, 0)[0].bits, mx: 0, mz: 0 }, N]); expect(d.fighters[0].mode).toBe(Mode.GettingUp);
+  });
+});
+
+describe('the four buttons in a combination', () => {
+  const press = (s: MatchState, ...b: number[]): void => { for (const x of b) { stepMatch(s, [{ b: x, mx: 0, mz: 0 }, N]); for (let t = 0; t < 8; t++) stepMatch(s, [N, N]); } };
+  it('lights what goes on, says what it gives, and turns gold with Commit from the third on', () => {
+    const s = fresh(); standApart(s, 0.5); press(s, Btn.LeadPunch); expect(strikePad(s, 0)!.map((c) => c.state)).toEqual(['next', 'next', 'next', 'next']);
+    press(s, Btn.RearPunch); for (let t = 0; t < 40 && s.fighters[0].action.combo < 1; t++) stepMatch(s, [N, N]); const p = strikePad(s, 0)!; expect(p.map((c) => c.state)).toEqual(['next', 'off', 'next', 'next']); expect(p[0].label).toMatch(/hook|elbow/i); expect(standingRows(s, 0).find((r) => r.bits === Btn.Power)).toMatchObject({ label: 'Special finish', special: true });
+    s.fighters[0].prevButtons = Btn.Power; const g = strikePad(s, 0)!; expect(g.map((c) => c.state)).toEqual(['special', 'off', 'special', 'special']); expect(g.filter((c) => c.state === 'special').map((c) => c.label)).toEqual(['Gazelle hook', 'Axe kick', 'Question mark kick']);
   });
 });
 

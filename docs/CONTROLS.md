@@ -1,6 +1,6 @@
 # Controls
 
-In a fight the left side of the screen lists what you can do now with your own keys: strikes at this distance on the feet, moves with their odds when tied up or on the floor (dimmed ones are not possible for a moment). Settings has it on always, only when tied up, or never. Everything can be changed under Controls, Change buttons, also from the pause menu. The full list of techniques with your own keys is on the same screen, read from the simulation's strike table, so it is always right. The technique table itself is in `docs/COMBAT.md`; every grappling option by position is in `docs/GRAPPLING.md`.
+In a fight the left side of the screen shows what you can do now with your own keys: on the feet the four strike buttons with what each gives at this distance, moves with their odds when tied up or on the floor (dimmed ones are not possible for a moment). Settings has it on always, only when tied up, or never. Everything can be changed under Controls, Change buttons, also from the pause menu. The full list of techniques with your own keys is on the same screen, read from the simulation's strike table, so it is always right. The technique table itself is in `docs/COMBAT.md`; every grappling option by position is in `docs/GRAPPLING.md`.
 
 ## Keyboard
 Keys are physical positions, so the layout works the same on AZERTY and QWERTZ. The game shows your keyboard's own letters: Chrome and Edge tell it, elsewhere it learns each key's name the first time you press it.
@@ -55,6 +55,9 @@ On a phone the same works with controllers connected by Bluetooth or USB. The sc
 On the feet, directions are screen directions. Your fighter starts on the left. "Toward him" is measured along the line between you; a key within 32 degrees of that line counts as exactly toward, so holding it never makes you drift round him.
 
 In the clinch and on the floor the mapping is fixed: **right = advance, left = back out, up or down = go round**. It does not flip when bodies turn over.
+
+## Combinations
+Change sides with every press: `J` or `U`, then `K` or `I`, then `J` or `U` again (X or A, Y or B on a controller). Up to four. The third and fourth punch turn into hooks by themselves. From the third on hold `Q` (RB) for a special finish; every button has three, by itself, with `L` (LT) and with `;` (LB). The four buttons on the left of the screen show what goes on and what it gives.
 
 ## The ten things to learn first
 1. `J` `J` `K`: jab, jab, cross. Everything starts here.
