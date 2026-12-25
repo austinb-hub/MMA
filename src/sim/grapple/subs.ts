@@ -27,8 +27,8 @@ export const ST = {
   tooEarly: 10,
   /** Inside this he is held, outside that he is on his way out; what is left of a push while squeezing; and of a caught man's push the deeper it is on. */
   held: 0.42, out: 0.62, squeezing: 0.46, caught: 0.95, deep: 0.1, sink: 0.75,
-  tighten: 0.0045, loosen: 0.0012, strain: 0.0042,
-  escape: 0.015, leak: 0.0016,
+  tighten: 0.0039, loosen: 0.0012, strain: 0.0042,
+  escape: 0.0175, leak: 0.0016,
   commitGood: 0.14, commitBad: 0.09, commitCd: 42,
   finishing: 0.72,
 };

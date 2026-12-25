@@ -53,7 +53,8 @@ export class GrappleLayer {
     for (const f of this.f) f.laid = onMat;
     if (onMat) {
       for (const f of this.f) f.lying = false; if (way && laid) { this.hold = null; this.up = g.move === Move.PostureUp && POSES_UP[g.pos as Pos] ? p : 0; this.mat.lay(`${way.id}${g.side}`, laid, p, this.fs, dt); } else this.lie(curr, dt);
-      this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); this.shield(curr, dt); this.mat.place(this.effort.nudge); this.pp.adopt();
+      this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); this.shield(curr, dt); this.mat.place(this.effort.nudge); for (let i = 0; i < 2; i++) if (this.f[i].onWay(dt)) this.mat.where(i);
+      this.pp.adopt();
       for (let i = 0; i < 2; i++) this.blows[i].play(this.f[i], v[i], this.f[1 - i].solver, true, dt, () => { /* flesh.ts parts them, a little every tick */ }, POSITIONS[g.pos].standing ? 1 - smooth(0.08, 0.3, p) : 1); this.was = true; return true;
     } this.mat.off();
     if (moving) {

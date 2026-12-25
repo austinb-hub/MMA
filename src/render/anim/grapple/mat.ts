@@ -59,7 +59,10 @@ export class Mat {
     for (let n = 0; n < 2; n++) for (let i = 0; i < 2; i++) { const g = f[i].g, o = f[1 - i].solver.pose; let any = false; for (let l = 0; l < 4; l++) { const q = i * 4 + l, b = on[q], G = g.pos[l], was = this.slack[q]; if (!n) vcopy(was.at, G); if (b < 0) vcopy(A, was.at); else { qrot(A, o.W[b], spot[q]); vadd(A, A, o.P[b]); vadd(A, A, nudge[i][l]); }
       if (n) { vsub(B, A, was.at); if (was.b !== b) { was.b = b; vsub(was.rest, was.off, B); if (len(was.rest) > 0.4) vset(was.rest, 0, 0, 0); } else vmul(was.rest, was.rest, was.fade); vadd(B, B, was.rest); vcopy(was.off, B); vadd(G, was.at, B); any = true; } else { vcopy(G, A); any ||= b >= 0; } } if (any) pose(f[i].solver, g); }
     for (let i = 0; i < 2; i++) { this.prop(i); this.shield(i); }
-    // whatever comes after speaks of palms
-    for (let i = 0; i < 2; i++) { const g = f[i].g, S = f[i].solver; for (let l = 0; l < 2; l++) { S.pose.point(A, S.rig.arm[l].end, S.rig.palmPoint[l]); vcopy(g.pos[l], A); qcopy(g.q[l], S.pose.W[S.rig.arm[l].end]); } }
+    for (let i = 0; i < 2; i++) this.palms(i);
   }
+  /** Whatever comes after speaks of palms. */
+  private palms(i: number): void { const g = this.f[i].g, S = this.f[i].solver; for (let l = 0; l < 2; l++) { S.pose.point(A, S.rig.arm[l].end, S.rig.palmPoint[l]); vcopy(g.pos[l], A); qcopy(g.q[l], S.pose.W[S.rig.arm[l].end]); } }
+  /** He is not yet where the movement has him: what comes after goes on from where he is. */
+  where(i: number): void { asGoals(this.f[i].solver, this.f[i].g); this.palms(i); this.f[i].solver.caps.update(); }
 }

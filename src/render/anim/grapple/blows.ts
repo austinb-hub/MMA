@@ -61,12 +61,15 @@ function tipOf(o: Vec, b: Blow, S0: BodySolver, s: number): Vec {
 interface Spot { cap: string; u: number }
 const PLACES: Record<number, Spot[]> = { [Zone.Head]: [{ cap: 'head', u: 0.5 }], [Zone.Body]: ['belly', 'chest', 'pelvis', 'shoulders'].flatMap((cap) => [0.1, 0.35, 0.65, 0.9].map((u) => ({ cap, u }))), [Zone.Legs]: ['thighL', 'thighR'].flatMap((cap) => [0.3, 0.45, 0.6, 0.75].map((u) => ({ cap, u }))) };
 /** Skin at a place, on the side that faces the striker (and `side`, if the technique comes from one). */
+/** The part of him that is aimed at, where it will be when their bodies have pushed each other out of the way: as they were pushed a moment ago. */
+const AIM = { a: v3(), b: v3(), r: 0 }, OFF = v3();
+function part(opp: BodySolver, at: Spot): typeof AIM { const c = opp.caps.by[at.cap], p = opp.pushed[at.cap === 'head' || at.cap === 'neck' ? 0 : at.cap === 'pelvis' || at.cap === 'belly' || /thigh|shin|foot/.test(at.cap) ? 2 : 1]; for (let k = 0; k < 3; k++) { const d = p[k] - OFF[k]; AIM.a[k] = c.a[k] + d; AIM.b[k] = c.b[k] + d; } AIM.r = c.r; return AIM; }
 function skinAt(o: Vec, opp: BodySolver, at: Spot, from: Vec, r: number, side?: Vec): Vec {
-  const pick = opp.caps.by[at.cap]; vlerp(o, pick.a, pick.b, at.u); vsub(N, from, o); norm(N); if (side) vadd(N, N, side); vsub(C, pick.b, pick.a); if (at.cap !== 'head') { norm(C); perp(N, C); } norm(N); return vmad(o, o, N, pick.r + r - 0.01);
+  const pick = part(opp, at); vlerp(o, pick.a, pick.b, at.u); vsub(N, from, o); norm(N); if (side) vadd(N, N, side); vsub(C, pick.b, pick.a); if (at.cap !== 'head') { norm(C); perp(N, C); } norm(N); return vmad(o, o, N, pick.r + r - 0.01);
 }
 /** An elbow is one upper arm away from its shoulder, no more and no less: of all the places on a head it lands on the one that is that far, on the side it comes from. Only a head that has none has to be leaned to, or away from. */
 function around(o: Vec, opp: BodySolver, at: Spot, from: Vec, r: number, arm: number, /** the way he faces */ fore: Vec, /** of the limb that goes there */ thick: number, side?: Vec): Vec {
-  const c = opp.caps.by[at.cap], R = c.r + r - 0.01; vlerp(o, c.a, c.b, at.u); vsub(C, o, from); const h = norm(C); vmul(N, C, -0.3); if (side) vadd(N, N, side); vadd(N, N, fore); if (perp(N, C) < 0.05) return skinAt(o, opp, at, from, r, side);
+  const c = part(opp, at), R = c.r + r - 0.01; vlerp(o, c.a, c.b, at.u); vsub(C, o, from); const h = norm(C); vmul(N, C, -0.3); if (side) vadd(N, N, side); vadd(N, N, fore); if (perp(N, C) < 0.05) return skinAt(o, opp, at, from, r, side);
   // no further than where it touches him in passing: beyond that the arm itself would be in him, and he makes room for it instead
   const grown = c.r + thick, pass = Math.sqrt(Math.max(0.01, h * h - grown * grown)), a = Math.min(arm, pass), k = Math.max(-1, Math.min(1, (h * h + a * a - R * R) / (2 * Math.max(0.05, h) * a))), q = h > a + R ? 1 : h < a - R ? Math.min(0.9, h / a) : k, n = Math.sqrt(1 - q * q), far = Math.max(h - R, Math.min(a, h + R)); for (let i = 0; i < 3; i++) o[i] = from[i] + (C[i] * q + N[i] * n) * far; return o;
 }
@@ -113,6 +116,7 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
   const d = STRIKES[a.strike], leg = d.limb >= Limb.LeadLeg, lead = v.s.stance === 0 ? 0 : 1, s = d.limb === Limb.RearHand || d.limb === Limb.RearLeg ? 1 - lead : lead, e = s ? -1 : 1, limb = leg ? FL + s : s, g = f.g, S0 = f.solver, P = S0.pose, R = f.rig, l = leg ? R.leg[s] : R.arm[s], L = l.a + l.b;
   const tau = v.t < a.startup ? -1 + v.t / a.startup : v.t < a.startup + a.active ? 0 : sat((v.t - a.startup - a.active) / Math.max(1, a.recovery));
   const able = leg ? legs : 1, cock = able * smooth(-1, -0.42, tau) * (1 - smooth(0.3, 1, tau)), c = able * smooth(-0.56, -0.02, tau) * (1 - smooth(0.04, 0.62, tau)), up = g.chestQ, base = leg ? g.pelvisQ : g.chestQ;
+  vcopy(OFF, S0.pushed[leg ? 2 : 1]);
   // trunk: wound the other way first, then turned and dropped onto the blow
   const root = P.P[l.root], from = v3(), place = (o: Vec, q: readonly number[]): Vec => { vset(o, e * q[0], q[1], q[2]); return qrot(o, base, o); }; if (b.on) place(from, b.on); const side = b.on ? from : undefined, tr = this.tr[limb], fresh = tr.strike !== a.strike || v.t < tr.t - 0.5;
   if (fresh) tr.at = b.foot ? stepped(opp, v, (c) => { for (let i = 0; i < 3; i++) X[i] = (c.a[i] + c.b[i]) / 2 - P.P[0][i]; qrotInv(X, g.pelvisQ, X); return Math.max(0, 0.02 - e * X[0]); }) : choose(opp, d.zone, root, RADIUS[b.tip], b.fold ? l.a : 0, leg ? 0 : L * 0.6, side); // picked as it starts and kept, or the blow would wander over him
