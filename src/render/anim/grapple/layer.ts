@@ -13,6 +13,7 @@ import { FL, Goals, HUNCH } from '../goals';
 import { type Frame, PairPlayer, type PairKeyGoals, toWorld } from '../pair';
 import { Blows } from './blows';
 import { Effort } from './effort';
+import { Struggle } from './struggle';
 import { Mat } from './mat';
 import { going, hold, movements, rest } from './mats';
 import type { Track } from './track';
@@ -95,7 +96,7 @@ export class GrappleLayer {
     const g = s.grapple; if (!POSITIONS[g.pos].neutral && (!moving || p < 0.5)) for (let i = 0; i < 2; i++) { // broken posture folds a man, good frames open him
       const G = this.f[i].g, top = i === g.top, po = (top ? (isGuardLike(g.pos) ? -g.posture * 0.16 : -0.06 * (1 - g.pressure)) : g.posture * 0.08) * (moving ? 1 - smooth(0.2, 0.5, p) : 1); vset(X, 1, 0, 0); qrot(X, G.chestQ, X); qaxis(Q, X[0], X[1], X[2], po); qmul(Q2, Q, G.chestQ); G.chestQ.set(Q2); if (top) G.d[HUNCH] += po * 0.4;
     }
-    this.effort.apply(s, this.f, v, dt, moving, p); this.pp.nudge = this.effort.nudge; this.impact(s, dt, moving, p);
+    this.effort.apply(s, this.f, v, dt, moving, p); this.struggle.apply(s, this.f, this.mat, this.effort.nudge, dt, moving, p); this.pp.nudge = this.effort.nudge; this.impact(s, dt, moving, p);
   }
   /** Seconds since somebody was put on the canvas, who, and how hard. */ private hit = 9; private hitMan = 0; private hitBy = 0;
   /** The canvas hits back: a man who lands is driven flat, his head and shoulders whip, arms and legs fly up and fall; whoever put him there comes down on him. */
@@ -111,7 +112,7 @@ export class GrappleLayer {
   private shield(s: MatchState, dt: number): void {
     const g = s.grapple; for (let i = 0; i < 2; i++) { const f = s.fighters[i], c = this.mat.cover[i], under = i !== g.top && !g.sub.id && f.action.kind !== ActionKind.Strike && g.move === Move.None, want = [under && f.guard === Guard.High ? 1 : 0, under && f.guard === Guard.Low ? 1 : 0, under && f.guardOut > 0 ? 0.9 * smooth(0, 16, f.guardOut) : 0]; if (want[2] > 0) want[0] = want[1] = 0; for (let q = 0; q < 3; q++) c[q] += (want[q] - c[q]) * (1 - Math.exp(-dt * (q === 2 && want[q] > c[q] ? 20 : 12))); }
   }
-  private readonly effort = new Effort();
+  private readonly effort = new Effort(); private readonly struggle = new Struggle();
   /** Where the ball of each foot belongs in the pose they are heading for: [x, z, yaw]. */
   private spots(G: Goals, R: FighterAnim['rig']): [number, number, number][] { return [0, 1].map((j) => { const l = FL + j, t = R.id[j ? 'toeR' : 'toeL'] * 3, a = R.leg[j].end * 3; vset(X, R.rest[t] - R.rest[a], 0, R.rest[t + 2] - R.rest[a + 2]); qrot(X, G.q[l], X); vset(B, 0, 0, 1); qrot(B, G.q[l], B); return [G.pos[l][0] + X[0], G.pos[l][2] + X[2], Math.atan2(B[0], B[2])]; }); }
   /** Coming together the standing layer walks: this is where to. Known from the second frame on. */
@@ -132,7 +133,7 @@ export class GrappleLayer {
   private afoot(f: FighterAnim): void { const P = f.solver.pose, R = f.rig; for (let j = 0; j < 2; j++) { const toe = R.id[j ? 'toeR' : 'toeL'], q = P.W[R.leg[j].end]; vcopy(X, P.P[toe]); X[1] -= R.rest[toe * 3 + 1]; qrot(B, q, vset(B, 0, 0, 1)); f.feet.hold(j, true, X, Math.atan2(B[0], B[2]), q); f.feet.hold(j, false, undefined, undefined, q); } }
   private readonly tmp = new Goals();
   /** Called when nobody is holding anybody. */
-  rest(): void { if (this.was) { this.mat.off(); this.held = null; this.pp.forget(); this.at = -1; this.hold = null; this.away = null; this.up = 0; for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.effort.forget(); this.low = false; this.hit = 9; this.pp.feet = null; } }
+  rest(): void { if (this.was) { this.mat.off(); this.held = null; this.pp.forget(); this.at = -1; this.hold = null; this.away = null; this.up = 0; for (const b of this.blows) b.forget(); for (const f of this.f) f.solver.close = false; this.was = false; this.effort.forget(); this.struggle.forget(); this.low = false; this.hit = 9; this.pp.feet = null; } }
 }
 /** How hard a man comes down, by technique. */
 const HARD: Partial<Record<number, number>> = { [Move.SuplexThrow]: 1.25, [Move.HipThrow]: 1.1, [Move.LateralDrop]: 1, [Move.FinishDouble]: 0.85, [Move.BodyLockTakedown]: 0.85, [Move.MatReturn]: 0.9, [Move.FinishSingle]: 0.65, [Move.RunThePipe]: 0.7, [Move.OutsideTrip]: 0.7, [Move.InsideTrip]: 0.7, [Move.Foot_Sweep]: 0.7, [Move.CatchKickSweep]: 0.75 };

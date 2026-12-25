@@ -1,4 +1,8 @@
-/** OWNER: Agent 2. Submissions as a contest of reading and timing. Explained in docs/GRAPPLING.md, "The submission pad". */
+/**
+ * OWNER: Agent 2. Submissions. The same weight and the same pushing as everywhere on the canvas (weight.ts), with one difference: here the middle is his and
+ * the rim is freedom. The man who is caught pushes for the rim, whichever way he can; the one who has him holds him in the middle and squeezes.
+ * Explained in docs/GRAPPLING.md, "Submissions".
+ */
 import type { InputFrame } from '../../shared/input';
 import { Btn, held } from '../../shared/input';
 import type { Emit, MatchState } from '../../shared/state';
@@ -7,7 +11,8 @@ import { approach, clamp, clamp01 } from '../../shared/math';
 import { rand } from '../../shared/rng';
 import { fatigueOf } from '../combat/condition';
 import { attrOf, tire } from './contest';
-import { STICK_MIN, Fam, cmdFam, cmdDir } from './scheme';
+import { STICK_MIN, Dir, Fam, cmdFam, cmdDir, cmdLane } from './scheme';
+import { carryWeight, lies, stepWeight } from './weight';
 import type { SubEntry } from './subTable';
 import { SUB_DEFS, chainTarget, subEntry } from './subTable';
 
@@ -20,14 +25,10 @@ export const ST = {
   setupTicks: 62, setupGuard: 0.0075, setupIdle: 0.0025, /** Hands fighting slow it to this. */ setupSlow: 0.76,
   /** A commit sooner than this cannot be a reaction. */
   tooEarly: 10,
-  /** Grip and answer travel per tick, for average skill. */
-  slewA: 0.056, slewD: 0.034,
-  /** Closer than this to the attacker's marker counts as covering it. */
-  cover: 0.36,
-  /** Grip must be still this long before a squeeze bites. */
-  set: 5,
-  tighten: 0.0068, loosen: 0.0008, strain: 0.003,
-  escape: 0.0145, leak: 0.0014,
+  /** Inside this he is held, outside that he is on his way out; what is left of a push while squeezing; and of a caught man's push the deeper it is on. */
+  held: 0.42, out: 0.62, squeezing: 0.46, caught: 1.1, deep: 0.16,
+  tighten: 0.0045, loosen: 0.0012, strain: 0.0042,
+  escape: 0.0195, leak: 0.0016,
   commitGood: 0.2, commitBad: 0.09, commitCd: 42,
   finishing: 0.72,
 };
@@ -48,6 +49,7 @@ export function subAdvantage(s: MatchState, who: number, sub: number, ease: numb
 }
 export function startSub(s: MatchState, who: number, e: SubEntry, bonus: number, emit: Emit): void {
   const u = s.grapple.sub;
+  carryWeight(s.grapple, 0.3, false);
   u.id = e.sub; u.attacker = who; u.stage = SubStage.Setup; u.t = 0; u.progress = 0; u.tightness = 0.1; u.defense = 0;
   u.ax = 0; u.ay = 0; u.dx = 0; u.dy = 0; u.danger = 0; u.still = 0; u.cdA = 20; u.cdD = 0;
   s.grapple.edge = subAdvantage(s, who, e.sub, e.ease) + bonus + (rand(s) - 0.5) * 2 * ST.roll;
@@ -57,7 +59,7 @@ export function startSub(s: MatchState, who: number, e: SubEntry, bonus: number,
 }
 export function lockSub(s: MatchState, tightness: number, emit: Emit): void {
   const u = s.grapple.sub;
-  u.stage = SubStage.Locked; u.t = 0; u.progress = 0; u.tightness = clamp(tightness, 0.2, 0.6); u.defense *= 0.5; u.still = 0; u.cdA = 0;
+  u.stage = SubStage.Locked; u.t = 0; u.progress = 0; u.tightness = clamp(tightness, 0.2, 0.6); u.defense *= 0.5; u.still = 0; u.cdA = 24; carryWeight(s.grapple, 0, false);
   emit({ type: 'sub', tick: s.tick, who: u.attacker, sub: u.id, stage: SubStage.Locked, outcome: 'advance' });
 }
 export function clearSub(s: MatchState): void {
@@ -97,40 +99,33 @@ export function stepSub(s: MatchState, inputs: readonly [InputFrame, InputFrame]
     return SubResult.Going;
   }
 
-  // ---------------------------------------------------------------- the pad
+  // ---------------------------------------------------------------- held in the middle, or out at the rim
   const qa = 1 + clamp((aa.submissions - 60) * 0.0085, -0.22, 0.32), qd = (1 + clamp((ad.submissionDefense - 60) * 0.006, -0.2, 0.25)) * stunned;
-  const sa = ST.slewA * qa * (1 - 0.3 * fatigueOf(a)), sd = ST.slewD * qd * (1 - 0.3 * fatigueOf(d)) * (guard ? 0.85 : 1);
-  const ox = u.ax, oy = u.ay;
-  u.ax = approach(u.ax, axis(ia.mx), sa); u.ay = approach(u.ay, axis(ia.mz), sa);
-  u.dx = approach(u.dx, axis(id.mx), sd); u.dy = approach(u.dy, axis(id.mz), sd);
-  const moved = Math.abs(u.ax - ox) + Math.abs(u.ay - oy);
-  u.still = moved > 0.004 ? 0 : u.still + 1;
-  if (moved > 0) tire(s, A, moved * 0.0016);
-  const ex = u.ax - u.dx, ey = u.ay - u.dy, gap = Math.sqrt(ex * ex + ey * ey), covered = gap < ST.cover;
-  const squeeze = held(ia, Btn.Sub), set = u.still >= ST.set, spent = a.stamina < 0.06;
-  if (squeeze && set && !covered) {
-    u.tightness += ST.tighten * qa * clamp01((gap - ST.cover) / 0.6 + 0.25) * clamp(0.85 + g.edge * 0.35, 0.45, 1.25) * (spent ? 0.45 : 1);
-    tire(s, A, def.burn * 1.6);
-  } else if (squeeze) { // straining against a defended grip: this is how arms blow up
-    u.tightness -= set ? ST.strain : ST.loosen * 0.5;
-    tire(s, A, def.burn * (set ? 3 : 1.8));
-  } else u.tightness -= u.still > 110 ? ST.loosen * 5 : ST.loosen; // resting on it is letting it go
-  if (covered) {
-    u.defense += ST.escape * def.slip * qd * (guard ? 1.3 : 1) * clamp(1 - g.edge * 0.4, 0.5, 1.5);
-    tire(s, D, guard ? 0.0005 : 0.0002);
-  } else u.defense = Math.max(0, u.defense - ST.leak);
-  if (commit) {
+  const squeeze = held(ia, Btn.Sub) || held(ia, Btn.Grapple), spent = a.stamina < 0.06, mine = clamp(0.94 + g.edge * 0.2, 0.75, 1.15) * (squeeze ? ST.squeezing : 1), his = ST.caught * (1 - ST.deep * u.tightness);
+  stepWeight(s, inputs, g.top === A ? mine : his, g.top === A ? his : mine);
+  // where each of them is pushing, for whoever draws it or watches it
+  u.ax = approach(u.ax, axis(ia.mx), 0.09); u.ay = approach(u.ay, axis(ia.mz), 0.09); u.dx = approach(u.dx, axis(id.mx), 0.09); u.dy = approach(u.dy, axis(id.mz), 0.09);
+  const r = Math.sqrt(g.wx * g.wx + g.wz * g.wz), inside = r < ST.held, outside = r > ST.out; u.still = inside ? u.still + 1 : 0;
+  if (squeeze) {
+    if (inside) u.tightness += ST.tighten * qa * (1 - 0.55 * (r / ST.held)) * clamp(0.95 + g.edge * 0.35, 0.5, 1.3) * (spent ? 0.45 : 1);
+    else u.tightness -= outside ? ST.strain : ST.loosen; // pulling at something that is already on its way out: this is how arms blow up
+    tire(s, A, def.burn * (outside ? 3 : 1.7));
+  } else u.tightness -= outside ? ST.loosen * 2 : ST.loosen * 0.5;
+  if (r > ST.held) { u.defense += ST.escape * def.slip * qd * (guard ? 0.6 : 1) * clamp01((r - ST.held) / (0.85 - ST.held)) * clamp(1 - g.edge * 0.35, 0.55, 1.4); tire(s, D, 0.0002); }
+  else u.defense = Math.max(0, u.defense - ST.leak);
+  if (commit) { // everything he has, once: at the rim it takes him out, in the middle it only feeds the hold
     u.cdD = ST.commitCd; tire(s, D, 0.014);
-    if (covered) { u.defense += ST.commitGood * def.slip * qd; u.tightness -= 0.05; }
-    else { u.tightness += ST.commitBad; u.defense = Math.max(0, u.defense - 0.12); }
+    if (outside) { u.defense += ST.commitGood * def.slip * qd; u.tightness -= 0.06; }
+    else if (inside) { u.tightness += ST.commitBad; u.defense = Math.max(0, u.defense - 0.12); }
   }
   // a very long hold always loosens
   if (u.t > 900) u.tightness -= 0.002;
   u.tightness = clamp01(u.tightness);
   // ---------------------------------------------------------------- change submission
-  if (cmd !== 0 && (cmdFam(cmd) === Fam.G || cmdFam(cmd) === Fam.Alt) && u.cdA === 0) {
+  if (cmd !== 0 && cmdFam(cmd) === Fam.G && cmdDir(cmd) !== Dir.Unsaid && u.cdA === 0) {
+    // He gets out that way, and that way lies the next one.
     const role = g.top === A ? 0 : 1, t = chainTarget(g.pos, role, u.id, cmdDir(cmd));
-    if (t !== Sub.None) {
+    if (t !== Sub.None && lies(g, A, cmdDir(cmd), cmdLane(cmd)) > 0.25) {
       g.cmd[A] = 0;
       // The better they were defending the old one, the more it opens the next.
       const tight = u.tightness, dfn = u.defense;
@@ -146,7 +141,7 @@ export function stepSub(s: MatchState, inputs: readonly [InputFrame, InputFrame]
     u.danger = Math.max(0, u.danger - 0.002);
     if (u.tightness >= ST.finishing) { u.stage = SubStage.Finishing; emit({ type: 'sub', tick: s.tick, who: A, sub: u.id, stage: SubStage.Finishing, outcome: 'advance' }); }
   } else {
-    u.danger = clamp01(u.danger + def.bite * u.tightness * (covered ? 0.25 : 1) * (squeeze ? 1 : 0.4));
+    u.danger = clamp01(u.danger + def.bite * u.tightness * (inside ? 1 : outside ? 0 : 0.4) * (squeeze ? 1 : 0.35));
     u.progress = u.danger;
     if (u.tightness < ST.finishing - 0.14) u.stage = SubStage.Locked;
   }

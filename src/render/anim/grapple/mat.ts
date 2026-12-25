@@ -27,6 +27,12 @@ export class Mat {
     const m = Math.round(Math.max(0, Math.min(1, p / t.until)) * (t.n - 1)) * 8; for (let i = 0; i < 2; i++) { const o = f[1 - i].solver.pose; for (let l = 0; l < 4; l++) { const q = i * 4 + l, b = (on[q] = t.grip[m + q]); if (b < 0) continue; vsub(A, G[i].pos[l], o.P[b]); qrotInv(spot[q], o.W[b], A); } }
   }
   /** Per man: how far his hands are up in front of his face, how far his elbows are down at his ribs, how far his arms have been beaten away. 0..1, eased by the caller. */ readonly cover = [[0, 0, 0], [0, 0, 0]];
+  /** Per man and hand: put to the canvas to catch the weight (struggle.ts), how far, and where. */ readonly post = Array.from({ length: 4 }, () => ({ w: 0, x: 0, z: 0, set: false }));
+  /** This hand or foot holds nobody. */ free(i: number, l: number): boolean { return this.on[i * 4 + l] < 0; }
+  private prop(i: number): void {
+    const f = this.f[i], g = f.g, S = f.solver, k = S.rig.k; let any = false; for (let l = 0; l < 2; l++) { const o = this.post[i * 2 + l]; if (o.w < 0.01) continue; any = true; if (o.w > 0.2) this.on[i * 4 + l] = -1; const G = g.pos[l], up = Math.sin(Math.PI * o.w) * 0.05 * k; G[0] += (o.x - G[0]) * o.w; G[1] += (0.085 * k - G[1]) * o.w + up; G[2] += (o.z - G[2]) * o.w; }
+    if (any) { pose(S, g); for (let l = 0; l < 2; l++) if (this.post[i * 2 + l].w > 0.01) S.able(l, g.q[l]); pose(S, g); }
+  }
   /** Under fire he lets go of whatever he holds. */
   private shield(i: number): boolean {
     const [hi, low, open] = this.cover[i], w = Math.max(hi, low, open); if (w < 0.01) return false; const f = this.f[i], g = f.g, S = f.solver, P = S.pose, id = S.rig.id, k = S.rig.k, up = P.W[id.upper], sum = hi + low + open;
@@ -41,7 +47,7 @@ export class Mat {
     const { f, on, spot } = this; for (let i = 0; i < 2; i++) for (let l = 0; l < 4; l++) { const g = f[i].g; vadd(g.pos[l], g.pos[l], nudge[i][l]); if (l >= FL && g.pos[l][1] < 0.06) g.pos[l][1] = Math.min(0.06, this.g[i].pos[l][1]); }
     for (let i = 0; i < 2; i++) pose(f[i].solver, f[i].g); for (let i = 0; i < 2; i++) if (Math.max(...this.cover[i]) > 0.25) on[i * 4] = on[i * 4 + 1] = -1;
     for (let n = 0; n < 2; n++) for (let i = 0; i < 2; i++) { const g = f[i].g, o = f[1 - i].solver.pose; let any = false; for (let l = 0; l < 4; l++) { const q = i * 4 + l, b = on[q]; if (b < 0) continue; any = true; qrot(A, o.W[b], spot[q]); vadd(g.pos[l], o.P[b], A); vadd(g.pos[l], g.pos[l], nudge[i][l]); } if (any) pose(f[i].solver, g); }
-    for (let i = 0; i < 2; i++) this.shield(i);
+    for (let i = 0; i < 2; i++) { this.prop(i); this.shield(i); }
     // whatever comes after speaks of palms
     for (let i = 0; i < 2; i++) { const g = f[i].g, S = f[i].solver; for (let l = 0; l < 2; l++) { S.pose.point(A, S.rig.arm[l].end, S.rig.palmPoint[l]); vcopy(g.pos[l], A); qcopy(g.q[l], S.pose.W[S.rig.arm[l].end]); } }
   }

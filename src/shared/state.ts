@@ -143,6 +143,7 @@ export interface GrappleState {
   move: number;        // Move (None when settled)
   mover: number;       // fighter index doing the move
   to: number; toTop: number; toSide: number;
+  mv: number;          // how fast mt is going: a body gets under way and does not jump
   mt: number; mdur: number;   // ticks elapsed / total. A contested move may slow or reverse mt.
   contest: number;     // -1 defender winning .. +1 mover winning
   success: number;     // -1 undecided, 0 failing (mt runs back), 1 succeeding
@@ -153,6 +154,12 @@ export interface GrappleState {
   fence: number;       // 0..1 against the fence
   stall: number;       // ticks without meaningful work; the referee reads this
   clinchT: number;     // ticks the pair has been tied up on their feet without a break, whatever the grips; the referee reads this
+  // --- on the canvas: where the weight of the two lies, seen by the man on top. +x the way he faces, +z to his right; -1..1 each. For the man underneath both signs turn round. ---
+  wx: number; wz: number;
+  wvx: number; wvz: number; // how fast it is going, a second
+  lane: number;        // which way sideways the move under way goes: -1 up, 1 down, 0 not sideways
+  links: number;       // how often in this one exchange somebody has gone over or gone with it
+  open: number;        // how far the weight lay the way of the move when it began, -1..1
   // --- contest bookkeeping (sim/grapple only) ---
   edge: number;        // advantage fixed when the move began: attributes, set-up, timing, seeded roll
   burst: number;       // 1 when the move is the explosive version
@@ -165,6 +172,7 @@ export interface GrappleState {
   cd: number[];        // ticks until this fighter may start another move
   cmd: number[];       // buffered command, 0 = none
   cmdT: number[];      // ticks left on it
+  aim: number[];       // on the canvas: which way the last command pointed while the button is held, 0 = none
   tried: number[];     // last Move this fighter failed with...
   triedN: number[];    // ...and how many times running: the other man has seen it
   unanswered: number[];// consecutive strikes taken without defending; the referee reads this

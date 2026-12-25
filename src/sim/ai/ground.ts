@@ -6,6 +6,8 @@ import { Move, Pos, Sub, SubStage, Zone } from '../../shared/ids';
 import { clamp, hypot2 } from '../../shared/math';
 import { ROSTER } from '../../data/roster';
 import { Dir, EDGES, MOVE_DEFS, POSITIONS, availableMoves, isGuard, isRear, type AvailableMove } from '../grapple';
+import { groundPad, planned, plannedSub, type GroundPad, type PadMove } from '../grapple/pad';
+import { ST } from '../grapple/subs';
 import { ready } from '../grapple/strikes';
 import { STRIKES } from '../combat/strikes';
 import { fatigueOf } from '../combat/condition';
@@ -29,7 +31,6 @@ export class Ground {
   private readonly def: FighterDef;
   private think = 0; private held: InputFrame = { b: 0, mx: 0, mz: 0 }; private pressNext = 0;
   private answered = 0; private answer: InputFrame | null = null; private strikeAt = 0; private mood = 0; private moodT = 0;
-  private gx = 0; private gy = 0; private gripT = 0; /** where his answer is pointing */ private px = 0; private py = 0; private pT = 0; private sure = 0;
   /** Ticks before he goes looking for another submission: a defended neck gets protected for a while. */
   private subWait = 0; private hadSub = false; /** this one will be let go before the tap (sparring only) */ private kind = false;
 
@@ -49,14 +50,15 @@ export class Ground {
 
   constructor(private readonly who: 0 | 1, def: number, private readonly k: Skill, private readonly dice: Dice, private readonly opp: Opponent) { this.def = ROSTER[def]; this.worth = this.look(); this.taste = Array.from({ length: Sub.COUNT }, () => dice.range(0.35, 1.65)); }
   /** A submission is an opening, not a habit: nobody dives on the first arm he sees. */
-  reset(): void { this.subWait = Math.max(this.subWait, Math.round(this.dice.range(90, 900) * (1.5 - 1.4 * this.def.style.subBias) * (1 + 6 * Math.max(0, 0.7 - this.k.grapple)))); this.think = Math.round(this.dice.range(6, 16)); this.answered = 0; this.answer = null; this.guess = null; this.felt = 0; this.gripT = 0; this.held = { b: 0, mx: 0, mz: 0 }; }
+  reset(): void { this.plan = null; this.pushT = 0; this.subWait = Math.max(this.subWait, Math.round(this.dice.range(90, 900) * (1.5 - 1.4 * this.def.style.subBias) * (1 + 6 * Math.max(0, 0.7 - this.k.grapple)))); this.think = Math.round(this.dice.range(6, 16)); this.answered = 0; this.answer = null; this.guess = null; this.felt = 0; this.held = { b: 0, mx: 0, mz: 0 }; }
 
   step(s: MatchState, seen: Sight): InputFrame {
     const g = s.grapple, u = g.sub, out: InputFrame = { b: 0, mx: 0, mz: 0 };
     if (this.subWait > 0) this.subWait = Math.max(0, this.subWait - 1 - 3 * seen.tired * this.k.grapple); // a man with nothing left is a neck waiting to be taken
     if (u.id === Sub.None && this.hadSub) { this.hadSub = false; this.subWait = Math.round(this.dice.range(6500, 14000) * (1.45 - 0.95 * this.def.style.subBias)); }
     if (u.id !== Sub.None) { this.hadSub = u.attacker === this.who; return u.attacker === this.who ? this.attack(s, seen, out) : this.escape(s, seen, out); }
-    if (g.move !== Move.None) return g.mover === this.who ? { b: 0, mx: this.held.mx, mz: this.held.mz } : this.counter(s, seen, out);
+    const low = !POSITIONS[g.pos].standing;
+    if (g.move !== Move.None) return low && !shotComing(s) ? (g.mover === this.who ? this.carry(s, out) : this.answerIt(s, seen, out)) : g.mover === this.who ? { b: 0, mx: this.held.mx, mz: this.held.mz } : this.counter(s, seen, out);
     this.answered = 0; this.answer = null; this.guess = null; this.felt = 0;
     // One tick of nothing between presses, so every press is a press.
     const hurt = seen.hurt === 1;
@@ -68,6 +70,7 @@ export class Ground {
       this.flurry--; const l = availableMoves(s, this.who).filter((m) => m.kind === 'strike' && STRIKES[m.id].damage > 0.4); if (!l.length) this.flurry = 0;
       else { const m = l[this.dice.pick(l.map((x) => STRIKES[x.id].damage * (STRIKES[x.id].zone === Zone.Head || seen.guard === 1 ? 1 : 0.5)))]; this.pressNext = 1; out.b = m.b; out.mx = m.mx * 127; out.mz = m.mz * 127; return out; }
     }
+    this.changed = 0; this.dealt = 0; if (low) { if (this.plan) { const o = this.pursue(s, out); if (o) return o; } else { const o = this.grab(s, out); if (o) return o; } } else this.plan = null;
     if (--this.think > 0) return this.settle(s, out, hurt);
     // A hurt man underneath is the end of the fight if you hurry and the start of another round if you do not.
     const finish = this.k.reads > 0 && seen.hurt === 1 && g.top === this.who && !POSITIONS[g.pos].standing && this.dice.chance(0.4 + 0.6 * this.k.punish);
@@ -77,7 +80,8 @@ export class Ground {
     if (m.kind === 'strike' && g.top === this.who && !POSITIONS[g.pos].standing && this.k.reads > 0) {
       const air = s.fighters[this.who].stamina; if (air > 0.12) this.flurry = Math.round(this.dice.range(1, 2 + 5 * this.k.pace * Math.min(1, air + 0.35)) + 2 * seen.worn + 3 * seen.open);
     }
-    const burst = m.kind === 'move' && s.fighters[this.who].stamina > 0.5 && this.dice.chance(0.12 + 0.25 * (this.def.attr.explosiveness - 60) * 0.02);
+    if (low && (m.kind === 'move' || m.kind === 'sub') && !(m.b & Btn.Disengage)) { this.plan = { b: m.b, mx: m.mx, mz: m.mz, sub: m.kind === 'sub', t: 0, for: Math.round(this.dice.range(34, 80)), want: this.k.grapple < 0.3 && this.dice.chance(0.6) ? -1 : this.dice.range(0.16, 0.3) + 0.22 * this.k.grapple }; const o = this.pursue(s, out); if (o) return o; }
+    const burst = !low && m.kind === 'move' && s.fighters[this.who].stamina > 0.5 && this.dice.chance(0.12 + 0.25 * (this.def.attr.explosiveness - 60) * 0.02);
     out.b = burst && (m.b & Btn.Grapple) !== 0 ? m.b | Btn.Burst : m.b; out.mx = m.mx * 127; out.mz = m.mz * (this.dice.chance(0.5) ? 127 : -127);
     this.held = { b: 0, mx: out.mx, mz: out.mz }; this.pressNext = 1;
     return out;
@@ -118,6 +122,8 @@ export class Ground {
   private decide(s: MatchState, seen: Sight, finish: boolean): AvailableMove | null {
     const g = s.grapple, me = s.fighters[this.who], top = g.top === this.who, here = this.like(g.pos, top || POSITIONS[g.pos].neutral), worth = this.value(g.pos, top), st = this.def.style, a = this.def.attr, k = this.k;
     const list = availableMoves(s, this.who); if (!list.length || g.cd[this.who] > 0) return null;
+    // On the canvas he judges a move by what it will be once he has put the weight there, not by how it lies this instant.
+    const pad = groundPad(s, this.who); if (pad) for (const m of list) if ((m.kind === 'move' || m.kind === 'sub') && !(m.b & Btn.Disengage)) { const c = pad.moves.find((x) => x.mx === m.mx && x.mz === m.mz); if (c) { const w = Math.max(c.lies, 0.05 + 0.35 * k.grapple); m.chance = m.kind === 'sub' ? plannedSub(s, this.who, c, w) : planned(s, this.who, c, w); } }
     const tired = fatigueOf(me), ground = !POSITIONS[g.pos].standing;
     // Good fighters rest where it is safe to rest, and hold a position while they get their breath.
     const breath = finish ? 0 : me.stamina < 0.18 ? 0.85 : me.stamina < 0.32 ? 0.6 : me.stamina < 0.45 ? 0.25 : 0;
@@ -150,8 +156,6 @@ export class Ground {
         return Math.max(0, v * (1 + 0.8 * seen.tired * k.grapple) * (isRear(g.pos) && m.id === Sub.RearNakedChoke ? 2.2 : this.taste[m.id] * again(1000 + m.id)) * (tired > 0.6 ? 0.6 : 1));
       }
       const e = LEADS.get(`${g.pos}|${m.id}|${m.label}`); if (!e) return 0.02;
-      // Space is what every escape is made of. Good fighters make some before they spend it.
-      if (m.id === Move.HipEscape) return clamp(0.25 - g.posture, 0, 1) * (0.2 + 0.9 * k.grapple) * m.chance * (me.stamina > 0.15 ? 1.1 : 0.3);
       // Settling, posturing up or flattening him changes no position. It is worth it when it is needed.
       if (e.to === g.pos && e.moverTop === top) return again(m.id) * m.chance * 0.5 * (m.id === Move.PostureUp ? clamp(g.pressure - 0.35, 0, 0.6) * (0.3 + a.gnp * 0.008) : clamp(0.55 - g.control + 0.4 * Math.max(0, g.posture), 0, 0.8)) * k.grapple;
       const pin = framed > 0 && e.moverTop && POSITIONS[e.to].dominance > 0.5 && !POSITIONS[e.to].standing;
@@ -193,19 +197,64 @@ export class Ground {
     }
     // Leaning on somebody and framing against him both burn. Do it to get somewhere, then rest where you are.
     // Knowing when to stop pushing is most of what separates a champion from a strong beginner.
-    const me = s.fighters[this.who], spare = me.stamina - (top ? 0.12 + 0.3 * this.k.reads : 0.1 + 0.08 * this.k.reads), work = spare > 0 || this.dice.chance(0.25 * (1 - this.k.reads));
-    if (top) {
-      const strike = finish || (this.mood < this.def.attr.gnp * 0.007 && g.control > 0.35 && work);
-      if (strike) out.mx = g.posture > 0.55 ? 110 : -110;
-      else if (work && (g.control < 0.6 || g.pressure < 0.45 || this.mood > 0.85)) { out.mx = 110; if (this.mood > 0.6) out.b = Btn.Guard; }
-      return out;
-    }
+    const me = s.fighters[this.who], spare = me.stamina - (top ? 0.12 + 0.3 * this.k.reads : 0.1 + 0.08 * this.k.reads), work = spare > 0 || this.dice.chance(0.25 * (1 - this.k.reads)), k2 = top ? 1 : -1, x = g.wx * k2, z = g.wz * k2;
     // Covering saves him now and costs him his guard later: once it is going he moves instead of hiding.
-    if (g.unanswered[this.who] > 0 && this.dice.chance((this.k.defend + 0.3) * (me.guardWear > 0.65 ? 1 - 0.6 * this.k.reads : 1))) out.b = Btn.Guard;
-    if (g.posture < 0.4 && work) { out.b = Btn.Guard; out.mx = isGuard(g.pos) && this.mood < 0.3 ? 100 : -110; }
+    if (!top && g.unanswered[this.who] > 0 && this.dice.chance((this.k.defend + 0.3) * (me.guardWear > 0.65 ? 1 - 0.6 * this.k.reads : 1))) out.b = Btn.Guard;
+    // The weight has gone somewhere he did not send it: he brings it back, as far as he has learned to feel it.
+    if (work && Math.max(Math.abs(x), Math.abs(z)) > 0.3 && this.mood < 0.35 + 0.6 * this.k.grapple && !(top && finish)) { if (Math.abs(x) > Math.abs(z)) out.mx = x > 0 ? -110 : 110; else out.mz = z > 0 ? -110 : 110; return out; }
+    // Sat back he hits harder; leaning in he is harder to move.
+    if (top) { const strike = finish || (this.mood < this.def.attr.gnp * 0.007 && g.control > 0.35 && work); if (strike) out.mx = g.posture > 0.6 ? 60 : -84; else if (work && this.mood > 0.7) out.mx = 80; return out; }
+    if (work && this.mood > 0.45) { out.mx = this.mood > 0.75 ? -90 : 0; out.mz = this.mood > 0.75 ? 0 : this.mood > 0.6 ? 90 : -90; }
     return out;
   }
 
+  // ---------------------------------------------------------------------------------------------- the canvas: push, feint, go over, go with it
+  /** What he is after: which way, for how long, and how far he wants the weight there before he goes. */
+  private plan: { b: number; mx: number; mz: number; sub: boolean; t: number; for: number; want: number } | null = null;
+  /** Times he has gone over from one move into another; what he has done about the other man's; which way he pushes against a hold, and since when. */
+  private changed = 0; private dealt = 0; private push: [number, number] = [0, 0]; private pushT = 0;
+  private toward(out: InputFrame, c: { mx: number; mz: number }, b = 0): InputFrame { out.b = b; out.mx = c.mx * 127; out.mz = c.mz * 127; return out; }
+  private press(out: InputFrame, c: { mx: number; mz: number }, b: number): InputFrame { this.pressNext = 1; this.held = { b: 0, mx: c.mx * 127, mz: c.mz * 127 }; return this.toward(out, c, b); }
+  /** What a move here is worth to him, with the odds it has. */
+  private good(s: MatchState, c: PadMove, odds = c.chance): number { const g = s.grapple, e = c.edge; if (!e) return -1; const top = g.top === this.who || POSITIONS[g.pos].neutral; return e.to === g.pos && e.moverTop === top ? 0.02 : (this.value(e.to, e.moverTop) - this.value(g.pos, top)) * odds - (1 - odds) * 0.06; }
+  /** Push the weight where the plan is; go when it is there. Pushed back too long, a good man lets him, and takes what that opens. */
+  private pursue(s: MatchState, out: InputFrame): InputFrame | null {
+    const g = s.grapple, q = this.plan!, k = this.k, pad = groundPad(s, this.who), me = s.fighters[this.who]; if (!pad || pad.phase !== 'free') { this.plan = null; return null; }
+    const c = pad.moves.find((m) => m.mx === q.mx && m.mz === q.mz)!; q.t++; if (g.cd[this.who] > 0 || !ready(s, this.who)) return q.t > q.for ? ((this.plan = null), null) : this.toward(out, c);
+    if (c.lies >= q.want) { this.plan = null; return this.press(out, c, q.b); }
+    if (q.t > 14 && c.lies < 0.12) {
+      const far = pad.moves.find((m) => m.mx === -q.mx && m.mz === -q.mz)!;
+      if (far.edge && this.good(s, far, planned(s, this.who, far, 0.4)) > 0 && this.dice.chance(0.004 + 0.05 * k.grapple * k.grapple)) { this.plan = { ...q, mx: far.mx, mz: far.mz, b: Btn.Grapple, sub: false, t: 0, for: 34, want: 0.2 + 0.2 * k.grapple }; return this.toward(out, far); }
+    }
+    if (q.t > q.for || me.stamina < 0.08) { this.plan = null; if (this.dice.chance(0.55 - 0.4 * k.grapple) && c.lies > -0.2) return this.press(out, c, q.b); return null; }
+    return this.toward(out, c);
+  }
+  /** Something lies open that he was not even looking for. */
+  private grab(s: MatchState, out: InputFrame): InputFrame | null {
+    const g = s.grapple, k = this.k; if (g.cd[this.who] > 0 || !ready(s, this.who) || !this.dice.chance(0.002 + 0.028 * k.grapple * k.grapple) || s.fighters[this.who].stamina < 0.12) return null; const pad = groundPad(s, this.who); if (!pad || pad.phase !== 'free') return null;
+    let best: PadMove | null = null, v = 0.05; for (const c of pad.moves) if (c.state === 'open') { const w = this.good(s, c); if (w > v) { v = w; best = c; } } return best ? this.press(out, best, Btn.Grapple) : null;
+  }
+  /** His own move is on its way. When the other man has thrown himself against it, there is another one behind him. */
+  private carry(s: MatchState, out: InputFrame): InputFrame {
+    const g = s.grapple, k = this.k; if (this.pressNext) { this.pressNext = 0; return this.toward(out, { mx: Math.sign(this.held.mx), mz: Math.sign(this.held.mz) }); }
+    if (g.success === -1 && g.hold > 10 && g.contest < 0.12 && this.changed < 2 && s.fighters[this.who].stamina > 0.14 && this.dice.chance(0.004 + 0.075 * k.grapple * k.grapple)) {
+      const pad = groundPad(s, this.who); let best: PadMove | null = null, v = -0.02; if (pad && pad.phase === 'mine') for (const c of pad.moves) if (c.edge && c.state !== 'off' && !(c.edge.move === g.move && c.lane === g.lane)) { const w = this.good(s, c) + 0.1 * c.lies; if (w > v) { v = w; best = c; } }
+      if (best) { this.changed++; return this.press(out, best, Btn.Grapple); }
+    }
+    out.mx = this.held.mx; out.mz = this.held.mz; return out;
+  }
+  /** The other man goes for something. Push back, or go with it and take what he has opened. */
+  private answerIt(s: MatchState, seen: Sight, out: InputFrame): InputFrame {
+    const g = s.grapple, k = this.k, d = this.dice, now = g.move * 8 + g.lane + 1; if (this.plan) this.plan = null; if (this.pressNext) { this.pressNext = 0; return out; }
+    if (seen.move !== g.move || seen.mover !== g.mover) { out.mx = this.held.mx; out.mz = this.held.mz; return out; } // he has not felt it yet and is still about his own business
+    const pad = groundPad(s, this.who); if (!pad || pad.phase !== 'his') return out;
+    if (this.dealt !== now) {
+      this.dealt = now; const known = this.opp.expectMove(g.top === this.who, [g.move]).sure, over = g.top === this.who, right = d.chance(clamp((over ? 0.32 : 0.38) + 0.52 * k.grapple + 0.25 * known * k.best, 0, 0.97)), stop = pad.moves.find((c) => c.state === 'stop')!;
+      this.push = right ? [stop.mx, stop.mz] : d.chance(0.5) ? [0, 0] : [-stop.mx, -stop.mz]; if (!d.chance(0.45 + 0.55 * k.defend)) this.push = [0, 0];
+    }
+    const turn = pad.moves.find((c) => c.state === 'open'); if (turn && turn.edge && this.good(s, turn) > 0 && d.chance(0.006 + 0.07 * k.grapple * k.grapple) && s.fighters[this.who].stamina > 0.1) return this.press(out, turn, Btn.Grapple);
+    this.held = { b: 0, mx: this.push[0] * 127, mz: this.push[1] * 127 }; out.mx = this.held.mx; out.mz = this.held.mz; return out;
+  }
   // ---------------------------------------------------------------------------------------------- stopping theirs
   private counter(s: MatchState, seen: Sight, out: InputFrame): InputFrame {
     const g = s.grapple;
@@ -267,41 +316,28 @@ export class Ground {
     if (k.reads === 0 && this.kind && u.danger > 0.5) { out.b = Btn.Disengage; return out; }
     // Know when it is gone.
     if (u.defense > 0.8 && k.grapple > 0.6 && this.dice.chance(0.02)) { out.b = Btn.Disengage; return out; }
-    // Feeling that the grip has been answered takes him as long as it takes anybody.
-    const gap = hypot2(u.ax - seen.dx, u.ay - seen.dy), covered = gap < 0.5;
-    if (--this.gripT <= 0 || (gap < 0.45 + 0.35 * k.grapple && this.gripT > 6 && (covered || u.still > 10) && this.dice.chance(0.004 + 0.008 * k.grapple))) {
-      // Go where he is not, and not so far that he gets there first.
-      let bx = 0, by = 0, far = -9;
-      for (let n = 0; n < 2 + Math.round(5 * k.grapple); n++) {
-        const x = this.dice.range(-1, 1), y = this.dice.range(-1, 1), v = hypot2(x - seen.dx, y - seen.dy) - 0.35 * Math.max(Math.abs(x - u.ax), Math.abs(y - u.ay));
-        if (v > far) { far = v; bx = x; by = y; }
-      }
-      // Small stick angles read as centred, so a corner is either used or not.
-      const snap = (v: number): number => (Math.abs(v) < 0.38 ? 0 : v);
-      this.gx = snap(bx); this.gy = snap(by); this.gripT = Math.round(this.dice.range(60, 110));
-    }
-    out.mx = Math.trunc(this.gx * 127); out.mz = Math.trunc(this.gy * 127);
-    const set = u.still >= 14 - 5 * k.grapple, tank = me.stamina > 0.1 || (u.tightness > 0.5 && me.stamina > 0.03);
-    if (set && tank && (!covered || !this.dice.chance(k.grapple))) out.b = Btn.Sub;
+    // The middle is his. He pushes against wherever the other man is getting to, as late as anybody feels it, and squeezes while he has him there.
+    const k2 = s.grapple.top === this.who ? 1 : -1, x = seen.wx * k2, z = seen.wz * k2, r = hypot2(x, z), pad = this.dice.chance(0.012 + 0.03 * k.grapple) ? groundPad(s, this.who) : null, next = pad?.phase === 'attack' ? pad.moves.find((c) => c.state === 'open') : undefined;
+    if (this.pressNext) this.pressNext = 0; else if (next && r > 0.45) return this.press(out, next, Btn.Grapple);
+    if (r > 0.16 + 0.14 * (1 - k.grapple)) { out.mx = Math.abs(x) > 0.1 ? -Math.sign(x) * 127 : 0; out.mz = Math.abs(z) > 0.1 ? -Math.sign(z) * 127 : 0; }
+    const tank = me.stamina > 0.1 || (u.tightness > 0.5 && me.stamina > 0.03); if (tank && r < ST.held + 0.12 * (1 - k.grapple)) out.b = Btn.Sub;
     return out;
   }
   private escape(s: MatchState, seen: Sight, out: InputFrame): InputFrame {
     const u = s.grapple.sub, k = this.k, d = this.dice, me = s.fighters[this.who];
     if (u.stage === SubStage.Setup) {
       const known = this.opp.expectSub(u.id); // the same one again: the hands are there first
-      this.px = 0; this.py = 0; this.pT = 0; this.sure = 0; if (seen.sub === Sub.None) { if (d.chance(known)) out.b = Btn.Guard; return out; }
+      this.pushT = 0; if (seen.sub === Sub.None) { if (d.chance(known)) out.b = Btn.Guard; return out; }
       out.b = d.chance(0.4 + 0.6 * k.defend + 0.5 * known) ? Btn.Guard : 0;
       if (u.cdD === 0 && u.progress < 0.45 && d.chance(0.03 + 0.1 * k.grapple + 0.12 * known) && (me.prevButtons & Btn.Burst) === 0) out.b |= Btn.Burst;
       return out;
     }
-    // Follow his grip, as he had it a moment ago. A thumb points somewhere and stays until it is plainly wrong, and being sure of
-    // the cover before exploding takes a moment: a man who tracks the grip to the millimetre cannot be submitted by anybody. Past a contender's, better eyes and a steadier hand are all a champion adds.
-    const off = hypot2(seen.ax - this.px, seen.ay - this.py);
-    if (off < 0.45) this.pT = Math.round(d.range(9, 21) * (2.15 - 0.8 * Math.min(k.grapple, 0.7))); // still there: nothing to notice yet
-    else if (--this.pT <= 0) { const wob = 0.14 + 0.4 * (1 - k.grapple); this.px = clamp(seen.ax + d.range(-wob, wob), -1, 1); this.py = clamp(seen.ay + d.range(-wob, wob), -1, 1); }
-    out.mx = Math.trunc(this.px * 127); out.mz = Math.trunc(this.py * 127);
-    const covering = hypot2(u.ax - u.dx, u.ay - u.dy) < 0.4; this.sure = covering ? this.sure + 1 : 0;
-    if (u.cdD === 0 && (me.prevButtons & Btn.Burst) === 0 && d.chance(covering ? (this.sure > 8 ? 0.02 + 0.14 * Math.min(k.grapple, 0.7) : 0) : 0.012 * (1 - k.grapple))) out.b |= Btn.Burst;
+    // One way until it is plainly not going; then the other, while the man who holds him is still leaning against the first.
+    const g = s.grapple, k2 = g.top === this.who ? 1 : -1, x = g.wx * k2, z = g.wz * k2, r = hypot2(x, z), along = x * this.push[0] + z * this.push[1];
+    if (this.pushT <= 0 || (this.push[0] === 0 && this.push[1] === 0)) { const q = Math.floor(d.next() * 4); this.push = q === 0 ? [1, 0] : q === 1 ? [-1, 0] : q === 2 ? [0, 1] : [0, -1]; this.pushT = Math.round(d.range(26, 60) * (1.7 - k.grapple)); }
+    else if (along < 0.36 && --this.pushT <= 0 && d.chance(0.35 + 0.6 * k.grapple)) { this.push = [-this.push[0], -this.push[1]]; this.pushT = Math.round(d.range(22, 48) * (1.6 - 0.8 * k.grapple)); }
+    if (me.stamina > 0.04 || d.chance(0.5)) { out.mx = this.push[0] * 127; out.mz = this.push[1] * 127; }
+    if (u.cdD === 0 && (me.prevButtons & Btn.Burst) === 0 && d.chance(r > ST.out ? 0.02 + 0.12 * k.grapple : 0.01 * (1 - k.grapple))) out.b |= Btn.Burst;
     return out;
   }
 }

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { announce, blowName } from '../../src/ui/announce';
 import { standingRows, strikePad } from '../../src/ui/hints';
 import { damageColour } from '../../src/ui/condition';
-import { subAdvice } from '../../src/ui/subPad';
 import { SUB_NAME } from '../../src/ui/text';
 import { putInSub, standApart } from '../../src/app/situations';
 import { createMatch, stepMatch } from '../../src/sim';
@@ -72,37 +71,6 @@ describe('the four buttons in a combination', () => {
     const s = fresh(); standApart(s, 0.5); press(s, Btn.LeadPunch); expect(strikePad(s, 0)!.map((c) => c.state)).toEqual(['next', 'next', 'next', 'next']);
     press(s, Btn.RearPunch); for (let t = 0; t < 40 && s.fighters[0].action.combo < 1; t++) stepMatch(s, [N, N]); const p = strikePad(s, 0)!; expect(p.map((c) => c.state)).toEqual(['next', 'off', 'next', 'next']); expect(p[0].label).toMatch(/hook|elbow/i); expect(standingRows(s, 0).find((r) => r.bits === Btn.Power)).toMatchObject({ label: 'Special finish', special: true });
     s.fighters[0].prevButtons = Btn.Power; const g = strikePad(s, 0)!; expect(g.map((c) => c.state)).toEqual(['special', 'off', 'special', 'special']); expect(g.filter((c) => c.state === 'special').map((c) => c.label)).toEqual(['Gazelle hook', 'Axe kick', 'Question mark kick']);
-  });
-});
-
-describe('coaching in a submission', () => {
-  /** Someone who does exactly what the display says, a fifth of a second late. */
-  const pupil = (me: number): ((s: MatchState) => InputFrame) => {
-    const past: InputFrame[] = [];
-    return (s) => {
-      const a = subAdvice(s, me), b = a.say === 'squeeze' || a.say === 'squeezing' || a.say === 'reach' ? Btn.Sub : (a.say === 'now' || a.say === 'early') && s.tick % 6 < 3 ? Btn.Burst : 0;
-      past.push({ b, mx: a.mx * 127, mz: a.mz * 127 }); return past.length > 12 ? past.shift()! : N;
-    };
-  };
-  const contest = (seed: number, atk: (s: MatchState) => InputFrame, def: (s: MatchState) => InputFrame): 'finish' | 'escape' => {
-    const s = fresh(3, 1, seed); putInSub(s, Sub.RearNakedChoke, Pos.BackControl, 0, 0, 0.35);
-    for (let t = 0; t < 60 * 40; t++) { stepMatch(s, [atk(s), def(s)]); if (s.phase === MatchPhase.Stopped) return 'finish'; if (s.grapple.sub.id === 0) return 'escape'; }
-    return 'escape';
-  };
-  const mash = (s: MatchState): InputFrame => ({ b: s.tick % 6 < 3 ? Btn.Burst : 0, mx: 0, mz: 0 });
-  it('an attacker who follows it finishes a man who only mashes', () => {
-    let n = 0; for (let i = 0; i < 10; i++) if (contest(40 + i, pupil(0), mash) === 'finish') n++;
-    expect(n).toBeGreaterThanOrEqual(9);
-  });
-  it('an attacker who follows it beats a man who chases every grip, as the last lesson asks', () => {
-    const chase = (s: MatchState): InputFrame => ({ b: 0, mx: Math.round(s.grapple.sub.ax * 80), mz: Math.round(s.grapple.sub.ay * 80) });
-    let n = 0; for (let i = 0; i < 10; i++) if (contest(20 + i, pupil(0), chase) === 'finish') n++;
-    expect(n).toBeGreaterThanOrEqual(8);
-  });
-  it('a defender who follows it escapes a man who squeezes without thinking', () => {
-    const plod = (s: MatchState): InputFrame => ({ b: Btn.Sub, mx: Math.floor(s.tick / 150) % 2 ? 127 : -127, mz: 0 });
-    let n = 0; for (let i = 0; i < 10; i++) if (contest(60 + i, plod, pupil(1)) === 'escape') n++;
-    expect(n).toBeGreaterThanOrEqual(8);
   });
 });
 
