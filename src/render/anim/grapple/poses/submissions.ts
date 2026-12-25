@@ -9,7 +9,7 @@ import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
 import { omoplata, triangleGuard, triangleMount } from './holdsLeg';
-import { armbarBack, armbarGuard, armbarTop } from './holdsArm';
+import { kimuraTop, armbarBack, armbarGuard, armbarTop } from './holdsArm';
 
 /** `enter`: what he does on the way from the bare position to `setup`: the limb is caught, the hips move, the leg swings over. */
 export interface SubPoses { by: 'top' | 'bottom'; enter: readonly PairPose[]; setup: PairPose; locked: PairPose; finishing: PairPose }
@@ -105,7 +105,7 @@ const figure4 = (p: P, wrist: [number, number, number][], elbowPole: [number, nu
   const arm = (k: number): Edit => ({ hL: L(wrist[k], elbowPole, 'fist'), hR: L(opp(ns ? 'hipR' : 'hipL', 0, 0.02, 0.02), [0.8, -0.2, 0], 'cup'), look: [-0.3, 1, 0] });
   return at3(p, [{ ...g(0), ...lean }, arm(0)], [{ ...g(1), ...lean }, arm(1)], [{ ...g(1), ...lean }, arm(2)]);
 };
-const kimuraTop = (p: P): Three => figure4(p, p === P.NorthSouth ? [[-0.36, 0.16, 0.16], [-0.38, 0.18, 0.12], [-0.34, 0.3, -0.02]] : [[-0.4, 0.14, 0.2], [-0.44, 0.12, 0.16], [-0.46, 0.2, 0.0]], [-1, 0.15, 0.25]);
+const kimuraTopOld = (p: P): Three => figure4(p, p === P.NorthSouth ? [[-0.36, 0.16, 0.16], [-0.38, 0.18, 0.12], [-0.34, 0.3, -0.02]] : [[-0.4, 0.14, 0.2], [-0.44, 0.12, 0.16], [-0.46, 0.2, 0.0]], [-1, 0.15, 0.25]);
 const americana = (p: P): Three => figure4(p, [[-0.5, 0.16, 0.78], [-0.52, 0.07, 0.8], [-0.54, 0.05, 0.52]], [-1, 0.25, -0.5]);
 /** From underneath: his right arm (posted, on -X) is bent up behind him. */
 const kimuraBottom = (p: P): Three => {

@@ -125,3 +125,28 @@ export const armbarGuard: Way = [
       hL: L(opp('wristR', 0, 0, 0), [-0.2, -0.6, -1], 'hook'), hR: L(opp('wristR', 0, 0.06, 0), [-0.2, -0.6, 1], 'hook'),
       fL: L([0.22, 0.43, -0.22], [-0.4, 1, 0], undefined, [1, -0.4, 0]), fR: L([0.24, 0.4, 0.1], [-0.4, 1, 0], undefined, [1, -0.5, 0]) })),
 ];
+
+// ------------------------------------------------------------------------------------------------ figure four on his far arm (left, -X), from on top
+/** Kimura: his hand points at his feet. The right hand holds the wrist, the left arm goes round the upper arm from the head side, under it, onto the own wrist. */
+const four = { hR: L(opp('wristL', 0, 0, 0), [-0.3, 1, -0.5], 'clasp'), hL: L(own('wristR', 0, 0, 0), [-0.8, -0.7, 0.7], 'clasp') };
+/** Turned on his side toward the other man, the arm lifted off the canvas and carried behind his back. */
+const turned = (e: Edit): BodyPose => edit(supine, { hR: L(opp('hipR', 0, 0.02, 0.02), [0.5, -0.6, -0.5], 'cup'), ...e });
+const kim = {
+  shut: { p: [[0.02, 0.13, 0], [0.25, 1, 0], [0, 0, 1]], c: [[0.35, 1, 0], [0, 0.05, 1]], hL: L([-0.36, 0.32, 0.12], [-1, 0.9, 0.3], 'fist'), look: [0.3, 1, 0] } as Edit,
+  lift: { p: [[0.02, 0.15, 0], [0.7, 0.75, 0], [0, 0, 1]], c: [[0.9, 0.55, 0], [0, 0.06, 1]], look: [1, 0.5, 0.1], hu: [0, 0, 1], hL: L([-0.27, 0.48, 0.14], [-0.6, 1, 0.2], 'fist'), hR: L([0.4, 0.06, 0.34], [0.3, -0.3, -0.8], 'post'),
+    fL: L([0.22, 0.09, -0.42], [0.8, 0.8, 0], undefined, [0.4, 0, -1]), fR: L([0.08, 0.08, -0.62], [0.8, 0.3, 0], undefined, [0.3, 0, -1]) } as Edit,
+  end: { p: [[0.02, 0.16, 0], [0.95, 0.35, 0], [0, 0, 1]], c: [[1, 0.1, 0.05], [0, 0.08, 1]], look: [1, 0.2, 0.2], hu: [0, 0, 1], hL: L([-0.42, 0.54, 0.22], [0.1, 1, 0.3], 'fist'), hR: L([0.44, 0.06, 0.4], [0.3, -0.3, -0.8], 'open'),
+    fL: L([0.3, 0.09, -0.36], [0.9, 0.6, 0], undefined, [0.4, 0, -1]), fR: L([0.14, 0.08, -0.62], [0.9, 0.2, 0], undefined, [0.3, 0, -1]) } as Edit,
+};
+const kimuraRise = pair(body({ p: [[0.36, 0.42, 0.54], [-0.8, -0.65, -0.35], [-0.5, 0.95, -0.1]], c: [[-0.55, -1, -0.3], [-0.95, 0.35, -0.3]], look: [-0.8, -0.8, -0.3], hu: [-0.6, 0.8, 0], ...four,
+  fL: L([0.24, 0.08, 1.06], [-0.6, 0.8, 0.5], undefined, [-0.8, 0, 0.1]), fR: L([0.82, 0.08, 0.34], [-0.7, -0.5, -0.3], undefined, [0.8, -0.5, 0.2]) }), turned(kim.lift));
+/** He has stepped over the head and sits up over the shoulder, the bent arm held to his chest. */
+const kimuraEnd = pair(body({ p: [[0.22, 0.47, 0.72], [-0.7, -0.6, -0.6], [-0.45, 1, -0.25]], c: [[-0.55, -1, -0.35], [-0.9, 0.5, -0.4]], look: [-0.5, -0.9, -0.5], hu: [-0.3, 0.5, -0.7], ...four,
+  fL: L([-0.32, 0.08, 0.92], [-0.8, 0.9, -0.2], undefined, [-0.6, 0, -0.8]), fR: L([0.52, 0.08, 1.1], [0.3, -0.5, -1], undefined, [0.2, -0.5, 1]) }), turned(kim.end));
+const kimuraWay: Way = [
+  // the wrist caught and pinned toward his hip, chest across him
+  tweak(pos(P.SideControl), { p: [[0.6, 0.2, 0.36], [-0.3, -1, 0], [-1, 0.3, 0.1]], c: [[-0.1, -1, -0.1], [-1, 0.05, 0.05]], hR: four.hR, hL: L([-0.44, 0.06, 0.66], [-0.1, 0.4, 1], 'post'), look: [-0.9, -0.6, -0.3] },
+    { hL: L([-0.44, 0.16, 0.18], [-1, 0.5, 0.3], 'fist'), hR: L(opp('hipR', 0, 0.02, 0.02), [0.5, -0.5, -0.6], 'cup'), look: [0.2, 1, 0] }),
+  tweak(pos(P.SideControl), { p: [[0.54, 0.3, 0.42], [-0.5, -1, -0.05], [-1, 0.4, 0]], c: [[-0.3, -1, -0.15], [-1, 0.24, -0.1]], ...four, look: [-0.9, -0.5, -0.5] }, { ...kim.shut, hR: L(opp('hipR', 0, 0.02, 0.02), [0.5, -0.5, -0.6], 'cup') }),
+  kimuraRise, kimuraEnd];
+export const kimuraTop = (p: P): Way => (p === P.SideControl ? kimuraWay : kimuraWay);
