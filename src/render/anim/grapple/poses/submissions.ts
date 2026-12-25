@@ -8,7 +8,7 @@ import { L, edit, flip, move, opp, own, pair, spin, tweak } from './dsl';
 import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
-import { anaconda, darce, guillotineGuard, rnc } from './holdsNeck';
+import { anaconda, armTriangle, northSouth, darce, guillotineGuard, rnc } from './holdsNeck';
 import { omoplata, triangleGuard, triangleMount } from './holdsLeg';
 import { americana, kimuraBottom, kimuraTop, armbarBack, armbarGuard, armbarTop } from './holdsArm';
 
@@ -62,21 +62,6 @@ const headArm = (p: P, conda: boolean): Three => {
 const turtleFront: PairPose = pair(
   edit(at(kneel, 0.36, 0.86, Math.PI + 0.35), { p: [[0.34, 0.46, 0.92], [-0.35, -0.9, -0.8], [-0.2, 0.6, -1]], c: [[-0.2, -1, -0.3], [-0.15, 0.2, -1]], look: [-0.2, -0.5, -1], hu: [0, 1, -0.3], fL: L([0.22, 0.08, 1.36], [-0.2, -0.5, -1], undefined, [0, -0.4, 1]), fR: L([0.74, 0.08, 1.14], [0.6, 0.2, -1], undefined, [0.3, 0, -1]) }),
   edit(pos(P.Turtle).bottom, {}));
-const armTri = (p: P): Three => {
-  const q = pos(p).top, mountish = p === P.Mount;
-  const arm: Edit = { hR: L(opp('upperBack', -0.05, 0.08, 0), [0.35, 0.9, 0.4], 'open') /* trapped across his own neck, hand over the other man's shoulder */, hL: L(opp('upperBack', 0.05), [-0.9, 0.1, 0], 'cup'), look: [-0.5, 1, 0] };
-  const lock: Edit = { hL: L(own('wristR'), [0.6, 0.1, 0.8], 'clasp'), hR: L(opp('neckBack', -0.03, 0, 0), [-0.9, 0.2, 0.2], 'hook'), c: [[0, -1, 0.05], mountish ? [0.15, 0.05, 1] : q.chest.up], look: mountish ? [-0.2, -0.6, 1] : [-0.8, -0.4, 0.5], hu: [0, 1, 0.2] };
-  const off = pos(P.SideControl);
-  return [tweak(pos(p), { hL: L(opp('elbowR'), [0.8, 0.2, 0.2], 'cup'), hR: L(opp('neckBack'), [-0.9, 0.2, 0], 'cup') }, arm), tweak(pos(p), lock, arm),
-    // finished from the side, hips low, walking toward the head
-    tweak(off, { hL: L(own('wristR'), [0.2, 0.1, 1], 'clasp'), hR: L(opp('neckBack', -0.03, 0, 0), [-0.6, 0.2, -0.6], 'hook'), p: [[0.62, 0.18, 0.42], [0, -1, 0], [-1, 0.08, 0.05]], look: [-0.8, -0.6, 0.4], fL: L([1.24, 0.08, 0.92], [0, -0.8, 0.4], undefined, [0.7, -1, 0.2]), fR: L([1.36, 0.08, 0.34], [0, -0.8, -0.3], undefined, [0.7, -1, 0]) }, { ...arm, look: [-0.7, 0.8, 0] })];
-};
-const nsChoke: Three = (() => {
-  // chest on the face, hips on the canvas, knees out: the weight does the work
-  const flat = (y: number, x: number): Edit => ({ p: [[x, y, 1.18], [0, -1, -0.1], [0, 0.14, -1]], c: [[0, -1, 0], [-x, 0.02, -1]], fL: L([-0.44, 0.08, 1.66], [-0.9, -0.3, -0.2], undefined, [-0.4, -1, 0.6]), fR: L([0.44, 0.08, 1.68], [0.9, -0.3, -0.2], undefined, [0.4, -1, 0.6]) }), lock: Edit = { hR: L(opp('neckBack', 0.02), [0.9, -0.2, 0.2], 'hook'), hL: L(own('wristR'), [-0.9, 0.1, 0.2], 'clasp') };
-  return at3(P.NorthSouth, [{ hR: L(opp('neck', 0.02, 0, 0.02), [0.9, 0.1, 0.3], 'hook'), ...flat(0.27, 0) }, {}], [{ ...lock, ...flat(0.22, 0) }, { hL: L(opp('upperBack'), [-1, 0, 0], 'cup') }], [{ ...lock, ...flat(0.18, -0.05), look: [0.5, -0.5, -1] }, { hL: L(opp('upperBack'), [-1, 0, 0], 'cup') }]);
-})();
-
 // ------------------------------------------------------------------------------------------------ shoulder locks
 const kimuraFeet = (p: P): Three => {
   // on the arm that is holding him: his hands stay near his own hip, the lock is made from outside
@@ -109,8 +94,8 @@ const AT: [S, P, 'top' | 'bottom', Three][] = [
   ...[P.FullGuard, P.ClosedGuard, P.ButterflyGuard, P.HalfGuard, P.SeatedFence].map((p): [S, P, 'bottom', Three] => [S.Guillotine, p, B, guillotineGuard(p)]),
   ...[P.FrontHeadlock, P.SprawlPos, P.HalfGuard, P.SideControl, P.Turtle].map((p): [S, P, 'top', Three] => [S.Darce, p, T, p === P.FrontHeadlock || p === P.SideControl ? headArm(p, false) : darce(p)]),
   ...[P.FrontHeadlock, P.SprawlPos, P.Turtle].map((p): [S, P, 'top', Three] => [S.Anaconda, p, T, p === P.FrontHeadlock ? headArm(p, true) : anaconda(p)]),
-  ...[P.Mount, P.SideControl, P.HalfGuard].map((p): [S, P, 'top', Three] => [S.ArmTriangle, p, T, armTri(p)]),
-  [S.NorthSouthChoke, P.NorthSouth, T, nsChoke],
+  ...[P.Mount, P.SideControl, P.HalfGuard].map((p): [S, P, 'top', Three] => [S.ArmTriangle, p, T, armTriangle(p)]),
+  [S.NorthSouthChoke, P.NorthSouth, T, northSouth],
   ...[P.SideControl, P.HalfGuard, P.NorthSouth, P.KneeOnBelly, P.Mount].map((p): [S, P, 'top', Three] => [S.Kimura, p, T, kimuraTop(p)]),
   ...[P.SideControl, P.HalfGuard, P.KneeOnBelly, P.Mount].map((p): [S, P, 'top', Three] => [S.Americana, p, T, americana(p)]),
   ...[P.FullGuard, P.ClosedGuard, P.ButterflyGuard, P.HalfGuard, P.SeatedFence].map((p): [S, P, 'bottom', Three] => [S.Kimura, p, B, kimuraBottom(p)]),

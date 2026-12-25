@@ -100,5 +100,35 @@ const darceHalf: Way = (() => { const T = pos(P.HalfGuard).top, B = pos(P.HalfGu
   return [pair(on(0, { hR: L(opp('neck', 0.02, 0.0, 0.07), [0.6, -0.8, -0.4], 'open'), hL: L(opp('headBack', 0, 0, 0), [0.7, 0.3, 0.6], 'cup') }), by(0, {})), pair(on(0.2, {}), by(0.4, {})), pair(on(0.6, {}), by(0.8, {})), pair(on(1, {}), by(1, { hR: L([0.4, 0.1, 0.36], [0.6, 0.3, -0.7], 'open') }))]; })();
 export const darce = (p: P): Way => (p === P.Turtle ? [round, ...darceIn.map(toTurtle)] : p === P.HalfGuard ? darceHalf : darceIn);
 export const anaconda = (p: P): Way => (p === P.Turtle ? [round, ...condaIn.map(toTurtle)] : condaIn);
+
+// ------------------------------------------------------------------------------------------------ arm triangle
+/** His right arm (+X) pushed across his own face and pinned there by the other man's head; the right arm round the neck from the far side, hands joined behind the shoulder. */
+const across = (k: number, e: Edit): BodyPose => edit(supine, { p: [[0, 0.12, 0], [0.05, 1, 0.05 * k], [0, 0, 1]], c: [[-0.12, 1, -0.05], [0, 0.12, 1]], look: [-0.7, 0.8, 0.1], hu: [0, 0.1, 1], hR: L([-0.2, 0.4, 0.6], [0.5, 0.7, 0.7], 'open'), hL: L(opp('hipR', 0, 0.02, 0.02), [-0.9, -0.2, -0.3], 'cup'), ...e });
+const hug = { hR: L(opp('neckBack', -0.13, 0.0, -0.02), [-1, 0.2, 0.2], 'clasp'), hL: L(own('wristR', 0, 0, 0), [0.9, -0.2, 0.3], 'clasp') };
+/** Off to the side of the caught arm, belly down, `k` how low and how far round toward the head. */
+const beside = (k: number, e: Edit): BodyPose => body({ p: [[0.5 + 0.12 * k, 0.26 - 0.09 * k, 0.06 + 0.1 * k], [-0.1, -1, 0.1], [-0.42 - 0.26 * k, 0.12, 0.85 - 0.12 * k]], c: [[-0.15, -1, 0], [-0.42 - 0.24 * k, 0.03, 0.85 - 0.12 * k]], look: [-0.5, -0.7, 0.8], hu: [0, 0.8, 0.5], ...hug,
+  fL: L([0.98 + 0.26 * k, 0.08, -0.5 + 0.5 * k], [0.3, -0.7, -0.2 + 0.5 * k], undefined, [0.5, -1, -0.5]), fR: L([0.7 + 0.42 * k, 0.08, -0.72 + 0.28 * k], [0, -0.7, -0.3], undefined, [0.4, -1, -0.7]), ...e });
+const triEnd: Way = [pair(beside(0.45, {}), across(0.4, {})), pair(beside(1, { look: [-0.4, -0.9, 0.7] }), across(1, { p: [[0, 0.14, -0.01], [0.05, 1, 0.15], [0, -0.12, 1]], hL: L([-0.44, 0.24, 0.3], [-0.8, 0.5, -0.2], 'open'), look: [-0.8, 0.6, 0.2] }))];
+const pushArm = { hL: L(opp('elbowR', 0, 0, 0.02), [0.9, 0.2, 0.1], 'cup'), hR: L(opp('neckBack', 0.02, 0, -0.01), [-0.9, 0.2, 0.2], 'cup') };
+export const armTriangle = (p: P): Way => {
+  if (p === P.HalfGuard) { // his leg is still caught: chest and head do the same from there
+    const T = pos(p).top, B = pos(p).bottom, on = (k: number, e: Edit): BodyPose => edit(T, { p: [[0.18, 0.33 - 0.03 * k, -0.18], [0.02, -0.85, 0.7], [-0.06, 0.6, 0.9]], c: [[-0.15, -1, 0.1], [-0.02, 0.12 - 0.06 * k, 1]], look: [-0.2, -0.7, 0.9], hu: [0, 1, 0.5], ...hug, ...e }), by = (k: number, e: Edit): BodyPose => edit(across(k, {}), { p: [[-0.03, 0.13, 0], [0.2, 1, -0.05], [0.02, 0.06, 1]], hL: L(opp('upperBack', 0.1, -0.2, 0), [-0.9, 0.3, -0.2], 'cup'), fL: B.footL, fR: B.footR, ...e });
+    return [pair(on(0, { ...pushArm, c: [[0, -1, 0.3], [-0.02, 0.35, 1]] }), by(0, {})), pair(on(0.2, {}), by(0.2, {})), pair(on(0.6, {}), by(0.5, {})), pair(on(1, {}), by(1, { hL: L([-0.42, 0.24, 0.24], [-0.8, 0.5, -0.2], 'open'), look: [-0.8, 0.6, 0.2] }))];
+  }
+  if (p === P.SideControl) return [pair(edit(pos(p).top, { p: [[0.58, 0.24, 0.24], [-0.3, -1, 0.1], [-0.9, 0.35, 0.4]], c: [[-0.1, -1, 0.05], [-0.9, 0.18, 0.5]], hL: pushArm.hL, hR: L([-0.32, 0.05, 0.4], [-0.6, 0.4, -0.7], 'post', [0, -1, 0]), look: [-0.4, -0.7, 0.8], hu: [-0.4, 0.8, 0.4] }), across(0, { hL: L(opp('chest', 0.06, 0, 0.02), [-0.8, 0.3, -0.3], 'cup') })), pair(beside(0.35, {}), across(0.1, {})), pair(beside(0.6, {}), across(0.4, {})), triEnd[1]];
+  const M = pos(P.Mount).top, on = (k: number, e: Edit): BodyPose => edit(M, { p: [[0.04, 0.34 - 0.03 * k, 0.08], [0, -0.7 - 0.2 * k, 1], [0.04, 0.85 - 0.25 * k, 0.75 + 0.15 * k]], c: [[-0.05, -1, 0.35 - 0.25 * k], [0.1, 0.45 - 0.33 * k, 1]], look: [-0.1, -0.6, 1], hu: [0, 1, 0.5], ...e });
+  return [pair(on(0, pushArm), across(0, {})), pair(on(1, hug), across(0.2, {})), triEnd[0], triEnd[1]];
+};
+
+// ------------------------------------------------------------------------------------------------ north-south choke
+/** Chest on his face, the right arm round the neck from above, its shoulder in his throat; then the hips walk back and everything goes flat. */
+export const northSouth: Way = (() => {
+  const T = pos(P.NorthSouth).top, B = pos(P.NorthSouth).bottom, grip = { hR: L(opp('neckBack', 0.1, 0.0, -0.02), [1, 0.1, -0.1], 'clasp'), hL: L(own('wristR', 0, 0, 0), [-1, 0.0, -0.3], 'clasp') };
+  const on = (k: number, e: Edit): BodyPose => edit(T, { p: [[-0.14 - 0.08 * k, 0.32 - 0.14 * k, 1.1 + 0.02 * k], [0.05, -1, -0.25 + 0.2 * k], [0.02, 0.3 - 0.2 * k, -1]], c: [[0.25, -1, 0], [0.06, 0.08, -1]], look: [-0.5, -0.8, -0.8], hu: [0, 0.6, -0.8], ...grip,
+    fL: L([-0.44 - 0.14 * k, 0.08, 1.56 + 0.32 * k], [-0.6, -0.6 + 0.2 * k, -0.6], undefined, [-0.2, -0.6, 1]), fR: L([0.2 - 0.02 * k, 0.08, 1.56 + 0.34 * k], [0.6, -0.6 + 0.2 * k, -0.6], undefined, [0.2, -0.6, 1]), ...e });
+  const by = (e: Edit): BodyPose => edit(B, { look: [0.3, 1, 0.25], hu: [0, 0, 1], hL: L(opp('upperBack', 0.06, 0, 0), [-0.9, 0.5, 0], 'cup'), hR: L(opp('hipR', 0, 0.02, 0.02), [1, 0.2, -0.2], 'cup'), ...e });
+  return [pair(on(0, { hR: L(opp('neck', -0.08, 0.02, 0.04), [0.9, 0.4, 0.2], 'open'), hL: T.handL }), by({})), pair(on(0.3, {}), by({})), pair(on(0.7, {}), by({ p: [[0, 0.15, -0.02], [0, 1, 0.1], [0, -0.1, 1]] })),
+    pair(on(1, {}), by({ p: [[0, 0.17, -0.03], [0, 1, 0.2], [0, -0.2, 1]], hR: L([0.4, 0.3, 0.3], [0.9, 0.3, -0.2], 'open'), fL: L([-0.24, 0.08, -0.4], [-0.25, 1, -0.2], undefined, [-0.1, 0, -1]), fR: L([0.24, 0.08, -0.46], [0.25, 1, -0.2], undefined, [0.1, 0, -1]) }))];
+})();
 void body; void tweak; void post; void supine;
 export type { PairPose };
