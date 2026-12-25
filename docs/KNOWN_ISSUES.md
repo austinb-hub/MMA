@@ -153,7 +153,7 @@ Tables: `docs/AI.md`. All people are scripts; nobody has played it.
 - A normal person at champion is stopped in 35 of 48 fights, after 3.3 of 6 minutes on average.
 
 ## Stamina, guard bar and classes (23 December 2026)
-All people are scripts; measured with `tools/probe/ground.ts`, `habits.ts`, `rates.ts`.
+All people are scripts; measured with `tools/probe/ground.ts`, `habits.ts`, `rates.ts`. Since then breath comes back three times as fast at rest (24 December); looked at again only in 160 fights CPU against CPU: strikes per man and five minutes 92 to 97, finishes 84 to 87, takedowns a fight 1.9 to 2.2, time under a quarter of the tank 20 to 14%.
 - Champion: mixing wins 37% and walking in swinging 19 to 25% (200 fights each) since strikes only chain as combinations; before that they were level.
 - The CPU's takedowns on an ordinary hand still work 90 to 100% of the time.
 - A person who only covers under the CPU breaks his guard rarely, because the CPU punches in short bursts.

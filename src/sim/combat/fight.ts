@@ -427,5 +427,7 @@ export function effortOf(s: MatchState, who: number): number {
   const f = s.fighters[who], a = f.action, sp = Math.sqrt(f.vx * f.vx + f.vz * f.vz) / WEIGHT_CLASSES[s.weightClass].moveSpeed;
   let e = 0.1 + 0.38 * Math.min(1.5, sp) + (f.guard !== Guard.None ? 0.09 : 0);
   if (a.kind === ActionKind.Strike || a.kind === ActionKind.Shoot) e = Math.max(e, 0.65); else if (a.kind === ActionKind.Burst) e = 0.95;
+  // Somebody who dips and slips without end does not get his breath between two of them.
+  if (f.headMove !== HeadMove.None || f.evade > 0.3) e = Math.max(e, 0.75 + 0.2 * Math.min(1, f.evade));
   return e;
 }
