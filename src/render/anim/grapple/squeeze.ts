@@ -14,6 +14,7 @@ import { type Quat, type Vec, clampN, cross, dot, norm, perp, q4, qaxis, qcopy, 
 import type { FView, FighterAnim } from '../fighter';
 import { CLAV, Goals, HUNCH, JAW, LID } from '../goals';
 import { handFromPalm, surfaceNormal } from '../pair';
+import type { BodySolver } from '../solver';
 import { R2D, socket } from '../anatomy';
 import { swing } from './blows';
 
@@ -30,6 +31,10 @@ const NECK = new Set<number>([Sub.RearNakedChoke, Sub.Guillotine, Sub.Triangle, 
 const freeArm = (sub: number, top: boolean): number => (sub === Sub.Americana || sub === Sub.Kimura && top || sub === Sub.Darce || sub === Sub.NorthSouthChoke ? 1 : 0);
 /** Seconds after giving up: when the palm comes down, and how long it is up in between. */ const FIRST = 0.36, AGAIN = 0.23, SLAPS = 3, HIGH = 0.15;
 /** When the other one feels it and lets go, seconds, and how long he takes. */ const FELT = 1.0, OPENS = 1.7;
+
+const NONE = q4(), REL = q4();
+/** An arm with its wrist at `to`, its elbow that way and its hand turned as `q` says in the world, as far as the wrist goes. */
+export function lay(S: BodySolver, l: number, to: Vec, q: Quat, elbow: Vec): void { S.hangArm(l, to, NONE, elbow); for (let i = 0; i < 2; i++) { S.able(l, q); qrel(REL, S.fore[l], q); S.hangArm(l, to, REL, elbow); } }
 
 export class Squeeze {
   /** 0 bare, 1 set up, 2 locked, 3 the end of it: where the bodies are. */ depth = 0; private speed = 0; /** ...and with the pulls in it */ live = 0;
@@ -89,7 +94,7 @@ export class Squeeze {
     qrot(C, Q, o.rig.palmPoint[l]); vsub(T, T, C); qrot(C, up_, vset(C, l ? -1 : 1, 0, 0.6)); swing(A, X, T, sh, w, C); if (A[1] < 0.05) A[1] = 0.05;
     // no faster than an arm goes, and no further round than a shoulder lets it: what the socket cannot do the joints would undo again
     qrot(C, up_, this.at); if (first) vcopy(C, X), vsub(C, C, sh); vsub(A, A, sh); vsub(X, A, C); const far = Math.hypot(X[0], X[1], X[2]), most = 4.8 * dt; if (far > most) for (let q = 0; q < 3; q++) A[q] = C[q] + (X[q] / far) * most; vadd(A, A, sh); this.bend(o, f[u.attacker], l, A, qrot(B, up_, this.elbow), first ? 3 : 0.4);
-    vsub(X, hand, C); { const m = Math.hypot(X[0], X[1], X[2]); if (m > most) for (let q = 0; q < 3; q++) hand[q] = C[q] + (X[q] / m) * most; } qrotInv(this.elbow, up_, best); qrotInv(this.at, up_, hand); vadd(A, sh, hand); if (A[1] < 0.045) A[1] = 0.045; S.hangArm(l, A, Q, best); S.hangArm(l, A, S.able(l, Q), best); S.caps.update();
+    vsub(X, hand, C); { const m = Math.hypot(X[0], X[1], X[2]); if (m > most) for (let q = 0; q < 3; q++) hand[q] = C[q] + (X[q] / m) * most; } qrotInv(this.elbow, up_, best); qrotInv(this.at, up_, hand); vadd(A, sh, hand); if (A[1] < 0.045) A[1] = 0.045; lay(S, l, A, Q, best); S.caps.update();
   }
   /** Which way his elbow was and where his wrist, in the frame of his shoulders. */ private readonly elbow = v3(); private readonly at = v3();
   /** The elbow for a wrist at `to`: round the line from the shoulder until the socket can do it, as near to where it was as may be. Which way it points into `best`, where the wrist then really is from the shoulder into `hand`; returns by how much the hand would miss, metres. */
@@ -112,6 +117,6 @@ export class Squeeze {
   }
   /** It went dark before he could: the hands slide off and the head rolls. */
   private sleep(o: FighterAnim, t: number): void {
-    const S = o.solver, P = S.pose, w = smooth(0.05, 0.9, t); for (let l = 0; l < 2; l++) { const arm = o.rig.arm[l], sh = P.P[arm.root], L = arm.a + arm.b; vcopy(X, P.P[arm.end]); qrot(C, P.W[S.rig.id.upper], vset(C, l ? -1 : 1, -0.5, 0.1)); C[1] = 0; norm(C); const drop = Math.max(0, sh[1] - 0.05), r = Math.sqrt(Math.max(0.05, (0.93 * L) ** 2 - Math.min(0.9 * L, drop) ** 2)); vset(T, sh[0] + C[0] * r * 0.9, Math.max(0.05, sh[1] - 0.9 * L), sh[2] + C[2] * r * 0.9); S.kneeOf(B, A, l); qcopy(Q, P.W[arm.end]); swing(A, X, T, sh, w, C); if (A[1] < 0.05) A[1] = 0.05; S.hangArm(l, A, S.able(l, Q), B); } S.caps.update();
+    const S = o.solver, P = S.pose, w = smooth(0.05, 0.9, t); for (let l = 0; l < 2; l++) { const arm = o.rig.arm[l], sh = P.P[arm.root], L = arm.a + arm.b; vcopy(X, P.P[arm.end]); qrot(C, P.W[S.rig.id.upper], vset(C, l ? -1 : 1, -0.5, 0.1)); C[1] = 0; norm(C); const drop = Math.max(0, sh[1] - 0.05), r = Math.sqrt(Math.max(0.05, (0.93 * L) ** 2 - Math.min(0.9 * L, drop) ** 2)); vset(T, sh[0] + C[0] * r * 0.9, Math.max(0.05, sh[1] - 0.9 * L), sh[2] + C[2] * r * 0.9); S.kneeOf(B, A, l); qcopy(Q, P.W[arm.end]); swing(A, X, T, sh, w, C); if (A[1] < 0.05) A[1] = 0.05; lay(S, l, A, Q, B); } S.caps.update();
   }
 }

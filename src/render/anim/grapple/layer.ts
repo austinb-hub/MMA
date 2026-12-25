@@ -34,7 +34,7 @@ export class GrappleLayer {
   private readonly store: PoseStore;
   constructor(private readonly f: [FighterAnim, FighterAnim]) { this.store = poseStore(f[0].rig, f[1].rig); this.pp = new PairPlayer([f[0].solver, f[1].solver], [f[0].g, f[1].g], this.store.cache); this.mat = new Mat(f, this.store); }
   /** 0..1: a submission is closed (squeeze.ts). */ get tight(): number { return this.held || this.hold ? this.squeeze.tight : 0; }
-  /** A submission is on the picture: on its way, closed or being let go. */ get holding(): boolean { return this.was && (this.held !== null || this.hold !== null); }
+  /** A submission is on the picture: on its way, closed or being let go where they are. Going somewhere else has a blend of its own (fighter.ts). */ get holding(): boolean { return this.was && !this.under && (this.held !== null || this.hold !== null); } private under = false;
   /** For the checks: poses that had to be solved in the middle of a frame. */ get late(): number { return this.pp.late; }
   private readonly mat: Mat;
   static active(s: MatchState): boolean { return s.grapple.pos !== Pos.None; }
@@ -51,7 +51,7 @@ export class GrappleLayer {
     for (const f of this.f) if (entry) f.solver.close = false; else f.solver.closeUp(); // still rushing at each other they move like standing men; from contact on, like men who hold each other
     const spot = g.pos * 4 + g.top * 2 + g.side; if (spot !== this.at) { this.at = spot; this.store.hurry(movements().filter((m) => m.top === g.top && m.way.startsWith(`m${g.pos}:`) || m.way === `u${g.pos}` && m.top === g.top)); this.away = null; this.hold = null; this.up = 0; } // a new position starts bare
     const p = same ? p0 + (p1 - p0) * al : p1, moving = g.move !== Move.None, exit = moving && g.to === Pos.None, pp = this.pp;
-    if (moving) { this.hold = null; if (p > 0.7) { this.away = null; this.up = 0; } } // if it fails and runs back it runs back to the bare position
+    this.under = moving; if (moving) { this.hold = null; if (p > 0.7) { this.away = null; this.up = 0; } } // if it fails and runs back it runs back to the bare position
     const low = !entry && !(moving && POSITIONS[g.pos].standing) ? !POSITIONS[g.pos].standing : false, way = moving ? going(g) : null, laid = way && this.store.ready(way) ? this.mat.track(way, g.side) : null, onMat = laid ? p <= laid.until : low && !moving && this.store.ready(rest(g.pos as Pos, g.top)!);
     for (const f of this.f) f.laid = onMat;
     if (onMat) {
