@@ -29,7 +29,7 @@ import { BODY_PARS } from './flesh';
 import { INK } from './ink';
 import { TEAM_SHIRT, drape, teamPrint } from './crewWear';
 import { adopt, type Extra } from './shade';
-import { SKIN_MARKS } from './skin';
+import { FACE_MARKS, SKIN_MARKS } from './skin';
 
 /** Somebody ready to be drawn. Belongs to one FighterMesh, which gives everything back when it goes. */
 export interface PersonAssets {
@@ -103,8 +103,8 @@ export class FighterMesh {
         const s = [...weights(l, this.a, covered(l), this.a.ours), packed(l.at, l.part, n)] as const; g.setAttribute('skI', attr(s[0], 4)); g.setAttribute('skW', attr(s[1], 4, true)); g.setAttribute('aPt', attr(s[2], 4));
         if (skin || face || name === 'lashes') swollen.push({ g, name, head: his === p.head }); geos.set(old, g); this.owned.push(g); if (skin) (his === p.head ? heads : rest).push(g); if (his === p.head) faceGeo = g;
       }
-      const dmg = { value: null as THREE.Texture | null }, blink = (his.morphTargetDictionary ? old.morphAttributes.position?.findIndex((x) => x.name === 'blink') : -1) ?? -1, x: Extra = skin && this.def ? SKIN_MARKS : name === 'gloves' ? GLOVE_BLOOD : name === 'teeth' ? GUARD_BLOOD : team ? TEAM_SHIRT : {}; if (skin) skins.push({ u: dmg, face });
-      const m = adopt(hm, { ...this.u, uBlink: { value: blink }, uDmg: dmg, ...(team && { uPrint: { value: teamPrint() }, uCutting: { value: new THREE.Vector4(arm, rig.rest[rig.id.uarmL * 3 + 1], rig.rest[rig.id.uarmL * 3 + 2], rig.k) } }), ...(skin && { uInk: { value: (face ? marks?.head : marks?.body) ?? NOTHING }, uRelief: { value: (face ? null : marks?.relief) ?? LEVEL }, uCut: { value: this.cutOf() } }) }, x), o = this.add(g, m, his.castShadow, his.castShadow ? this.depth(false) : undefined); o.name = name; if (his.morphTargetInfluences) o.morphTargetInfluences = his.morphTargetInfluences; if (skin || name === 'cloth') this.bodies.push(o); if (name === 'lashes') o.renderOrder = 2; if (name === 'lashes' || name === 'teeth') this.small.push(o);
+      const dmg = { value: null as THREE.Texture | null }, blink = (his.morphTargetDictionary ? old.morphAttributes.position?.findIndex((x) => x.name === 'blink') : -1) ?? -1, x: Extra = skin && this.def ? (face ? FACE_MARKS : SKIN_MARKS) : name === 'gloves' ? GLOVE_BLOOD : name === 'teeth' ? GUARD_BLOOD : team ? TEAM_SHIRT : {}; if (skin) skins.push({ u: dmg, face });
+      const m = adopt(hm, { ...this.u, uBlink: { value: blink }, uDmg: dmg, ...(team && { uPrint: { value: teamPrint() }, uCutting: { value: new THREE.Vector4(arm, rig.rest[rig.id.uarmL * 3 + 1], rig.rest[rig.id.uarmL * 3 + 2], rig.k) } }), ...(skin && { uInk: { value: (face ? marks?.head : marks?.body) ?? NOTHING }, ...(!face && { uRelief: { value: marks?.relief ?? LEVEL } }), uCut: { value: this.cutOf() } }) }, x), o = this.add(g, m, his.castShadow, his.castShadow ? this.depth(false) : undefined); o.name = name; if (his.morphTargetInfluences) o.morphTargetInfluences = his.morphTargetInfluences; if (skin || name === 'cloth') this.bodies.push(o); if (name === 'lashes') o.renderOrder = 2; if (name === 'lashes' || name === 'teeth') this.small.push(o);
       if (name === 'eyes') o.onBeforeRender = (_r, _s, cam): void => { const q = this.pose?.P[rig.id.head]; if (q && cam instanceof THREE.PerspectiveCamera) this.lens(Math.hypot(cam.position.x - q[0], cam.position.y - q[1], cam.position.z - q[2]), cam.fov); };
     });
     { const lash = swollen.find((x) => x.name === 'lashes'), face = swollen.find((x) => x.head), lid = lash && face ? rootsOf(face.g, lash.g, p.scene.scale.x) : null;

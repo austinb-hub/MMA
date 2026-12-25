@@ -60,6 +60,8 @@ void main() {`, 'main of the vertex shader');
 
 // ------------------------------------------------------------------------------------------------ light
 /** Direct light. The shade of the key is held back in `gShade` (softShadow.ts) so that light can bleed past its edge in skin, and is never counted twice. */
+/** three.js looks up how a rough surface mirrors its surroundings in a small picture. Skin has none to spare (skin.ts): it is worked out instead (Karis, mobile). */
+const noTable = (s: string): string => s.replace('uniform sampler2D dfgLUT;', 'vec2 dfgOf( const in vec2 q ) { vec4 r = q.x * vec4( - 1., - .0275, - .572, .022 ) + vec4( 1., .0425, 1.04, - .04 ); float a = min( r.x * r.x, exp2( - 9.28 * q.y ) ) * r.x + r.y; return vec2( - 1.04, 1.04 ) * a + r.zw; }').replace(/textureLod\( dfgLUT, (vec2\([^)]*\)), 0\.0 \)\.rg/g, 'dfgOf( $1 )');
 const lightsOf = (kind: Kind): string => {
   const src = THREE.ShaderChunk.lights_physical_pars_fragment, held = 'float rawNL = dot( geometryNormal, directLight.direction ), shade = gShade; gShade = 1.; ';
   const nl = kind === 'skin' ? `${held}shade = mix( 1., shade, smoothstep( -.05, .30, dot( bareN, directLight.direction ) ) ); float dotNL = saturate( rawNL ); vec3 scatter = uScatter, skinNL = clamp( ( rawNL + scatter ) / ( ( 1. + scatter ) * ( 1. + scatter ) ), 0., 1. ); skinNL *= mix( vec3( shade ), pow( vec3( shade ), vec3( .72, 1.06, 1.12 ) ), .8 );`
@@ -106,7 +108,7 @@ ${s.replace('vec3 facing;', `vec3 facing; ${PIGMENT} ${HAIRTONE}`)}
 #include <envmap_common_pars_fragment>
 #include <envmap_physical_pars_fragment>
 #include <lights_pars_begin>
-${lightsOf(kind)}
+${kind === 'skin' ? noTable(lightsOf(kind)) : lightsOf(kind)}
 ${HELD_SHADOW}
 ${GLOW}
 ${x.pars ?? ''}
@@ -124,7 +126,7 @@ void main() {
 	vec4 diffuseColor = vec4(max(ALBEDO, vec3(0.)), ALPHA); float roughnessFactor = rough, metalnessFactor = 0.; vec3 normal = normalize(facing), nonPerturbedNormal = NORMAL;
 	ReflectedLight reflectedLight = ReflectedLight( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );
 	#include <lights_physical_fragment>
-	#include <lights_fragment_begin>
+	${kind === 'skin' ? noTable(THREE.ShaderChunk.lights_fragment_begin) : '#include <lights_fragment_begin>'}
 	#include <lights_fragment_maps>
 	#include <lights_fragment_end>
 	reflectedLight.indirectDiffuse += canvasGlow( normal ) * BRDF_Lambert( material.diffuseColor );

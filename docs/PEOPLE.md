@@ -20,3 +20,6 @@ Everybody in the picture (fighters, made fighters, referee, corner teams) is a p
 Who they are: fighters `data/presets.ts`, `data/house.ts`; referee and corners `data/crew.ts`.
 
 Size: about 12 MB before the first menu picture and 18.5 MB with the first fight, then the browser keeps them. Before the package it was 6.
+
+## Sixteen pictures
+A graphics card takes 16 pictures at once in one surface (Direct3D 11, most phones); the software renderer of the build machine takes 32. The face of the package brings 13, so with the surroundings, the shadow, damage and ink it is exactly full. One more and the head is not drawn at all on a real card, without any error on ours. `tests/e2e/units.mjs` counts. Hence `FACE_MARKS` without the relief picture and `noTable` in `shade.ts`.
