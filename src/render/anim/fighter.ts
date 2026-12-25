@@ -13,7 +13,7 @@ import { neutralHeadForward, neutralHeadY } from '../../sim/combat/body';
 import { getUpTicks } from '../../sim/combat/fight';
 import { STRIKES } from '../../sim/combat/strikes';
 import { REF_MASS } from '../../sim/combat/weight';
-import { type Quat, type Vec, clampN, cross, dist, dot, len, mix, norm, perp, q4, qarc, qaxis, qconj, qcopy, qeuler, qexp, qmul, qrel, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
+import { type Quat, type Vec, clampN, cross, dist, dot, len, mix, norm, perp, q4, qarc, qaxis, qconj, qcopy, qeuler, qexp, qlog, qmul, qnorm, qrel, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
 import type { Clip, ClipLibrary } from './clips';
 import { DT } from '../../shared/constants';
@@ -47,6 +47,7 @@ export const newView = (): FView => ({ s: null as unknown as FighterState, x: 0,
 const A = v3(), B = v3(), C = v3(), D = v3(), E3 = v3(), F3 = v3(), N3 = v3(), Q1 = q4(), Q2 = q4(), QH = q4(), QE = q4();
 
 
+const OQ = q4(), OR = q4(), OS = q4(), NONE = q4(); const V1 = v3(); /** Seconds a joint that was moving runs on for when something else begins. */ const RUN = 0.1; /** More than this in one tick, radians, is no turn but a jump. */ const FLIP = 0.3;
 const UP = v3(0, 1, 0), FIST = [1, 1] as const;
 /** When the standing foot of a kick is down, as a share of the time the kick takes to land. */ const PLANT = -0.6; /** A quick kick gives that foot nine ticks, if the leg that kicks still has half of the time. */ const plantAt = (startup: number): number => Math.max(PLANT, Math.min(-0.45, -1 + 9 / startup));
 /** What an elbow opens in a tick at the end of a punch, radians. */ const OPEN = 0.42;
@@ -69,7 +70,7 @@ export class FighterAnim {
   /** Set by whoever stages the scene: 0 fighting .. 1 standing easy; arms raised in victory; seated. */
   /** 1: he is on his way in to the legs and stays down (grapple/layer.ts). */ shot = 0;
   mood = { ease: 0, sit: 0, /** 0 standing about .. 1 in his stance, while no round is on: his hands come up on the way to the bell, not at it */ set: 0, /** the minute on the stool: seconds of it so far; whether somebody is working on his face */ rest: 0, tended: 0, /** 0..1 of the way up from the stool, and where it stands and he will */ rise: 0, seat: v3(), stand: v3(), /** what he does with himself while nobody is fighting (stage.ts) */ act: null as Act | null, /** he is looking the other man in the eye */ stare: 0, /** a nod, radians; turned to somebody else than the man he fights, radians to his left */ nod: 0, glance: 0, /** glove touch 0..1 and where */ touch: 0, /** one arm lifted by the referee: 0 left, 1 right, -1 none */ lifted: -1 }; readonly touchAt = v3();
-  constructor(rig: Rig, readonly roster: number, private readonly lib: ClipLibrary) { this.rig = rig; this.solver = new BodySolver(rig); this.joints = new Joints(this.solver); this.muscles = new Muscles(this.solver); this.live = new Live(rig); this.feet = new Feet(rig); this.def = ROSTER[roster]; this.shock.gives = clampN(Math.pow(REF_MASS / this.def.physique.massKg, 0.7), 0.6, 1.2); this.seed = roster * 1.7; this.id = identityOf(this.def); this.feet.pick = this.id.pick; this.idle = new Idle(roster, this.id); this.cadence = { every: Math.round(clampN(18 + 11 * this.id.rest, 22, 40)), seed: roster + 1 }; this.inertia = new Inertia(rig); this.last = new Pose(rig); this.seen = new CapsuleSet(this.last); this.last2 = new Pose(rig); this.aimPose = new BodySolver(rig); }
+  constructor(rig: Rig, readonly roster: number, private readonly lib: ClipLibrary) { this.rig = rig; this.solver = new BodySolver(rig); this.joints = new Joints(this.solver); this.muscles = new Muscles(this.solver); this.live = new Live(rig); this.feet = new Feet(rig); this.def = ROSTER[roster]; this.shock.gives = clampN(Math.pow(REF_MASS / this.def.physique.massKg, 0.7), 0.6, 1.2); this.seed = roster * 1.7; this.id = identityOf(this.def); this.feet.pick = this.id.pick; this.idle = new Idle(roster, this.id); this.cadence = { every: Math.round(clampN(18 + 11 * this.id.rest, 22, 40)), seed: roster + 1 }; this.inertia = new Inertia(rig); this.last = new Pose(rig); this.seen = new CapsuleSet(this.last); this.last2 = new Pose(rig); this.lay1 = new Pose(rig); this.lay2 = new Pose(rig); this.aimPose = new BodySolver(rig); }
   /** His weight, his muscles and what knocks him about while he stands (live.ts). */ readonly live: Live; private braced = 9;
   /** No joint is drawn outside its range (joints.ts), and everything later goes on from what is drawn. */ human(again = false): void { const F = this.feet.f; STAND[0] = !this.grounded && this.solver.plant[0] && F[0].down; STAND[1] = !this.grounded && this.solver.plant[1] && F[1].down; for (let i = 0; i < 2; i++) TRAIL[i] = !this.grounded && !F[i].held && !this.flying; this.joints.limit(STAND, TRAIL, this.solver.forced, again); if (this.grounded && !this.solver.close) this.solver.onShoulders(); this.solver.caps.update(); this.last.copy(this.solver.pose); } private readonly joints: Joints;
   /** The way from one thing to the next, joint by joint (muscle.ts). */ readonly muscles: Muscles; private readonly stood = [0, 0]; private readonly pinAt = v3(); private readonly pinQ = q4();
@@ -118,7 +119,7 @@ export class FighterAnim {
   reset(): void { this.first = true; this.joints.forget(); this.muscles.clear(); this.live.clear(); this.inertia.reset(); for (const q of this.seams) q.clear(); }
 
   /** One frame. Picks the layer that owns the body, then smooths any seam between layers. */
-  frame(v: FView, dt: number, opp: CapsuleSet | undefined, oppPos: Vec, cut: boolean): void {
+  frame(v: FView, dt: number, opp: CapsuleSet | undefined, oppPos: Vec, cut: boolean): void { this.layAt = 0;
     const f = v.s, down = f.mode === Mode.KnockedDown || f.mode === Mode.Unconscious || f.mode === Mode.Tapped, rising = f.mode === Mode.GettingUp && v.modeT < 44;
     this.grounded = down || rising || this.mood.sit > 0.5 || this.mood.rise > 0; if (cut || this.first) { this.joints.forget(); this.muscles.clear(); this.inertia.reset(); for (const q of this.seams) q.clear(); }
     this.goesOn = !cut && !this.first; this.solver.plant.fill(false); this.solver.winds = this.solver.alone = !this.grounded; this.physics = false; this.landW = 0; if (!down) { this.grounded0 = this.solver.pose.P[0][1] < 0.6 * this.rig.k; if (f.fall.n === 0) this.fell = null; } this.inertia.rate = down && v.modeT < 60 && this.grounded0 ? 11 : 32; if (down) this.fall(v, dt, opp); else if (rising) this.rise(v, dt, oppPos, opp); else { this.lying = false; if (this.mood.sit > 0.5) this.resting(v, dt, opp); else if (this.mood.rise > 0) this.getUp(v, dt, oppPos); else this.update(v, dt, opp, oppPos, cut); }
@@ -146,9 +147,50 @@ export class FighterAnim {
   /** The same for a man who holds or is held: trunk as above, but a limb wound round somebody turns about its own root (grapple/seam.ts). */
   /** Seconds for which a limb that has hit is still brought back by its muscles. */ private readonly hitting = new Float64Array(4);
   /** On the canvas his body is where a movement laid out beforehand has it (grapple/mat.ts): that has no seams. */ laid = false;
+  /**
+   * Another movement has begun, wherever he was in the last one. He goes from the position he is in to the one the movement has him in, joint by joint, over the next half second; what was
+   * moving runs on for a moment. Both ends are positions a body can be in, so everything between them is one too: no foot is pulled through under a hip, no knee turns over.
+   */
+  over = false; private overT = 9; private overFor = 0.4; private readonly gap = v3(); private readonly gapV = v3(); private turns: Quat[] | null = null; private runs: Vec[] | null = null; private readonly ways: Quat[] = [];
+  private depart(): void {
+    const P = this.solver.pose, own = this.layAt > 1, O = own ? this.lay1 : this.last, B = own ? this.lay2 : this.last2, R = this.rig, T = (this.turns ??= Array.from({ length: R.n }, () => q4())), V = (this.runs ??= Array.from({ length: R.n }, () => v3())), rate = 1 / Math.max(this.lastDt, 1 / 240); vsub(V1, O.P[0], P.P[0]); let far = len(V1) * 1.6;
+    vcopy(this.gap, O.P[0]); vsub(this.gapV, O.P[0], B.P[0]); let m = len(this.gapV) * rate; for (let k = 0; k < 3; k++) this.gapV[k] *= rate * Math.min(1, 2 / Math.max(m, 1e-6));
+    for (let i = 0; i < R.n; i++) {
+      const p = R.parent[i]; if (p < 0) { qcopy(T[i], O.W[i]); qcopy(OR, P.W[i]); qcopy(OS, B.W[i]); } else { qrel(T[i], O.W[p], O.W[i]); qrel(OR, P.W[p], P.W[i]); qrel(OS, B.W[p], B.W[i]); }
+      qrel(OQ, OR, T[i]); if (p < 0 || /^(uarm|farm|thigh|shin|upper)/.test(R.names[i])) far = Math.max(far, 2 * Math.acos(Math.min(1, Math.abs(OQ[3]))) / 2.3);
+      qrel(OQ, OS, T[i]); if (OQ[3] < 0) for (let k = 0; k < 4; k++) OQ[k] *= -1; qlog(V[i], OQ); m = len(V[i]) * rate; for (let k = 0; k < 3; k++) V[i][k] *= rate * Math.min(1, 7 / Math.max(m, 1e-6));
+    }
+    this.overT = 0; this.overFor = 0.26 + 0.5 * sat(far);
+  }
+  /** Where the movement itself turns a joint over between one tick and the next, the joint does not: it takes a tenth of a second for it. */
+  private readonly kept: { was: Quat; rest: Quat }[] = [];
+  private noFlips(dt: number, fresh: boolean): void {
+    const P = this.solver.pose, R = this.rig, W = (this.raw ??= Array.from({ length: R.n }, () => q4())), fade = Math.exp(-dt / 0.07); for (let i = 0; i < R.n; i++) qcopy(W[i], P.W[i]); let any = false;
+    for (let i = 0; i < R.n; i++) {
+      const p = R.parent[i], K = (this.kept[i] ??= { was: q4(), rest: q4() }); if (p < 0) continue; qrel(OR, W[p], W[i]);
+      if (fresh) { qcopy(K.rest, NONE); qcopy(K.was, OR); } else {
+        qrel(OQ, K.was, OR); if (2 * Math.acos(Math.min(1, Math.abs(OQ[3]))) > FLIP) { qrel(OQ, OR, K.was); qmul(OS, OQ, K.rest); qnorm(OS); if (OS[3] < 0) for (let k = 0; k < 4; k++) OS[k] *= -1; qcopy(K.rest, OS); }
+        qcopy(K.was, OR); if (K.rest[3] < 0.99999) { qslerp(OS, NONE, K.rest, fade); qcopy(K.rest, OS); qmul(OQ, OR, K.rest); qcopy(OR, OQ); any = true; }
+      }
+      if (any) { qmul(P.W[i], P.W[p], OR); qnorm(P.W[i]); P.fk(i); }
+    }
+  }
+  private goOver(dt: number): void {
+    if (this.overT >= this.overFor || !this.turns || !this.runs) return; this.overT += dt; const P = this.solver.pose, R = this.rig, T = this.turns, L = this.solver.loose, w = 1 - smooth(0, this.overFor, this.overT), on = RUN * (1 - Math.exp(-this.overT / RUN)); if (w <= 0) return; const W = (this.raw ??= Array.from({ length: R.n }, () => q4())); for (let i = 0; i < R.n; i++) qcopy(W[i], P.W[i]);
+    for (let k = 0; k < 3; k++) P.P[0][k] += (this.gap[k] + this.gapV[k] * on - P.P[0][k]) * w;
+    for (let i = 0; i < R.n; i++) {
+      const p = R.parent[i], n = R.names[i], arm = /^(uarm|farm|hand|f\d|delt)/.test(n) && L[n.endsWith('R') ? 1 : 0]; for (let k = 0; k < 3; k++) V1[k] = this.runs[i][k] * on; qexp(OQ, V1); qmul(OS, T[i], OQ);
+      if (p < 0) qcopy(OR, W[i]); else qrel(OR, W[p], W[i]);
+      // the way round is chosen once: halfway a shoulder does not find that the other way would be shorter by now
+      qrel(OQ, OR, OS); const Z = this.ways[i] ??= q4(); if (this.overT <= dt * 1.5 ? OQ[3] < 0 : Z[0] * OQ[0] + Z[1] * OQ[1] + Z[2] * OQ[2] + Z[3] * OQ[3] < 0) for (let k = 0; k < 4; k++) OQ[k] *= -1; qcopy(Z, OQ);
+      { const h = Math.acos(clampN(OQ[3], -1, 1)), n0 = Math.sin(h), u = h * (arm ? w * 0.3 : w), f = n0 > 1e-4 ? Math.sin(u) / n0 : arm ? w * 0.3 : w; vset(OS, OQ[0] * f, OQ[1] * f, OQ[2] * f); OS[3] = Math.cos(u); qmul(OQ, OR, OS); } if (p < 0) { qcopy(P.W[i], OQ); continue; } qmul(P.W[i], P.W[p], OQ); qnorm(P.W[i]); P.fk(i);
+    }
+  }
+  private raw: Quat[] | null = null;
+  /** What the choreography had him in, this tick and the one before, without what the other man's body has made of it since: that comes on top again by itself. And for how many ticks he has been in it. */ private readonly lay1: Pose; private readonly lay2: Pose; private layAt = 0;
   private finishHeld(v: FView, dt: number, key: number): void {
-    if (this.laid) { this.holding = false; this.key = key; this.lastT = 0; this.inertia.reset(); this.landWas = this.landW; this.solver.aboveCanvas(); this.solver.caps.update(); this.last2.copy(this.last); this.last.copy(this.solver.pose); this.lastDt = dt; return; }
-    const S = this.solver, R = this.rig, P = this.solver.pose, L = S.loose, W = this.wound, A1 = this.axis, w = this.inertia.rate, up = R.id.upper, jumped = key !== this.key; this.key = key; this.lastT = 0; let busy = false;
+    if (this.laid) { this.holding = false; this.key = key; this.lastT = 0; this.inertia.reset(); this.landWas = this.landW; this.noFlips(dt, this.over || !this.layAt); if (this.over && this.lastDt > 0) this.depart(); this.over = false; this.goOver(dt); this.lay2.copy(this.lay1); this.lay1.copy(this.solver.pose); this.layAt++; this.solver.aboveCanvas(false, true); this.solver.caps.update(); this.last2.copy(this.last); this.last.copy(this.solver.pose); this.lastDt = dt; return; }
+    this.layAt = 0; const S = this.solver, R = this.rig, P = this.solver.pose, L = S.loose, W = this.wound, A1 = this.axis, w = this.inertia.rate, up = R.id.upper, jumped = key !== this.key; this.key = key; this.lastT = 0; let busy = false;
     const read = (h: HeldLimb, i: number, p: Pose, raw: boolean): void => { const arm = i < 2, l = arm ? R.arm[i] : R.leg[i - 2]; vsub(h.end, p.P[l.end], p.P[l.root]); vsub(h.knee, p.P[l.mid], p.P[l.root]); vcopy(A1, h.end); norm(A1); if (raw) S.kneeOf(h.knee, A1, i); else if (perp(h.knee, A1) < 0.004) vset(h.knee, 0, 0, 1); if (arm) { qrotInv(h.end, p.W[up], vcopy(BALL, h.end)); qrotInv(h.knee, p.W[up], vcopy(BALL, h.knee)); qrel(h.turn, raw ? S.fore[i] : p.W[l.mid], p.W[l.end]); } else qcopy(h.turn, p.W[l.end]); };
     if (!this.holding) { this.holding = true; if (this.lastDt > 0) this.inertia.seed(this.last, this.last2, dt); for (let i = 0; i < 4; i++) { W[i].clear(); read(W[i], i, this.last, false); W[i].update(w, dt, false, false, false, null); } }
     const walks = this.walks, changed = walks !== this.walked; this.walked = walks; if (changed && !walks) for (let i = 2; i < 4; i++) { W[i].clear(); read(W[i], i, this.last, false); W[i].update(w, dt, false, false, false, null); }
