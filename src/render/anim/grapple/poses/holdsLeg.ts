@@ -103,7 +103,7 @@ const kneeGrip = { hL: L(opp('ankleL', 0.04, 0.02, -0.03), [0.4, 0.8, -0.3], 'ho
 const kneeA = (k: number, e: Edit): BodyPose => body({ p: [[0.3 - 0.05 * k, 0.19, -0.2], [-1, 0.12 + 0.05 * k, 0.05], [0.05 + 0.2 * k, 0.08, -1]], c: [[-1, 0.1, 0.0 - 0.1 * k], [0.12 + 0.45 * k, 0.12, -1]], look: [-0.9, 0.3, -0.3 + 0.5 * k], hu: [0.2, 0.2, -1], ...kneeGrip,
   fL: L([-0.3, 0.36, 0.0], [-0.4, 0.7, 0.8], undefined, [-0.8, 0, 0.6]), fR: L([-0.28, 0.12, -0.12], [-0.4, -0.1, 0.9], undefined, [-0.9, 0, 0.4]), ...e });
 const kneeD = (k: number, e: Edit): BodyPose => body({ p: [[-0.08, 0.17, 0.26], [0.85, 0.55, -0.1], [0, 0.1, 1]], c: [[0.8 - 0.3 * k, 0.8, -0.2], [0.05, 0.5 - 0.2 * k, 1]], look: [0.7, 0.2, -0.8], hu: [0, 1, 0.4],
-  hR: post(0.34, 0.72), hL: L(opp('hipL', 0, 0.03, -0.02), [-0.3, 0.8, 0.3], 'post'), fL: L([0.12, 0.33, -0.53 - 0.12 * k], [1, 0.3, 0], undefined, [0.9, 0.3, -0.3]), fR: L([-0.02, 0.08, -0.4], [0.8, -0.1, -0.2], undefined, [0.6, 0, -0.8]), ...e });
+  hR: post(0.34, 0.72), hL: L([0.14, 0.44, 0.24], [-0.3, 0.9, 0.5], 'open'), fL: L([0.12, 0.33, -0.53 - 0.12 * k], [1, 0.3, 0], undefined, [0.9, 0.3, -0.3]), fR: L([-0.02, 0.08, -0.4], [0.8, -0.1, -0.2], undefined, [0.6, 0, -0.8]), ...e });
 const kneeEnd: Way = [pair(kneeA(0, {}), kneeD(0, {})), pair(kneeA(0.35, {}), kneeD(0.4, {})), pair(kneeA(1, {}), kneeD(1, { hL: L([0.2, 0.5, 0.3], [-0.4, 0.8, 0.4], 'open'), look: [0.5, 0.7, -0.4] }))];
 const turned = (q: PairPose): PairPose => flip(pair(spin(q.top), spin(q.bottom)));
 /** `knee`: which of the two. `below`: the man who does it was the one underneath. */

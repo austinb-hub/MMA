@@ -39,7 +39,13 @@ const rncProne = (p: P): Way => {
     pair(on(1, { ...four(F), look: [0.45, -0.25, 1] }), by(1, { look: [0, 0.15, 1], hu: [0, 1, -0.1], fL: L([0.3, 0.08, -0.84], [0.5, -0.8, 0], undefined, [0.2, -0.4, -1]), fR: L([-0.3, 0.08, -0.8], [-0.5, -0.8, 0], undefined, [-0.2, -0.4, -1]) })),
   ];
 };
-export const rnc = (p: P): Way => (p === P.BackMount || p === P.Turtle ? rncProne(p) : rncSeat);
+/** On the feet: hips in under him, bent back over them, his heels coming off the canvas. */
+const rncStand: Way = (() => {
+  const T = pos(P.RearStanding), F: V3 = [0, 0, 1], on = (k: number, e: Edit): BodyPose => edit(T.top, { p: [[0, 0.8 - 0.06 * k, -0.13], [0, 0.0 + 0.2 * k, 1], [0, 1, 0.0 - 0.2 * k]], c: [[-0.05, -0.1 + 0.3 * k, 1], [0.06, 1, 0.1 - 0.3 * k]], look: [0.5, 0, 1], ...four(F), ...e });
+  const by = (k: number, e: Edit): BodyPose => edit(T.bottom, { p: [[0, 0.83 - 0.1 * k, 0.13], [0, 0.0 + 0.3 * k, 1], [0, 1, 0.0 - 0.3 * k]], c: [[0, -0.1 + 0.4 * k, 1], [-0.03, 1, 0.1 - 0.4 * k]], look: [0, -0.1 + 0.6 * k, 1], hu: [0, 1, -0.4 * k], ...tear, ...e });
+  return [pair(on(0, { hL: L(opp('headBack', 0.09, 0.07, 0.02), [0.9, 0.4, 0.9], 'open') }), by(0, { look: [0, -0.5, 1] })), pair(on(0.45, {}), by(0.45, {})), pair(on(1, {}), by(1, {}))];
+})();
+export const rnc = (p: P): Way => (p === P.BackMount || p === P.Turtle ? rncProne(p) : p === P.RearStanding ? rncStand : rncSeat);
 
 // ------------------------------------------------------------------------------------------------ guillotine, from underneath
 /** The head under the right armpit, that forearm across the throat, the other hand pulling it up; legs locked high round him. */
@@ -130,5 +136,21 @@ export const northSouth: Way = (() => {
   return [pair(on(0, { hR: L(opp('neck', -0.08, 0.02, 0.04), [0.9, 0.4, 0.2], 'open'), hL: T.handL }), by({})), pair(on(0.3, {}), by({})), pair(on(0.7, {}), by({ p: [[0, 0.15, -0.02], [0, 1, 0.1], [0, -0.1, 1]] })),
     pair(on(1, {}), by({ p: [[0, 0.17, -0.03], [0, 1, 0.2], [0, -0.2, 1]], hR: L([0.4, 0.3, 0.3], [0.9, 0.3, -0.2], 'open'), fL: L([-0.24, 0.08, -0.4], [-0.25, 1, -0.2], undefined, [-0.1, 0, -1]), fR: L([0.24, 0.08, -0.46], [0.25, 1, -0.2], undefined, [0.1, 0, -1]) }))];
 })();
+
+// ------------------------------------------------------------------------------------------------ guillotine, standing over him
+/** Him bent over with his head under the right armpit (-X), facing -Z; `k` 0 caught, 1 lifted into it. `low`: he is on his knees, or has shot in under the hips. */
+const guilFront = (low: number): Way => {
+  const h = (k: number): number => (low > 1 ? 0.5 : low ? 0.42 : 0.8 + 0.03 * k), on = (k: number, e: Edit): BodyPose => body({ p: [[0.05, low ? 0.56 : 0.74 + 0.08 * k, -0.44 + 0.07 * k - (low ? 0.02 : 0)], [0, -0.5 + 0.45 * k - (low ? 0.2 : 0), 1], [0, 1, 0.45 - 0.42 * k + (low ? 0.15 : 0)]], c: [[-0.1, -0.95 + 0.65 * k - (low ? 0.2 : 0), 1], [-0.06, 1, 0.85 - 0.6 * k + (low ? 0.15 : 0)]], look: [-0.2, -0.5 + 0.6 * k, 1], hR: L(opp('neck', -0.05, 0, 0.07), [-1, 0.2, 0.1], 'fist'), hL: L(own('wristR', 0, 0, 0.01), [0.9, -0.3, 0.1], 'clasp'),
+    fL: L([0.26, 0.08, -0.36], [0.35, low ? 0.4 : 0, 1], undefined, [0.3, 0, 1]), fR: L([-0.22, 0.08, -0.82], [-0.35, 0, 1], undefined, [-0.35, low ? -0.4 : 0, 1]), ...e });
+  const by = (k: number, e: Edit): BodyPose => body({ p: [[-0.12, h(k), 0.44], [0, -1, -0.25 + 0.1 * k], [-0.06, low ? 0.6 : 0.5, -1]], c: [[0, -1, -0.2], [-0.04, low ? 0.5 : 0.3 + 0.12 * k, -1]], look: [0, -1, 0], hu: [0, 0.1, -1], hL: L(opp('hipR', 0, 0.02, 0.02), [-0.8, -0.3, 0.2], 'cup'), hR: k > 0.4 ? L(opp('wristR', 0.03, 0.03, -0.045), [0.7, -0.7, 0.2], 'hook') : L(opp('hipL', 0, 0.02, 0.02), [0.8, -0.3, 0.2], 'cup'),
+    fL: L([-0.34, 0.08, low ? 0.86 : 0.34], [-0.35, low ? -0.6 : 0, -1], undefined, [-0.2, low ? -0.4 : 0, low ? 1 : -1]), fR: L([0.12, 0.08, low ? 0.9 : 0.78], [0.3, low ? -0.6 : 0, -1], undefined, [0.3, low ? -0.4 : 0, low ? 1 : -1]), ...e });
+  return [pair(on(0, { hL: L(opp('upperBack', 0, 0, 0), [0.9, 0.2, 0], 'cup') }), by(0, {})), pair(on(0.4, {}), by(0.5, {})), pair(on(1, {}), by(1, {}))];
+};
+export const guillotineTop = (p: P): Way => { const w = guilFront(p === P.SprawlPos ? 1 : 0); return p === P.SprawlPos ? w.map((q) => pair(move(q.top, 0, 0, 0, 0.14), move(q.bottom, 0, 0, 0, 0.14))) : w; };
+/** The same by the man who is being driven into: he looks toward -Z. */
+export const guillotineFeet = (p: P): Way => { const z = pos(p).bottom.pelvis.at[2]; return guilFront(p === P.DoubleLegShot ? 2 : 0).map((q) => pair(move(q.bottom, Math.PI, 0, 0, z - 0.42), move(q.top, Math.PI, 0, 0, z - 0.42))); };
+/** Loop closed on the feet, then he is pulled down to his knees with it. */
+const down = (w: Way, near: PairPose, g: Edit): Way => [pair(edit(near.top, { ...g, c: [[0, -1, 0.45], [0.05, 0.4, 1]] }), near.bottom), pair(edit(w[1].top, { p: [[w[1].top.pelvis.at[0] * 0.4, 0.6, -0.4], [0.1, -0.9, 0.8], [0.1, 0.75, 0.8]] }), edit(w[1].bottom, { p: [[0, 0.58, 0.64], [0, -1, -0.1], [0, 0.3, -1]], c: [[0, -1, 0], [0, -0.1, -1]] })), w[1]];
+export const darceFeet: Way = down(darceIn, pos(P.FrontHeadlock), loop), anacondaFeet: Way = down(condaIn, pos(P.FrontHeadlock), conda);
 void body; void tweak; void post; void supine;
 export type { PairPose };

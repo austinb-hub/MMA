@@ -8,7 +8,7 @@ import { L, edit, flip, move, opp, own, pair, spin, tweak } from './dsl';
 import type { Edit } from './dsl';
 import { at, back, pos } from './moves';
 import { kneel, sit, supine } from './postures';
-import { anaconda, armTriangle, northSouth, darce, guillotineGuard, rnc } from './holdsNeck';
+import { anacondaFeet, darceFeet, guillotineFeet, guillotineTop, anaconda, armTriangle, northSouth, darce, guillotineGuard, rnc } from './holdsNeck';
 import { legLock, omoplata, triangleGuard, triangleMount } from './holdsLeg';
 import { americana, kimuraBottom, kimuraTop, armbarBack, armbarGuard, armbarTop } from './holdsArm';
 
@@ -21,48 +21,6 @@ const post = (x: number, z: number, y = 0.05): ReturnType<typeof L> => L([x, y, 
 const at3 = (p: P, a: [Edit, Edit], b: [Edit, Edit], c: [Edit, Edit]): Three => [tweak(pos(p), ...a), tweak(pos(p), ...b), tweak(pos(p), ...c)];
 
 // ------------------------------------------------------------------------------------------------ chokes from behind
-// ------------------------------------------------------------------------------------------------ front chokes
-const fight: Edit = { hL: L(opp('wristR'), [-0.7, -0.5, 0], 'cup'), hR: L(opp('hipL', 0, 0.02, 0.02), [0.8, -0.2, 0], 'cup') };
-const guil: Edit = { hR: L(opp('chin', 0, -0.03, 0.01), [-0.8, -0.5, -0.1], 'hook'), hL: L(own('wristR', 0, 0, 0.01), [0.8, -0.5, 0], 'clasp') };
-/** Standing or kneeling over the head. */
-const guilTop = (p: P): Three => {
-  const b = pos(p).top, a = b.pelvis.at;
-  return at3(p, [{ hR: guil.hR, hL: L(opp('upperBack'), [0.8, 0, 0], 'cup') }, fight], [guil, fight],
-    [{ ...guil, p: [[a[0], a[1] + (p === P.FrontHeadlock ? 0 : 0.05), a[2] + 0.1], p === P.FrontHeadlock ? [0, -0.5, 1] : b.pelvis.fwd, p === P.FrontHeadlock ? [0, 1, 0.5] : b.pelvis.up], c: p === P.FrontHeadlock ? [[0, -0.9, 0.7], [0.08, 0.62, 1]] : [b.chest.fwd, b.chest.up] /* hips in, chest stays on the back of the neck */ }, { ...fight, hL: L(opp('wristR'), [-0.7, -0.6, 0], 'cup') }]);
-};
-/** The one being driven into takes the neck: the head is under his right armpit, chest on the back of it, then hips in and up. */
-const guilFeet = (p: P): Three => {
-  const t = pos(p), a = t.bottom.pelvis.at, low = t.top.pelvis.at[1] < 0.6, z = a[2];
-  const under = (k: number): Edit => ({ p: low ? [[-0.04, 0.54, z - 0.64], [0, -0.6, 1], [0.05, 0.9, 0.8]] : [[-0.04, 0.8, z - 0.72], [0, -0.85, 0.7], [0.04, 0.55, 1]], c: low ? [[0, -0.9, 0.75], [0.14, 0.75 + 0.1 * k, 1]] : [[0, -1, 0.35], [0.14, 0.3 + 0.12 * k, 1]], look: [0.3, -0.8, 0.7], hu: [0.2, 0.5, 1], hL: L(opp('hipR', 0, 0.02, 0.02), [0.8, -0.4, 0], 'cup'), hR: k ? L(opp('wristR'), [-0.5, -0.8, 0], 'cup') : L(opp('hipL', 0, 0.02, 0.02), [-0.8, -0.4, 0], 'cup') });
-  const over = (k: number): Edit => ({ p: [[-0.05, a[1] - (low ? 0.06 : 0.02) + 0.03 * k, z + 0.06 - 0.07 * k], [0, -0.6 + 0.3 * k, -1], [0, 1, -0.55 + 0.27 * k]], c: [[0.05, -1.1 + 0.4 * k, -1], [0.1, 1, -0.95 + 0.4 * k]], look: [0.1, -0.9 + 0.5 * k, -1] });
-  const arms: Edit = { hR: L(opp('chin', 0, -0.03, 0.01), [0.8, -0.3, 0.3], 'hook'), hL: L(own('wristR', 0, 0, 0.01), [-0.8, -0.5, 0.2], 'clasp') };
-  return at3(p, [under(0), { ...over(0), hR: arms.hR, hL: L(opp('upperBack'), [-0.8, 0, 0], 'cup') }], [under(1), { ...over(0.5), ...arms }], [under(2), { ...over(2), ...arms }]);
-};
-/** D'Arce: arm under the near armpit, out by the neck, locked on the other bicep. Anaconda: the other way through, then a roll to the hip. */
-const headArm = (p: P, conda: boolean): Three => {
-  const onTop: Edit = conda
-    ? { hL: L(opp('neck', 0.02, -0.02, 0.03), [0.9, -0.4, 0], 'clasp'), hR: L(own('wristL'), [-0.9, -0.3, 0], 'clasp') }
-    : { hR: L(opp('neck', -0.02, -0.02, 0.03), [-0.9, -0.4, 0], 'clasp'), hL: L(own('wristR'), [0.9, -0.3, 0], 'clasp') }; // palm to palm: it holds on every pair of bodies, the bicep grip does not
-  const start: Edit = conda ? { hL: L(opp('neck', 0.02, 0, 0.02), [0.9, -0.2, 0], 'hook'), hR: L(opp('armpitL'), [-0.9, 0, 0], 'open') } : { hR: L(opp('neck', -0.02, 0, 0.02), [-0.9, -0.2, 0], 'hook'), hL: L(opp('armpitR'), [0.9, 0, 0], 'open') };
-  const tuck: Edit = p === P.FrontHeadlock ? { hL: L(opp('elbowR'), [-0.6, -0.7, 0.2], 'cup'), hR: L(opp('thighL', 0, 0, 0.02), [0.7, -0.3, 0.3], 'cup') } : p === P.SprawlPos ? { hL: L(opp('elbowR'), [-0.6, -0.5, 0.3], 'cup'), hR: post(0.28, 0.04) } : { hL: L([0.12, 0.05, 0.62], [0.7, 0.1, -0.7], 'fist'), hR: L(opp('elbowL'), [-0.7, 0, 0.3], 'cup') };
-  const base = p === P.Turtle ? turtleFront : pos(p);
-  if (p === P.HalfGuard || p === P.SideControl) {
-    // he has turned onto his side toward us; the arm goes under the neck
-    const turned: Edit = { p: [[-0.02, 0.17, 0], [0.8, 0.5, 0], [0, 0, 1]], c: [[0.85, 0.45, 0], [0, 0.05, 1]], look: [0.9, 0.2, -0.2], hu: [0, 0, 1], hL: L([0.3, 0.3, 0.72], [0.3, 0.7, 0.2], 'open'), hR: L(opp('hipL', 0, 0.02, 0.02), [0.3, -0.5, -0.7], 'cup') };
-    const a: Edit = { hL: L(own('bicepR', 0, 0, 0.02), [0.2, 0.2, 1], 'hook'), hR: L(opp('headBack'), [-0.5, 0.6, 0.2], 'cup') };
-    const t = base.top, q = t.pelvis.at;
-    return [tweak(base, { hL: L(opp('neckBack'), [0.3, 0.2, 1], 'hook') }, turned), tweak(base, a, turned), tweak(base, { ...a, p: [[q[0] + 0.05, 0.22, q[2] - 0.08], [t.pelvis.fwd[0], -1, t.pelvis.fwd[2]], t.pelvis.up], look: [-0.4, -0.7, 0.8] }, { ...turned, look: [0.9, -0.1, -0.5] })];
-  }
-  const q = base.top.pelvis.at, side = conda ? 0.3 : 0.24;
-  if (p === P.Turtle) return [tweak(base, start, tuck), tweak(base, onTop, tuck), tweak(base, { ...onTop, p: [[0.3, 0.32, 1.02], [-0.3, -1, -0.45], [-0.2, 0.3, -1]], c: [[-0.1, -1, 0], [-0.15, -0.05, -1]] }, { ...tuck, p: [[0, 0.36, -0.04], [0.1, -1, -0.1], [0, -0.05, 1]] })];
-  return [tweak(base, start, tuck), tweak(base, onTop, tuck),
-    tweak(base, { ...onTop, p: [[q[0] + side, Math.max(0.24, q[1] - 0.1), q[2] + 0.1], [-0.5, -0.9, 0.4], [-0.35, base.top.pelvis.up[1] * 0.6, 1]], look: [-0.4, -0.5, 0.8], hu: [0, 1, 0.2] }, { ...tuck, p: [[base.bottom.pelvis.at[0] + 0.06, base.bottom.pelvis.at[1] - 0.12, base.bottom.pelvis.at[2]], [0.25, -1, 0], [base.bottom.pelvis.up[0], 0, base.bottom.pelvis.up[2]]] })];
-};
-/** From turtle he comes round to the front corner first. */
-const turtleFront: PairPose = pair(
-  edit(at(kneel, 0.36, 0.86, Math.PI + 0.35), { p: [[0.34, 0.46, 0.92], [-0.35, -0.9, -0.8], [-0.2, 0.6, -1]], c: [[-0.2, -1, -0.3], [-0.15, 0.2, -1]], look: [-0.2, -0.5, -1], hu: [0, 1, -0.3], fL: L([0.22, 0.08, 1.36], [-0.2, -0.5, -1], undefined, [0, -0.4, 1]), fR: L([0.74, 0.08, 1.14], [0.6, 0.2, -1], undefined, [0.3, 0, -1]) }),
-  edit(pos(P.Turtle).bottom, {}));
-// ------------------------------------------------------------------------------------------------ shoulder locks
 const kimuraFeet = (p: P): Three => {
   // on the arm that is holding him: his hands stay near his own hip, the lock is made from outside
   const rear = p === P.RearStanding, turtle = p === P.Turtle;
@@ -78,11 +36,11 @@ const kimuraFeet = (p: P): Three => {
 const T = 'top', B = 'bottom';
 const AT: [S, P, 'top' | 'bottom', Three][] = [
   ...[P.BackControl, P.BackMount, P.RearStanding, P.Turtle].map((p): [S, P, 'top', Three] => [S.RearNakedChoke, p, T, rnc(p)]),
-  [S.Guillotine, P.FrontHeadlock, T, guilTop(P.FrontHeadlock)], [S.Guillotine, P.SprawlPos, T, guilTop(P.SprawlPos)],
-  ...[P.DoubleLegShot, P.SingleLegHold, P.FenceClinch, P.DoubleUnderhooks].map((p): [S, P, 'bottom', Three] => [S.Guillotine, p, B, guilFeet(p)]),
+  [S.Guillotine, P.FrontHeadlock, T, guillotineTop(P.FrontHeadlock)], [S.Guillotine, P.SprawlPos, T, guillotineTop(P.SprawlPos)],
+  ...[P.DoubleLegShot, P.SingleLegHold, P.FenceClinch, P.DoubleUnderhooks].map((p): [S, P, 'bottom', Three] => [S.Guillotine, p, B, guillotineFeet(p)]),
   ...[P.FullGuard, P.ClosedGuard, P.ButterflyGuard, P.HalfGuard, P.SeatedFence].map((p): [S, P, 'bottom', Three] => [S.Guillotine, p, B, guillotineGuard(p)]),
-  ...[P.FrontHeadlock, P.SprawlPos, P.HalfGuard, P.SideControl, P.Turtle].map((p): [S, P, 'top', Three] => [S.Darce, p, T, p === P.FrontHeadlock || p === P.SideControl ? headArm(p, false) : darce(p)]),
-  ...[P.FrontHeadlock, P.SprawlPos, P.Turtle].map((p): [S, P, 'top', Three] => [S.Anaconda, p, T, p === P.FrontHeadlock ? headArm(p, true) : anaconda(p)]),
+  ...[P.FrontHeadlock, P.SprawlPos, P.HalfGuard, P.Turtle].map((p): [S, P, 'top', Three] => [S.Darce, p, T, p === P.FrontHeadlock ? darceFeet : darce(p)]),
+  ...[P.FrontHeadlock, P.SprawlPos, P.Turtle].map((p): [S, P, 'top', Three] => [S.Anaconda, p, T, p === P.FrontHeadlock ? anacondaFeet : anaconda(p)]),
   ...[P.Mount, P.SideControl, P.HalfGuard].map((p): [S, P, 'top', Three] => [S.ArmTriangle, p, T, armTriangle(p)]),
   [S.NorthSouthChoke, P.NorthSouth, T, northSouth],
   ...[P.SideControl, P.HalfGuard, P.NorthSouth, P.KneeOnBelly, P.Mount].map((p): [S, P, 'top', Three] => [S.Kimura, p, T, kimuraTop(p)]),
