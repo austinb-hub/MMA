@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 export const seeded = (s: number) => (): number => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; let t = s ^ (s >>> 15); t = Math.imul(t, 0x2c1b3c6d); return ((t ^ (t >>> 13)) >>> 0) / 4294967296; };
-export const canvas2d = (w: number, h: number): CanvasRenderingContext2D => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d')!; };
+export const canvas2d = (w: number, h: number): CanvasRenderingContext2D => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d', { willReadFrequently: true /* lettered by the processor: a canvas the card has drawn itself took the browser's graphics process down when it was handed over (RTX 4070, Direct3D 11) */ })!; };
 export const canvasTexture = (c: CanvasRenderingContext2D, srgb = true, repeat = false): THREE.CanvasTexture => { const t = new THREE.CanvasTexture(c.canvas); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 export const FACE = 'Archivo, "Arial Narrow", Arial, sans-serif';
 export const linear = (hex: number): THREE.Color => new THREE.Color(hex);

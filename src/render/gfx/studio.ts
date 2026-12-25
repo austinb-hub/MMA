@@ -41,7 +41,7 @@ const LOOK: Record<StudioFocus, [at: number, tall: number, yaw: number]> = { bod
 
 /** Marks to read his height from: a line every ten centimetres, drawn in the plane he stands in, behind him. */
 function heightMarks(): THREE.Mesh {
-  const c = document.createElement('canvas'), W = 1024, H = 512, lo = 1.45, hi = 2.15, g = c.getContext('2d')!; c.width = W; c.height = H; g.font = '640 40px Archivo, "Helvetica Neue", Arial, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = '#182334';
+  const c = document.createElement('canvas'), W = 1024, H = 512, lo = 1.45, hi = 2.15, g = c.getContext('2d', { willReadFrequently: true })!; c.width = W; c.height = H; g.font = '640 40px Archivo, "Helvetica Neue", Arial, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = '#182334';
   for (let cm = 150; cm <= 210; cm += 5) { const y = H * (1 - (cm / 100 - lo) / (hi - lo)), ten = cm % 10 === 0, i = Math.round(cm / 2.54); g.globalAlpha = ten ? 0.5 : 0.22; g.fillRect(ten ? 150 : 185, y - 1.5, W - (ten ? 300 : 370), 3); if (ten) { g.globalAlpha = 0.85; g.textAlign = 'right'; g.fillText(String(cm), 136, y); g.textAlign = 'left'; g.fillText(`${Math.floor(i / 12)} ft ${i % 12}`, W - 136, y); } }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, hi - lo).translate(0, (hi + lo) / 2, 0), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.renderOrder = -10; return m;
 }

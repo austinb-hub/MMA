@@ -23,7 +23,7 @@ export const TEAM_SHIRT: Extra = { pars: 'uniform sampler2D uPrint; uniform vec4
 let print: THREE.Texture | null = null;
 /** Letters, white on black: the upper half for the chest, the lower for the back. One for everybody, kept. */
 export function teamPrint(): THREE.Texture {
-  if (print) return print; const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 512); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (print) return print; const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d', { willReadFrequently: true })!; g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 512); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const put = (t: string, y: number, most: number): void => { let s = 190; do g.font = `800 ${s}px Archivo, "Arial Black", Arial, sans-serif`; while (g.measureText(t).width > most && (s -= 4) > 20); g.fillText(t, 512, y); }; put('HEADKICKED', 128, 960); put('CORNER', 384, 760);
   print = new THREE.CanvasTexture(c); print.anisotropy = 4; print.colorSpace = THREE.NoColorSpace; return print;
 }

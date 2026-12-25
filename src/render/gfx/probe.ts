@@ -14,7 +14,7 @@ export interface Fall { label: string; detail: string; /** A fighter or the refe
 export const MAN = 'man';
 
 export class Probe {
-  on = false; fell: Fall | null = null; draws = 0; /** The last step the card got through. */ trail = '';
+  /** What the card has already drawn into a picture of that size once and got through: asking again after every single one of a thousand things takes longer than all the rest. */ private readonly passed = new Set<string>(); on = false; fell: Fall | null = null; draws = 0; /** The last step the card got through. */ trail = '';
   private readonly box: WebGLFramebuffer | null; private readonly tex: WebGLTexture | null; private readonly px = new Uint8Array(4); private readonly ctx: WebGL2RenderingContext;
   constructor(gl: THREE.WebGLRenderer, private readonly skip: ReadonlySet<string>, private readonly tell: (f: Fall) => void) {
     const c = (this.ctx = gl.getContext() as WebGL2RenderingContext), was = c.getParameter(c.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null, tw = c.getParameter(c.TEXTURE_BINDING_2D) as WebGLTexture | null;
@@ -23,7 +23,7 @@ export class Probe {
     gl.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
       if (!this.on && !this.skip.size) { draw(camera, scene, geometry, material, object, group); return; }
       const label = name(geometry, material, object); if (this.skip.has(label)) return;
-      draw(camera, scene, geometry, material, object, group); this.draws++; if (!this.on) return; if (this.alive()) { this.trail = label; return; }
+      draw(camera, scene, geometry, material, object, group); this.draws++; if (!this.on) return; const once = `${label} ${material.uuid} ${gl.getRenderTarget()?.width ?? 0}`; if (this.passed.has(once)) { this.trail = label; return; } if (this.alive()) { this.passed.add(once); this.trail = label; return; }
       this.on = false; this.fell = { label, vital: man(object), detail: `${object.type} ${material.type} ${describe(geometry, object)} blend=${material.blending} into=${gl.getRenderTarget()?.width ?? 'screen'} draw=${this.draws}` }; this.tell(this.fell);
     };
   }
