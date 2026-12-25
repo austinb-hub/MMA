@@ -60,8 +60,35 @@ const climb: Partial<Record<P, PairPose[]>> = {
       hL: L(opp('elbowR', 0, 0, 0.02), [0.7, 0.2, 0.6], 'hook'), hR: L(opp('chest', -0.06, -0.06, 0.02), [-0.6, 0.4, 0.6], 'post'),
       fL: L([0.6, 0.08, 1.1], [0.3, 0.7, 0], undefined, [-0.7, 0, -0.5]), fR: L([0.1, 0.08, 1.24], [-0.6, 0, -0.7], undefined, [0.3, -0.6, 0.8]) }),
     caught({ hR: L([0.16, 0.58, 0.46], [0.6, 0.4, -0.5], 'open'), hL: L(opp('chest', 0.05, 0, 0.02), [-0.8, 0.5, 0], 'cup') }))],
+  // off his back to the side, the far arm hugged from behind; he is turned over his other shoulder onto his back as the hips come down
+  [P.BackMount]: [pair(
+    body({ p: [[0.24, 0.42, 0.26], [-0.9, -0.55, 0.5], [-0.45, 1, 0.1]], c: [[-0.8, -1, 0.3], [-0.75, 0.7, 0.35]], look: [-0.6, -1, 0.4],
+      hL: L(opp('elbowR', 0, 0, 0.02), [0.3, 0.2, 1], 'hook'), hR: L(opp('wristR', 0, 0, 0), [-0.3, 0.3, -1], 'hook'),
+      fL: L([0.48, 0.08, 0.78], [0.5, 0.7, 0.5], undefined, [-0.5, 0, 0.8]), fR: L([0.18, 0.1, -0.3], [-0.7, -0.2, 0.4], undefined, [0.3, -0.4, -1]) }),
+    edit(pos(P.BackMount).bottom, { p: [[0, 0.14, 0], [-0.5, -0.85, 0], [0, 0, 1]], c: [[-0.75, -0.65, 0.05], [0, 0.08, 1]], look: [-0.4, -0.7, 0.4], hu: [0, 0.4, 1],
+      hR: L([-0.24, 0.34, 0.3], [-0.8, 0.6, -0.2], 'fist'), hL: L([0.12, 0.05, 0.74], [0.6, 0, 0.6], 'open') })), pair(
+    body({ p: [[0.4, 0.26, 0.46], [-1, -0.05, 0.05], [0.05, 1, -0.05]], c: [[-1, -0.35, -0.1], [-0.2, 1, -0.2]], look: [-0.9, -0.7, 0.3],
+      hL: L(opp('elbowR', 0, 0, 0.02), [0.5, -0.8, 0.6], 'hook'), hR: L(opp('wristR', 0, 0, 0), [0.4, -0.7, -0.7], 'hook'),
+      fL: L([-0.02, 0.54, 0.94], [-0.2, 0.9, 0.7], undefined, [-1, 0.1, 0.4]), fR: L([-0.32, 0.36, 0.2], [-0.4, 1, -0.2], undefined, [-1, 0, -0.2]) }),
+    edit(supine, { p: [[0, 0.14, 0], [-0.75, 0.6, 0], [0, 0, 1]], c: [[-0.75, 0.75, 0], [0, 0.08, 1]], look: [-0.5, 1, 0.2], hu: [0, 0, 1],
+      hR: L([0.0, 0.56, 0.46], [0.2, 0.9, -0.5], 'fist'), hL: L(own('wristR', 0, 0, 0), [-0.6, 0.4, 0.2], 'clasp'),
+      fL: L([-0.24, 0.1, -0.5], [-0.8, 0.8, -0.2], undefined, [-0.4, 0, -1]), fR: L([0.06, 0.12, -0.6], [-0.5, 1, -0.2], undefined, [-0.3, 0, -1]) }))],
 };
-export const armbarTop = (p: P): Way => [...(climb[p] ?? []), ...jujiEnd];
+export const armbarTop = (p: P): Way => [...(climb[p] ?? []), ...(p === P.BackMount ? jujiEnd.slice(1) : jujiEnd)];
 
-/** The same, him falling back out of a seat: his head toward -Z. */
-export const armbarBack: Way = jujiEnd.map((q) => pair(move(q.top, Math.PI, 0, 0, 0.05), move(q.bottom, Math.PI, 0, 0, 0.05)));
+/** Out from behind him: hips to the side of the arm, one leg across the belly, he goes down on his back and the other leg comes over his face. His head toward -Z. */
+const about = (q: PairPose): PairPose => pair(move(q.top, Math.PI, 0, 0, 0.05), move(q.bottom, Math.PI, 0, 0, 0.05));
+export const armbarBack: Way = [
+  pair(body({ p: [[-0.2, 0.15, -0.3], [0.5, 0.35, 1], [-0.35, 1, -0.3]], c: [[0.45, 0.1, 1], [-0.3, 1, -0.2]], look: [0.6, -0.3, 0.8],
+      hL: L(opp('wristR', 0, 0, 0), [0.6, -0.6, 0.2], 'hook'), hR: L(opp('elbowR', 0, 0, 0.02), [-0.9, -0.4, 0], 'hook'),
+      fL: L([0.34, 0.08, 0.02], [0.9, 0.7, 0.2], undefined, [0.6, 0, 0.8]), fR: L([0.2, 0.36, 0.3], [-0.5, 0.9, 0.6], undefined, [0.9, 0.1, 0.5]) }),
+    edit(supine, { p: [[0.02, 0.14, 0.05], [0, 0.85, 1], [0, 1, -0.85]], c: [[0, 0.7, 1], [0.12, 1, -0.7]], look: [-0.1, 0.1, 1], hu: [0, 1, -0.2],
+      hL: L(own('wristR', 0, 0, 0), [0.8, -0.3, 0.2], 'clasp'), hR: L(opp('chest', 0.03, 0, 0.03), [-0.7, 0, 0.6], 'fist'),
+      fL: L([0.28, 0.08, 0.6], [0.35, 1, 0], undefined, [0.2, 0, 1]), fR: L([-0.24, 0.08, 0.6], [-0.35, 1, 0], undefined, [-0.2, 0, 1]) })),
+  pair(body({ p: [[-0.38, 0.17, -0.4], [1, 0.1, 0.1], [-0.35, 1, 0.1]], c: [[1, -0.1, 0.05], [-0.25, 1, 0.2]], look: [1, -0.5, -0.2],
+      hL: L(opp('wristR', 0, 0, 0), [-0.3, -1, -0.5], 'hook'), hR: L(opp('elbowR', 0, 0, 0.02), [-0.5, -0.8, 0.5], 'hook'),
+      fL: L([0.02, 0.66, -0.84], [0.2, 0.9, -0.6], undefined, [1, 0.1, -0.4]), fR: L([0.34, 0.26, -0.16], [0.3, 1, 0.2], undefined, [1, 0, 0.1]) }),
+    edit(supine, { p: [[0, 0.13, 0.05], [0, 1, 0.15], [0, 0.15, -1]], c: [[0, 1, 0.3], [0, 0.3, -1]], look: [-0.2, 1, 0.3], hu: [0, 0.2, -1],
+      hL: L(own('wristR', 0, 0, 0), [0.6, 0.7, 0], 'clasp'), hR: L([-0.06, 0.6, -0.4], [-0.4, 0.4, 0.7], 'fist'),
+      fL: L([0.22, 0.08, 0.6], [0.3, 1, 0], undefined, [0.1, 0, 1]), fR: L([-0.22, 0.08, 0.62], [-0.3, 1, 0], undefined, [-0.1, 0, 1]) })),
+  ...jujiEnd.slice(1).map(about)];
