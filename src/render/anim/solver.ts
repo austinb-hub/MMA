@@ -130,7 +130,7 @@ export class BodySolver {
    * the joint swings round at a human speed instead of flipping. begin() once per frame; without it there is no limit.
    */
   private readonly ref = [v3(), v3(), v3(), v3()]; private readonly now = [v3(), v3(), v3(), v3()]; private known = false; private turn = 0;
-  /** How far the other man's body has pushed him from where the movement had him, a moment ago (flesh.ts): head, trunk, hips. He will be pushed there again: that is where he can be hit, and where he hits from. */ readonly pushed = [v3(), v3(), v3()];
+  /** How far the other man's body has pushed him from where the movement had him, a moment ago (flesh.ts): head, trunk, hips. He will be pushed there again: that is where he can be hit, and where he hits from. */ readonly pushed = [v3(), v3(), v3()]; /** The same with what his own blow made of him, for whoever aims at him before that has been put on him in this tick. */ readonly moved = [v3(), v3(), v3()]; bare = false;
   /** Limbs that are hitting this frame: allowed to turn faster, and never mistaken for a seam. */ readonly loose = [false, false, false, false];
   /** Twists of arm and forearm remember which way round they came. Only for men on their feet: somebody tumbling would wind himself up. */ winds = true; private readonly rolled = [0, 0]; private readonly rolledNow = [0, 0]; private readonly wound = [0, 0]; private readonly windNow = [0, 0];
   begin(dt: number): void { this.rolled[0] = this.rolledNow[0]; this.rolled[1] = this.rolledNow[1]; this.wound[0] = this.windNow[0]; this.wound[1] = this.windNow[1]; this.loose.fill(false); this.through = -1; if (this.turn > 0) { for (let i = 0; i < 4; i++) vcopy(this.ref[i], this.now[i]); this.known = true; } else this.known = false; this.turn = dt; }
