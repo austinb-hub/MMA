@@ -31,6 +31,7 @@ export function hold(pos: Pos, sub: Sub, attacker: number, top: number): Movemen
 }
 /** How far along its movement a hold is that is `deep` (0 bare, 1 set up, 2 locked, 3 the end of it). */
 export function along(m: Movement, deep: number): number { const [a, b] = m.marks ?? [1 / 3, 2 / 3], d = Math.max(0, Math.min(3, deep)); return d < 1 ? a * d : d < 2 ? a + (b - a) * (d - 1) : b + (1 - b) * (d - 2); }
+/** Seconds a man needs to get into a hold: a third for every place his arms and legs pass on the way. */ export const takes = (m: Movement): number => Math.max(0.5, (0.36 * (m.marks?.[0] ?? 0) * (m.moments - 1)) / IN);
 /** The bare position, and sat up to hit where there is such a thing. */
 export function rest(pos: Pos, top: number): Movement | null { const bare = POSES[pos], up = POSES_UP[pos]; return bare ? poses(`u${pos}`, top, [bare, up ?? bare], up ? SMALL : 3) : null; }
 

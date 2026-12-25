@@ -16,7 +16,7 @@ import { Effort } from './effort';
 import { Struggle } from './struggle';
 import { Squeeze } from './squeeze';
 import { Mat } from './mat';
-import { type Movement, along, going, hold, movements, rest } from './mats';
+import { type Movement, along, going, hold, movements, rest, takes } from './mats';
 import type { Track } from './track';
 import { type PoseStore, poseStore } from './poseStore';
 import { POSES, POSES_UP, SUBS, SUBS_AT, clipFor } from './poses';
@@ -54,7 +54,7 @@ export class GrappleLayer {
     for (const f of this.f) f.laid = onMat;
     if (onMat) {
       for (const f of this.f) f.lying = false; if (way && laid) { this.hold = null; this.up = g.move === Move.PostureUp && POSES_UP[g.pos as Pos] ? p : 0; this.mat.lay(`${way.id}${g.side}`, laid, p, this.fs, dt); } else this.lie(curr, dt);
-      this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); this.shield(curr, dt); this.mat.place(this.effort.nudge); this.squeeze.tap(curr, this.f, v); this.pp.adopt();
+      this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); this.shield(curr, dt); this.mat.place(this.effort.nudge); this.squeeze.tap(curr, this.f, v, dt); this.pp.adopt();
       for (let i = 0; i < 2; i++) this.blows[i].play(this.f[i], v[i], this.f[1 - i].solver, true, dt, () => { /* flesh.ts parts them, a little every tick */ }, POSITIONS[g.pos].standing ? 1 - smooth(0.08, 0.3, p) : 1); this.was = true; return true;
     } this.mat.off();
     if (moving) {
@@ -66,7 +66,7 @@ export class GrappleLayer {
       const t = sat((p - ta) / Math.max(1e-4, tb - ta)), ease = last ? undefined : K[i].ease, u = ease ? EASE[ease](t) : through(t, i > 0 ? 1 : 0, last ? 0 : 1);
       if (!ka) pp.mixStanding(this.stand, kb ?? from, fb, u); else if (!kb) pp.mixStanding(this.stand, ka, fa, 1 - u); else { pp.mix(ka, fa, kb, fb, u); if (!POSITIONS[g.pos].standing) pp.turnOver(); }
     } else this.settled(curr, from);
-    this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); pp.calm = this.calm; this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); pp.finish(moving && p > 0.5 ? g.toTop : g.top, 3, dt); this.squeeze.tap(curr, this.f, v);
+    this.calm += ((moving ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.08)); pp.calm = this.calm; this.flesh(curr, dt, v, moving, p); this.steps(curr, dt, v, moving, entry); for (let i = 0; i < 2; i++) this.f[i].dressPair(v[i], 1); pp.finish(moving && p > 0.5 ? g.toTop : g.top, 3, dt); this.squeeze.tap(curr, this.f, v, dt);
     for (let i = 0; i < 2; i++) this.blows[i].play(this.f[i], v[i], this.f[1 - i].solver, !POSITIONS[g.pos].standing, dt, () => { pp.clear(i as 0 | 1); }, moving && !entry && !exit && POSITIONS[g.pos].standing && !POSITIONS[g.to].standing ? 1 - smooth(0.08, 0.3, p) : 1); this.was = true; return true;
   }
   /** The hold on the picture: its four keys (from, setup, locked, finishing) and which submission it is. Outlives the submission until the grip has been let go. */
@@ -77,7 +77,7 @@ export class GrappleLayer {
   private inHold = ''; private lie(s: MatchState, dt: number): void {
     const g = s.grapple, sub = g.sub, top = g.top, M = this.mat, deep = sub.id && sub.stage !== SubStage.None ? hold(g.pos as Pos, sub.id, sub.attacker, top) : null, into = deep && this.store.ready(deep) ? deep : null, at = `${g.pos}:${top}${g.side}`;
     if (this.heldAt !== at) { this.held = null; this.heldAt = at; } if (into) { const id = `${into.id}${g.side}`; if (!this.held || this.inHold !== id) { this.inHold = id; this.squeeze.start(); this.up = 0; this.held = M.track(into, g.side); this.heldWay = into; } }
-    if (this.held) { M.lay(this.inHold, this.held, along(this.heldWay!, this.squeeze.step(s, into !== null, dt)), this.fs, dt); if (!into && this.squeeze.depth <= 0) this.held = null; return; }
+    if (this.held) { M.lay(this.inHold, this.held, along(this.heldWay!, this.squeeze.step(s, into !== null, dt, takes(this.heldWay!))), this.fs, dt); if (!into && this.squeeze.depth <= 0) this.held = null; return; }
     const way = rest(g.pos as Pos, top)!, want = POSES_UP[g.pos as Pos] ? smooth(0.6, 0.15, g.pressure) : 0, sp = dt * 2.4; this.up += Math.max(-sp, Math.min(sp, want - this.up)); M.lay(`${way.id}${g.side}`, M.track(way, g.side), this.up, this.fs, dt);
   }
   private heldAt = ''; private held: Track | null = null; private heldWay: Movement | null = null;
