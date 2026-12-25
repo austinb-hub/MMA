@@ -118,26 +118,22 @@ python3 tools/assets/clips.py    # strikes cut from motion capture
 ```
 `MH_DATA` and `CMU_DATA` point at the sources. One shared topology (26,756 triangles, 65 bones). Skinning is dual-quaternion (`gfx/dqs.ts`).
 
-**Everybody goes one way** (24 December 2026): the eight, made fighters, the referee and the corner teams are all a `CustomSpec` that `ShapeKit` shapes, `buildOwn` dresses and `paintMan` paints. There are no files per man any more. `codeOf(i)` (`data/presets.ts`) gives the code of anybody on the roster.
-
-**From MMAnager** (`tools/assets/mmanager.py`, run by `creator.py`): the two games stand on the same MakeHuman mesh, so his work is read point by point and texel by texel onto our atlas. His sculpt moves our skin points at half strength (the rest is in the relief), and his tone, blood, roughness, relief, hairline, beard edge and body hair are the layers `ownPaint.ts` mixes. `HEADS` (`data/faces.ts`) are his seven head types as creator settings. Shirt, trousers and shoes of referee and crew (`crew.hkz`, `crew.webp`) are his, fitted and simplified; `data/crew.ts` says who wears what. Gloves and shorts stayed ours, because of prints, corner colours and blood.
-- `refine` in `gfx/assets.ts` puts a point in the middle of every edge where skin bends more than half a millimetre (about 37,500 triangles; not in lite). Hair stands on the plain mesh, so skin under hair is not lifted.
-- `temples` and `CLIP` in `creator.py`: the hairline comes forward at the temples, and back and sides of short cuts are clipped down to the nape instead of being bare.
-- A garment lists the skin it covers (`skip`); that skin is not drawn. Leave a finger of width at every opening.
-- `gfx/crewPose.ts`: the three jobs in a corner as poses that are mixed as numbers and solved live.
-
-### Bodies from sliders (`body/shape.ts`)
-`tools/assets/creator.py` takes the same MakeHuman targets apart: 27 whole bodies (muscle, weight, height) as 12 directions, and 145 single morphs. In the browser `ShapeKit.build` adds them up and then solves for what the sliders promise: legs and arms are turned until the hips are at his height and the span is his, "weight" until the volume of the skin is what he weighs in the cage (and, where that runs out, everything is made thinner or thicker). Joints move with the morphs. Anchors, capsules and damage spots are measured on the finished skin, the way `bodies.py` does it. The rig is then the usual `Rig`, so every solver works with him as with the eight. `tests/unit/shape.test.ts` builds the ends of all sliders and lets the most extreme pairs press everything for 20 seconds.
-Garments are bound to the nearest points of the skin, moved with it and held off it. Hair, beards and brows are one file per style. Rebuild as above.
+**Since 25 December 2026 the people are those of the MMAnager package** (`docs/PEOPLE.md`): fighters, referee and corner teams. Of our own bodies what is left is the rig, the shared skin (used to push bodies apart, not drawn), shorts, supports, tattoos and the muscle relief; `codeOf(i)` (`data/presets.ts`) gives the code of anybody on the roster.
+### Scenes
+Everything around the fighting: `anim/stage.ts` (what a man does), `MatchAnim.stage` (when), `anim/referee.ts`, `gfx/crewPose.ts` (corners), `Operator.script` in `gfx/camera.ts` (pictures). All of it goes by the phase clock, so both screens show the same.
+- **Standing easy** is standing up straight: chest open, shoulders down, arms hanging all but straight (`relax` in `fighter.ts`). `mood.set` brings his stance back.
+- **The talk in the middle**: three men, then red over blue's shoulder, blue over red's, then a cut back to all three before the gloves (`TALK`).
+- **The corner**: the coach kneels in front with a hand on his leg, the cutman has one hand behind his head and the other on the brow, the third holds ice to his neck and gives him water (`drinking`). Where hands go is read from the resting man as he is drawn (`Grab`), so they are on him.
+- **A stoppage**: while the replays run the winner gets up and turns to the hall (`apart` in `sim/match`), and celebrates when the picture comes back (`WINS`).
+- **The cards**: all three face the same side (`lineUp`), the referee has both by the wrist, and the winner's arm goes up.
+- `npx tsx tools/probe/scene.ts --phase intro|break|stopped|decision` shows any of it as grey figures through the game's own camera, in seconds.
 
 ### Skin, hair, cloth (phase 4)
 | File | What |
 |---|---|
-| `gfx/skinMaterial.ts` | shape on top of the pose (expression, swelling, breath, working muscle, pressed flesh, raised arm) and how skin takes light: softened red terminator, two highlights (skin, film of oil and sweat), pores at one real size everywhere, sweat beads, damage turned into colour by multiplying, so one rule serves every tone |
 | `gfx/skinPaint.ts` | damage painted by the graphics card into two targets per man (face 4 px a mm on high, body), never uploaded. Channels: redness, depth, blood, wetness. Cuts and trails are ribbons traced over the skin |
 | `gfx/swell.ts` | swelling as height and leaning normals, sent only when a level changes; beard and brows ride on it |
 | `gfx/softShadow.ts` | shadow edge without three's per-pixel noise (that was the dotted pattern on torsos) |
-| `gfx/fighterMesh.ts` | one person: skin, kit, eyes, hair shells, single hairs. Shape inputs must start at zero: a `Vector4` starts with w = 1 |
 | `tools/assets/bodies.py` | `vault` and `head_size` (skulls), `lifted` (corrective for raised arms, computed in the raised pose `raise.json`) |
 | `tools/assets/kit.py` | `shorts` builds garments from panels (rows at exact heights, lining inside), `strands` single hairs rooted in skin vertices |
 

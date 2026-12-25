@@ -26,7 +26,7 @@ Feet in `Night` are placed from the stance, not from the drawn feet, so a print 
 | `hall.ts` | seats, tiers, ribbon, screens, ramp, crew, crowd. Drawn first into a smaller picture, blurred by a round aperture, laid behind the cage |
 | `people.ts` | unpacks the people; draws the crowd's cards (12 people, 4 states, front and back) when loading |
 | `boards.ts` | everything the boards show; the clock is put together in the shader, so nothing is uploaded in a fight |
-| `corners.ts` | stools, buckets, coach, cutman and second between rounds |
+| `corners.ts` | stools, bucket, and what the corner teams hold; their poses are in `crewPose.ts` |
 | `drops.ts` | what is in the air for half a second |
 | `grade.ts` | the tone curve, applied inside each material (no pass of its own, multisampling kept); corners of the lens and grain |
 | `camera.ts` | the broadcast camera of phase 3 (`SAFE_AREA` unchanged) and `script()`: the running order outside the rounds, a function of `phaseT` alone |

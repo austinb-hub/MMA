@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createRenderer } from '../../../src/render';
 import { createPreview } from '../../../src/render/gfx/preview';
 import { createMatch, stepMatch } from '../../../src/sim';
+import { placeInPosition } from '../../../src/sim/grapple';
 import { createCpu, type Cpu, type Level } from '../../../src/sim/ai';
 import { cameraFor } from '../../../src/app/fight';
 import { ROSTER } from '../../../src/data/roster';
@@ -51,6 +52,8 @@ const lab = {
     for (const [n, b0, x0, z0, b1, x1, z1] of script) for (let i = 0; i < n; i++) { prev = cloneState(s!); const inp: [InputFrame, InputFrame] = [{ b: bits(b0 ?? ''), mx: x0 ?? 0, mz: z0 ?? 0 }, { b: bits(b1 ?? ''), mx: x1 ?? 0, mz: z1 ?? 0 }]; stepMatch(s!, inp, (e) => ev.push(e)); const now = ev; night!.step(s!, now); if (i || n > 1 || !draw) ev = []; (mr as any).skipDraw = true; mr!.frame({ prev, curr: s!, alpha: 1 }, now, 1 / 60, local); (mr as any).skipDraw = false; }
     if (draw) mr!.frame({ prev: prev!, curr: s!, alpha: 1 }, ev, 1 / 600, local); return { calls: mr!.debug.gl.info.render.calls, tris: mr!.debug.gl.info.render.triangles, tick: s!.tick, a: s!.fighters.map((q) => [q.mode, q.action.kind, q.action.strike, q.action.t]), pos: s!.grapple.pos };
   },
+  /** Settled in a position (`Pos`), `top` on top, after `n` ticks of nobody doing anything. */
+  ground(pos: number, top: 0 | 1, n = 70): any { placeInPosition(s!, pos, top); prev = cloneState(s!); return lab.run([[n, '', 0, 0, '', 0, 0]]); },
   /** CPU against CPU for n ticks (or until `until(s)` is true), camera cut as the app would cut it. Draws the last tick. Returns a summary. */
   cpu(n: number, level: Level = 2, until = '', local: 0 | 1 = 0): any {
     cpus ??= [createCpu(0, level, 11), createCpu(1, level, 23)]; const stop = until ? new Function('s', 'return ' + until) as (m: MatchState) => boolean : null; let ev: SimEvent[] = [], i = 0; const log: string[] = [];

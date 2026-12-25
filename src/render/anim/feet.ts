@@ -146,7 +146,7 @@ export class Feet {
   /** How much further than in his stance foot `a` is ahead of foot `b` the way he goes. */
   private apart(a: Foot, b: Foot, dx: number, dz: number, yaw: number, s: StanceSpot): number { const i = a === this.f[0] ? 0 : 1; this.home(i, 0, 0, yaw, s, OFF); const x = OFF[0], z = OFF[2]; this.home(1 - i, 0, 0, yaw, s, OFF); return (a.x - b.x) * dx + (a.z - b.z) * dz - (x - OFF[0]) * dx - (z - OFF[2]) * dz; }
   /** The hip above this foot has no more room behind it: the foot cannot stay, whatever he is doing. */
-  peel(i: number): void { const f = this.f[i], o = this.f[1 - i]; if (f.down && !f.held && !o.held && (o.down || o.t > o.dur * 0.6)) this.lift(i, 0.17, 0.03 * this.rig.k); }
+  peel(i: number): void { const f = this.f[i], o = this.f[1 - i]; if (f.down && !f.held && !o.held && (o.down || o.t > o.dur * 0.6)) this.lift(i, 0.17 + 0.22 * Math.max(0, Math.hypot(o.x - f.x, o.z - f.z) / this.rig.k - 0.35) /* a leg left far behind has further to go */, 0.03 * this.rig.k); }
   /** A foot in the air is wanted on the canvas in `left` seconds. */
   quick(i: number, left: number, dt: number): void { const f = this.f[i], rest = f.dur - f.t; if (!f.down && !f.held && rest > left) f.t += dt * (rest / left - 1); }
   /** Step to a chosen spot: the foot that carries a man into range as he strikes. Skims the canvas. */

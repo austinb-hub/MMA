@@ -24,7 +24,7 @@ export interface Studio { kit: Kit; fitter: Fitter; rack: Rack; ink: THREE.Textu
 /** The package's own loader, over our line: counted for the loading bar and tried again when it breaks off (gfx/download.ts). What it asks for afterwards comes out of the browser's cache. */
 async function openKit(): Promise<Kit> {
   const get = (f: string): Promise<Uint8Array> => fetchAsset(PEOPLE + f, 'people/' + f); await Promise.all(['people.json', 'shaders.json', 'pictures.json'].map(get)); const k = await Kit.load(PEOPLE), g = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), picture = k.picture.bind(k), cut = k.cut.bind(k);
-  k.loader = { loadAsync: async (u) => { const b = await fetchAsset(u, 'people/' + u.slice(PEOPLE.length)); return g.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, ''); } };
+  k.loader = { loadAsync: async (u) => { return g.parseAsync(await gunzip(await fetchAsset(`${u}.hkz`, `people/${u.slice(PEOPLE.length)}.hkz`)), ''); } };
   const had = new Set<string>(), first = async (f: string): Promise<void> => { if (!had.has(f)) { await get(f); had.add(f); } };
   k.picture = async (n, repeat) => { await first(n + '.avif'); return picture(n, repeat); }; k.cut = async (n) => { await first(n + '.hair'); return cut(n); }; return k;
 }

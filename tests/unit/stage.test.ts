@@ -1,4 +1,4 @@
-/** Introductions, gloves, celebrations: nobody lifts his arms, the gloves really meet, and nothing jumps. */
+/** Introductions, gloves, celebrations: arms go up for a win and a name and no further than arms go, the gloves really meet, and nothing jumps. */
 import { describe, expect, it } from 'vitest';
 import { createMatch, stepMatch } from '../../src/sim';
 import { cloneState } from '../../src/shared/stateCodec';
@@ -36,6 +36,6 @@ describe('the scenes run into the fight', () => {
 });
 describe('around the fighting', () => {
   for (const F of [[0, 1], [2, 3], [4, 5], [6, 7]] as [number, number][]) it(`${ROSTER[F[0]].last} and ${ROSTER[F[1]].last}`, () => {
-    for (const phase of ['intro', 'won', 'cards'] as const) for (const G of [F, [F[1], F[0]] as [number, number]]) { const r = watch(G, phase); expect(r.hand, `hand above the shoulder, ${r.where}`).toBeLessThan(0.16); expect(r.elbow, `elbow above the shoulder, ${phase}`).toBeLessThan(0.05); expect(r.turn, `hand in one tick, ${phase} (metres)`).toBeLessThan(0.17); if (phase === 'intro') expect(r.gap, 'knuckle to knuckle at the glove touch').toBeLessThan(0.09); }
+    for (const phase of ['intro', 'won', 'cards'] as const) for (const G of [F, [F[1], F[0]] as [number, number]]) { const r = watch(G, phase); expect(r.hand, `hand above the shoulder, ${r.where}`).toBeLessThan(0.62); expect(r.elbow, `elbow above the shoulder, ${phase}`).toBeLessThan(0.3); if (phase === 'cards') expect(r.hand, 'the winner has his hand raised').toBeGreaterThan(0.35); expect(r.turn, `hand in one tick, ${phase} (metres)`).toBeLessThan(0.17); if (phase === 'intro') expect(r.gap, 'knuckle to knuckle at the glove touch').toBeLessThan(0.09); }
   }, 90000);
 });
