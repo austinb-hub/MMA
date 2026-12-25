@@ -1,13 +1,12 @@
 /**
- * OWNER: Agent 2. Submissions as three pictures: catching it, locked, finishing. Base frame = the position it is done from, side = 0.
- * Which arm: far arm on pins (his left, -X), the posted arm from guard (his right, -X). Legs: his right (+X).
+ * Submissions: the ways in, caught, locked, the end. The poses are in holdsArm.ts, holdsLeg.ts and holdsNeck.ts; this file says which belongs to which position.
+ * Base frame = the position it is done from, side = 0.
  */
 import { Pos as P, Sub as S } from '../../../../shared/ids';
-import type { BodyPose, PairPose } from '../poseSpec';
-import { L, edit, flip, move, opp, own, pair, spin, tweak } from './dsl';
+import type { PairPose } from '../poseSpec';
+import { L, opp, own, tweak } from './dsl';
 import type { Edit } from './dsl';
-import { at, back, pos } from './moves';
-import { kneel, sit, supine } from './postures';
+import { pos } from './moves';
 import { anacondaFeet, darceFeet, guillotineFeet, guillotineTop, anaconda, armTriangle, northSouth, darce, guillotineGuard, rnc } from './holdsNeck';
 import { legLock, omoplata, triangleGuard, triangleMount } from './holdsLeg';
 import { americana, kimuraBottom, kimuraTop, armbarBack, armbarGuard, armbarTop } from './holdsArm';
@@ -17,7 +16,6 @@ export interface SubPoses { by: 'top' | 'bottom'; enter: readonly PairPose[]; se
 /** The last three are setup, locked and finishing, whatever comes before them is the way in. */
 type Three = readonly PairPose[];
 const by = (who: 'top' | 'bottom', t: Three): SubPoses => { const n = t.length; return { by: who, enter: t.slice(0, n - 3), setup: t[n - 3], locked: t[n - 2], finishing: t[n - 1] }; };
-const post = (x: number, z: number, y = 0.05): ReturnType<typeof L> => L([x, y, z], [Math.sign(x) * 0.7, 0.3, -0.3], 'post', [0, -1, 0]);
 const at3 = (p: P, a: [Edit, Edit], b: [Edit, Edit], c: [Edit, Edit]): Three => [tweak(pos(p), ...a), tweak(pos(p), ...b), tweak(pos(p), ...c)];
 
 // ------------------------------------------------------------------------------------------------ chokes from behind

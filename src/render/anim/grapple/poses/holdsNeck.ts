@@ -1,6 +1,6 @@
 /** Chokes with the arms. Way of writing: holdsArm.ts. The choking arm is always the right one of a man behind or above. */
 import { Pos as P } from '../../../../shared/ids';
-import { L, body, edit, move, opp, own, pair, tweak } from './dsl';
+import { L, body, edit, move, opp, own, pair } from './dsl';
 import type { Edit } from './dsl';
 import type { BodyPose, PairPose, V3 } from '../poseSpec';
 import { post, type Way } from './holdsArm';
@@ -163,5 +163,3 @@ export const guillotineFeet = (p: P): Way => { const z = pos(p).bottom.pelvis.at
 /** Loop closed on the feet, then he is pulled down to his knees with it. */
 const down = (w: Way, near: PairPose, g: Edit): Way => [pair(edit(near.top, { ...g, c: [[0, -1, 0.45], [0.05, 0.4, 1]] }), near.bottom), pair(edit(w[1].top, { p: [[w[1].top.pelvis.at[0] * 0.4, 0.6, -0.4], [0.1, -0.9, 0.8], [0.1, 0.75, 0.8]] }), edit(w[1].bottom, { p: [[0, 0.58, 0.64], [0, -1, -0.1], [0, 0.3, -1]], c: [[0, -1, 0], [0, -0.1, -1]] })), w[1]];
 export const darceFeet: Way = down(darceIn, pos(P.FrontHeadlock), loop), anacondaFeet: Way = down(condaIn, pos(P.FrontHeadlock), conda);
-void body; void tweak; void post; void supine;
-export type { PairPose };
