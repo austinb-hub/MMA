@@ -10,10 +10,12 @@
  * out = to the limb's own side, up, forward. Turns are radians in the direction of the technique (`way`), 2 pi and he looks at his man again.
  */
 import { StrikeId as S } from '../../shared/ids';
+import type { Kick } from './kick';
 type Keys<_N extends number> = readonly (readonly [at: number, ...v: number[]])[] ;
 /** One time off the canvas for a foot. `to`: his place in the stance, a spot (out, forward from the middle of the stance, metres), or round the other foot by an angle at a share of the stance's length. `air`: the leg follows `leg`, else it skims. `down` counted from the landing when he jumps. */
 export interface Flight { off: number; on: number; to: 'home' | { spot: [number, number] } | { round: number; r: number }; air?: boolean; lift?: number }
 export interface Feat {
+  /** One leg thrown by a man who stands on the other: kick.ts plays it. */ kick?: Kick;
   /** 1 turns to the striking rear hand's side (backwards), 0 does not turn */ way: number;
   jump?: { /** he leaves the canvas, metres a second upwards */ at: number; v: number; dip: number };
   /** Turn of hips, chest and head. */ pel?: Keys<1>; chest?: Keys<1>; head?: Keys<1>;

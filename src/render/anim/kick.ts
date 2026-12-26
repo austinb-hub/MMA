@@ -1,0 +1,246 @@
+/**
+ * Kicks and knees thrown by a man who stands. A leg weighs a sixth of him and hangs on his hips, so a kick is a turn or a thrust of the hips that ends
+ * in a leg, and everything about it is decided on the canvas: he steps, he stands on that foot and on nothing else, it turns on its ball as the hips go
+ * over it, and only then the knee comes, and the shin last.
+ *
+ * So all of him is written down here, as in feats.ts, but for one leg: how hips and chest are turned and lie back, how far the hips are over the standing
+ * foot, where thigh and shin point, both hands. Where he steps is worked out from the man he kicks: the foot goes where the hips have to be for this leg
+ * to reach him as it is written, and what is still missing the hips make up. Until the foot is down again it belongs to the kick, not to the footwork.
+ *
+ * Everything is seen along the line of the kick, for either leg: `out` is the side of the leg that kicks, then up, then forward. Turns are degrees, 0
+ * square to the target, + the kicking hip in front. Times: from -1 (pressed) to 0 (it lands) shares of the time there is, afterwards ticks. After it has
+ * landed there are two ways to go on: he has hit something (the leg is stopped, the hips are not) or nothing was there.
+ * References: CMU 135_04, 135_07, 135_11, 86_06, 141_14 (hips fastest 4 to 6 ticks before the foot, the knee nearly stands as the shin goes, the foot
+ * under him turned by 80 degrees in five ticks, hips lying back 25 degrees in a front kick and 40 in a high one).
+ */
+import { StrikeId as S, HitResult, Zone } from '../../shared/ids';
+import { STRIKES } from '../../sim/combat/strikes';
+import { type Quat, type Vec, clampN, dist, dot, len, mix, norm, perp, q4, qarc, qaxis, qcopy, qeuler, qmul, qrot, qslerp, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vset, vsub } from '../core/q';
+import type { Rig } from '../body/rig';
+import type { Feet, StanceSpot } from './feet';
+import { CLAV, FL, type Goals, HUNCH, L_QW, TOE, lo } from './goals';
+import type { BodySolver, CapsuleSet } from './solver';
+import type { FView } from './fighter';
+import type { Feat } from './feats';
+
+type Row = readonly number[];
+/** A number of things over time: on the way in, and afterwards when it has hit and when it has not. `end`: how fast it arrives, 1 at the pace of the last stretch; `on`: how much of that speed is left once it has hit. */
+interface Way { in: readonly Row[]; hit: readonly Row[]; miss?: readonly Row[]; end?: number; on?: number }
+export interface Kick {
+  tip: 'shin' | 'ball' | 'heel' | 'knee';
+  /** Turn, lying back, leaning to the side he stands on: hips and chest, degrees. */ pel: Way; chest: Way;
+  /** Hips: how much they are over the standing foot (0 in his stance .. 1), then from the ball of that foot forward and out (m), and how long the standing leg is (share of its length). */ hips: Way;
+  /** Thigh, shin: directions, out, up, forward. */ leg: Way;
+  /** Standing foot: turned out (degrees), heel (0..1); heel of the foot that is going to kick. */ foot: Way;
+  /** Hand on the kicking side and the other: out, up, forward from the shoulder in arm lengths as the chest sees it, how much of it (0 his guard), elbow. */ handS: Way; handO: Way;
+  /** The foot he stands on: when it steps, and how far out. */ step: readonly [off: number, on: number, out: number];
+  /** The foot that kicks: leaves the canvas; is down again, ticks after a hit and after a miss. */ off: number; down: readonly [hit: number, miss: number];
+  /** It changes places with the other one first: off, on, how far behind that one it lands and how far out. */ swap?: readonly [off: number, on: number, back: number, out: number];
+  /** On a miss it comes down in front of him first: where (forward and out from the foot he stands on), when it is down and when it leaves again. */ across?: readonly [on: number, out: number, down: number, off: number, /** toes turned out, degrees */ turn: number];
+  /** The side it comes from as it lands: out, up, forward. */ from: readonly [number, number, number];
+  /** Where on the shin (0 knee, 1 ankle). */ at?: number;
+  /** Both hands go with the chest: neither of them swings. */ hang?: boolean;
+  /** Everything is over, ticks after a hit, after a miss. */ over: readonly [number, number];
+}
+const R = Math.PI / 180;
+
+// ------------------------------------------------------------------------------------------------------------------ how they are thrown
+const GUARD: Row = [0, -0.3, 0.4, 0, 0.3, -1, 0], g = (at: number): Row => [at, ...GUARD];
+/** The arm on the side of the leg is thrown down and back as the leg comes: hips and legs turn against it. */
+const SWING: Way = { in: [g(-1), [-0.64, 0.05, -0.22, 0.48, 0.6, 0.4, -1, 0], [-0.4, 0.14, -0.46, 0.46, 1, 0.5, -0.9, -0.2], [-0.2, 0.24, -0.78, 0.2, 1, 0.6, -0.4, -0.6], [0, 0.3, -0.86, -0.3, 1, 0.6, -0.2, -0.8]], hit: [[5, 0.3, -0.84, -0.42, 1, 0.6, -0.2, -0.8], [13, 0.2, -0.62, 0.1, 0.9, 0.5, -0.7, -0.4], [24, ...GUARD]], miss: [[5, 0.32, -0.78, -0.5, 1, 0.6, -0.2, -0.8], [14, 0.3, -0.55, 0.2, 0.9, 0.7, -0.7, -0.3], [26, ...GUARD]], end: 1, on: 0.7 };
+/** The other hand stays between his face and the counter. */
+const COVER: Way = { in: [g(-1), [-0.5, 0.02, -0.12, 0.4, 0.75, 0.4, -1, 0], [0, 0.04, 0.0, 0.42, 0.95, 0.5, -1, 0]], hit: [[8, 0.04, -0.02, 0.42, 0.9, 0.5, -1, 0], [22, ...GUARD]], end: 0, on: 0 };
+
+/** Which way the back leg hangs when its foot leaves the canvas, the front leg; how it is put down behind him again and in front. */
+const BACK: Row = [0.14, -0.93, -0.33, 0.02, -0.66, -0.75], FRONT: Row = [0.1, -0.97, 0.12, 0.04, -0.88, -0.46];
+const HOME_B: Row[] = [[16, 0.3, -0.76, 0.56, 0.1, -0.9, -0.42], [20, 0.22, -0.95, 0.2, 0.02, -0.8, -0.6], [24, 0.16, -0.97, -0.14, 0.02, -0.74, -0.66]], HOME_F: Row[] = [[16, 0.24, -0.72, 0.65, 0.1, -0.94, -0.32], [20, 0.16, -0.92, 0.36, 0.02, -0.95, -0.3], [24, 0.12, -0.97, 0.18, 0.02, -0.96, -0.28]];
+/** Nothing was there: it goes on past, sinks, and he has to catch himself on it. */ const PAST: Row[] = [[14, -0.45, -0.8, 0.35, -0.2, -0.97, 0.1], [20, -0.2, -0.9, 0.3, 0, -0.9, -0.4], [30, 0.18, -0.96, 0, 0.02, -0.78, -0.62]];
+
+/**
+ * Round kicks. `start` how his hips stand before it, `load` how far they go back for it and when, `turn` where they are when it lands; `back` and `side`:
+ * how hips and chest lie over then; `ext` how long the standing leg is, `stand` how far that foot has turned out.
+ */
+interface Round { start: number; load: number; when?: number; turn: number; back: [number, number]; side: [number, number]; ext: number; stand: number; heel: number; legs: Row[]; hit: Row[]; miss: Row[] }
+const round = (o: Round & Partial<Kick>): Kick => { const W0 = o.when ?? -0.68, front = o.start > 0, home = front ? HOME_F : HOME_B; return {
+  tip: 'shin', at: 0.66, from: [0.8, 0.05, -0.55], step: front ? [-0.97, -0.52, 0.03] : [-0.97, -0.64, 0.12], off: front ? -0.5 : -0.58, down: [24, 14], over: [29, 40], across: [0.3, -0.12, 14, 20, -80], handS: SWING, handO: COVER, ...o,
+  pel: { in: [[-1, o.start, 0, 0], [W0, o.load, 1, 3], [Math.min(-0.42, W0 + 0.15), o.load + 0.16 * (o.turn - o.load), 0.3 * o.back[0], 0.5 * o.side[0]], [-0.16, o.turn - 31, 0.8 * o.back[0], 0.9 * o.side[0]], [0, o.turn, o.back[0], o.side[0]]], end: 0.95, on: 0.8,
+    hit: [[4, o.turn + 9, o.back[0], o.side[0]], [11, 0.62 * o.turn, 0.6 * o.back[0], 0.5 * o.side[0]], [21, front ? 34 : -10, 3, 2], [29, front ? 34 : -34, 0, 0]], miss: [[4, o.turn + 30, o.back[0] * 0.9, o.side[0]], [10, o.turn + 62, o.back[0] * 0.4, 0], [16, o.turn + 62, 0, 0], [28, front ? 50 : 10, 0, 0], [38, front ? 34 : -34, 0, 0]] },
+  chest: { in: [[-1, o.start * 0.7, -14, 0], [W0 + 0.06, o.load * 0.95 - (front ? 14 : 0), -8, 2], [Math.min(-0.36, W0 + 0.24), o.load * 0.55 - (front ? 10 : 0), 0.35 * o.back[1], 0.5 * o.side[1]], [-0.16, o.turn - 66, 0.78 * o.back[1], 0.9 * o.side[1]], [0, o.turn - 36, o.back[1], o.side[1]]], end: 1.1, on: 0.9,
+    hit: [[5, o.turn - 22, o.back[1], o.side[1]], [13, 0.45 * o.turn, 0.5 * o.back[1], 0.5 * o.side[1]], [22, front ? 24 : -6, -4, 2], [29, front ? 24 : -24, -14, 0]], miss: [[5, o.turn + 14, o.back[1] * 0.8, o.side[1]], [11, o.turn + 46, o.back[1] * 0.2 - 8, 0], [17, o.turn + 52, -16, 0], [28, front ? 40 : 14, -16, 0], [38, front ? 24 : -24, -14, 0]] },
+  hips: { in: [[-1, 0, -0.06, 0.05, 0.9], [-0.7, 0.26, -0.06, 0.05, 0.9], [-0.55, 0.52, -0.05, 0.05, 0.9], [-0.3, 0.93, -0.03, 0.06, 0.9], [0, 1, 0.07, 0.07, o.ext]], end: 1, on: 0.7, hit: [[4, 1, 0.12, 0.06, o.ext], [12, 0.85, 0.05, 0.06, 0.92], [22, 0.3, 0, 0.05, 0.9], [29, 0, 0, 0.05, 0.92]], miss: [[4, 1, 0.12, 0.04, o.ext], [12, 0.9, 0.16, 0, 0.9], [18, 0.75, 0.16, 0, 0.88], [30, 0.2, 0, 0.05, 0.9], [38, 0, 0, 0.05, 0.92]] },
+  foot: { in: [[-1, front ? 45 : 10, 0, front ? 0.05 : 0.35], [-0.62, 42, 0.1, front ? 0.4 : 1], [-0.4, 58, 0.25, 1], [-0.14, o.stand - 14, o.heel, 1], [0, o.stand, o.heel, 1]], end: 0.8, on: 0.5, hit: [[4, o.stand + 4, o.heel, 0], [13, o.stand - 28, 0.25, 0.3], [23, front ? 50 : 34, 0.05, 0.3], [29, front ? 45 : 20, front ? 0.35 : 0, 0.35]], miss: [[4, o.stand + 22, o.heel, 0], [12, o.stand + 44, 0.45, 0.2], [18, o.stand + 40, 0.5, 0.5], [30, 60, 0.1, 0.5], [38, 30, 0, 0.35]] },
+  leg: { in: [[front ? -0.5 : -0.58, ...(front ? FRONT : BACK)], ...o.legs], hit: [...o.hit, ...home], miss: [...o.miss, ...PAST], end: 1.15, on: 0.5 } }; };
+/** The same movement in less of the time there is: who has long to get there waits and loads longer, he does not kick slower. */
+const late = (k: Kick, q: number): Kick => { const t = (x: number): number => (x <= -1 || x > 0 ? x : x * q), w = (y: Way): Way => ({ ...y, in: y.in.map(([a, ...v]) => [t(a), ...v]) }); return { ...k, pel: w(k.pel), chest: w(k.chest), hips: w(k.hips), leg: w(k.leg), foot: w(k.foot), handS: w(k.handS), handO: w(k.handO), off: t(k.off), step: [k.step[0] * (0.2 + 0.8 * q), t(k.step[1]), k.step[2]] }; };
+const LOW = { legs: [[-0.34, 0.32, -0.92, 0.12, 0.08, -0.44, -0.9], [-0.17, 0.36, -0.72, 0.6, 0.52, -0.66, -0.54], [-0.065, 0.14, -0.55, 0.82, 0.64, -0.7, 0.3], [0, -0.06, -0.48, 0.87, 0.3, -0.62, 0.72]], hit: [[2.5, -0.14, -0.46, 0.87, 0.2, -0.6, 0.77], [6, 0.08, -0.42, 0.9, 0.3, -0.92, 0.22], [11, 0.26, -0.5, 0.83, 0.2, -0.98, -0.1]], miss: [[4, -0.5, -0.4, 0.76, -0.24, -0.52, 0.82], [9, -0.7, -0.5, 0.5, -0.35, -0.9, 0.2]] };
+const RIBS = { legs: [[-0.34, 0.42, -0.84, 0.3, 0.08, -0.36, -0.93], [-0.18, 0.46, -0.3, 0.84, 0.58, -0.62, -0.52], [-0.07, 0.2, 0.0, 0.98, 0.84, -0.26, 0.4], [0, -0.04, 0.14, 0.99, 0.38, 0.1, 0.92]], hit: [[2.5, -0.12, 0.15, 0.98, 0.28, 0.12, 0.95], [6, 0.1, 0.12, 0.98, 0.55, -0.5, 0.68], [11, 0.28, -0.2, 0.93, 0.3, -0.95, 0.05]], miss: [[4, -0.55, 0.0, 0.83, -0.26, -0.06, 0.96], [9, -0.72, -0.3, 0.62, -0.4, -0.7, 0.6]] };
+const HEAD = { legs: [[-0.34, 0.44, -0.78, 0.44, 0.08, -0.42, -0.9], [-0.18, 0.46, 0.1, 0.88, 0.6, -0.62, -0.5], [-0.075, 0.2, 0.52, 0.83, 0.86, 0.0, 0.5], [0, -0.04, 0.7, 0.71, 0.4, 0.66, 0.63]], hit: [[2.5, -0.12, 0.7, 0.7, 0.28, 0.7, 0.66], [6, 0.1, 0.62, 0.78, 0.6, 0.0, 0.8], [11, 0.28, 0.1, 0.95, 0.35, -0.9, 0.2]], miss: [[4, -0.6, 0.55, 0.58, -0.3, 0.6, 0.74], [9, -0.74, 0.0, 0.67, -0.45, -0.4, 0.8]] };
+
+/** Kicks that go straight in: the knee first, up in front of him, then the hips push the sole into him and the leg goes straight behind it. */
+interface Thrust { start: number; load: number; turn: number; back: [number, number]; ext: number; stand: number; heel: number; legs: Row[]; hit: Row[]; miss: Row[]; push?: number }
+const thrust = (o: Thrust & Partial<Kick>): Kick => { const front = o.start > 0, P = o.push ?? 0.13; return {
+  tip: 'ball', from: [0, -0.05, -1], step: front ? [-0.97, -0.56, 0.02] : [-0.97, -0.64, 0.06], off: front ? -0.62 : -0.58, down: [22, 13], over: [27, 36], across: [0.44, 0.2, 13, 19, 10], handO: COVER, ...o,
+  pel: { in: [[-1, o.start, 0, 0], [-0.64, o.load, -2, 3], [-0.36, o.load + 0.3 * (o.turn - o.load), 0.3 * o.back[0], 6], [-0.13, o.turn - 0.3 * (o.turn - o.load), 0.78 * o.back[0], 8], [0, o.turn, o.back[0], 8]], end: 1, on: 1, hit: [[5, o.turn + 9, o.back[0] + 3, 8], [12, o.turn - 4, 0.5 * o.back[0], 5], [20, 0.6 * o.start, 2, 2], [27, o.start, 0, 0]], miss: [[5, o.turn + 14, o.back[0] - 4, 6], [13, o.turn + 24, 0, 0], [19, o.turn + 14, -6, 0], [35, o.start, 0, 0]] },
+  chest: { in: [[-1, o.start * 0.7, -14, 0], [-0.6, o.load * 0.8, -14, 2], [-0.3, 0.5 * o.load, 0.3 * o.back[1], 5], [0, 0.35 * o.turn, o.back[1], 7]], end: 1, on: 0.8, hit: [[5, 0.6 * o.turn, o.back[1], 6], [13, 0.4 * o.turn, 0.35 * o.back[1], 3], [21, 0.5 * o.start, -8, 1], [27, o.start * 0.7, -14, 0]], miss: [[5, o.turn, 0.6 * o.back[1], 5], [13, o.turn + 14, -16, 0], [19, o.turn + 6, -20, 0], [35, o.start * 0.7, -14, 0]] },
+  hips: { in: [[-1, 0, -0.06, 0.04, 0.9], [-0.7, 0.26, -0.08, 0.04, 0.9], [-0.55, 0.52, -0.07, 0.04, 0.9], [-0.3, 0.92, -0.06, 0.04, 0.91], [0, 1, 0.02, 0.05, o.ext]], end: 1.2, on: 1, hit: [[5, 1, P, 0.05, o.ext], [12, 0.85, 0.06, 0.05, 0.93], [21, 0.3, 0, 0.05, 0.9], [27, 0, 0, 0.05, 0.92]], miss: [[5, 1, P + 0.05, 0.05, o.ext], [12, 0.95, 0.24, 0.06, 0.9], [18, 0.8, 0.22, 0.05, 0.87], [29, 0.2, 0, 0.05, 0.9], [36, 0, 0, 0.05, 0.92]] },
+  foot: { in: [[-1, front ? 45 : 10, 0, front ? 0.05 : 0.35], [-0.6, 34, 0.05, front ? 0.5 : 1], [-0.25, o.stand - 6, 0.5 * o.heel, 1], [0, o.stand, o.heel, 1]], end: 1, on: 1, hit: [[5, o.stand + 6, o.heel + 0.12, 0], [13, o.stand, 0.2, 0.3], [22, front ? 46 : 26, 0.05, 0.3], [27, front ? 45 : 15, front ? 0.35 : 0, 0.35]], miss: [[5, o.stand + 8, o.heel + 0.2, 0], [13, o.stand + 6, 0.7, 0.2], [20, o.stand, 0.5, 0.5], [35, front ? 45 : 20, 0.1, 0.35]] },
+  handS: { in: [g(-1), [-0.55, 0.08, -0.3, 0.42, 0.7, 0.4, -1, 0], [-0.25, 0.2, -0.62, 0.3, 1, 0.5, -0.8, -0.4], [0, 0.26, -0.8, -0.08, 1, 0.6, -0.4, -0.7]], hit: [[5, 0.28, -0.8, -0.2, 1, 0.6, -0.4, -0.7], [13, 0.18, -0.56, 0.2, 0.9, 0.5, -0.8, -0.3], [23, ...GUARD]], end: 1, on: 0.8 },
+  leg: { in: [[front ? -0.62 : -0.58, ...(front ? FRONT : BACK)], ...o.legs], hit: [...o.hit, ...(front ? HOME_F : HOME_B).map(([a, ...v]) => [a - 2, ...v])], miss: [...o.miss, [13, 0.14, -0.62, 0.77, 0.02, -0.97, 0.22], [19, 0.1, -0.9, 0.4, 0, -0.9, -0.4], [30, 0.16, -0.96, 0, 0.02, -0.78, -0.62]], end: 1.1, on: 0.45 } }; };
+
+/** Knees: up on the ball of the foot, the hips thrust in under him, and both hands pull down what the knee comes up to meet. */
+interface Drive { start: number; load: number; turn: number; legs: Row[] }
+const drive = (o: Drive & Partial<Kick>): Kick => { const front = o.start > 0; return {
+  tip: 'knee', hang: true, from: [0, -0.35, -0.95], step: front ? [-0.97, -0.56, 0.03] : [-0.97, -0.64, 0.07], off: front ? -0.54 : -0.58, down: [19, 12], over: [24, 33], across: [0.36, 0.2, 12, 18, 12], ...o,
+  pel: { in: [[-1, o.start, 0, 0], [-0.62, o.load, -8, 2], [-0.34, o.load + 0.25 * (o.turn - o.load), -4, 5], [-0.12, o.turn - 0.32 * (o.turn - o.load), 12, 7], [0, o.turn, 22, 7]], end: 1.1, on: 1, hit: [[4, o.turn + 8, 27, 7], [10, o.turn - 6, 12, 4], [17, 0.6 * o.start, 0, 2], [24, o.start, 0, 0]], miss: [[4, o.turn + 14, 22, 6], [12, o.turn + 18, -2, 0], [18, o.turn + 8, -6, 0], [32, o.start, 0, 0]] },
+  chest: { in: [[-1, o.start * 0.7, -14, 0], [-0.58, o.load * 0.85, -20, 0], [-0.28, o.load * 0.4, -12, 3], [0, 0.45 * o.turn, 9, 6]], end: 1.1, on: 0.9, hit: [[4, 0.7 * o.turn, 12, 5], [11, 0.4 * o.turn, -4, 2], [18, 0.5 * o.start, -12, 0], [24, o.start * 0.7, -14, 0]], miss: [[4, o.turn, 8, 4], [12, o.turn + 6, -18, 0], [18, o.turn, -20, 0], [32, o.start * 0.7, -14, 0]] },
+  hips: { in: [[-1, 0, -0.06, 0.04, 0.9], [-0.7, 0.26, -0.08, 0.04, 0.88], [-0.55, 0.5, -0.08, 0.04, 0.88], [-0.3, 0.92, -0.05, 0.04, 0.9], [0, 1, 0.09, 0.04, 0.975]], end: 1.2, on: 1, hit: [[4, 1, 0.17, 0.04, 0.98], [11, 0.85, 0.08, 0.04, 0.93], [19, 0.3, 0, 0.04, 0.89], [24, 0, 0, 0.04, 0.92]], miss: [[4, 1, 0.2, 0.04, 0.97], [11, 0.95, 0.24, 0.05, 0.9], [17, 0.8, 0.2, 0.05, 0.87], [27, 0.2, 0, 0.05, 0.9], [33, 0, 0, 0.05, 0.92]] },
+  foot: { in: [[-1, front ? 45 : 10, 0, front ? 0.05 : 0.35], [-0.6, 30, 0.05, front ? 0.5 : 1], [-0.25, 32, 0.4, 1], [0, 36, 0.8, 1]], end: 1, on: 0.6, hit: [[4, 38, 0.85, 0], [11, 36, 0.35, 0.3], [19, front ? 45 : 24, 0.05, 0.3], [24, front ? 45 : 15, front ? 0.35 : 0, 0.35]], miss: [[4, 40, 0.85, 0], [12, 42, 0.7, 0.2], [18, 40, 0.5, 0.5], [32, front ? 45 : 18, 0.1, 0.35]] },
+  handS: { in: [g(-1), [-0.56, 0.02, -0.02, 0.8, 1, 0.7, -0.8, 0], [-0.3, -0.02, 0.0, 0.88, 1, 0.8, -0.6, 0], [-0.1, 0.06, -0.3, 0.62, 1, 0.8, -0.6, -0.2], [0, 0.14, -0.5, 0.3, 1, 0.8, -0.6, -0.4]], hit: [[4, 0.16, -0.56, 0.12, 1, 0.8, -0.6, -0.5], [11, 0.06, -0.4, 0.36, 0.7, 0.4, -1, 0], [19, ...GUARD]], end: 1, on: 0.7 },
+  handO: { in: [g(-1), [-0.56, 0.02, 0.0, 0.8, 1, 0.7, -0.8, 0], [-0.3, -0.04, 0.02, 0.9, 1, 0.8, -0.6, 0], [-0.1, 0.0, -0.18, 0.68, 1, 0.8, -0.6, -0.1], [0, 0.06, -0.3, 0.44, 1, 0.8, -0.6, -0.2]], hit: [[5, 0.06, -0.3, 0.36, 1, 0.7, -0.8, -0.2], [12, 0.02, -0.16, 0.4, 0.8, 0.4, -1, 0], [21, ...GUARD]], end: 0.8, on: 0.5 },
+  leg: { in: [[front ? -0.54 : -0.58, ...(front ? FRONT : BACK)], ...o.legs], hit: [[3, -0.02, 0.36, 0.93, 0.08, -0.9, -0.42], [8, 0.1, -0.05, 0.99, 0.06, -0.96, -0.28], ...(front ? HOME_F : HOME_B).map(([a, ...v]) => [a - 4.5, ...v])], miss: [[4, -0.05, 0.42, 0.9, 0.08, -0.92, -0.4], [8, 0.06, 0, 1, 0.04, -1, 0.05], [12, 0.14, -0.62, 0.77, 0.02, -0.98, 0.18], [18, 0.1, -0.9, 0.4, 0, -0.9, -0.4], [28, 0.16, -0.96, 0, 0.02, -0.78, -0.62]], end: 1.1, on: 0.4 } }; };
+
+export const KICK: Partial<Record<S, Kick>> = {
+  [S.RearLowKick]: round({ start: -35, load: -40, turn: 64, back: [20, 27], side: [14, 24], ext: 0.9, stand: 96, heel: 0.35, at: 0.6, ...LOW }),
+  [S.CalfKick]: round({ start: -35, load: -40, turn: 58, back: [16, 16], side: [14, 22], ext: 0.86, stand: 92, heel: 0.3, at: 0.72, ...LOW,
+    legs: [[-0.34, 0.28, -0.94, 0.1, 0.08, -0.5, -0.86], [-0.17, 0.32, -0.8, 0.5, 0.46, -0.76, -0.46], [-0.065, 0.12, -0.68, 0.72, 0.6, -0.76, 0.26], [0, -0.06, -0.62, 0.78, 0.28, -0.7, 0.66]] }),
+  [S.RearBodyKick]: round({ start: -35, load: -40, turn: 70, back: [32, 38], side: [16, 24], ext: 0.93, stand: 108, heel: 0.45, ...RIBS }),
+  [S.RearHeadKick]: late(round({ start: -35, load: -42, turn: 72, back: [42, 56], side: [18, 24], ext: 0.97, stand: 118, heel: 0.6, at: 0.8, ...HEAD }), 0.72),
+  // the front leg has its hip in front already: the back foot comes up and turns out, the hips open over it, and only then there is a turn to kick with
+  [S.LeadLowKick]: round({ start: 34, load: 6, when: -0.5, turn: 54, back: [16, 18], side: [12, 20], ext: 0.9, stand: 84, heel: 0.3, at: 0.62, ...LOW, legs: [[-0.32, 0.36, -0.9, 0.24, 0.12, -0.5, -0.86], ...LOW.legs.slice(1)] }),
+  [S.LeadBodyKick]: round({ start: 34, load: -6, when: -0.52, turn: 68, back: [32, 36], side: [16, 24], ext: 0.93, stand: 104, heel: 0.45, ...RIBS, legs: [[-0.33, 0.44, -0.8, 0.4, 0.12, -0.42, -0.9], ...RIBS.legs.slice(1)] }),
+  [S.LeadHeadKick]: late(round({ start: 34, load: -8, when: -0.54, turn: 70, back: [42, 54], side: [18, 24], ext: 0.97, stand: 114, heel: 0.6, at: 0.8, ...HEAD }), 0.84),
+  // he shows a kick to the front, knee straight up, foot low, and when the hands go down after it the hips turn over and the shin comes round the top
+  [S.QuestionMarkKick]: (() => { const k = late(round({ start: -35, load: -36, when: -0.7, turn: 74, back: [42, 56], side: [18, 24], ext: 0.97, stand: 118, heel: 0.6, at: 0.8, ...HEAD, legs: [[-0.42, 0.16, -0.62, 0.77, 0.02, -0.66, -0.75], [-0.27, 0.12, 0.05, 0.99, 0.06, -0.96, 0.26], [-0.16, 0.36, 0.44, 0.82, 0.7, -0.7, 0.14], [-0.07, 0.18, 0.62, 0.76, 0.9, 0.16, 0.4], [0, -0.04, 0.7, 0.71, 0.4, 0.66, 0.63]] }), 0.86); return { ...k, pel: { ...k.pel, in: [[-1, -35, 0, 0], [-0.62, -36, 0, 3], [-0.36, -6, 10, 6], [-0.22, 6, 20, 10], [-0.09, 48, 36, 16], [0, 74, 42, 18]] }, chest: { ...k.chest, in: [[-1, -24, -14, 0], [-0.55, -28, -8, 2], [-0.3, -14, 14, 8], [-0.1, 14, 44, 20], [0, 38, 56, 24]] } }; })(),
+  // the feet change places first, and then it is a kick with the back leg
+  [S.SwitchKick]: round({ start: 34, load: -36, when: -0.5, turn: 70, back: [30, 36], side: [16, 24], ext: 0.93, stand: 106, heel: 0.45, ...RIBS, swap: [-0.95, -0.54, 0.44, 0.16], step: [-0.98, -0.6, -0.02], off: -0.42, legs: [[-0.42, ...BACK], [-0.3, 0.42, -0.84, 0.3, 0.08, -0.36, -0.93], ...RIBS.legs.slice(1)] }),
+
+  [S.RearTeep]: thrust({ start: -35, load: -38, turn: 14, back: [24, 30], ext: 0.94, stand: 40, heel: 0.3, legs: [[-0.34, 0.14, -0.6, 0.78, 0.02, -0.72, -0.69], [-0.16, 0.08, 0.26, 0.96, 0.02, -0.92, 0.38], [0, 0, 0.32, 0.95, 0, -0.02, 1]], hit: [[4, 0, 0.18, 0.98, 0, 0.12, 0.99], [9, 0.08, 0.2, 0.97, 0.04, -0.72, 0.69]], miss: [[4, 0, 0.16, 0.98, 0, 0.12, 0.99], [8, 0.08, -0.1, 0.99, 0.04, -0.6, 0.8]] }),
+  [S.LeadTeep]: thrust({ start: 34, load: 16, turn: 42, back: [22, 28], ext: 0.94, stand: 56, heel: 0.3, legs: [[-0.38, 0.12, -0.5, 0.86, 0.02, -0.8, -0.6], [-0.18, 0.08, 0.26, 0.96, 0.02, -0.92, 0.38], [0, 0, 0.32, 0.95, 0, -0.02, 1]], hit: [[4, 0, 0.18, 0.98, 0, 0.12, 0.99], [9, 0.08, 0.2, 0.97, 0.04, -0.72, 0.69]], miss: [[4, 0, 0.16, 0.98, 0, 0.12, 0.99], [8, 0.08, -0.1, 0.99, 0.04, -0.6, 0.8]] }),
+  [S.FrontKickHead]: thrust({ start: -35, load: -40, turn: 18, back: [34, 46], ext: 0.97, stand: 50, heel: 0.6, push: 0.1, legs: [[-0.34, 0.14, -0.56, 0.82, 0.02, -0.76, -0.65], [-0.15, 0.08, 0.5, 0.86, 0.02, -0.86, 0.5], [0, 0, 0.78, 0.63, 0, 0.6, 0.8]], hit: [[3, 0, 0.74, 0.67, 0, 0.68, 0.73], [8, 0.08, 0.5, 0.86, 0.04, -0.5, 0.86]], miss: [[4, 0, 0.84, 0.54, 0, 0.8, 0.6], [8, 0.06, 0.4, 0.92, 0.04, -0.2, 0.98]] }),
+
+  [S.RearKnee]: drive({ start: -35, load: -40, turn: 26, legs: [[-0.34, 0.24, -0.8, 0.55, 0.04, -0.4, -0.92], [-0.13, 0.14, -0.12, 0.98, 0.05, -0.62, -0.78], [0, -0.02, 0.3, 0.95, 0.08, -0.86, -0.5]] }),
+  [S.LeadKnee]: drive({ start: 34, load: 4, turn: 44, legs: [[-0.32, 0.22, -0.76, 0.6, 0.04, -0.46, -0.89], [-0.13, 0.14, -0.12, 0.98, 0.05, -0.62, -0.78], [0, -0.02, 0.3, 0.95, 0.08, -0.86, -0.5]] }),
+
+  // straight out of a hip that has turned past him: the knee is folded across the body first, the heel goes in, and he lies away from it as far as the leg goes up
+  [S.SideKick]: thrust({ tip: 'heel', start: -35, load: -36, turn: 84, back: [46, 54], ext: 0.95, stand: 132, heel: 0.35, push: 0.13, from: [0, 0, -1], across: [0.4, 0.05, 13, 20, -60], legs: [[-0.38, 0.12, -0.62, 0.77, -0.02, -0.72, -0.69], [-0.19, -0.42, 0.0, 0.9, 0.66, -0.68, -0.3], [-0.08, -0.26, 0.12, 0.95, 0.5, -0.3, 0.8], [0, -0.06, 0.18, 0.98, 0.1, 0.02, 0.99]], hit: [[4, 0.02, 0.14, 0.99, 0.02, 0.12, 0.99], [9, -0.3, 0.1, 0.95, 0.55, -0.55, 0.62]], miss: [[4, 0.02, 0.1, 0.99, 0.02, 0.08, 0.99], [8, -0.1, -0.2, 0.97, 0.2, -0.6, 0.77]] }),
+  // up outside him with a nearly straight leg, over the top, and the hips go in under it as the heel comes down
+  [S.AxeKick]: thrust({ tip: 'heel', start: 34, load: 8, turn: 34, back: [24, 22], ext: 0.95, stand: 60, heel: 0.6, push: 0.18, from: [0, 0.8, -0.6], legs: [[-0.44, 0.24, -0.6, 0.76, 0.16, -0.66, 0.73], [-0.28, 0.42, 0.3, 0.86, 0.36, 0.38, 0.85], [-0.13, 0.22, 0.84, 0.5, 0.16, 0.92, 0.36], [0, 0.0, 0.62, 0.78, 0.0, 0.5, 0.87]], hit: [[3, 0, 0.5, 0.87, 0, 0.34, 0.94], [9, 0.05, 0.0, 1, 0.02, -0.5, 0.87]], miss: [[4, 0, 0.3, 0.95, 0, 0.0, 1], [8, 0.02, -0.2, 0.98, 0, -0.5, 0.87]] }),
+};
+
+// ------------------------------------------------------------------------------------------------------------------ playing them
+/** What the fighter lends to his kicks. */
+export interface Host {
+  rig: Rig; solver: BodySolver; g: Goals; feet: Feet; spot: StanceSpot; heel: number[]; vary: readonly number[]; tgt: Vec; kneeKick: readonly Vec[];
+  redraw(v: FView): void; course(): boolean; landOn(T: Vec, dir: Vec, zone: number, res: number, opp: CapsuleSet): void; passBy(T: Vec, dir: Vec, zone: number, opp: CapsuleSet, clear: number): void; steer(T: Vec, v: FView): void;
+  kickFoot(tip: Kick['tip'], s: number, w: number): void; tip(o: Vec, tip: Kick['tip'], s: number, at: number): void;
+}
+const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), U = new Float64Array(8), A = v3(), B = v3(), C = v3(), D = v3(), N = v3(), TH = v3(), SH = v3(), Q1 = q4(), Q2 = q4(), ID = q4(), OFF = v3(), FIX = q4();
+
+/** Value of column `c` at `t` on a curve through the rows whose times are given by `T`, with the slopes at both ends. */
+function curve(o: Float64Array, K: readonly Row[], T: (i: number) => number, t: number, first: ((c: number) => number) | null, last: ((c: number) => number) | null): void {
+  const n = K.length; let i = 0; while (i < n - 2 && t >= T(i + 1)) i++; const a = K[i], b = K[Math.min(n - 1, i + 1)], ta = T(i), tb = T(Math.min(n - 1, i + 1)), h = tb - ta, u = h > 0 ? clampN((t - ta) / h, 0, 1) : 0, u2 = u * u, u3 = u2 * u;
+  for (let c = 1; c < a.length; c++) {
+    const s = (j: number): number => { if (j <= 0) return first ? first(c) : 0; if (j >= n - 1) return last ? last(c) : 0; const l = (K[j][c] - K[j - 1][c]) / Math.max(1e-6, T(j) - T(j - 1)), r = (K[j + 1][c] - K[j][c]) / Math.max(1e-6, T(j + 1) - T(j)); return l * r <= 0 ? 0 : (2 * l * r) / (l + r); };
+    o[c - 1] = (2 * u3 - 3 * u2 + 1) * a[c] + (u3 - 2 * u2 + u) * h * s(i) + (3 * u2 - 2 * u3) * b[c] + (u3 - u2) * h * s(i + 1);
+  }
+}
+/** One flight of a foot: from where, and to where. */ interface Fly { id: number; x: number; y: number; z: number; yaw: number }
+
+export class Kicker {
+  constructor(private readonly h: Host) {}
+  private k!: Kick; private s = 0; private S0 = 1; private past = 0; private slow = 1; private hit = false; private H = 0; private n = -1; private t0 = 0;
+  /** Where the foot he stands on goes, and how far that is forward from where it stood. */ private readonly to = v3(); private step = 0; private readonly was = v3();
+  private readonly fly: [Fly, Fly] = [{ id: -1, x: 0, y: 0, z: 0, yaw: 0 }, { id: -1, x: 0, y: 0, z: 0, yaw: 0 }]; /** 0..1 the leg goes where the kick has it, not where the canvas is */ private air = 0; private readonly shift = v3(); private readonly struck = v3(); private readonly toe = v3(); private readonly bP = v3(); private readonly bP2 = q4(); private readonly bC = q4(); private readonly goal = v3(); private goalYaw = 0; private bend = 0;
+  /** Time of a row in ticks from the press. */ private at(x: number): number { return x <= 0 ? this.S0 * (1 + x) : this.S0 + x * this.slow; }
+  private read(w: Way, t: number): Float64Array {
+    const S0 = this.S0, I = w.in, l = I.length - 1, end = (c: number): number => ((w.end ?? 1) * (I[l][c] - I[l - 1][c])) / Math.max(1e-6, S0 * (I[l][0] - I[l - 1][0])); if (t <= S0) { curve(U, I, (i) => this.at(I[i][0]), t, null, end); return U; }
+    const K = [I[l], ...(this.hit || !w.miss ? w.hit : w.miss)], on = this.hit ? w.on ?? 0.6 : 1; curve(U, K, (i) => (i ? this.at(K[i][0]) : S0), t, (c) => on * end(c), null); return U;
+  }
+  /** Out, up, forward along the kick, in the world. */ private world(o: Vec, x: number, y: number, z: number): Vec { const c = Math.cos(this.H), n = Math.sin(this.H), e = this.s ? -1 : 1; return vset(o, e * x * c + z * n, y, -e * x * n + z * c); }
+  /** The clock of this kick, and where it goes. */
+  private begin(v: FView, k: Kick, s: number): void {
+    const a = v.s.action, h = this.h, d = STRIKES[a.strike]; if (this.n !== v.s.stats.thrown || v.t < this.t0) { this.n = v.s.stats.thrown; h.redraw(v); this.fly[0].id = this.fly[1].id = -1; this.shift.fill(0); this.step = NaN; const f = h.feet.f[1 - s]; vset(this.was, f.down || Number.isNaN(f.gx) ? f.x : f.x, 0, f.z); this.bend = 0; this.air = 0; } this.t0 = v.t;
+    this.k = k; this.s = s; this.S0 = Math.max(1, a.startup); this.past = v.t - this.S0; this.hit = a.resolved > 0 && a.resolved !== HitResult.Slipped; const whole = k.over[this.hit || !k.across ? 0 : 1], left = a.active + a.recovery + (a.resolved < 0 ? d.whiff * 1.23 : 0) - 1; this.slow = clampN(left / whole, 0.55, 1.12);
+    const hx = v.tx - v.x, hz = v.tz - v.z; this.H = v.yaw + (hx * hx + hz * hz > 0.04 ? clampN(wrap(Math.atan2(hx, hz) - v.yaw), -0.6, 0.6) : 0) * (1 - smooth(6, 22, this.past));
+  }
+
+  /** The feet. The one he stands on steps and then stands, whatever the stick does; the one that kicks is off the canvas until it is put down again. True when nothing of him is on it. */
+  feet(v: FView, k: Kick, s: number, dt: number, opp: CapsuleSet | undefined): boolean {
+    this.begin(v, k, s); const h = this.h, F = h.feet, st = 1 - s, t = v.t, kk = h.rig.k, e = s ? -1 : 1, fo = this.read(k.foot, t), turn = fo[0] * R, heelS = fo[1], heelK = fo[2]; h.heel[st] = heelS; h.heel[s] = heelK; if (t <= this.at(k.step[1])) this.aim(v, opp);
+    // --- the one he stands on
+    { const f = F.f[st], q = this.fly[st], off = this.at(k.step[0]), on = this.at(k.step[1]), yaw = this.H - e * turn /* toes to the side away from the leg */, stepping = t >= off && t < on, over = this.past > 0 && this.hit ? this.at(k.down[0] + 1) : this.at(k.down[1] + (k.across && !this.hit ? 12 : 1)), end = v.s.action.startup + v.s.action.active + v.s.action.recovery;
+      if (stepping) { if (q.id !== 0) this.leave(st, 0); const u = sat((t - off) / Math.max(1, on - off)), w = u * u * (3 - 2 * u), a = f.yaw; F.carry(st, mix(q.x, this.to[0], w), mix(q.y, 0, w) + 0.035 * kk * Math.sin(Math.PI * u) ** 2, mix(q.z, this.to[2], w), a + clampN(wrap(yaw - a), -0.3, 0.3), dt); }
+      else if (t >= over && t < end - 1 && this.past > 0 && this.air <= 0) { F.spot(st, v.x + v.vx * 0.1, v.z + v.vz * 0.1, v.yaw, h.spot, OFF); const stop = Math.min(end - 1, over + 11), g1 = h.spot.toeRear, g0 = h.spot.toeLead; if (q.id !== 1) this.leave(st, 1); if (t < stop) { const u = sat((t - over) / Math.max(1, stop - over)), w = u * u * (3 - 2 * u), to = v.yaw + (st === h.spot.lead ? g0 : g1) * (h.spot.lead ? -1 : 1); F.carry(st, mix(q.x, OFF[0], w), 0.035 * kk * Math.sin(Math.PI * u) ** 2, mix(q.z, OFF[2], w), q.yaw + wrap(to - q.yaw) * w, dt); } else if (f.held) F.put(st); }
+      else { if (f.held) F.put(st); if (f.down && t > off && q.id !== 1) f.yaw += clampN(wrap(yaw - f.yaw), -0.38, 0.38); } }
+    // --- the one that kicks
+    { const f = F.f[s], q = this.fly[s], off = this.at(k.off), hit = this.hit || this.past <= 0, c = hit ? undefined : k.across, on = c ? this.at(c[2]) : this.at(k.down[hit ? 0 : 1]), sw = k.swap; this.air = 0;
+      const ground = (x: number, z: number, yaw: number): void => { this.goal[0] = x; this.goal[2] = z; this.goalYaw = yaw; }, home = (left: number): void => { const y = F.spot(s, v.x + v.vx * left, v.z + v.vz * left, v.yaw, h.spot, OFF); ground(OFF[0], OFF[2], y); };
+      if (sw && t >= this.at(sw[0]) && t < this.at(sw[1])) { if (q.id !== 0) this.leave(s, 0); const a = this.at(sw[0]), u = sat((t - a) / Math.max(1, this.at(sw[1]) - a)), w = u * u * (3 - 2 * u); this.world(OFF, sw[3] * kk, 0, -sw[2] * kk); vadd(OFF, OFF, this.to); F.carry(s, mix(q.x, OFF[0], w), 0.05 * kk * Math.sin(Math.PI * u) ** 2, mix(q.z, OFF[2], w), q.yaw + wrap(this.H + e * 0.7 - q.yaw) * w, dt); }
+      else if (t >= off && t < on) {
+        if (q.id !== 1) this.leave(s, 1); if (c) { this.world(OFF, c[1] * kk, 0, c[0] * kk); const g2 = F.f[st]; ground(g2.x + OFF[0], g2.z + OFF[2], this.H - e * c[4] * R); } else home(Math.min(0.2, (on - t) / 60)); F.carry(s, f.x, f.y, f.z, f.yaw, dt);
+        this.air = 1; this.lift = smooth(-0.5, Math.min(6, 0.45 * (this.S0 - off) + 1), t - off); this.set = sat((t - on + (c ? 8 : 11)) / (c ? 8 : 11)); }
+      else if (c && t >= this.at(c[3]) && t < this.at(c[3]) + 13) { if (q.id !== 2) this.leave(s, 2); home(0.1); const u = sat((t - this.at(c[3])) / 13), w = u * u * (3 - 2 * u); F.carry(s, mix(q.x, this.goal[0], w), 0.05 * kk * Math.sin(Math.PI * u) ** 2, mix(q.z, this.goal[2], w), q.yaw + wrap(this.goalYaw - q.yaw) * w, dt); }
+      else if (f.held) F.put(s); else if (f.down && t < off) { const y = this.H + e * fo[2] * -0.1; void y; } }
+    return !F.f[0].down && !F.f[1].down && !!k.swap;
+  }
+  private leave(i: number, id: number): void { const f = this.h.feet.f[i], q = this.fly[i], P = this.h.solver.pose.P, l = this.h.rig.leg[i]; if (i === this.s && id === 1) { vsub(this.th0, P[l.mid], P[l.root]); norm(this.th0); vsub(this.sh0, P[l.end], P[l.mid]); norm(this.sh0); } q.id = id; q.x = f.x; q.y = f.y; q.z = f.z; q.yaw = f.yaw; }
+
+  /** Where the ankle of the foot he stands on is, for a ball at (x, z). */ private ankle(o: Vec, x: number, z: number, yaw: number, heel: number): Vec { const r = this.h.rig, a = r.leg[1 - this.s].end * 3, t = r.id[this.s ? 'toeL' : 'toeR'] * 3, T = r.rest; qeuler(Q1, yaw, heel * 0.95, 0); vset(o, T[a] - T[t], T[a + 1] - T[t + 1], T[a + 2] - T[t + 2]); qrot(o, Q1, o); o[0] += x; o[1] += T[t + 1]; o[2] += z; return o; }
+  /** Hips and chest as written for tick `t`, over a standing foot whose ball is at `ball`. `full`: nothing of his stance is left in it. */
+  private body(t: number, ball: { x: number; z: number }, full: boolean): void {
+    const h = this.h, g = h.g, k = this.k, kk = h.rig.k, e = this.s ? 1 : -1, V = h.vary, end = this.at(k.over[this.hit || !k.across ? 0 : 1]), w = full ? 1 : smooth(0, 0.34 * this.S0, t) * (1 - smooth(end - 15, end - 1, t));
+    const put = (q: Quat, yaw: number, back: number, side: number): void => { const c = Math.cos(this.H), n = Math.sin(this.H); qaxis(Q1, 0, 1, 0, this.H + e * yaw * R); qaxis(Q2, c, 0, -n, -back * R); qmul(Q1, Q2, Q1); qaxis(Q2, n, 0, c, -e * side * R); qmul(Q1, Q2, Q1); qslerp(q, q, Q1, w); };
+    let r = this.read(k.pel, t); put(g.pelvisQ, r[0] + 2.5 * V[0], r[1] * (1 + 0.08 * V[1]), r[2]); r = this.read(k.chest, t); put(g.chestQ, r[0] + 3 * V[2], r[1] + 2.5 * V[1], r[2] + 2 * V[3]); g.d[HUNCH] *= 1 - 0.5 * w;
+    const foot = this.read(k.foot, t), yaw = this.H + e * foot[0] * R, heel = foot[1]; r = this.read(k.hips, t); const over = full ? 1 : r[0], ext = r[3], sx = full ? 0 : this.shift[0], sz = full ? 0 : this.shift[2]; this.world(B, r[2] * kk, 0, r[1] * kk); const P = g.pelvis; B[0] += ball.x + sx; B[2] += ball.z + sz; P[0] += (B[0] - P[0]) * over; P[2] += (B[2] - P[2]) * over;
+    this.stand(ball, yaw, heel, ext, full ? 1 : w * smooth(0, 0.8, r[0]));
+  }
+  /** As high as the leg he stands on is long, with his hips where they are going (B). */
+  private stand(ball: { x: number; z: number }, yaw: number, heel: number, ext: number, w: number): void { const r = this.h.rig, P = this.h.g.pelvis, i = r.leg[1 - this.s].root * 3; this.ankle(A, ball.x, ball.z, yaw, heel); vset(C, r.rest[i] - r.rest[0], r.rest[i + 1] - r.rest[1], r.rest[i + 2] - r.rest[2]); qrot(C, this.h.g.pelvisQ, C); const dx = B[0] + C[0] - A[0], dz = B[2] + C[2] - A[2], L = r.legLen * Math.min(0.99, ext), y = A[1] + Math.sqrt(Math.max(0.2, L * L - dx * dx - dz * dz)) - C[1]; P[1] += (y - P[1]) * w; }
+
+  private readonly b0 = new Float64Array(72);
+  /** What he kicks at, and how his foot and hips have to stand for this leg to get there. */
+  private aim(v: FView, opp: CapsuleSet | undefined): void {
+    const h = this.h, g = h.g, S = h.solver, P = S.pose, k = this.k, l = h.rig.leg[this.s], kk = h.rig.k, a = v.s.action, st = h.feet.f[1 - this.s], fixed = v.t >= this.at(k.step[1]); this.b0.set(g.d); const hit = this.hit; this.hit = false;
+    if (Number.isNaN(this.step)) { this.step = 0.15 * kk; } const wide = -k.step[2] * kk * (1 + 0.2 * h.vary[4]);
+    for (let it = 0; it < (fixed ? 1 : 3); it++) {
+      if (!fixed) { this.world(this.to, wide, 0, this.step); vadd(this.to, this.to, this.was); } g.d.set(this.b0); const ball = fixed ? st : { x: this.to[0], z: this.to[2] }; this.body(this.S0, ball, true); S.trunk(g); P.fk(l.root); const root = P.P[l.root];
+      const zone = STRIKES[a.strike].zone, rad = zone === Zone.Head ? 0.085 : zone === Zone.Body ? 0.12 : 0.075, T = vset(D, v.tx, v.ty, v.tz); this.world(N, k.from[0], k.from[1], k.from[2]); norm(N); vmad(T, T, N, rad * kk); vmad(N, N, N, -2); if (opp) { if (h.course()) h.landOn(T, N, zone, a.resolved, opp); else h.passBy(T, N, zone, opp, (k.tip === 'shin' ? 0.12 : 0.1) * kk); } if (it === 0) h.steer(T, v); vcopy(h.tgt, T);
+      // as far as this leg goes with the knee bent as it is written
+      this.legs(this.S0); const q = k.tip === 'shin' ? k.at ?? 0.68 : 1; for (let i = 0; i < 3; i++) C[i] = TH[i] * l.a + (k.tip === 'knee' ? TH[i] * 0.055 * kk : SH[i] * (q * l.b + (k.tip === 'shin' ? 0 : 0.1 * kk))); const r = len(C), dy = T[1] - root[1], need = Math.sqrt(Math.max(0.09 * r * r, r * r - dy * dy)), flat = Math.hypot(T[0] - root[0], T[2] - root[2]), miss = flat - need;
+      if (!fixed) { this.step = clampN(this.step + miss, -0.12 * kk, 0.56 * kk); continue; } const m = clampN(miss, -0.14, 0.24) / Math.max(1e-6, flat); this.shift[0] = (T[0] - root[0]) * m; this.shift[2] = (T[2] - root[2]) * m; this.bend = clampN((miss - m * flat) / 0.3, -0.5, 0.5);
+    }
+    g.d.set(this.b0); this.hit = hit;
+  }
+  /** Thigh and shin as written for tick `t`, in the world. */
+  private legs(t: number): void { const r = this.read(this.k.leg, t); this.world(TH, r[0], r[1], r[2]); this.world(SH, r[3], r[4], r[5]); norm(TH); norm(SH); }
+
+  hips(v: FView, opp: CapsuleSet | undefined): void {
+    const st = this.h.feet.f[1 - this.s], t = v.t; if (this.past <= (this.hit ? 0 : 2)) { if (t > this.at(this.k.step[1])) this.aim(v, opp); }
+    this.body(t, t < this.at(this.k.step[1]) ? { x: this.to[0], z: this.to[2] } : st, false); if (process.env.DBG) console.log('dbg', t, this.S0, 'pel y', this.h.g.pelvis[1].toFixed(3), 'shift', this.shift[2].toFixed(3), 'step', this.step.toFixed(3), 'bend', this.bend.toFixed(3));
+  }
+  // DBG
+  /** The leg that kicks, the arms, and where it lands. */
+  limbs(v: FView, opp: CapsuleSet | undefined): void {
+    const h = this.h, g = h.g, S = h.solver, P = S.pose, R0 = h.rig, k = this.k, s = this.s, l = R0.leg[s], limb = FL + s, d = g.d, t = v.t, S0 = this.S0, T = h.tgt, V = h.vary; S.loose[limb] = this.air > 0.3 && t < S0 + 10; S.trunk(g); for (let i = 0; i < 2; i++) P.fk(R0.leg[i].root);
+    for (let i = 0; i < 2; i++) { const f = h.feet.f[i], L = FL + i; vcopy(g.pos[L], f.ankle); qcopy(g.q[L], f.q); d[lo(L) + L_QW] = 1; vset(g.pole[L], Math.sin(f.yaw), 0, Math.cos(f.yaw)); vmad(g.pole[L], g.pole[L], h.kneeKick[i], 1); }
+    // the arms
+    for (let i = 0; i < 2; i++) { const r = this.read(i === s ? k.handS : k.handO, t), sd = i ? -1 : 1, L = R0.armLen, w = r[3]; vset(A, sd * (r[0] + 0.04 * V[i]) * L, (r[1] + 0.03 * V[2 + i]) * L, r[2] * L); vset(B, sd * r[4], r[5], r[6]); let q = g.chestQ; if (i === s && !k.hang) { vset(C, 0, 0, 1); qrot(C, q, C); qslerp(Q2, q, qaxis(Q1, 0, 1, 0, Math.atan2(C[0], C[2])), 0.8); q = Q2; } /* an arm that swings hangs from the shoulder, however far the chest lies over */ qrot(A, q, A); qrot(B, q, B); norm(B); vadd(A, A, P.P[R0.arm[i].root]); vlerp(g.pos[i], g.pos[i], A, w); vlerp(g.pole[i], g.pole[i], B, w); norm(g.pole[i]); if (i === s) { d[lo(i) + L_QW] *= 1 - 0.7 * w; if (!k.hang) { d[CLAV + i * 2] = mix(d[CLAV + i * 2], -0.05, w); d[CLAV + i * 2 + 1] = mix(d[CLAV + i * 2 + 1], -0.16, w); } if (process.env.DBG) console.log('hand', t, w, dist(g.pos[i], P.P[R0.arm[i].root]) / L, 'was', dist(P.P[R0.arm[i].end], P.P[R0.arm[i].root]) / L); } }
+    if (this.air > 0) {
+      const root = P.P[l.root], near = smooth(0.62, 1, t / S0) * (this.hit ? 1 - smooth(3, 10, this.past) : 1 - smooth(1, 7, this.past)); 
+      // the whole leg turned so that it points at him, and the knee a little more or less bent than written
+      this.legs(S0); const q = k.tip === 'shin' ? k.at ?? 0.68 : 1; for (let i = 0; i < 3; i++) C[i] = TH[i] * l.a + (k.tip === 'knee' ? 0 : SH[i] * q * l.b); norm(C); vsub(D, T, root); if (this.past > 0) vcopy(D, this.dir); else { norm(D); vcopy(this.dir, D); } qarc(FIX, C, D); { const a = 2 * Math.acos(clampN(FIX[3], -1, 1)); qslerp(FIX, ID, FIX, near * Math.min(1, 0.6 / Math.max(0.01, a))); }
+      this.legs(t); qrot(TH, FIX, TH); qrot(SH, FIX, SH); if (this.lift < 1) { vlerp(TH, this.th0, TH, this.lift); vlerp(SH, this.sh0, SH, this.lift); norm(TH); norm(SH); } if (this.bend && k.tip !== 'knee') { const f = Math.acos(clampN(dot(TH, SH), -1, 1)), to = Math.max(0.12, f - this.bend * near); vcopy(B, SH); if (perp(B, TH) > 0.01) for (let i = 0; i < 3; i++) SH[i] = TH[i] * Math.cos(to) + B[i] * Math.sin(to); }
+      const pole = B; vcopy(pole, SH); perp(pole, TH); for (let i = 0; i < 3; i++) { A[i] = root[i] + TH[i] * l.a + SH[i] * l.b; pole[i] *= -1; }
+      vsub(C, A, root); norm(C); perp(pole, C); const land = this.set; vcopy(g.pos[limb], A); vcopy(g.pole[limb], pole); if (land > 0) { this.lay(OFF, this.goal[0], this.goal[2], this.goalYaw, Q2); const w = smooth(0, 0.8, land), y = land * land; g.pos[limb][0] = mix(A[0], OFF[0], w); g.pos[limb][2] = mix(A[2], OFF[2], w); g.pos[limb][1] = Math.max(mix(A[1], OFF[1], y), OFF[1] + 0.13 * R0.k * (1 - smooth(0.45, 1, land))); vset(B, Math.sin(this.goalYaw), 0, Math.cos(this.goalYaw)); vlerp(g.pole[limb], pole, B, w); qcopy(g.q[limb], Q2); } norm(g.pole[limb]);
+      const out = 1 - smooth(0.1, 0.7, land); S.leg(g, s, undefined); h.kickFoot(k.tip, s, out); if (k.tip === 'ball') d[TOE + s] = 0.5 * out; S.leg(g, s, undefined);
+      // on the skin, exactly, in the tick in which it counts; stopped by it afterwards while the hips still come
+      const w = t < S0 ? smooth(S0 - 1.5, S0, t) : this.hit ? 1 - smooth(1.5, 6, this.past) : 1 - smooth(0, 2, this.past); if (w > 0.001) { if (this.past <= 0) vcopy(this.struck, T); else vcopy(T, this.struck); for (let it = 0; it < 4; it++) { h.tip(A, k.tip, s, q); vsub(B, T, A); const m = len(B); if (m < 0.004) break; vmad(g.pos[limb], g.pos[limb], B, it ? w : w * Math.min(1, 0.25 / m)); S.leg(g, s, undefined); h.kickFoot(k.tip, s, out); S.leg(g, s, undefined); if (w < 0.98) break; } }
+    }
+    S.limbs(g, opp, this.air > 0 ? limb : -1); const f = h.feet.f[s], p = P.P[R0.id[s ? 'toeR' : 'toeL']]; if (this.air > 0.03) { f.vx = (p[0] - this.toe[0]) * 60; f.vy = (p[1] - this.toe[1]) * 60; f.vz = (p[2] - this.toe[2]) * 60; f.x = p[0]; f.z = p[2]; f.y = Math.max(0, p[1] - R0.rest[R0.id.toeL * 3 + 1]); qcopy(f.from, P.W[l.end]); } vcopy(this.toe, p);
+  }
+  private readonly dir = v3(); /** The leg as it stood when it left the canvas. */ private readonly th0 = v3(); private readonly sh0 = v3(); private lift = 0; private set = 0;
+  /** Ankle and turn of the kicking foot when it is put down with its ball at (x, z). */ private lay(o: Vec, x: number, z: number, yaw: number, q: Quat): void { const r = this.h.rig, s = this.s, a = r.leg[s].end * 3, t = r.id[s ? 'toeR' : 'toeL'] * 3, T = r.rest; qeuler(q, yaw, 0.3, 0); vset(o, T[a] - T[t], T[a + 1] - T[t + 1], T[a + 2] - T[t + 2]); qrot(o, q, o); o[0] += x; o[1] += T[t + 1]; o[2] += z; }
+  /** How far it was from where it should have landed. */ error(s: number): number { this.h.tip(A, this.k.tip, s, this.k.at ?? 0.68); return dist(A, this.h.tgt); }
+}
+const NONE_: Omit<Feat, 'kick'> = { way: 0, lead: [], rear: [] };
+export const KICKS: Partial<Record<S, Feat>> = Object.fromEntries(Object.entries(KICK).map(([i, kick]) => [i, { ...NONE_, kick }]));
