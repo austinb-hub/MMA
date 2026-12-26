@@ -713,7 +713,7 @@ export class FighterAnim {
   }
   private featLimbs(v: FView, feat: Feat, lead: number, e: number, opp: CapsuleSet | undefined): void {
     const g = this.g, S = this.solver, P = S.pose, R = this.rig, k = R.k, d = g.d, a = v.s.action, sp = SPECS[a.strike as StrikeId]!, sd = STRIKES[a.strike], t = v.t, S0 = a.startup, rearLimb = sd.limb === Limb.RearHand || sd.limb === Limb.RearLeg, s = rearLimb ? 1 - lead : lead, kick = sd.limb >= Limb.LeadLeg, limb = (kick ? FL : HL) + s, T = this.tgt; void e;
-    const stopped = a.resolved > 0 && a.resolved !== HitResult.Slipped, w = smooth(0.52 * S0, S0, t) ** 1.4 * (stopped ? 1 - smooth(S0 + 1.5, S0 + 8, t) : 1 - smooth(S0 + 0.5, S0 + 6, t)), near = smooth(0.5 * S0, 0.9 * S0, t) * (1 - smooth(S0 + 2, S0 + 10, t)); S.loose[limb] = t > 0.35 * S0 && t < S0 + 9; if (feat.way && this.feet.f[1 - lead].held) S.loose[FL + 1 - lead] = true; // a foot that is carried round goes as fast as a kick
+    const stopped = a.resolved > 0 && a.resolved !== HitResult.Slipped, w = smooth(0.52 * S0, S0, t) ** 1.4 * (stopped ? 1 - smooth(S0 + 1.5, S0 + 8, t) : 1 - smooth(S0 + 0.5, S0 + 6, t)), near = smooth(0.5 * S0, 0.9 * S0, t) * (1 - smooth(S0 + 2, S0 + 10, t)); S.loose[limb] = t > 0.35 * S0 && t < S0 + 9; if ((feat.way || !kick && t > 0.4 * S0 /* the leg that is kicked back behind a punch: all the way, not only the end of it */) && this.feet.f[1 - lead].held) S.loose[FL + 1 - lead] = true; // a foot that is carried round goes as fast as a kick
     qaxis(QH, 0, 1, 0, this.actH); S.trunk(g); for (let i = 0; i < 2; i++) P.fk(R.leg[i].root);
     for (let i = 0; i < 2; i++) { const L = FL + i, K = i === lead ? feat.legL : feat.legR, f = this.feet.f[i], y = f.yaw; vcopy(g.pos[L], f.ankle); qcopy(g.q[L], f.q); d[lo(L) + L_QW] = 1; vset(g.pole[L], Math.sin(y), 0, Math.cos(y)); const b = this.airW[i]; if (b > 0 && K) { this.actLimb(A, B, K, v, t, i, false); vlerp(g.pos[L], g.pos[L], A, b); vlerp(g.pole[L], g.pole[L], B, b); norm(g.pole[L]); d[lo(L) + L_QW] = 1 - 0.85 * b; } vmad(g.pole[L], g.pole[L], this.kneeKick[i], 1); }
     for (let h = 0; h < 2; h++) { const own = kick ? h === s : h === s, K = own ? feat.handS : feat.handO; if (!K) continue; const b = this.actLimb(A, B, K, v, own && sp.tip === 'fist' && t < S0 + 2 ? Math.min(t, GOES * S0) /* it is thrown from there */ : t, h, true); vlerp(g.pos[h], g.pos[h], A, b); vlerp(g.pole[h], g.pole[h], B, b); norm(g.pole[h]); if (b > 0.5 && Math.hypot(A[0] - P.P[R.arm[h].root][0], A[2] - P.P[R.arm[h].root][2]) > 0) d[lo(h) + L_QW] *= 1 - 0.6 * b; }
@@ -1068,7 +1068,7 @@ const QUICKLY: Way = { from: DOWN, via: [[SIT, 0, 0.32], [RISE, 0.2, 0.64]], up:
 /** How far up on its toes the back foot comes behind a punch, of what the techniques ask for: heel a hand's breadth off, not on tiptoe. */ const HEEL = 0.62;
 /** Fastest the head of a falling man turns, radians a tick. */ const WHIP = 0.4;
 /** Fastest a standing foot turns on its ball, radians a tick. */ const PIVOT = 0.17;
-/** When a fist on a flying or turning body is let go, share of the time until it lands. */ const GOES = 0.68;
+/** When a fist on a flying or turning body is let go, share of the time until it lands. */ const GOES = 0.76;
 const R0_ = v3(), H0_ = v3(), Q1_ = v3(), ZERO = v3(), kK = v3(), kF = v3(), kP = q4(), kC = q4();
 const KA = new Float64Array(8), KB = new Float64Array(8), OF = v3(), HANGS = { tip: 'knee' } as StrikeSpec;
 const STAND = [false, false], TRAIL = [false, false], BALL = v3(), ID = q4(), IDLE: Beat = { u: 0, past: -99, q: 0, S: 1, R: 1 };
