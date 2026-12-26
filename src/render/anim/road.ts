@@ -9,7 +9,7 @@
  * with the least change of speed and the least jerk is worked out that stays by the wanted places (a small system of equations, exact);
  * its first step is drawn and the rest is thrown away. Feet that stand and limbs that land a blow are then put exactly where they were wanted.
  */
-import { type Quat, type Vec, clampN, dist, len, q4, qarc, qcopy, qexp, qlog, qmul, qnorm, qrel, qrot, qslerp, v3, vadd, vcopy, vset, vsub } from '../core/q';
+import { type Quat, type Vec, clampN, dist, len, q4, qarc, qcopy, qexp, qlog, qmul, qnorm, qrel, qrot, qslerp, smooth, v3, vadd, vcopy, vlerp, vset, vsub } from '../core/q';
 import type { Capsule, LimbDef, Rig } from '../body/rig';
 import { AHEAD } from '../../shared/lag';
 import { Pose } from './solver';
@@ -41,7 +41,7 @@ interface Want { pose: Pose; lands: Float64Array; /** limbs that are striking: h
 const X = Array.from({ length: 3 }, () => new Float64Array(N1)), W = new Float64Array(N1), P2 = v3(), P3 = v3(), D1 = q4(), D2 = q4(), S1 = v3(), S2 = v3(), S3 = v3();
 /** Something that is a place in the world and nothing else. */
 class Spot { readonly y = v3(); private readonly y2 = v3(); private readonly y3 = v3(); set(p: Vec): void { vcopy(this.y, p); vcopy(this.y2, p); vcopy(this.y3, p); }
-  /** That is where it was drawn in the end. */ is(p: Vec): void { vcopy(this.y, p); }
+  /** That is where it was drawn in the end. */ is(p: Vec, w: number): void { vlerp(this.y, this.y, p, w); }
   /** How far a place wanted in `k` + 1 ticks is from where it would coast to. */ surprise(p: Vec, k: number): number { const y = this.y, z = this.y2, n = k + 1; return Math.hypot(p[0] - y[0] - n * (y[0] - z[0]), p[1] - y[1] - n * (y[1] - z[1]), p[2] - y[2] - n * (y[2] - z[2])); }
   go(at: (k: number) => Vec, w: ArrayLike<number>, top = 9, free = 0): Vec { for (let k = 0; k < N1; k++) { const p = at(k); for (let c = 0; c < 3; c++) X[c][k] = p[c]; } first(U, X, w, this.y, this.y2, this.y3); vsub(U, U, this.y); const h = held(len(U), top, free); for (let c = 0; c < 3; c++) { this.y3[c] = this.y2[c]; this.y2[c] = this.y[c]; this.y[c] += U[c] * h; } return this.y; } }
 /** How a standing foot is turned is a matter between it and the canvas, not of the leg above it. */
@@ -77,7 +77,7 @@ export class Road {
       const t = this.ends[i].go((k) => this.at(at(k).pose, i), W, END * COST.top, at(0).free[i]); this.near[i] += clampN(near - this.near[i], -0.12, 0.5); if (this.near[i] > 0.01) this.bring(i, t, Math.min(1, this.near[i]), i < 2 ? 0.1 : at(0).stands[i - 2] ? 9 : 0.12);
       // the short way from one place to the next may lead through the canvas: no lower than he was wanted
       const c = this.tips[i], mid = sunk(this.mids[i]); if (mid > 5e-4) this.raise(i, mid); const deep = sunk(c); if (deep > 5e-4) { vcopy(LIFT, this.at(O, i)); LIFT[1] += deep; this.bring(i, LIFT, 1, i > 1 && at(0).stands[i - 2] ? 9 : 0.2); const left = sunk(c); if (left > 5e-4) this.raise(i, left, true); /* folded under him: from the knee */ }
-      this.ends[i].is(this.at(O, i)); // while nothing binds it to a place it goes by its joints, and the place goes on from there: else a foot that comes to stand is fetched back to where the place had got to
+      this.ends[i].is(this.at(O, i), 1 - smooth(0, 1, this.near[i])); // while nothing binds it to a place it goes by its joints, and the place goes on from there: else a foot that comes to stand is fetched back to where the place had got to
     }
     return O;
   }
