@@ -310,9 +310,9 @@ function coverage(s: MatchState, victim: number, d: StrikeDef, zone: number, sid
   const v = s.fighters[victim], o = s.fighters[1 - victim], dv = ROSTER[v.def], a = v.action;
   if (zone === Zone.Legs) return 0;
   if (isDown(v)) return v.guard !== Guard.None && v.mode === Mode.KnockedDown ? 0.45 : 0.08;
-  const rising = d.arcUp >= 0.3, kick = isKick(d), front = 1 - clamp01((Math.abs(bearing) - 0.75) / 0.8);
+  const shin = d.zone === Zone.Head && (d.weapon === Weapon.Shin || d.weapon === Weapon.Heel), rising = d.arcUp >= 0.3 && !shin, kick = isKick(d), /* a round kick goes up, but it comes from the side: it ends on forearm and glove */ front = 1 - clamp01((Math.abs(bearing) - 0.75) / 0.8);
   let c: number;
-  if (v.guard === Guard.High) c = zone === Zone.Head ? (rising ? (kick ? 0.55 : 0.36) : d.weapon === Weapon.Elbow ? 0.58 : kick ? 0.74 : d.arcSide > 0.2 ? 0.79 : 0.75) : kick ? 0.3 : 0.24;
+  if (v.guard === Guard.High) c = zone === Zone.Head ? (shin ? 0.93 : rising ? (kick ? 0.55 : 0.36) : d.weapon === Weapon.Elbow ? 0.58 : kick ? 0.74 : d.arcSide > 0.2 ? 0.79 : 0.75) : kick ? 0.3 : 0.24;
   else if (v.guard === Guard.Low) c = zone === Zone.Body ? (d.weapon === Weapon.Knee ? 0.6 : rising ? 0.5 : 0.74) : 0.1;
   else {
     // Hands that are home still get in the way a little; hands that are punching do not.
@@ -407,7 +407,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
   if (v.mode === Mode.Standing) { push(v, ux, uz, ns * (zone === Zone.Legs ? 0.5 : 1)); if (teep) v.balance = Math.max(0, v.balance - 0.22); else if (zone !== Zone.Legs) v.balance = Math.max(0, v.balance - ns / massOf(v) * 0.18); }
   else if (!downed) { push(v, ux, uz, ns); v.fall.vx = v.vx; v.fall.vz = v.vz; } // it takes him along on his way down
   if (!downed) push(f, -ux, -uz, ns * (isLegStrike(d) ? 0.4 : 0.25));
-  if (res === HitResult.Blocked) { a.recovery += Math.round(2 * d.commit * 4); return; }
+  if (res === HitResult.Blocked) { const high = d.zone === Zone.Head && isKick(d); a.recovery += Math.round((high ? 14 : 8) * d.commit); if (high) f.balance = Math.max(0, f.balance - 0.15); return; } // his leg is up beside a man who has both hands free
   if (v.mode !== Mode.Standing || out >= StrikeOutcome.Rocked) return;
   reactToHit(s, victim, d, impact * givesWay(v), wasStriking, zone);
 }

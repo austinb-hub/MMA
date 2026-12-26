@@ -258,7 +258,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
     if (side <= 0) b.leftArm = clamp01(b.leftArm + arm * (side === 0 ? 0.5 : 1));
     if (side >= 0) b.rightArm = clamp01(b.rightArm + arm * (side === 0 ? 0.5 : 1));
     if (result === HitResult.Blocked) v.bruises[spot] = clamp01(v.bruises[spot] + absorbed * (leg ? 0.075 : 0.035) * fresh(v.bruises[spot]));
-    if (v.guard !== Guard.None) wearGuard(s, victim, absorbed, emit);
+    if (v.guard !== Guard.None) wearGuard(s, victim, def.zone === Zone.Head && leg ? absorbed * 0.35 : absorbed, emit); // both arms and a shoulder take a high kick: heavy, but it does not beat them open
     spendStamina(s, victim, absorbed * 0.006);
   }
   let outcome = StrikeOutcome.None, cut = false; const falls = v.fall.n;

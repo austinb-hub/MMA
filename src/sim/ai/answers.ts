@@ -44,7 +44,7 @@ export function answer(kind: Kind, f: FighterDef, now: number, lands: number, kn
     case Kind.BodyPunch: cover(true); back(0.5 + 0.5 * known); dash(0.5 * known, -127, side * 70); break;
     case Kind.Low: put(G | Btn.LeadKick, 0, 0, 14, -12, 0.45 + 2.1 * known, true, 4); back(0.75 * (1 - 0.6 * known)); break;
     case Kind.BodyKick: caught(); cover(true); back(0.5); break;
-    case Kind.HeadKick: cover(); pull(0.8); duck(0.6); back(0.5); break;
+    case Kind.HeadKick: put(G, 0, 0, Math.min(left, 18), 5, 1.8 * block + 0.6); pull(0.7); duck(0.25); back(0.5); break;
     case Kind.Teep: caught(); put(G | Btn.LeadKick, 0, 0, 14, -12, 0.35, false, 4); dash(0.5, 0, side * 127); break;
     case Kind.Elbow: duck(1); pull(0.8); cover(); break;
     case Kind.Knee: cover(true); dash(0.7, -127, side * 60); break;

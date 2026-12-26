@@ -66,7 +66,7 @@ export class Standing {
     if (this.entryWait > 0) this.entryWait--;
     const o = Senses.project(seen, now), dist = hypot2(o.x - me.x, o.z - me.z), tired = fatigueOf(me), air = this.air = (this.ribs = me.body.body, seen.hurt) ? 1 : this.spare(me.stamina);
 
-    this.beat(s);
+    this.beat(s); this.kicked *= 1 - 1 / 1500;
     if (seen.mode === Mode.KnockedDown || seen.mode === Mode.GettingUp) return this.hunt(s, seen, dist, out);
     if (news) this.watch(s, seen, dist, news); else if (!this.myTurn(s, dist)) this.expect(s, seen, o, dist);
     if (!this.react && this.then && now >= this.then.at - 3) { this.react = this.then; this.then = null; }
@@ -148,7 +148,7 @@ export class Standing {
     // Hands up while standing in the pocket is a habit, not a reaction. Which half of him he covers is what he has learned.
     if (this.home > 0) this.home--;
     // Hands that are already up cannot catch or parry: somebody who means to has to leave them down until it comes.
-    if ((this.cover || this.home > 0) && !(this.react && this.react.tap) && dist < 1.55 * Math.max(1, this.hisArm) + 0.05 && (me.action.kind === ActionKind.None || (me.action.kind === ActionKind.Strike && me.action.phase === Phase.Recovery))) { out.b |= Btn.Guard | (this.low ? Btn.Body : 0); out.mx = Math.trunc(out.mx * 0.8); }
+    if ((this.cover || this.home > 0) && !(this.react && this.react.tap) && dist < (1.55 + 0.4 * Math.min(1, 2 * this.kicked)) * Math.max(1, this.hisArm) + 0.05 && (me.action.kind === ActionKind.None || (me.action.kind === ActionKind.Strike && me.action.phase === Phase.Recovery))) { out.b |= Btn.Guard | (this.low ? Btn.Body : 0); out.mx = Math.trunc(out.mx * 0.8); }
     return out;
   }
 
@@ -288,8 +288,9 @@ export class Standing {
 
   // ---------------------------------------------------------------------------------------------- defence
   /** Notice a strike, a human moment after it began, and decide what to do about it. */
+  /** 0..1 how fresh the memory of a high kick is. Nobody at any level lets his hands hang after one of those has come past them. */ private kicked = 0;
   private watch(s: MatchState, seen: Sight, dist: number, id: number): void {
-    const me = s.fighters[this.who], o = this.opp, k = this.k, dice = this.dice, now = s.tick, d = STRIKES[id], kind = KIND[id], at = this.def.attr;
+    const me = s.fighters[this.who], o = this.opp, k = this.k, dice = this.dice, now = s.tick, d = STRIKES[id], kind = KIND[id], at = this.def.attr; if (kind === Kind.HeadKick) this.kicked = Math.min(1, this.kicked + 0.45);
     // --- what usually follows? That is easier to be ready for than the thing itself.
     if (o.chain && dice.chance(o.sure)) this.then = this.meet(s, o.top, o.nextLands(), o.sure, true);
     else if (kind === Kind.Jab && o.sure < 0.1 && dice.chance(0.3 * k.reads)) this.then = this.meet(s, Kind.Straight, o.lands + 20, 0, true); // everybody has a one-two
@@ -299,7 +300,7 @@ export class Standing {
     // --- he sees what he expects to see. A favourite is recognised at once, and something that starts like it is taken for it.
     const sure = o.wasSure, fav = o.wasTop, take = kind !== fav && dice.chance(sure * k.fooled * clamp01(1.15 * alike(kind, fav))) ? fav : kind, known = Math.max(take === fav ? sure : 0, 0.6 * o.height(take));
     const skill = (d.zone === Zone.Legs ? at.footwork : Math.max(at.headMovement, at.blocking)) * 0.01, left = o.lands - now;
-    let p = k.defend * (0.32 + 0.46 * skill) * (1 - 0.35 * fatigueOf(me)); p += (k.best - p) * known;
+    let p = k.defend * (0.32 + 0.46 * skill) * (1 - 0.35 * fatigueOf(me)); p += (k.best - p) * known; if (take === Kind.HeadKick) { p = Math.max(p, (k.high + (1 - k.high) * 0.6 * this.kicked) * (0.75 + 0.3 * skill) * (1 - 0.25 * fatigueOf(me))); }
     if (left < 2) p *= 0.15 + 0.5 * known; // already on its way: only luck helps now
     if (!dice.chance(p)) return;
     this.react = this.meet(s, take, o.lands, known, false);
@@ -383,8 +384,8 @@ export class Standing {
       this.circle = dice.chance(0.24) ? 0 : dice.chance(0.5) ? 1 : -1;
       // Against the other stance, step to the outside of his lead foot.
       if (this.k.reads > 0.4 && seen.stance !== me.stance && dice.chance(0.6)) this.circle = me.stance === 0 ? -1 : 1;
-      this.cover = dice.chance(clamp01(this.k.defend * (0.45 + 0.6 * st.handHeight) * this.def.attr.blocking * 0.0135 + 0.75 * this.k.learn * Math.max(this.opp.pressing, this.opp.sure, this.opp.height(Kind.BodyPunch)))) ? 1 : 0;
-      this.low = dice.chance(this.opp.height(Kind.BodyPunch) * 0.95 + 0.6 * this.k.learn * clamp01(3.5 * this.opp.shots() - 0.35) + 0.35 * this.k.reads * me.body.body);
+      this.cover = dice.chance(clamp01(this.k.defend * (0.45 + 0.6 * st.handHeight) * this.def.attr.blocking * 0.0135 + 0.75 * this.k.learn * Math.max(this.opp.pressing, this.opp.sure, this.opp.height(Kind.BodyPunch))) + (0.5 + 0.45 * this.k.high) * this.kicked) ? 1 : 0;
+      /* high kicks keep his hands up, work on the body brings them down again */ this.low = dice.chance((1 - 0.55 * this.kicked) * (this.opp.height(Kind.BodyPunch) * 0.95 + 0.6 * this.k.learn * clamp01(3.5 * this.opp.shots() - 0.35) + 0.35 * this.k.reads * me.body.body));
     }
     // In and out, never standing on one distance.
     this.bob += (0.05 + 0.09 * st.bounce) * st.rhythm;

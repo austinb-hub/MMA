@@ -22,6 +22,8 @@ export interface Skill {
   delay: number;
   /** Chance of doing something about a strike it saw. */
   defend: number;
+  /** The same for a high kick, which is the slowest thing there is to see and the worst to miss. */
+  high: number;
   /** Chance of timing a parry or catch instead of just covering. */
   timing: number;
   /** Longest combination. */
@@ -46,10 +48,10 @@ export interface Skill {
   best: number;
 }
 export const SKILLS: readonly Skill[] = [
-  { delay: 24, defend: 0.08, timing: 0, combo: 2, pace: 0.27, busy: 37, heavy: 0, range: 0.16, feint: 0, punish: 0.08, grapple: 0.08, reads: 0, learn: 0.12, fooled: 0.5, best: 0.4 },
-  { delay: 23, defend: 0.09, timing: 0.05, combo: 2, pace: 0.6, busy: 36, heavy: 0.03, range: 0.15, feint: 0.01, punish: 0.1, grapple: 0.14, reads: 0.1, learn: 0.3, fooled: 0.6, best: 0.48 },
-  { delay: 16, defend: 0.38, timing: 0.4, combo: 3, pace: 0.72, busy: 33, heavy: 0.28, range: 0.05, feint: 0.06, punish: 0.36, grapple: 0.62, reads: 0.6, learn: 0.85, fooled: 0.9, best: 0.83 },
-  { delay: 11, defend: 0.7, timing: 0.9, combo: 4, pace: 0.86, busy: 33, heavy: 0.5, range: 0.02, feint: 0.1, punish: 0.8, grapple: 0.95, reads: 1, learn: 1, fooled: 0.85, best: 0.95 },
+  { delay: 24, defend: 0.08, high: 0.4, timing: 0, combo: 2, pace: 0.27, busy: 37, heavy: 0, range: 0.16, feint: 0, punish: 0.08, grapple: 0.08, reads: 0, learn: 0.12, fooled: 0.5, best: 0.4 },
+  { delay: 23, defend: 0.09, high: 0.55, timing: 0.05, combo: 2, pace: 0.6, busy: 36, heavy: 0.03, range: 0.15, feint: 0.01, punish: 0.1, grapple: 0.14, reads: 0.1, learn: 0.3, fooled: 0.6, best: 0.48 },
+  { delay: 16, defend: 0.38, high: 0.78, timing: 0.4, combo: 3, pace: 0.72, busy: 33, heavy: 0.28, range: 0.05, feint: 0.06, punish: 0.36, grapple: 0.62, reads: 0.6, learn: 0.85, fooled: 0.9, best: 0.83 },
+  { delay: 11, defend: 0.7, high: 0.92, timing: 0.9, combo: 4, pace: 0.86, busy: 33, heavy: 0.5, range: 0.02, feint: 0.1, punish: 0.8, grapple: 0.95, reads: 1, learn: 1, fooled: 0.85, best: 0.95 },
 ];
 export interface Cpu {
   think(s: MatchState): InputFrame;
