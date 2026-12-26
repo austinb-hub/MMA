@@ -22,7 +22,7 @@ function join(q: Quat, yaw: number, tilt: Quat, heading: number): void { qaxis(Q
 export interface Link {
   heading: number; x: number; z: number;
   /** Which strike this is (it counts them), 0 for none. */ blow: number; /** 0 at the button .. 1 when it lands, and ticks since that, negative before */ u: number; past: number; /** Ticks from the button until it lands. */ S: number;
-  /** The way this blow turns him: +1 to his left, -1 to his right, 0 it does not. */ turns: number; /** The next one has been pressed and is waiting for its turn. */ next: boolean;
+  /** The way this blow turns him: +1 to his left, -1 to his right, 0 it does not. */ turns: number; /** The next one has been pressed and is waiting for its turn. */ next: boolean; /** The movement has his feet and the place of his hips written down itself (feats.ts): only the turn is carried into it. */ whole: boolean;
 }
 /** Share of the way from the button to contact in which hips, chest and place let go of what was there before. */
 const HIPS = [0.04, 0.84] as const, CHEST = [0.14, 0.92] as const;
@@ -46,7 +46,7 @@ export class ChainFlow {
     if (this.known) { keep(this.pelWas, P); keep(this.chestWas, C); } if (this.known < 2) this.known++; this.blow = f.blow; const pl = P.yaw, cl = C.yaw; keep(P, p); keep(C, c); P.yaw = near(P.yaw, pl); C.yaw = near(C.yaw, cl); if (!this.mode) return;
     // what was moving goes on for a moment; longer when it goes the way the next blow goes
     const runs = (v: number): number => { const t = this.mode === 1 && v * f.turns > 0 ? 5 : 1.6; return v * t * (1 - Math.exp(-this.since / t)); }, on = 1.6 * (1 - Math.exp(-this.since / 1.6));
-    if (this.mode === 1) { const kt = 1 - smooth(0.05, 0.85, f.u); P.yaw += this.over(this.pel0.yaw + runs(this.v0.pel), p.yaw - this.from[0], f, HIPS); C.yaw += this.over(this.chest0.yaw + runs(this.v0.chest), c.yaw - this.from[1], f, CHEST); add(P.tilt, this.pel0.tilt, kt); add(C.tilt, this.chest0.tilt, kt); for (let i = 0; i < 3; i++) P.at[i] += (this.pel0.at[i] + this.v0.at[i] * on) * kt; }
+    if (this.mode === 1) { const kt = f.whole ? 0 : 1 - smooth(0.05, 0.85, f.u); P.yaw += this.over(this.pel0.yaw + runs(this.v0.pel), p.yaw - this.from[0], f, HIPS); C.yaw += this.over(this.chest0.yaw + runs(this.v0.chest), c.yaw - this.from[1], f, CHEST); add(P.tilt, this.pel0.tilt, kt); add(C.tilt, this.chest0.tilt, kt); for (let i = 0; i < 3; i++) P.at[i] += (this.pel0.at[i] + this.v0.at[i] * on) * kt; }
     else { this.held = clampN(this.held + (f.next ? 0.34 : -0.09), 0, 1); const k = smooth(0, 1, this.held), go = smooth(-3, 13, this.since) /* and is on his way round before the next one has been called: slowly, as anything heavy sets off, the hips before the chest */; P.yaw += (near(mix(this.pel0.yaw, near(this.from[0], this.pel0.yaw), 0.5 * go), P.yaw) + runs(this.v0.pel) - P.yaw) * k; C.yaw += (near(mix(this.chest0.yaw, near(this.from[1], this.chest0.yaw), 0.3 * go), C.yaw) + runs(this.v0.chest) - C.yaw) * k; toward(P.tilt, this.pel0.tilt, k); toward(C.tilt, this.chest0.tilt, k); for (let i = 0; i < 3; i++) P.at[i] += (this.pel0.at[i] + this.v0.at[i] * on - P.at[i]) * k; }
     join(pq, P.yaw, P.tilt, f.heading); join(cq, C.yaw, C.tilt, f.heading); pelvis[0] = f.x + P.at[0] * cos + P.at[2] * sin; pelvis[1] = P.at[1]; pelvis[2] = f.z - P.at[0] * sin + P.at[2] * cos;
   }
