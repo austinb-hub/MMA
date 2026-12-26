@@ -163,7 +163,7 @@ export class FighterMesh {
   }
   /** How far each thigh is raised in front of the pelvis: its flesh settles round the bone, and from 30 degrees on the groin folds under it. */
   private fold(p: Pose): void {
-    const R = p.rig, h = p.W[R.id.hips], a = [0, 1].map((i) => { const A = p.P[R.leg[i].root], B = p.P[R.leg[i].mid]; V.set(B[0] - A[0], B[1] - A[1], B[2] - A[2]).applyQuaternion(Q.set(-h[0], -h[1], -h[2], h[3])); const up = Math.atan2(V.z, -V.y), k = ease(0.25, 0.65, Math.hypot(V.y, V.z) / (V.length() || 1)); return [0.5 * k * ease(0.55, 1.5, up < -2 ? 3 : up), k * ease(0.05, 0.5, up < -2 ? 3 : up)]; }); (this.u.uGroin.value as THREE.Vector4).set(a[0][0], a[1][0], a[0][1], a[1][1]);
+    const R = p.rig, h = p.W[R.id.hips], a = [0, 1].map((i) => { const A = p.P[R.leg[i].root], B = p.P[R.leg[i].mid]; V.set(B[0] - A[0], B[1] - A[1], B[2] - A[2]).applyQuaternion(Q.set(-h[0], -h[1], -h[2], h[3])); const up = Math.atan2(V.z, -V.y), k = ease(0.25, 0.65, Math.hypot(V.y, V.z) / (V.length() || 1)); return [0.5 * k * ease(0.55, 1.5, up < -2 ? 3 : up), k * (ease(0.05, 0.5, up < -2 ? 3 : up) + 0.6 * ease(0.45, 0.95, up < -2 ? 3 : up)) /* more in a deep stance */]; }); (this.u.uGroin.value as THREE.Vector4).set(a[0][0], a[1][0], a[0][1], a[1][1]);
   }
   /** Muscles shorten and stand out when the joint they work closes (biceps) or locks (triceps, thigh). */
   private flex(p: Pose): void {

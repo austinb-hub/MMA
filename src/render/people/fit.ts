@@ -20,9 +20,9 @@ export const BONE: Readonly<Record<string, string>> = ((): Record<string, string
  * does: through the joint, low at the crotch, high at the hip bone, lower behind, where the buttock stretches over it. What lies in it is shared by pelvis, glute (which turns half way) and
  * thigh, so nothing collapses. `x, y, z`: a place on him at rest; returns how much of it goes with this thigh, 0..1. Lengths are for a thigh of 43.6 cm and grow with his.
  */
-export const GROIN = { at: -0.05, slope: 0.5, front: 0.15, back: 0.125, behind: 0.03 };
+export const GROIN = { at: -0.05, slope: 0.5, /** on the outside it runs down again: what lies over the hip bone stays with the hip when the leg goes out */ out: -0.4, front: 0.15, back: 0.125, behind: 0.03, /** and is that much wider there */ wide: 0.03 };
 export function hipFold(x: number, y: number, z: number, hip: ArrayLike<number>, thigh: number, e: number): number {
-  const k = 0.436 / thigh, X = Math.max(-0.12, Math.min(0.1, (x - hip[0]) * e * k)), Y = (y - hip[1]) * k, Z = (z - hip[2]) * k, b = ease(0.03, -0.07, Z), c = GROIN.at + GROIN.slope * X * (1 - 0.6 * b) - GROIN.behind * b, w = GROIN.front + (GROIN.back - GROIN.front) * b; return ease(c + w, c - w, Y);
+  const k = 0.436 / thigh, X = Math.max(-0.12, Math.min(0.1, (x - hip[0]) * e * k)), Y = (y - hip[1]) * k, Z = (z - hip[2]) * k, b = ease(0.03, -0.07, Z), c = GROIN.at + (X > 0 ? GROIN.out : GROIN.slope) * X * (1 - 0.6 * b) - GROIN.behind * b, w = GROIN.front + (GROIN.back - GROIN.front) * b + GROIN.wide * ease(0, 0.1, X); return ease(c + w, c - w, Y);
 }
 const ease = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** One of his corners in our bones: his own weights, his chest shared between our chest and the bone above it by height. The second halves of thigh and shin go with the first. */

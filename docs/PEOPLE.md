@@ -60,8 +60,8 @@ A graphics card takes 16 pictures at once in one surface (Direct3D 11, most phon
 
 The package's own weights keep the front of the pelvis stiff to 10-13 cm below the hip joint, and standing it carries two thirds of the thigh in front of the bone. Raised 30-40 degrees, as the lead leg of a stance is, that broke the thigh in its middle and left a bulge under the shorts. The joint angles were never the problem (`tests/unit/joints.test.ts`). Three things put it right, for skin and cloth alike:
 
-- `fit.ts`, `GROIN` and `hipFold`: pelvis, glute (turns half way) and thigh share the skin along the line of the groin.
-- `flesh.ts`, `uGroin.zw`: the flesh of a raised thigh settles round its bone (up to 2.9 cm in front, 1.3 behind).
+- `fit.ts`, `GROIN` and `hipFold`: pelvis, glute (turns half way) and thigh share the skin along the line of the groin. On the outside the line runs down again (`out`): flesh over the hip bone that swung out with the leg made a lump under the waistband, seen from the fight camera.
+- `flesh.ts`, `uGroin.zw`: the flesh of a raised thigh settles round its bone (up to 2.9 cm in front, 1.3 behind, 2 on the outside; from 30 to 55 degrees up to 1.6 times that).
 - `flesh.ts`, `uGroin.xy`: from 30 degrees on the groin presses in, so a high knee makes a crease and no shelf.
 
 After any change to `ourWeights` or `hipFold` run `npx tsx tools/lays.ts`: the points that collide carry the same weights. The two shapes in `flesh.ts` are drawn only; collision does not know them.
