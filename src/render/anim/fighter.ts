@@ -12,6 +12,8 @@ import { createFighterState } from '../../sim/combat';
 import { neutralHeadForward, neutralHeadY } from '../../sim/combat/body';
 import { getUpTicks } from '../../sim/combat/fight';
 import { STRIKES } from '../../sim/combat/strikes';
+import { STRIKE_BUTTONS } from '../../sim/combat/strikemap';
+import { LIMB_BUTTON, goesOn } from '../../sim/combat/comboBook';
 import { REF_MASS } from '../../sim/combat/weight';
 import { type Quat, type Vec, clampN, cross, dist, dot, len, mix, norm, perp, q4, qarc, qaxis, qconj, qcopy, qeuler, qexp, qlog, qmul, qnorm, qrel, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
@@ -23,6 +25,7 @@ import { Live } from './live';
 import { Joints } from './joints';
 import { Muscles } from './muscle';
 import { Shock } from './shock';
+import { ChainFlow, type Flow } from './chainflow';
 import { type Cadence, Feet, stepBeat, type StanceSpot } from './feet';
 import { Ride } from './ride';
 import { CLAV, CURL, FL, Goals, HL, HUNCH, JAW, LID, L_QW, THUMB, lo } from './goals';
@@ -353,7 +356,7 @@ export class FighterAnim {
     const f = v.s, st = this.def.style, k = this.rig.k, g = this.g, S = this.solver, a = f.action;
     this.room = smooth(0.95, 1.5, Math.hypot(oppPos[0] - v.x, oppPos[2] - v.z));
     { const to = f.mode === Mode.Walkout ? 1 - this.mood.set : this.mood.ease; this.relax = this.first || cut ? to : this.relax + (to - this.relax) * (1 - Math.exp(-dt * (to > this.relax ? 4 : 5))); } this.stance(v); const spot = this.spot, lead = spot.lead, e = lead ? -1 : 1, rear = 1 - lead;
-    if (this.first || cut) { this.pivoted.fill(0); this.pivot.fill(0); this.shock.clear(); this.ride.clear(); this.feet.snap(v.x, v.z, v.yaw, spot); this.first = false; this.leadBlend = e; this.guardW = f.guard === Guard.High ? 1 : 0; this.lowW = f.guard === Guard.Low ? 1 : 0; }
+    if (this.first || cut) { this.pivoted.fill(0); this.pivot.fill(0); this.shock.clear(); this.chain.clear(); this.ride.clear(); this.feet.snap(v.x, v.z, v.yaw, spot); this.first = false; this.leadBlend = e; this.guardW = f.guard === Guard.High ? 1 : 0; this.lowW = f.guard === Guard.Low ? 1 : 0; }
     const ease = (c: number, to: number, r: number): number => c + (to - c) * (1 - Math.exp(-dt * r));
     this.guardW = ease(this.guardW, f.guard === Guard.High ? 1 : 0, 22); this.lowW = ease(this.lowW, f.guard === Guard.Low ? 1 : 0, 18); this.leadBlend = ease(this.leadBlend, e, 13);
     this.stunW = ease(this.stunW, f.body.stunTicks > 0 ? Math.min(1, 0.35 + f.body.stun) : 0, 8);
@@ -448,6 +451,7 @@ export class FighterAnim {
     }
     if (over > 0 && !kick && !spin && sd.commit > 0.3) { // nothing was there to stop him: trunk and head go on down after the hand, over the front knee, and he has to run after them
       const w = over * sat((sd.commit - 0.25) / 0.3); g.pelvis[1] -= 0.06 * w * k; g.pelvis[0] += Math.sin(H) * 0.1 * w * k; g.pelvis[2] += Math.cos(H) * 0.1 * w * k; vset(E3, Math.cos(H), 0, -Math.sin(H)); vmul(C, E3, 0.5 * w); qexp(Q1, C); qmul(g.chestQ, Q1, g.chestQ); vmul(C, E3, 0.24 * w); qexp(Q1, C); qmul(g.pelvisQ, Q1, g.pelvisQ); d[HUNCH] += 0.15 * w; }
+    this.chain.step(g.pelvis, g.pelvisQ, g.chestQ, this.flowNow(v, spec, feat, limbSide)); // out of one blow into the next (chainflow.ts)
     if (a.kind === ActionKind.Shoot || this.shot > 0) { const w = this.shot || smooth(0, a.startup, v.t); g.pelvis[1] -= 0.3 * k * w; g.pelvis[0] -= Math.sin(v.yaw) * 0.15 * k * w; g.pelvis[2] -= Math.cos(v.yaw) * 0.15 * k * w; /* he drops under the hands with his back flat and his hips behind him, he does not squat */ qeuler(Q1, v.yaw, 0.95, 0); qslerp(g.chestQ, g.chestQ, Q1, w); qeuler(Q1, v.yaw, 0.62, 0); qslerp(g.pelvisQ, g.pelvisQ, Q1, w); }
     if (a.kind === ActionKind.Stumble) { // legs gone: they buckle in turn, the trunk trails the way he is thrown, the hands forget the guard
       const T = Math.max(8, a.recovery), w = smooth(0, 5, v.t) * (1 - smooth(T * 0.7, T, v.t)), dip = Math.abs(Math.sin(v.t * 0.31 + this.seed)), sx = Math.sin(v.yaw + a.dir), sz = Math.cos(v.yaw + a.dir); g.pelvis[1] -= (0.07 + 0.09 * dip) * w * k; g.pelvis[0] -= sx * 0.07 * w; g.pelvis[2] -= sz * 0.07 * w; d[HUNCH] += 0.12 * w;
@@ -498,6 +502,11 @@ export class FighterAnim {
     else if (striking && !spec && this.pairStrike(v, opp)) this.weaponError = 0; // punching down at a man on the canvas
     else { S.trunk(g); S.limbs(g, opp); this.weaponError = 0; }
     if (held >= 0) this.wasHeld = held;
+  }
+  /** What runs on from one strike into the next. */ private readonly chain = new ChainFlow();
+  private flowNow(v: FView, spec: StrikeSpec | undefined, feat: Feat | undefined, side: number): Flow {
+    const f = v.s, a = f.action, F = FLOW, d = STRIKES[a.strike], on = !!(spec || feat); F.heading = v.yaw; F.x = v.x; F.z = v.z; F.blow = on ? f.stats.thrown : 0; F.S = Math.max(1, a.startup); F.past = v.t - F.S; F.u = sat(v.t / F.S);
+    F.turns = !on || d.spinning ? 0 : side ? 1 : -1; const b = f.bufferT > 0 && f.offbeat === 0 ? f.buffer & STRIKE_BUTTONS : 0; const n = LIMB_BUTTON.findIndex((x) => (x & b) !== 0); F.next = !!spec && d.limb <= Limb.RearHand && n >= 0 && ((n ^ d.limb) & 1) === 1 /* the same side again has to be wound up again */ && goesOn(a.seq, n) && a.resolved > HitResult.Miss && a.resolved !== HitResult.Slipped; return F;
   }
   /** Spin angle over the strike: all the way round by the end. */
   private spinAt(spin: number, tau: number): number { if (!spin || tau < -1) return 0; const full = -2 * Math.PI; return tau < 0 ? spin * smooth(-1.05, 0.05, tau) : mix(spin, full, smooth(-0.05, 0.62, tau)) - (tau > 0.999 ? full : 0); }
@@ -1009,3 +1018,4 @@ const qrotY = (o: Vec, a: Vec, y: number): Vec => { const c = Math.cos(y), s = M
 const NOWHERE = { x: 0, z: 0, yaw: 0 } as FView, SA = q4(), SB = q4(), SC = q4(), SV = v3(), SM = v3(), SE = v3(), SH = v3();
 /** When a man on his knees goes over, s after the blow. */ const SWING = [1.02, 1.72] as const;
 const HU = v3(), HX = v3();
+const FLOW: Flow = { heading: 0, x: 0, z: 0, blow: 0, u: 0, past: 0, S: 1, turns: 0, next: false };
