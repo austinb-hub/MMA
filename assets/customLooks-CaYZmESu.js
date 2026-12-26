@@ -1,0 +1,1 @@
+var e=[[`White`,`#e4e0d6`],[`Black`,`#1e1f23`],[`Red`,`#96242a`],[`Blue`,`#24489a`],[`Gold`,`#b98a24`],[`Green`,`#1f6b3c`],[`Orange`,`#c4561a`],[`Pink`,`#c0607c`]];export{e as t};

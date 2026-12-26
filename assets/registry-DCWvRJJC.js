@@ -1,0 +1,1 @@
+import{qt as e}from"./index-BG-fK8fi.js";var t=e,n=e=>Number.isInteger(e)&&e>=96&&e<1096;function r(e,n){if(e<31||e>=1096||!Number.isInteger(e))throw Error(`no fighter may stand at ${e}`);t[e]=n}var i=e=>{e>=31&&delete t[e]};export{n,r,i as t};

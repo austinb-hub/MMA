@@ -1,0 +1,10 @@
+The ears in ears.npz are cut out of six head meshes (pp29, pp47, pp63, pp66, pp69 and pp90) of the HUTUBS database, moved and rescaled.
+
+Fabian Brinkmann, Manoj Dinakaran, Robert Pelzer, Jan Joschka Wohlgemuth, Fabian Seipl and Stefan Weinzierl:
+The HUTUBS HRTF database. DOI 10.14279/depositonce-8487, https://doi.org/10.14279/depositonce-8487
+
+Fabian Brinkmann, Manoj Dinakaran, Robert Pelzer, Peter Grosche, Daniel Voss and Stefan Weinzierl (2019):
+"A Cross-validated Database of Measured and Simulated HRTFs Including 3D Head Meshes, Anthropometric Features, and Headphone Impulse Responses", J. Audio Eng. Soc.
+
+Licence: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+The game's credits have to name them.
