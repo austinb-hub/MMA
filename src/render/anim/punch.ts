@@ -14,7 +14,7 @@
  * line to the man he hits; the third number says how much of his own stance is added (1: so much from how he stands, 0: that is where he is, whoever he is).
  */
 import { StrikeId as S } from '../../shared/ids';
-import { clampN } from '../core/q';
+import { clampN, smooth } from '../core/q';
 
 type Turn = readonly (readonly [at: number, deg: number, own: number])[];
 type Keys = readonly (readonly [at: number, ...v: number[]])[];
@@ -38,7 +38,7 @@ const jab = (o: Partial<Punch> = {}): Punch => ({
   go: [[-0.8, 0.02], [-0.4, 0.38], [0, 0.95], [4, 1.03], [12, 0.45]], share: 0.48, step: [0.1, 0.36, 2.2], heel: [[-1, 0, 0.3], [-0.6, 0.1, 0.5], [0, 0, 0.5], [6, 0, 0.42], [14, 0, 0.2]], foot: [[-1, 0, 0], [0, 4, 6], [10, 0, 0]],
   bend: 38, fast: 10.5, cock: [-0.05, 0.02, 0.42, 0.45], home: 15, back: 11, ...o });
 const cross = (o: Partial<Punch> = {}): Punch => ({
-  pel: [[-0.72, -7, 1], [-0.27, -6, 0], [0, 16, 0], [4, 24, 0], [11, 4, 0]], chest: [[-0.6, -10, 1], [-0.21, 2, 0], [0, 43, 0], [3, 59, 0], [10, 22, 0]],
+  pel: [[-0.72, -23, 0.5], [-0.27, -6, 0], [0, 16, 0], [4, 24, 0], [11, 4, 0]], chest: [[-0.6, -21, 0.5], [-0.21, 2, 0], [0, 43, 0], [3, 59, 0], [10, 22, 0]],
   lean: [[-0.6, 0.02, 0.03, 0, 0.05], [0, 0.07, -0.04, 0.08, -0.05], [4, 0.08, -0.05, 0.1, -0.07], [14, 0, 0, 0, 0]], hips: [[-0.6, -0.03, -0.01], [-0.2, -0.045, 0.01], [2, -0.05, 0.02], [9, -0.03, 0]],
   go: [[-0.75, -0.06], [-0.35, 0.33], [0, 0.93], [4, 1.04], [13, 0.5]], share: 0.62, step: [0, 0.34, 3], heel: [[-1, 0, 0.3], [-0.6, 0, 0.35], [-0.1, 0, 0.62], [6, 0, 0.62], [16, 0, 0.25]], foot: [[-1, 0, 0], [-0.65, 0, 0], [0, 0, 40], [5, 0, 44], [16, 0, 0]],
   bend: 40, fast: 11, cock: [-0.02, 0.06, 0.3, 0.7], home: 20, back: 14, ...o });
@@ -48,7 +48,7 @@ const leadHook = (o: Partial<Punch> = {}): Punch => ({
   go: [[-0.78, 0.1], [-0.45, 0.6], [0, 0.98], [4, 1], [13, 0.5]], share: 0.5, step: [0, 0.34, 5], heel: [[-1, 0, 0.3], [-0.6, 0, 0.5], [-0.3, 0.2, 0.3], [0, 0.42, 0.1], [6, 0.42, 0.1], [15, 0, 0.25]], foot: [[-1, 0, 0], [-0.5, 0, 0], [0, 38, 0], [5, 44, 0], [16, 0, 0]],
   bend: 88, fast: 9.5, round: [0.2, 0, -0.02, 0.5], cock: [0.22, -0.08, 0.52, 0.85], home: 21, back: 15, ...o });
 const rearHook = (o: Partial<Punch> = {}): Punch => ({
-  pel: [[-0.7, -8, 1], [-0.27, -5, 0], [0, 20, 0], [4, 30, 0], [12, 8, 0]], chest: [[-0.58, -12, 1], [-0.2, 4, 0], [0, 48, 0], [3, 68, 0], [11, 26, 0]],
+  pel: [[-0.7, -24, 0.5], [-0.27, -5, 0], [0, 20, 0], [4, 30, 0], [12, 8, 0]], chest: [[-0.58, -23, 0.5], [-0.2, 4, 0], [0, 48, 0], [3, 68, 0], [11, 26, 0]],
   lean: [[-0.6, 0.03, 0.05, 0.03, 0.12], [0, 0.05, -0.03, 0.06, -0.06], [5, 0.06, -0.04, 0.08, -0.08], [15, 0, 0, 0, 0]], hips: [[-0.6, -0.045, -0.02], [-0.2, -0.045, 0.01], [2, -0.045, 0.02], [10, -0.03, 0]],
   go: [[-0.75, -0.03], [-0.38, 0.42], [0, 0.95], [4, 1.02], [13, 0.5]], share: 0.6, step: [0, 0.34, 4], heel: [[-1, 0, 0.3], [-0.6, 0, 0.35], [-0.1, 0, 0.62], [6, 0, 0.66], [17, 0, 0.25]], foot: [[-1, 0, 0], [-0.65, 0, 0], [0, 0, 44], [5, 0, 50], [17, 0, 0]],
   bend: 74, fast: 9.5, round: [0.18, 0, 0, 0.5], cock: [0.32, -0.1, 0.5, 0.85], home: 22, back: 15, ...o });
@@ -58,12 +58,12 @@ const leadUpper = (o: Partial<Punch> = {}): Punch => ({
   go: [[-0.75, 0.15], [-0.45, 0.6], [0, 0.98], [4, 1], [13, 0.5]], share: 0.52, step: [0, 0.32, 5], heel: [[-1, 0, 0.3], [-0.5, 0, 0.3], [0, 0.45, 0.15], [6, 0.45, 0.15], [15, 0, 0.25]], foot: [[-1, 0, 0], [-0.5, 0, 0], [0, 28, 0], [5, 32, 0], [15, 0, 0]],
   bend: 88, fast: 8, round: [0.02, -0.26, 0.02, 0.45], cock: [0.2, -0.46, 0.46, 0.85], home: 20, back: 14, ...o });
 const rearUpper = (o: Partial<Punch> = {}): Punch => ({
-  pel: [[-0.62, -12, 1], [-0.27, -10, 0], [0, 14, 0], [4, 22, 0], [12, 0, 0]], chest: [[-0.55, -14, 1], [-0.21, -4, 0], [0, 38, 0], [3, 52, 0], [11, 18, 0]],
+  pel: [[-0.62, -28, 0.5], [-0.27, -10, 0], [0, 14, 0], [4, 22, 0], [12, 0, 0]], chest: [[-0.55, -25, 0.5], [-0.21, -4, 0], [0, 38, 0], [3, 52, 0], [11, 18, 0]],
   lean: [[-0.52, 0.1, 0.06, 0.16, 0.17], [0, -0.02, -0.02, -0.06, -0.02], [4, -0.04, -0.03, -0.1, -0.04], [14, 0, 0, 0, 0]], hips: [[-0.52, -0.11, -0.02], [-0.22, -0.08, 0], [0, -0.02, 0.01], [3, -0.005, 0.02], [12, -0.01, 0]],
   go: [[-0.75, 0], [-0.4, 0.42], [0, 0.95], [4, 1.02], [13, 0.5]], share: 0.6, step: [0, 0.32, 4], heel: [[-1, 0, 0.3], [-0.55, 0, 0.3], [-0.05, 0, 0.7], [6, 0, 0.7], [16, 0, 0.25]], foot: [[-1, 0, 0], [-0.6, 0, 0], [0, 0, 38], [5, 0, 42], [16, 0, 0]],
   bend: 84, fast: 8.5, round: [0.02, -0.28, 0.02, 0.45], cock: [0.12, -0.46, 0.5, 0.85], home: 21, back: 15, ...o });
 const overhand = (o: Partial<Punch> = {}): Punch => ({
-  pel: [[-0.68, -10, 1], [-0.27, -6, 0], [0, 24, 0], [4, 36, 0], [13, 10, 0]], chest: [[-0.57, -14, 1], [-0.21, 2, 0], [0, 50, 0], [3, 74, 0], [12, 30, 0]],
+  pel: [[-0.68, -26, 0.5], [-0.27, -6, 0], [0, 24, 0], [4, 36, 0], [13, 10, 0]], chest: [[-0.57, -25, 0.5], [-0.21, 2, 0], [0, 50, 0], [3, 74, 0], [12, 30, 0]],
   lean: [[-0.6, 0.04, 0.05, 0.02, 0.16], [-0.25, 0.08, 0, 0.1, 0.02], [0, 0.12, -0.05, 0.24, -0.2], [5, 0.14, -0.06, 0.32, -0.26], [16, 0, 0, 0, 0]], hips: [[-0.6, -0.05, -0.03], [-0.2, -0.06, 0.02], [0, -0.075, 0.03], [4, -0.09, 0.03], [13, -0.04, 0]],
   go: [[-0.75, -0.06], [-0.35, 0.36], [0, 0.94], [4, 1.04], [15, 0.5]], share: 0.67, step: [0.06, 0.36, 3], heel: [[-1, 0, 0.3], [-0.6, 0, 0.35], [-0.1, 0, 0.66], [7, 0, 0.7], [18, 0, 0.25]], foot: [[-1, 0, 0], [-0.65, 0, 0], [0, 0, 48], [5, 0, 54], [18, 0, 0]],
   bend: 54, fast: 10, round: [0.12, 0.25, 0, 0.48], cock: [0.3, 0.1, 0.4, 0.8], home: 24, back: 17, ...o });
@@ -82,8 +82,8 @@ export const PUNCHES: Partial<Record<S, Punch>> = {
   [S.RearBodyHook]: rearHook({ lean: [[-0.58, 0.12, 0.08, 0.18, 0.24], [0, 0.12, 0.02, 0.2, 0.08], [5, 0.12, 0, 0.2, 0.06], [16, 0, 0, 0, 0]], hips: [[-0.55, -0.09, -0.03], [-0.15, -0.075, 0], [2, -0.055, 0.01], [11, -0.02, 0]], round: [0.16, -0.06, 0, 0.5], cock: [0.14, -0.4, 0.5, 0.85], bend: 78, home: 24, back: 15 }),
   // the point of an elbow lands: hips and chest have to bring it all the way
   [S.LeadElbow]: leadHook({ chest: [[-0.54, 12, 0], [-0.2, -22, 0], [0, -64, 0], [3, -82, 0], [11, -46, 0]], share: 0.54, step: [0, 0.36, 3], cock: [0.2, -0.05, 0.4, 0.6], home: 18, back: 10 }),
-  [S.RearElbow]: rearHook({ chest: [[-0.58, -12, 1], [-0.2, 8, 0], [0, 58, 0], [3, 78, 0], [11, 28, 0]], share: 0.63, step: [0.06, 0.36, 3], cock: [0.2, -0.05, 0.4, 0.6], home: 20, back: 11 }),
-  [S.BoloPunch]: rearUpper({ pel: [[-0.55, -16, 1], [-0.25, -10, 0], [0, 18, 0], [4, 28, 0], [13, 2, 0]], chest: [[-0.48, -20, 1], [-0.19, -4, 0], [0, 42, 0], [3, 60, 0], [12, 22, 0]], share: 0.62, home: 24, back: 16 }),
+  [S.RearElbow]: rearHook({ chest: [[-0.58, -23, 0.5], [-0.2, 8, 0], [0, 58, 0], [3, 78, 0], [11, 28, 0]], share: 0.63, step: [0.06, 0.36, 3], cock: [0.2, -0.05, 0.4, 0.6], home: 20, back: 11 }),
+  [S.BoloPunch]: rearUpper({ pel: [[-0.55, -32, 0.5], [-0.25, -10, 0], [0, 18, 0], [4, 28, 0], [13, 2, 0]], chest: [[-0.48, -31, 0.5], [-0.19, -4, 0], [0, 42, 0], [3, 60, 0], [12, 22, 0]], share: 0.62, home: 24, back: 16 }),
   [S.ShovelHook]: leadUpper({ lean: [[-0.5, 0.14, -0.12, 0.24, -0.26], [0, 0.03, -0.02, 0.04, -0.06], [5, 0, 0, 0, -0.04], [16, 0, 0, 0, 0]], hips: [[-0.5, -0.12, 0.04], [-0.2, -0.09, 0.03], [0, -0.03, 0], [3, -0.02, 0], [12, -0.01, 0]], round: [0.1, -0.16, 0, 0.45], cock: [0.26, -0.5, 0.42, 0.85], share: 0.54, home: 23, back: 16 }),
   [S.RisingElbow]: rearUpper({ share: 0.64, step: [0.06, 0.36, 3], cock: [0.1, -0.2, 0.4, 0.5], home: 22, back: 10 }),
   [S.GazelleHook]: leadHook({ home: 26, back: 17 }),
@@ -115,8 +115,8 @@ export class Flow {
     this.p = p; this.n = n; this.was = t; this.t0 = Math.max(0, t - 1); this.much = much; this.x0.set(this.x); this.v0.set(this.v); return true;
   }
   /** Where it all is at tick `t`. `own`: turn of hips and chest in his stance; `far`, `aside`: how far the hips have to go; `over`: 0..1 nothing was there to stop him. */
-  at(o: Float64Array, t: number, own: readonly number[], far: number, aside: number, over: number): Float64Array {
-    const p = this.p!, S0 = this.S, w = this.slow, end = S0 + p.home * w, T_ = (at: number): number => (at <= 0 ? S0 * (1 + at) : S0 + at * w), one = (i: number, K: Keys, c: number, scale: number, own_ = 0): void => { kn = 1; for (const k of K) { KT[kn] = T_(k[0]); let x = own_ ? (k[1] * RAD * this.much + (k[2] - 1) * own[i] /* from the stance */) : k[c] * scale; if (own_ && over > 0 && k[0] > 0) x += Math.sign(k[1] || 1) * over * (i ? 0.24 : 0.14) * (k[0] < 6 ? 1 : 0.5); KX[kn++] = x; } KT[kn] = Math.max(end, KT[kn - 1] + 3); KX[kn++] = 0; o[i] = road(t, this.t0, this.x0[i], this.v0[i]); };
+  at(o: Float64Array, t: number, own: readonly number[], far: number, aside: number, over: number, /** up out of his crouch, or down, to a man of another size, metres */ rise = 0): Float64Array {
+    const p = this.p!, S0 = this.S, w = this.slow, end = S0 + p.home * w, T_ = (at: number): number => (at <= 0 ? S0 * (1 + at) : S0 + at * w), one = (i: number, K: Keys, c: number, scale: number, own_ = 0): void => { kn = 1; for (const k of K) { KT[kn] = T_(k[0]); let x = own_ ? (k[1] * RAD * this.much + (k[2] - 1) * own[i] /* from the stance */) : k[c] * scale; if (own_ && over > 0 && k[0] > 0) x += Math.sign(k[1] || 1) * over * (i ? 0.24 : 0.14) * (k[0] < 6 ? 1 : 0.5); if (rise && (i === T.Up || i === T.ChOn || i === T.PelOn)) x += rise * (i === T.Up ? 1 : i === T.ChOn ? -1.3 : -0.5) * (k[0] <= 0 ? smooth(-0.95, -0.1, k[0]) : 1 - smooth(4, p.home, k[0])); KX[kn++] = x; } KT[kn] = Math.max(end, KT[kn - 1] + 3); KX[kn++] = 0; o[i] = road(t, this.t0, this.x0[i], this.v0[i]); };
     one(T.Pel, p.pel, 1, 1, 1); one(T.Chest, p.chest, 1, 1, 1); for (let c = 0; c < 4; c++) one(T.PelOn + c, p.lean, 1 + c, 1); one(T.Up, p.hips, 1, 1); one(T.Side, p.hips, 2, 1); one(T.Go, p.go, 1, far); one(T.Off, p.go, 1, aside); return o;
   }
   /** That is where he is now. */ is(o: Float64Array): void { for (let i = 0; i < T.N; i++) { this.v[i] = clampN(o[i] - this.x[i], -0.25, 0.25); this.x[i] = o[i]; } }
