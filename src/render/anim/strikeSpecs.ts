@@ -45,7 +45,7 @@ export const SPECS: Partial<Record<S, StrikeSpec>> = {
   [S.RearBodyHook]: { clip: 'rearUpper', tip: 'fist', palm: 'in', pel: [0.05, 0.08, 0.05], chest: [0.03, 0.16, 0.26], rearHeel: 0.9, rearPivot: 0.75, load: 0.28, dip: 0.08, drop: 0.09, pole: [0.8, -0.6, -0.4], over: 0.14 },
   [S.LeadElbow]: { clip: 'leadHook', tip: 'elbow', pel: [-0.12, 0, 0], chest: [-0.26, 0.05, 0.05], leadHeel: 0.35, leadPivot: 0.5, load: 0.25, fold: [-0.66, 0.1, -0.72], over: 0.16 },
   [S.RearElbow]: { clip: 'rearHook', tip: 'elbow', pel: [0.06, 0.05, 0], chest: [0.17, 0.1, 0.08], rearHeel: 0.9, rearPivot: 0.8, load: 0.25, fold: [-0.62, 0.18, -0.74], over: 0.18 },
-  [S.SpinningElbow]: { clip: 'leadHook', tip: 'elbow', free: true, chest: [0, 0.05, 0.05], spin: -4.9, fold: [-0.5, 0.3, -0.62], leadHeel: 0.35, over: 0.25 },
+  [S.SpinningElbow]: { clip: 'leadHook', tip: 'elbow', free: true, chest: [0, 0.05, 0.05], spin: -4.7, fold: [-0.5, 0.3, -0.62], leadHeel: 0.35, over: 0.25 },
   [S.SpinningBackfist]: { clip: 'leadHook', tip: 'fist', free: true, palm: 'in', chest: [0, 0.03, 0.05], spin: -4.8, leadHeel: 0.35, pole: [0.5, -0.4, -0.2], over: 0.3 },
   [S.SupermanPunch]: { clip: 'cross', tip: 'fist', ...straight, pel: [0.15, 0.08, 0], chest: [0.2, 0.16, 0.05], jump: 0.24, load: 0.15, dip: 0.08, pole: [0.5, -1, 0], over: 0.1 },
   [S.LeadTeep]: { clip: 'frontL', tip: 'ball', pel: [0.1, -0.22, 0], chest: [0, -0.32, 0], support: 0.35, armSwing: [0.26, -0.16, -0.03], over: 0.1 },
@@ -73,7 +73,7 @@ export const SPECS: Partial<Record<S, StrikeSpec>> = {
   [S.QuestionMarkKick]: { clip: 'roundR', tip: 'shin', tilt: 0.5, feint: -0.85, pel: [0, -0.22, 0], chest: [0, -0.38, 0.12], support: 1.95, armSwing: [0.42, -0.44, -0.18], over: 0.4 },
   [S.SwitchKick]: { clip: 'roundL', tip: 'shin', tilt: 0.42, pel: [0, -0.08, 0], chest: [0, -0.18, 0.08], jump: 0.13, dip: 0.12, support: 1.5, armSwing: [0.46, -0.46, -0.2], over: 0.35 },
   [S.AxeKick]: { clip: 'frontL', tip: 'heel', feint: 0.95, pel: [0.1, -0.5, 0], chest: [0.05, -0.3, 0], support: 0.7, armSwing: [0.34, -0.3, -0.12], over: 0.3 },
-  [S.TornadoKick]: { clip: 'roundR', tip: 'shin', spin: -4.6, jump: 0.36, dip: 0.14, chest: [0, -0.2, 0.05], support: 0, armSwing: [0.42, -0.2, -0.12], over: 0.5 },
+  [S.TornadoKick]: { clip: 'sideR', tip: 'heel', spin: -4.6, jump: 0.36, dip: 0.14, chest: [0, -0.2, 0.05], support: 0, armSwing: [0.42, -0.2, -0.12], over: 0.5 },
   [S.SideKick]: { clip: 'sideR', tip: 'heel', pel: [0.35, -0.1, 0], chest: [0.3, -0.2, 0], load: 0.2, dip: 0.08, support: 1.7, armSwing: [0.24, -0.1, -0.04], over: 0.16 },
   [S.SwitchKnee]: { clip: 'frontL', tip: 'knee', pel: [0.1, -0.14, 0], chest: [0, 0.04, 0], jump: 0.4, dip: 0.16, fold: [0.05, -0.8, -0.6], armSwing: [0.34, -0.24, 0], over: 0.1 },
 };

@@ -67,6 +67,11 @@ export class Feet {
     const lead = i === s.lead, e = i ? -1 : 1, fw = lead ? s.fwdLead : s.fwdRear, side = s.side * e, sn = Math.sin(yaw), cs = Math.cos(yaw);
     o[0] = x + sn * fw + cs * side; o[2] = z + cs * fw - sn * side; return yaw + (lead ? s.toeLead : s.toeRear) * (s.lead ? -1 : 1);
   }
+  /** The same, for whoever puts a foot there himself. */ spot(i: number, x: number, z: number, yaw: number, s: StanceSpot, o: Vec): number { return this.home(i, x, z, yaw, s, o); }
+  /** Carried by a movement of the whole body (feats.ts): this is where the ball of the foot is, and how it is turned. */
+  carry(i: number, x: number, y: number, z: number, yaw: number, dt: number): void { const f = this.f[i]; if (!f.held) { f.heel = Math.max(f.heel, 0.3); f.vx = f.vy = f.vz = 0; } else { f.vx = (x - f.x) / dt; f.vy = (y - f.y) / dt; f.vz = (z - f.z) / dt; } f.held = true; f.down = false; f.set = f.free = false; f.x = x; f.y = Math.max(0, y); f.z = z; f.yaw = yaw; f.pitch = 0; if (this.next === i) this.next = -1; }
+  /** ...and here it comes down and stays. */
+  put(i: number): void { const f = this.f[i]; f.held = f.set = f.free = false; f.down = true; f.y = 0; f.t = 0; f.since = 0; f.pitch = 0; f.vx = f.vy = f.vz = 0; this.next = -1; }
   snap(x: number, z: number, yaw: number, s: StanceSpot): void { for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.home(i, x, z, yaw, s, OFF); f.x = OFF[0]; f.z = OFF[2]; f.yaw = w; f.down = true; f.held = false; f.y = 0; f.t = 0; f.since = 9; f.free = false; } }
   /** Let go of a foot (kick, knee, check) from wherever it is now, and later put it back down. `turn`: how it is turned; `down`: seconds it has to come home. */
   hold(i: number, on: boolean, ball?: Vec, yaw?: number, turn?: Quat, dt = 1 / 60, down = 0): void {

@@ -75,8 +75,8 @@ export function stepMovement(s: MatchState, who: number, inp: InputFrame): void 
         else {
           planted *= (1 - d.commit) * 0.5;
           // The step goes in only as far as it is useful, and leaning back on the stick shortens it.
-          const want = d.bestRange * 0.97 * rangeScale(def, isLegStrike(d));
-          if (a.t < a.startup && dist > want && !isDown(o)) { vf = vf * planted + (d.step * (1 + 0.45 * Math.max(0, mx)) * (1 + 0.7 * Math.min(0, mx))) / (a.startup * DT); vr *= planted; planted = 1; acc *= 2.4; }
+          const want = Math.max(d.bestRange * 0.97 * rangeScale(def, isLegStrike(d)), d.airborne ? 0.86 : 0); // who has left his feet does not run through him
+          if (a.t < a.startup && dist > want && !isDown(o)) { vf = vf * planted + (d.step * (1 + 0.45 * Math.max(0, mx)) * (1 + 0.7 * Math.min(0, mx))) / (a.startup * DT); vr *= planted; planted = 1; acc *= 2.4; if (d.airborne) vf = Math.min(vf, Math.max(0.3, (dist - want) / ((a.startup - a.t + 1) * DT))); /* he carries himself through the air at one speed and is there when it lands, not before */ }
           else if (a.t < a.startup && isDown(o) && dist > (isLegStrike(d) ? 0.75 : 0.2)) { vf = 1.1; vr = 0; planted = 1; acc *= 2; }
         }
         break;
@@ -130,7 +130,7 @@ export function stepMovement(s: MatchState, who: number, inp: InputFrame): void 
 export function separate(s: MatchState, emit: Emit): void {
   const p = s.fighters[0], q = s.fighters[1];
   const dx = q.x - p.x, dz = q.z - p.z, d = Math.sqrt(dx * dx + dz * dz);
-  const min = isDown(p) || isDown(q) ? 0.1 : MIN_SEPARATION;
+  const min = isDown(p) || isDown(q) ? 0.1 : MIN_SEPARATION, was = [p.x, p.z, q.x, q.z];
   if (d < min) {
     // The heavier, better-planted man gives less ground.
     const wp = ROSTER[p.def].physique.massKg * (0.4 + 0.6 * p.balance), wq = ROSTER[q.def].physique.massKg * (0.4 + 0.6 * q.balance), over = min - d, sp = wq / (wp + wq);
@@ -153,6 +153,8 @@ export function separate(s: MatchState, emit: Emit): void {
     const pf = fenceGap(p) < fenceGap(q), m = pf ? q : p, k = ((min - e) / e) * (pf ? 1 : -1);
     m.x += ex * k; m.z += ez * k; constrainToCage(m);
   }
+  // Whom he shoves along in front of him as he jumps or turns, he does not aim behind.
+  if (d < min) for (let i = 0; i < 2; i++) { const a = s.fighters[i].action, o = s.fighters[1 - i], c = STRIKES[a.strike]; if (a.kind === ActionKind.Strike && a.resolved < 0 && (c.airborne || c.spinning)) { a.tx += o.x - was[2 - 2 * i]; a.tz += o.z - was[3 - 2 * i]; } }
 }
 
 // ------------------------------------------------------------------------------------------------ head movement
