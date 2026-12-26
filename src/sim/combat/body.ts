@@ -33,6 +33,11 @@ const leadLegForward = (d: FighterDef): number => 0.12 + 0.1 * d.style.stanceWid
 /** 0.55 on the knees .. 1 upright. */
 const riseOf = (f: FighterState): number => (f.mode === Mode.GettingUp ? 0.55 + 0.45 * Math.min(1, f.modeT / 40) : 1);
 
+/** 0 in his stance .. 1 behind a blow. A man on guard carries his trunk a hand's breadth behind his head and his feet; who strikes brings it over them. */
+const into = (f: FighterState): number => { const a = f.action; if (a.kind !== ActionKind.Strike) return 0; const e = a.startup + a.active; return a.t < a.startup ? a.t / a.startup : a.t < e ? 1 : Math.max(0, 1 - (a.t - e) / Math.max(1, a.recovery)); };
+/** How far the trunk is ahead of the middle of his stance, measured on the drawn bodies (tools/probe/hitbox.ts). */
+const trunkForward = (f: FighterState): number => -0.08 + 0.095 * into(f);
+
 /**
  * World-space centre of a victim's hurt volume for a zone, honouring stance, posture and head displacement.
  * Zone.Legs is the lead thigh (the one people kick). `heightFrac` picks a point lower down, e.g. the calf.
@@ -48,7 +53,7 @@ export function strikePoint(s: MatchState, victim: number, zone: number, out: Ve
   } else if (zone === Zone.Head) {
     fwd = neutralHeadForward(d) + f.hz; side = f.hx; out.y = (neutralHeadY(d) + f.hy) * riseOf(f);
   } else if (zone === Zone.Body) {
-    fwd = 0.04 + f.hz * 0.35; side = f.hx * 0.4; out.y = (H * 0.635 - d.style.crouch * 0.05 + f.hy * 0.4) * riseOf(f);
+    fwd = trunkForward(f) + f.hz * 0.35; side = f.hx * 0.4; out.y = (H * 0.635 - d.style.crouch * 0.05 + f.hy * 0.4) * riseOf(f);
   } else {
     fwd = leadLegForward(d); side = -limbSide(f, Limb.RearLeg) * LEG_SIDE; out.y = H * (heightFrac || 0.33);
   }
@@ -82,17 +87,19 @@ export function buildVolumes(f: FighterState): void {
   const hy = (neutralHeadY(d) + f.hy) * rise, hf = neutralHeadForward(d) + f.hz;
   const hx = f.x + fx * hf + rx * f.hx, hz = f.z + fz * hf + rz * f.hx;
   setVol(Vol.Head, hx, hy + 0.02, hz, hx, hy - 0.03, hz, HEAD_R * (bulk > 1 ? 1.06 : 1));
-  const px = f.x + fx * 0.01, pz = f.z + fz * 0.01, py = (H * 0.52 + f.hy * 0.3) * rise;
-  const nf = 0.04 + f.hz * 0.6, ns = f.hx * 0.6, ny = (H * 0.78 - d.style.crouch * 0.07 + f.hy * 0.75) * rise;
+  const tf = trunkForward(f), pf = tf - 0.03; const px = f.x + fx * pf, pz = f.z + fz * pf, py = (H * 0.52 + f.hy * 0.3) * rise;
+  const nf = tf + 0.02 + f.hz * 0.6, ns = f.hx * 0.6, ny = (H * 0.78 - d.style.crouch * 0.07 + f.hy * 0.75) * rise;
   setVol(Vol.Torso, px, py, pz, f.x + fx * nf + rx * ns, ny - 0.05, f.z + fz * nf + rz * ns, 0.165 * bulk);
   const sw = 0.17 * bulk;
   setVol(Vol.Shoulders, f.x + fx * nf + rx * (ns + sw), ny, f.z + fz * nf + rz * (ns + sw), f.x + fx * nf + rx * (ns - sw), ny, f.z + fz * nf + rz * (ns - sw), 0.08);
   const ls = -limbSide(f, Limb.RearLeg), lf = leadLegForward(d), lift = f.action.kind === ActionKind.CheckKick ? 0.2 : 0;
   for (let k = 0; k < 2; k++) {
-    const o = (k ? -ls : ls) * LEG_SIDE, ff = k ? -lf * 1.1 : lf, up = k ? 0 : lift;
-    const kx = f.x + fx * (ff * 0.9 + 0.05 + up * 0.2) + rx * o * 1.1, kz = f.z + fz * (ff * 0.9 + 0.05 + up * 0.2) + rz * o * 1.1, ky = H * 0.28 + up;
-    setVol(Vol.LeadThigh + k * 2, f.x + rx * o * 0.8, py, f.z + rz * o * 0.8, kx, ky, kz, 0.085 * bulk);
-    setVol(Vol.LeadShin + k * 2, kx, ky, kz, f.x + fx * (ff * 1.2 + up * 0.2) + rx * o * 1.2, 0.06 + up, f.z + fz * (ff * 1.2 + up * 0.2) + rz * o * 1.2, (up > 0 ? 0.1 : 0.06) * bulk); // turned out, the shin covers the whole thigh
+    // hip, knee, ankle: ahead of the middle of the stance and out to the side
+    const g = k ? -ls : ls, up = k ? 0 : lift, hs = g * (k ? 0.06 : 0.12), ks = g * (k ? 0.185 : 0.13), as = g * (k ? 0.07 : 0.19);
+    const hf_ = pf + (k ? -0.07 : 0.03), kf = k ? -0.17 + 0.12 * into(f) : lf * 0.9 + 0.03 + up * 0.2, af = k ? -0.38 + 0.08 * into(f) : lf * 0.8 + up * 0.2;
+    const kx = f.x + fx * kf + rx * ks, kz = f.z + fz * kf + rz * ks, ky = H * (k ? 0.26 : 0.285) + up;
+    setVol(Vol.LeadThigh + k * 2, f.x + fx * hf_ + rx * hs, py - 0.03, f.z + fz * hf_ + rz * hs, kx, ky, kz, 0.085 * bulk);
+    setVol(Vol.LeadShin + k * 2, kx, ky, kz, f.x + fx * af + rx * as, 0.08 + up, f.z + fz * af + rz * as, (up > 0 ? 0.1 : 0.06) * bulk); // turned out, the shin covers the whole thigh
   }
 }
 

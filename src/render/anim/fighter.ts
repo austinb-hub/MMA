@@ -348,7 +348,7 @@ export class FighterAnim {
   }
 
   /** Fill this.g (world goals) and solve. opp: the other body as it was last solved. */
-  update(v: FView, dt: number, opp: CapsuleSet | undefined, oppPos: Vec, cut: boolean): void { this.view = v; this.rival = opp;
+  update(v: FView, dt: number, opp: CapsuleSet | undefined, oppPos: Vec, cut: boolean): void { this.rival = opp;
     const f = v.s, st = this.def.style, k = this.rig.k, g = this.g, S = this.solver, a = f.action;
     this.room = smooth(0.95, 1.5, Math.hypot(oppPos[0] - v.x, oppPos[2] - v.z));
     { const to = f.mode === Mode.Walkout ? 1 - this.mood.set : this.mood.ease; this.relax = this.first || cut ? to : this.relax + (to - this.relax) * (1 - Math.exp(-dt * (to > this.relax ? 4 : 5))); } this.stance(v); const spot = this.spot, lead = spot.lead, e = lead ? -1 : 1, rear = 1 - lead;
@@ -454,7 +454,7 @@ export class FighterAnim {
     if (checking) { g.pelvis[1] += 0.02 * checkW; const sf = this.feet.f[rear]; g.pelvis[0] += (sf.x - g.pelvis[0]) * 0.45 * checkW; g.pelvis[2] += (sf.z - g.pelvis[2]) * 0.45 * checkW; }
     if (f.crumpleT > 0 || (a.kind === ActionKind.Stunned && a.dir < 0)) { const w = a.kind === ActionKind.Stunned ? smooth(0, 9, v.t) * (1 - smooth(a.recovery * 0.6, a.recovery, v.t)) : 0; d[HUNCH] += 0.35 * w; g.pelvis[1] -= 0.09 * w * k; qeuler(Q1, v.yaw + E * chYaw, 0.75, 0); qslerp(g.chestQ, g.chestQ, Q1, w); }
     if (this.stunW > 0.01) { // hurt: one knee gives and is caught, then the other; hips and shoulders go different ways and the head comes after them
-      const w = this.stunW, s1 = drift(time * 3.4, 31 + this.roster), s2 = drift(time * 2.3, 57 + this.roster), s3 = drift(time * 1.9, 83 + this.roster), cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), gives = smooth(0.15, 0.85, Math.abs(s1)); g.pelvis[1] -= (0.035 + 0.1 * gives) * w * k; g.pelvis[0] += (0.105 * s2 * cy + 0.06 * s3 * sy) * w; g.pelvis[2] += (-0.105 * s2 * sy + 0.06 * s3 * cy) * w; const q = s1 > 0 ? lead : rear; vmad(this.shock.knee[q].v, this.shock.knee[q].v, vset(A, -cy * (lead ? -1 : 1), 0, sy * (lead ? -1 : 1)), 0.5 * w * gives); d[HUNCH] += 0.12 * w;
+      const w = this.stunW, s1 = drift(time * 3.4, 31 + this.roster), s2 = drift(time * 2.3, 57 + this.roster), s3 = drift(time * 1.9, 83 + this.roster), cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), gives = smooth(0.15, 0.85, Math.abs(s1)); g.pelvis[1] -= (0.025 + 0.065 * gives) * w * k; g.pelvis[0] += (0.105 * s2 * cy + 0.06 * s3 * sy) * w; g.pelvis[2] += (-0.105 * s2 * sy + 0.06 * s3 * cy) * w; const q = s1 > 0 ? lead : rear; vmad(this.shock.knee[q].v, this.shock.knee[q].v, vset(A, -cy * (lead ? -1 : 1), 0, sy * (lead ? -1 : 1)), 0.5 * w * gives); /* he sways, he does not bend: what folds a man is a blow to the body (shock.ts) */
       vset(E3, -sy * s2 + 0.8 * cy * s3, 0, -cy * s2 - 0.8 * sy * s3); vmul(E3, E3, 0.13 * w); qexp(Q1, E3); qmul(g.chestQ, Q1, g.chestQ); }
 
     // ---------------------------------------------------------------- blow reactions (closed form of react.t)
@@ -687,7 +687,7 @@ export class FighterAnim {
     const g = this.g, S = this.solver, P = S.pose, R = this.rig, k = R.k, d = g.d, sd = s ? -1 : 1, limb = kick ? FL + s : HL + s, a = v.s.action, sdg = STRIKES[a.strike], b = this.B, u = b.u, V = this.vary, l = kick ? R.leg[s] : R.arm[s], root = P.P[l.root];
     S.trunk(g); if (kick) P.fk(l.root); this.landing = b.past < 2; S.loose[limb] = b.past < 2.5;
     // where it lands: skin of the target, not its centre
-    const T = vset(this.tgt, v.tx, v.ty, v.tz), rad = sdg.zone === Zone.Head ? 0.085 : sdg.zone === Zone.Body ? 0.12 : 0.075, stopped = a.resolved !== HitResult.Miss && a.resolved >= 0 && a.resolved !== HitResult.Slipped; vsub(N3, T, root); norm(N3); vmad(T, T, N3, -rad * k); if (opp && (b.past <= 0 || stopped)) { if (b.past < 1.5) { this.landOn(T, N3, sdg.zone, a.resolved, opp); this.steer(T, v); vcopy(this.struck, T); this.aimed = this.thrown; } else vcopy(T, this.struck); } // the hand lets go of him where it hit him: it does not go after a head that is on its way
+    const T = vset(this.tgt, v.tx, v.ty, v.tz), rad = sdg.zone === Zone.Head ? 0.085 : sdg.zone === Zone.Body ? 0.12 : 0.075, stopped = a.resolved !== HitResult.Miss && a.resolved >= 0 && a.resolved !== HitResult.Slipped; vsub(N3, T, root); norm(N3); vmad(T, T, N3, -rad * k); if (opp) { if (b.past < (stopped ? 1.5 : 4)) { if (this.course) this.landOn(T, N3, sdg.zone, a.resolved, opp); else this.passBy(T, N3, sdg.zone, opp, (sp.tip === 'shin' ? 0.12 : sdg.arcSide > 0.2 ? 0.055 : 0.06 + (sp.over ?? 0.06) * 1.5) * k); this.steer(T, v); vcopy(this.struck, T); this.aimed = this.thrown; } else vcopy(T, this.struck); } // the hand lets go of him where it hit him: it does not go after a head that is on its way
     // a kick that lies goes low until his hands have followed it, an axe goes up past him and comes down
     if (sp.feint && b.past <= 0) T[1] = Math.max(0.12, T[1] + sp.feint * k * (1 - (sp.feint < 0 ? smooth(0.6, 0.95, u) : sat((u - 0.8) / 0.2) ** 2)) * smooth(0.1, 0.4, u));
     const quick = sp.tip === 'knee', back = Math.min(b.R * 0.98, sp.jump ? b.R * 0.55 /* in the air until then */ : quick ? 16 : 13 + 0.55 * b.S) /* a hand is home a third of a second after it has landed (captured boxers: 0.32), however long he needs to be ready again */, clean = a.resolved === HitResult.Clean, home = homeward(b.past, back + (stopped ? 0 : 2), !stopped ? 2.5 : clean ? 0.5 + 1.6 * sdg.commit /* a heavy one goes on through him as his head gives way */ : a.resolved === HitResult.Partial ? 0.8 : 0 /* off the guard it bounces */), hold = 1 - home, reach = smooth(0.3, 0.97, u) * hold;
@@ -810,7 +810,7 @@ export class FighterAnim {
     if (!sp.spin) { const V = this.vary, o = we * (1 - smooth(-0.35, -0.05, tau)); vset(F3, V[0] * 0.035 * k, V[1] * 0.035 * k, V[2] * 0.02 * k); qrot(F3, QH, F3); vmad(g.pos[limb], g.pos[limb], F3, o); vset(F3, V[3] * 0.16, V[4] * 0.12, 0); qrot(F3, QH, F3); vadd(B, B, F3); } // never quite the same road twice
     vlerp(g.pole[limb], g.pole[limb], B, we); norm(g.pole[limb]);
     // arrival: skin of the target, not its centre
-    const T = vset(this.tgt, v.tx, v.ty, v.tz), rad = sdg.zone === Zone.Head ? 0.085 : sdg.zone === Zone.Body ? 0.12 : 0.075; vsub(N3, T, root); norm(N3); vmad(T, T, N3, -rad * k); if (opp && over <= 0) this.landOn(T, N3, sdg.zone, a.resolved, opp); this.steer(T, v); const reached = a.resolved !== HitResult.Miss && a.resolved >= 0;
+    const T = vset(this.tgt, v.tx, v.ty, v.tz), rad = sdg.zone === Zone.Head ? 0.085 : sdg.zone === Zone.Body ? 0.12 : 0.075; vsub(N3, T, root); norm(N3); vmad(T, T, N3, -rad * k); if (opp && !this.course) this.passBy(T, N3, sdg.zone, opp, (kick ? 0.1 : 0.09) * k); else if (opp && over <= 0) this.landOn(T, N3, sdg.zone, a.resolved, opp); this.steer(T, v); const reached = a.resolved !== HitResult.Miss && a.resolved >= 0;
     if (over > 0) { vset(C, -sd * sdg.arcSide, sdg.arcUp > 0.3 ? 0.8 : -Math.min(0, sdg.arcUp) * -1.5, sdg.arcSide > 0.2 ? 0.15 : 0.5); qrot(C, QH, C); norm(C); vmad(T, T, C, over * (sp.over ?? 0.05) * k); }
     else if (reached && tau > 0) vmad(T, T, N3, 0.035 * k * Math.sin(Math.PI * sat(tau / 0.12)));
     // closing on the target like something thrown: slow to leave the captured path, fastest as it lands
@@ -833,9 +833,16 @@ export class FighterAnim {
       // outside him: straight in to the nearest skin. Inside: back out the way the blow came.
       const q = smooth(0.4, 1, d / c.r); vmul(L3, L3, q / Math.max(1e-6, d)); vmad(L3, L3, dir, -(1 - q)); norm(L3); vmad(L1, L2, L3, c.r);
     }
-    const O = this.foeAt, sure = res < 0 && Math.hypot(this.view.tx - O.x, this.view.ty - O.y, this.view.tz - O.z) < 0.17, hit = sure || res > 0 && res !== HitResult.Slipped; /* what is going to hit goes for where he is drawn from the start: not past him and then back */ vlerp(T, T, L1, 1 - (hit ? smooth(0.3, 0.5, Math.abs(best)) : this.shaken ? smooth(0.3, 0.5, Math.abs(best)) : smooth(0.12, 0.3, Math.abs(best))));
+    vlerp(T, T, L1, 1 - smooth(0.35, 0.6, Math.abs(best))); // it goes for where he is drawn from the start: not past him and then back
   }
-  /** Where the simulation has what he strikes at now; a blow whose aim falls short of it is out of reach. */ readonly foeAt = { x: 0, y: 0, z: 0 }; private view!: FView;
+  /** What the simulation is not going to count is not allowed to touch him either: it stops short of the place it was meant for, or passes in front of it. */
+  private passBy(T: Vec, dir: Vec, zone: number, opp: CapsuleSet, clear: number): void {
+    const by = opp.by, set = zone === Zone.Head ? [by.head, by.neck, ...opp.arms] : zone === Zone.Body ? [by.chest, by.belly, by.pelvis, ...opp.arms] : opp.legs;
+    for (let n = 0; n < 2; n++) for (const c of set) { vsub(L2, c.b, c.a); vsub(L3, T, c.a); const l = dot(L2, L2), u = l > 1e-9 ? sat(dot(L2, L3) / l) : 0; vmad(L2, c.a, L2, u); vsub(L3, T, L2); const d = len(L3), want = c.r + clear; if (d >= want) continue;
+      const q = smooth(0.4, 1, d / c.r); vmul(L3, L3, q / Math.max(1e-6, d)); vmad(L3, L3, dir, -(1 - q)); norm(L3); vmad(T, L2, L3, want);
+    }
+  }
+  /** The simulation is going to count the blow he is throwing, as things stand (onCourse). */ course = true;
   private fistTurn(sp: StrikeSpec, s: number, w: number): void {
     if (w <= 0 || sp.tip !== 'fist') return; const P = this.solver.pose, R = this.rig, l = R.arm[s], sd = s ? -1 : 1, g = this.g; vsub(D, P.P[l.end], P.P[l.mid]); if (norm(D) < 1e-6) return;
     const n = sp.palm ?? 'down'; vset(F3, n === 'in' ? -sd : n === 'chop' ? -sd * 0.6 : 0, n === 'down' ? -1 : n === 'up' ? 0.75 : n === 'chop' ? -0.6 : -0.12, n === 'up' ? -1 : 0); qrot(F3, QH, F3); if (sp.spin && this.B.past <= 0) { qaxis(Q1, 0, 1, 0, this.turned - (this.spot.lead ? -1 : 1) * sp.spin); qrot(F3, Q1, F3); } vcopy(BALL, F3); if (perp(F3, D) < 0.25) vcopy(F3, BALL); /* knuckles in line with the forearm, whichever way that slopes: a fist that lands with the wrist bent is a slap, and a broken hand */ handFromPalm(Q1, R, s, F3, D); this.solver.turnHand(g.q[s], Q1, s, w); g.d[lo(s) + L_QW] = mix(g.d[lo(s) + L_QW], 1, w);

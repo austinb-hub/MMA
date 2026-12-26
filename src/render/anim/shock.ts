@@ -5,7 +5,7 @@
  * what the man does about it himself, a moment later: he folds over a body shot and covers the place, he takes his weight off a kicked leg.
  */
 import type { Blow } from './live';
-import { type Vec, cross, len, sat, smooth, v3, vmad, vmul, vset } from '../core/q';
+import { type Vec, cross, len, mix, sat, smooth, v3, vmad, vmul, vset } from '../core/q';
 import type { FighterState } from '../../shared/state';
 import { ActionKind, HitResult, Limb, Region, Spot } from '../../shared/ids';
 import { STRIKES } from '../../sim/combat/strikes';
@@ -18,6 +18,8 @@ const UP: Vec = v3(0, 1, 0), N = v3(), R = v3(), T = v3(), C = v3(), A = v3();
 /** Ordinary hits must be seen and the biggest must not break a neck: strength grows a little slower than the simulation's number. */
 const felt = (m: number): number => Math.pow(Math.min(1.5, m), 0.85);
 
+/** 0..1: is this body shot one of the few that fold a man over? Everything else he takes standing: it moves him, it hurts, his elbow goes to the place. Liver and pit of the stomach need less. */
+export const folds = (m: number, spot: number): number => (spot === Spot.Liver || spot === Spot.Solar ? smooth(0.78, 1.15, m) : smooth(0.92, 1.3, m));
 /** A vector on a damped spring. */
 class Sprung {
   readonly x = v3(); readonly v = v3();
@@ -38,17 +40,17 @@ export class Shock {
   /** A foot knocked along by a kick this tick: which (or -1) and how far. */ swept = -1; readonly sweep = v3();
   /** 0..1 how freshly he was hit (inertia.ts). */ jolt = 0;
   /** How much a blow of the same size shakes him, 1 for a man of 70 kg: there is more to shake in a big one. */ gives = 1;
-  /** The blow that landed this tick, for the body as a whole (live.ts). Here only what the neck, a knee and he himself do about it. */ fresh: Blow | null = null; private readonly blow: Blow = { m: 0, region: 0, spot: 0, result: 0, n: v3() };
-  private want = 0; private since = 9; private keep = 0; private side = 0; private late = 0; private readonly rest = [9, 9]; private readonly sore = [0, 0];
+  /** The blow that landed this tick, for the body as a whole (live.ts). Here only what the neck, a knee and he himself do about it. */ fresh: Blow | null = null; private readonly blow: Blow = { m: 0, region: 0, spot: 0, result: 0, n: v3(), big: 0 };
+  private want = 0; /** the elbow goes to a place that hurts long before he folds over it */ private ache = 0; private since = 9; private keep = 0; private side = 0; private late = 0; private readonly rest = [9, 9]; private readonly sore = [0, 0];
   private lastT = 9999; private given = 0; private stung = false; private tick = -1;
 
-  clear(): void { for (const s of [this.neck, this.trunk, this.hips, ...this.arm, ...this.knee]) s.clear(); this.fold = this.foldV = this.want = this.give = this.giveV = this.late = 0; this.since = 9; for (let i = 0; i < 2; i++) { this.cover[i] = this.spare[i] = this.sore[i] = 0; this.rest[i] = 9; } this.lastT = 9999; this.given = 0; this.tick = -1; this.swept = -1; this.jolt = 0; }
+  clear(): void { for (const s of [this.neck, this.trunk, this.hips, ...this.arm, ...this.knee]) s.clear(); this.fold = this.foldV = this.want = this.give = this.giveV = this.late = this.ache = 0; this.since = 9; for (let i = 0; i < 2; i++) { this.cover[i] = this.spare[i] = this.sore[i] = 0; this.rest[i] = 9; } this.lastT = 9999; this.given = 0; this.tick = -1; this.swept = -1; this.jolt = 0; }
 
   /** One tick. `limp` 0..1: how badly he is hurt. Asked twice for the same tick it does nothing the second time. */
   step(f: FighterState, tick: number, yaw: number, dt: number, limp: number): void {
     if (tick === this.tick) return; this.tick = tick; this.fresh = null; this.swept = -1; this.jolt *= 0.55; const r = f.react;
     // his own kick met a shin: it hurts him too
-    const a = f.action, stung = a.kind === ActionKind.Strike && a.resolved === HitResult.Checked; if (stung && !this.stung) { const d = STRIKES[a.strike]; if (d.limb >= Limb.LeadLeg) { const lead = f.stance === 0 ? 0 : 1, i = d.limb === Limb.LeadLeg ? lead : 1 - lead; vset(A, -Math.sin(yaw), 0, -Math.cos(yaw)); vmad(this.knee[i].v, this.knee[i].v, A, 5); vmad(this.hips.v, this.hips.v, A, 0.3); this.sore[i] = 1; this.rest[i] = 0; this.want = 0.3; this.keep = 0.3; this.since = 0; this.side = 0; vset(this.over, Math.cos(yaw), 0, -Math.sin(yaw)); } } this.stung = stung;
+    const a = f.action, stung = a.kind === ActionKind.Strike && a.resolved === HitResult.Checked; if (stung && !this.stung) { const d = STRIKES[a.strike]; if (d.limb >= Limb.LeadLeg) { const lead = f.stance === 0 ? 0 : 1, i = d.limb === Limb.LeadLeg ? lead : 1 - lead; vset(A, -Math.sin(yaw), 0, -Math.cos(yaw)); vmad(this.knee[i].v, this.knee[i].v, A, 5); vmad(this.hips.v, this.hips.v, A, 0.3); this.sore[i] = 1; this.rest[i] = 0; this.want = 0.08; this.ache = 0.3; this.keep = 0.3; this.since = 0; this.side = 0; vset(this.over, Math.cos(yaw), 0, -Math.sin(yaw)); } } this.stung = stung;
     // the liver takes its time: nothing much at first, then it closes him up
     this.late = f.crumpleT > 0 ? Math.min(1, this.late + dt * 3.2) : Math.max(0, this.late - dt * 2.5);
     const slack = 1 - 0.3 * limp, h = dt / 2; for (let n = 0; n < 2; n++) {
@@ -59,7 +61,7 @@ export class Shock {
       const t = this.since, aim = Math.max(this.want * smooth(-0.02, 0.05, t) * (1 - smooth(this.keep, this.keep + 0.5, t)), 0.75 * this.late); this.foldV += ((aim > this.fold ? 420 : 110) * (aim - this.fold) - (aim > this.fold ? 35 : 20) * this.foldV) * h; /* the body closes by itself when it is hit; opening again is work */ this.fold += this.foldV * h; this.since += h;
       this.giveV += (-70 * this.give - 11.5 * this.giveV) * h; this.give += this.giveV * h;
     }
-    for (let i = 0; i < 2; i++) { const mine = this.side === 0 ? 0.55 : (this.side > 0) === (i === 0) ? 1 : 0.15; this.cover[i] += (Math.min(1, this.fold * 1.7) * mine - this.cover[i]) * (1 - Math.exp(-dt * 16)); this.rest[i] += dt; this.spare[i] += (this.sore[i] * smooth(0.05, 0.16, this.rest[i]) * (1 - smooth(0.35 + 0.35 * this.sore[i], 0.8 + 0.7 * this.sore[i], this.rest[i])) - this.spare[i]) * (1 - Math.exp(-dt * 14)); }
+    for (let i = 0; i < 2; i++) { const mine = this.side === 0 ? 0.55 : (this.side > 0) === (i === 0) ? 1 : 0.15; this.cover[i] += (Math.min(1, Math.max(this.fold * 1.7, this.ache * 1.4 * smooth(-0.02, 0.06, this.since) * (1 - smooth(this.keep, this.keep + 0.4, this.since)))) * mine - this.cover[i]) * (1 - Math.exp(-dt * 16)); this.rest[i] += dt; this.spare[i] += (this.sore[i] * smooth(0.05, 0.16, this.rest[i]) * (1 - smooth(0.35 + 0.35 * this.sore[i], 0.8 + 0.7 * this.sore[i], this.rest[i])) - this.spare[i]) * (1 - Math.exp(-dt * 14)); }
     // The picture in which it lands shows the fist on the skin and the head still where it was; from the next one on the head is on its way.
     if (r.t < this.lastT && r.t < 5 && r.mag > 0) { this.given = r.mag; this.hit(f, felt(r.mag), yaw); }
     else if (r.t < 60 && r.mag > this.given + 0.02 && r.t < r.dur) { this.hit(f, felt(r.mag) - felt(this.given), yaw); this.given = r.mag; } // told as a touch first, in full a moment later (net/doubts.ts)
@@ -67,16 +69,16 @@ export class Shock {
   }
 
   private hit(f: FighterState, m: number, yaw: number): void {
-    this.jolt = 1; const r = f.react, part = r.result === HitResult.Partial ? 0.8 : 1; vset(N, r.dx, r.dy, r.dz); const l = len(N); if (l < 1e-4) return; vmul(N, N, 1 / l); m *= part * this.gives * (1 + 0.35 * f.body.stun + 0.35 * sat((0.6 - f.stamina) / 0.6) + 0.35 * (1 - f.balance)); /* a tired man, a hurt man and one who is caught off balance have less to hold it with */ const w = this.blow; w.m = m; w.region = r.region; w.spot = r.spot; w.result = r.result; vset(w.n, N[0], N[1], N[2]); this.fresh = w;
+    this.jolt = 1; const r = f.react, part = r.result === HitResult.Partial ? 0.8 : 1, big = folds(m * part, r.spot); vset(N, r.dx, r.dy, r.dz); const l = len(N); if (l < 1e-4) return; vmul(N, N, 1 / l); m *= part * this.gives * (1 + 0.35 * f.body.stun + 0.35 * sat((0.6 - f.stamina) / 0.6) + 0.35 * (1 - f.balance)); /* a tired man, a hurt man and one who is caught off balance have less to hold it with */ const w = this.blow; w.m = m; w.region = r.region; w.spot = r.spot; w.result = r.result; w.big = big; vset(w.n, N[0], N[1], N[2]); this.fresh = w;
     if (r.region === Region.Head) this.head(r.spot, m, yaw);
     else if (r.region === Region.Body) {
       // the belly goes with the blow, chest and head stay behind: he closes over it, to the side it came from
-      vset(A, N[0], 0, N[2]); cross(C, UP, A); vmad(this.hips.v, this.hips.v, A, 0.4 * m); vmad(this.trunk.v, this.trunk.v, C, -1.5 * m); this.giveV += 0.5 * m;
-      if (m * 0.62 > this.want * (1 - smooth(this.keep, this.keep + 0.5, this.since))) { this.want = Math.min(0.85, 0.62 * m); this.keep = 0.12 + 0.34 * m; this.since = 0; vmul(this.over, C, -1); // mostly forward whatever side it came from: ribs do not bend far sideways
+      vset(A, N[0], 0, N[2]); cross(C, UP, A); vmad(this.hips.v, this.hips.v, A, 0.4 * m); vmad(this.trunk.v, this.trunk.v, C, mix(0.5, -1.5, big) * m); this.giveV += mix(0.15, 0.6, big) * m;
+      if (m * 0.62 > this.ache * (1 - smooth(this.keep, this.keep + 0.5, this.since))) { this.ache = Math.min(0.85, 0.62 * m); this.want = this.ache * mix(0.08, 1, big); this.keep = 0.12 + 0.34 * m; this.since = 0; vmul(this.over, C, -1); // mostly forward whatever side it came from: ribs do not bend far sideways
         A[0] = Math.cos(yaw); A[2] = -Math.sin(yaw); vmul(this.over, this.over, 0.6); this.over[0] += A[0] * 0.6; this.over[2] += A[2] * 0.6; const q = Math.max(0.5, len(this.over)); vmul(this.over, this.over, 1 / q); this.side = r.spot === Spot.LeftRibs ? 1 : r.spot === Spot.RightRibs || r.spot === Spot.Liver ? -1 : 0; }
     } else if (r.region === Region.LeftLeg || r.region === Region.RightLeg) {
       const i = r.region === Region.LeftLeg ? 0 : 1, calf = r.spot === Spot.LeftCalf || r.spot === Spot.RightCalf, shin = r.result === HitResult.Checked; vset(A, N[0], 0, N[2]); cross(C, UP, A);
-      vmad(this.knee[i].v, this.knee[i].v, A, (shin ? 6 : calf ? 12 : 18) * m); vmad(this.hips.v, this.hips.v, A, 0.2 * m); vmad(this.trunk.v, this.trunk.v, C, -1.7 * m); this.giveV += (shin ? 0.35 : 2.7) * m; this.sore[i] = Math.min(1, Math.max(this.spare[i], shin ? 0.35 : 1.25 * m)); this.rest[i] = 0;
+      vmad(this.knee[i].v, this.knee[i].v, A, (shin ? 6 : calf ? 12 : 18) * m); vmad(this.hips.v, this.hips.v, A, 0.2 * m); vmad(this.trunk.v, this.trunk.v, C, -0.9 * m); this.giveV += (shin ? 0.35 : 2) * m; this.sore[i] = Math.min(1, Math.max(this.spare[i], shin ? 0.35 : 1.25 * m)); this.rest[i] = 0;
       if (!shin && m > 0.3) { this.swept = i; vmul(this.sweep, A, (calf ? 0.26 : 0.18) * Math.min(1, m)); }
     } else {
       // on the guard: the forearms are driven back, the head behind them gets the rest

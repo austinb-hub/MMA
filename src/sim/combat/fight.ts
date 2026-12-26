@@ -64,7 +64,8 @@ function aimZone(s: MatchState, who: number, d: StrikeDef): number {
 /** Keep the target point inside what the limb can physically reach, so nobody's arm grows. */
 function clampReach(f: FighterState, d: StrikeDef, o: FighterState): void {
   const a = f.action, k = rangeScale(ROSTER[f.def], isLegStrike(d));
-  const surface = d.zone === Zone.Head ? 0.2 : d.zone === Zone.Body ? 0.2 : 0.24;
+  // What goes round him finds him a little further out than what goes straight at him: the fist or the foot comes across, and is as wide as it is.
+  const across = d.arcSide > 0.2, surface = d.zone === Zone.Head ? (d.weapon === Weapon.Shin || d.weapon === Weapon.Heel ? 0.18 : across ? 0.14 : 0.17) : d.zone === Zone.Body ? (d.weapon === Weapon.Shin ? 0.1 : d.weapon === Weapon.Knee ? 0.1 : across ? 0.13 : 0.18) : 0.24;
   const max = isDown(o) || f.mode !== Mode.Standing ? 1.35 : d.maxRange * k - surface;
   const dx = a.tx - f.x, dz = a.tz - f.z, l = Math.sqrt(dx * dx + dz * dz);
   if (l > max) { a.tx = f.x + (dx / l) * max; a.tz = f.z + (dz / l) * max; }
@@ -271,8 +272,9 @@ function inTheWay(f: FighterState, h: Hit, o: FighterState, d: StrikeDef, rw: nu
   if (h.vol >= 0 && h.q >= 0.25) return true; bestQ = 0; h.vol = -1; return false;
 }
 /** Further up the leg, as shares of the way from the hip. */ const SHIN = [0.9, 0.8, 0.7] as const;
-function sweepStrike(s: MatchState, who: number, h: Hit): void {
-  const f = s.fighters[who], o = s.fighters[1 - who], a = f.action, d = STRIKES[a.strike], k = a.t - a.startup;
+/** What the weapon meets in tick `k` of the time in which it can. */
+function sweepAt(s: MatchState, who: number, k: number, h: Hit): void {
+  const f = s.fighters[who], o = s.fighters[1 - who], a = f.action, d = STRIKES[a.strike];
   const u0 = k === 0 ? 0.5 : 1 + 0.13 * (k - 1), u1 = k === 0 ? 1 : 1 + 0.13 * k;
   buildVolumes(o);
   weaponPath(f, d, u0, pa); weaponPath(f, d, u1, pb);
@@ -283,6 +285,21 @@ function sweepStrike(s: MatchState, who: number, h: Hit): void {
   else if (inTheWay(f, h, o, d, rw)) { /* that is it */ }
   else if (zone === Zone.Body) { testVolume(h, Vol.Torso, rw, 1); if (h.vol < 0) testVolume(h, Vol.LeadThigh, rw, 0.5); }
   else { testVolume(h, Vol.LeadThigh, rw, 1); testVolume(h, Vol.LeadShin, rw, 1.02); testVolume(h, Vol.RearThigh, rw, 0.8); testVolume(h, Vol.RearShin, rw, 0.8); }
+}
+/** Damage share of a touch at this distance; 0 is a miss. What goes well into him is never a miss, however badly the distance suits it. */
+function worth(s: MatchState, who: number, q: number): number {
+  const f = s.fighters[who], o = s.fighters[1 - who], d = STRIKES[f.action.strike], dx = o.x - f.x, dz = o.z - f.z; let v = q * (isDown(o) ? 1 : rangeQuality(d, pocket(Math.sqrt(dx * dx + dz * dz)) / rangeScale(ROSTER[f.def], isLegStrike(d)))) * (1 - 0.07 * staleness(f, d));
+  if (f.stance !== ROSTER[f.def].stance) v *= 0.92; // the other side is never quite as good
+  return v >= BRUSH ? v : q > 0.3 ? BRUSH : 0; // brushed him: that is a miss, and costs what a miss costs
+}
+const BRUSH = 0.17, guess: Hit = { on: false, vol: 0, q: 0, x: 0, y: 0, z: 0, closing: 0 };
+/** Will the blow that is on its way land, if nobody moves any more? For the picture: what is going to miss has to be seen to miss. Changes nothing. */
+export function onCourse(s: MatchState, who: number): boolean {
+  const f = s.fighters[who], a = f.action; if (a.kind !== ActionKind.Strike) return false; if (a.resolved >= 0) return a.resolved !== HitResult.Miss && a.resolved !== HitResult.Slipped;
+  for (let k = Math.max(0, a.t - a.startup); k < a.active; k++) { sweepAt(s, who, k, guess); if (guess.vol >= 0 && worth(s, who, guess.q) > 0) return true; } return false;
+}
+function sweepStrike(s: MatchState, who: number, h: Hit): void {
+  const f = s.fighters[who], o = s.fighters[1 - who], a = f.action; sweepAt(s, who, a.t - a.startup, h);
   // action.dir = 1 remembers a near miss on the head until the strike is written off as slipped.
   if (near < 0.34) a.dir = 1;
   h.on = h.vol >= 0; if (h.on) h.closing = isDown(o) ? 0 : meeting(f, 1 - who, o, h.vol, pa);
@@ -357,9 +374,7 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
   if (Math.abs(bearing) > 0.9) side = bearing > 0 ? -1 : 1;
   if (zone === Zone.Legs) { const lead = h.vol === Vol.LeadThigh || h.vol === Vol.LeadShin, ls = -limbSide(v, Limb.RearLeg); side = lead ? ls : -ls; }
 
-  let quality = h.q * (downed ? 1 : rangeQuality(d, pocket(dist) / rangeScale(ROSTER[f.def], isLegStrike(d)))) * (1 - 0.07 * staleness(f, d));
-  if (f.stance !== ROSTER[f.def].stance) quality *= 0.92; // the other side is never quite as good
-  if (quality < 0.17) return; // brushed him: that is a miss, and costs what a miss costs
+  let quality = worth(s, who, h.q); if (quality <= 0) return;
   // How fast they met is most of it: see impact.ts.
   let boost = speedFactor(f, d, h.closing), unseen = Math.abs(bearing) > 1.15, flush = 0.015 + 0.05 * ROSTER[f.def].attr.accuracy * 0.01;
   if (v.mode === Mode.Standing) {

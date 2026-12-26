@@ -8,7 +8,7 @@
  * technique is exactly the one that was authored, and two screens that once saw different things show the same men again a moment later.
  * One tick of the simulation is two steps of this, never the length of a frame.
  */
-import { type Quat, type Vec, cross, len, norm, perp, q4, qarc, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qslerp, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
+import { type Quat, type Vec, cross, len, mix, norm, perp, q4, qarc, qbasis, qconj, qcopy, qexp, qlog, qmul, qrel, qrot, qslerp, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
 import { HitResult, Region, Spot } from '../../shared/ids';
 import type { BodySolver, CapsuleSet, Pose } from './solver';
@@ -33,7 +33,7 @@ const H = 1 / 120;
 const A = v3(), B = v3(), C = v3(), X = v3(), Y = v3(), Z = v3(), QA = q4(), QB = q4(), QP = q4(), QC = q4(), QH = q4(), QI = q4(), QI0 = q4(), QS = q4(), QN = q4();
 
 /** A blow as the body feels it. */
-export interface Blow { m: number; region: number; spot: number; result: number; n: Vec }
+export interface Blow { m: number; region: number; spot: number; result: number; n: Vec; /** 0..1 a body shot that folds him over (shock.ts) */ big: number }
 
 export class Live {
   private readonly d = Array.from({ length: M.N }, () => v3()); private readonly v = Array.from({ length: M.N }, () => v3());
@@ -65,7 +65,7 @@ export class Live {
       for (let i = 0; i < 2; i++) { const s = V[M.SL + i], drop = smooth(0.25, 0.9, m); for (const [q, part, down] of [[M.EL + i, 0.8, 0.7], [M.WL + i, 0.72, 1.7]] as const) { V[q][0] += s[0] * part; V[q][2] += s[2] * part; V[q][1] -= down * m * drop * (i === 0 ? 1 : 0.8); } }
       this.slack = Math.min(1, Math.max(this.slack, 0.72 * m));
     } else if (b.region === Region.Body) { // the middle goes, head, shoulders and hands are left where they were
-      push(M.SP, 3.1); push(M.HL, 1.7); push(M.HR, 1.7); push(M.UP, 0.7); push(M.HD, -0.7); push(M.WL, -0.8); push(M.WR, -0.8); if (flat > 0.2) spin(-side * 0.7); this.slack = Math.min(1, Math.max(this.slack, 0.5 * m));
+      const g = b.big; push(M.SP, mix(2.1, 3.1, g)); push(M.HL, mix(0.9, 1.7, g)); push(M.HR, mix(0.9, 1.7, g)); push(M.UP, mix(1.6, 0.7, g)); push(M.HD, mix(0.9, -0.7, g)); push(M.WL, mix(0, -0.8, g)); push(M.WR, mix(0, -0.8, g)); /* one that does not fold him moves him as a whole */ if (flat > 0.2) spin(-side * 0.7); this.slack = Math.min(1, Math.max(this.slack, 0.5 * m));
     } else if (b.region === Region.LeftLeg || b.region === Region.RightLeg) { // the support goes from under him and the rest follows late
       const i = b.region === Region.LeftLeg ? M.HL : M.HR, s = b.result === HitResult.Checked ? 0.5 : 1; push(i, 1.9 * s); push(i === M.HL ? M.HR : M.HL, 1.1 * s); push(M.SP, 0.35 * s); push(M.HD, -0.5 * s); V[i][1] -= 0.55 * m * s; this.slack = Math.min(1, Math.max(this.slack, 0.3 * m));
     } else { // on the arms: they are driven into him and he goes with them

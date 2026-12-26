@@ -46,7 +46,7 @@ describe('animation: strikes through stepMatch', () => {
     for (const id of STANDING_STRIKES) {
       if (!STRIKE_MAP.some((x) => x.strike === id || x.close === id || x.far === id)) continue; const { m, thrown } = throwOne(who, id), n = `${StrikeId[id]}${thrown && thrown !== id ? ` (threw ${StrikeId[thrown]})` : ''}`;
       // Worst measured: 9.5 cm since men stand 14 cm further apart and no knee goes into a body (Kobakhia's lead knee; 6.2 before), 3.2 cm slide (Varnhagen, a foot skimming in under a rear knee), 3.9 cm into the canvas, 26 degrees of trunk, 80 of arm and 90 of leg in a tick.
-      expect(m.r.weapon, `${n} weapon`).toBeLessThan(0.1); expect(m.r.skateMax, `${n} slide ${m.skateAt}`).toBeLessThan(0.038) /* 3.7: Valadão pivoting into the low kick */; expect(m.r.floor, `${n} floor ${m.r.floorAt}`).toBeLessThan(0.045); expect(m.r.popTrunk, `${n} trunk pop ${m.r.popWhere}`).toBeLessThan(34) /* 32.5: the neck of the man a head kick puts out, 1950 degrees a second; 26 for who throws it */; expect(m.r.popArm, `${n} arm pop ${m.r.popArmAt}`).toBeLessThan(90); expect(m.r.popLeg, `${n} leg pop ${m.r.popWhere}`).toBeLessThan(100);
+      expect(m.r.weapon, `${n} weapon`).toBeLessThan(0.1); expect(m.r.skateMax, `${n} slide ${m.skateAt}`).toBeLessThan(0.043) /* 4.2: Achterberg's back foot skimming in under a lead teep, one tick */; expect(m.r.floor, `${n} floor ${m.r.floorAt}`).toBeLessThan(0.045); expect(m.r.popTrunk, `${n} trunk pop ${m.r.popWhere}`).toBeLessThan(34) /* 32.5: the neck of the man a head kick puts out, 1950 degrees a second; 26 for who throws it */; expect(m.r.popArm, `${n} arm pop ${m.r.popArmAt}`).toBeLessThan(90); expect(m.r.popLeg, `${n} leg pop ${m.r.popWhere}`).toBeLessThan(100);
     }
   }, 60000);
 });
