@@ -25,7 +25,7 @@ import { Live } from './live';
 import { Joints } from './joints';
 import { Muscles } from './muscle';
 import { Shock } from './shock';
-import { ChainFlow, type Flow } from './chainflow';
+import { ChainFlow, type Link } from './chainflow';
 import { type Cadence, Feet, stepBeat, type StanceSpot } from './feet';
 import { Ride } from './ride';
 import { CLAV, CURL, FL, Goals, HL, HUNCH, JAW, LID, L_QW, THUMB, lo } from './goals';
@@ -504,8 +504,8 @@ export class FighterAnim {
     if (held >= 0) this.wasHeld = held;
   }
   /** What runs on from one strike into the next. */ private readonly chain = new ChainFlow();
-  private flowNow(v: FView, spec: StrikeSpec | undefined, feat: Feat | undefined, side: number): Flow {
-    const f = v.s, a = f.action, F = FLOW, d = STRIKES[a.strike], on = !!(spec || feat); F.heading = v.yaw; F.x = v.x; F.z = v.z; F.blow = on ? f.stats.thrown : 0; F.S = Math.max(1, a.startup); F.past = v.t - F.S; F.u = sat(v.t / F.S);
+  private flowNow(v: FView, spec: StrikeSpec | undefined, feat: Feat | undefined, side: number): Link {
+    const f = v.s, a = f.action, F = LINK, d = STRIKES[a.strike], on = !!(spec || feat); F.heading = v.yaw; F.x = v.x; F.z = v.z; F.blow = on ? f.stats.thrown : 0; F.S = Math.max(1, a.startup); F.past = v.t - F.S; F.u = sat(v.t / F.S);
     F.turns = !on || d.spinning ? 0 : side ? 1 : -1; const b = f.bufferT > 0 && f.offbeat === 0 ? f.buffer & STRIKE_BUTTONS : 0; const n = LIMB_BUTTON.findIndex((x) => (x & b) !== 0); F.next = !!spec && d.limb <= Limb.RearHand && n >= 0 && ((n ^ d.limb) & 1) === 1 /* the same side again has to be wound up again */ && goesOn(a.seq, n) && a.resolved > HitResult.Miss && a.resolved !== HitResult.Slipped; return F;
   }
   /** Spin angle over the strike: all the way round by the end. */
@@ -1020,4 +1020,4 @@ const qrotY = (o: Vec, a: Vec, y: number): Vec => { const c = Math.cos(y), s = M
 const NOWHERE = { x: 0, z: 0, yaw: 0 } as FView, SA = q4(), SB = q4(), SC = q4(), SV = v3(), SM = v3(), SE = v3(), SH = v3();
 /** When a man on his knees goes over, s after the blow. */ const SWING = [1.02, 1.72] as const;
 const HU = v3(), HX = v3();
-const FLOW: Flow = { heading: 0, x: 0, z: 0, blow: 0, u: 0, past: 0, S: 1, turns: 0, next: false };
+const LINK: Link = { heading: 0, x: 0, z: 0, blow: 0, u: 0, past: 0, S: 1, turns: 0, next: false };

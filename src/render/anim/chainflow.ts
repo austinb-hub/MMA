@@ -19,7 +19,7 @@ function split(o: Trunk, q: Quat, heading: number): void { // the turn is what i
   vset(F, 2 * (q[0] * q[1] - q[3] * q[2]), 1 - 2 * (q[0] * q[0] + q[2] * q[2]), 2 * (q[1] * q[2] + q[3] * q[0])); qarc(R, F, UP); qmul(Q, R, q); o.yaw = near(2 * Math.atan2(Q[1], Q[3]) - heading, o.yaw); qaxis(R, 0, 1, 0, -(o.yaw + heading)); qmul(o.tilt, R, q); }
 function join(q: Quat, yaw: number, tilt: Quat, heading: number): void { qaxis(Q, 0, 1, 0, yaw + heading); qmul(R, Q, tilt); qcopy(q, R); }
 
-export interface Flow {
+export interface Link {
   heading: number; x: number; z: number;
   /** Which strike this is (it counts them), 0 for none. */ blow: number; /** 0 at the button .. 1 when it lands, and ticks since that, negative before */ u: number; past: number; /** Ticks from the button until it lands. */ S: number;
   /** The way this blow turns him: +1 to his left, -1 to his right, 0 it does not. */ turns: number; /** The next one has been pressed and is waiting for its turn. */ next: boolean;
@@ -36,7 +36,7 @@ export class ChainFlow {
   private blow = 0; private since = 0; private known = 0; /** 0 nothing to carry over, 1 out of what was before into this blow, 2 this blow is over and the next one is waiting */ private mode = 0; private held = 0; private readonly own = trunk(); private readonly ownP = trunk(); /** the turn the technique begins with */ private readonly from = [0, 0];
   clear(): void { this.known = 0; this.blow = 0; this.mode = 0; }
   /** Takes the trunk as the technique wants it and gives it back as it is with what came before still in it. */
-  step(pelvis: Vec, pq: Quat, cq: Quat, f: Flow): void {
+  step(pelvis: Vec, pq: Quat, cq: Quat, f: Link): void {
     const sin = Math.sin(f.heading), cos = Math.cos(f.heading), P = this.pel, C = this.chest, p = this.ownP, c = this.own, was = c.yaw;
     split(p, pq, f.heading); split(c, cq, f.heading); vset(p.at, (pelvis[0] - f.x) * cos - (pelvis[2] - f.z) * sin, pelvis[1], (pelvis[0] - f.x) * sin + (pelvis[2] - f.z) * cos); this.since++;
     if (!f.blow) this.mode = 0;
@@ -51,7 +51,7 @@ export class ChainFlow {
     join(pq, P.yaw, P.tilt, f.heading); join(cq, C.yaw, C.tilt, f.heading); pelvis[0] = f.x + P.at[0] * cos + P.at[2] * sin; pelvis[1] = P.at[1]; pelvis[2] = f.z - P.at[0] * sin + P.at[2] * cos;
   }
   /** What of an older turn `d` (against where the technique begins) is in this blow: all of it as long as it loads it, and then he need not wind up for it as well; none of it after half the way when it is the wrong way round. */
-  private over(d: number, own: number, f: Flow, w: readonly [number, number]): number {
+  private over(d: number, own: number, f: Link, w: readonly [number, number]): number {
     const quick = 1 - smooth(0, 0.5, f.u); if (!f.turns) return d * quick; const had = -f.turns * d, load = Math.max(0, had) * letsGo(f.u, w), wound = Math.max(0, -f.turns * own); return -f.turns * (most(load, wound, 0.06) - wound + Math.min(0, had) * quick);
   }
   private begin(P: Trunk, C: Trunk): void { this.since = 0; keep(this.pel0, P); keep(this.chest0, C); this.v0.pel = clampN(P.yaw - this.pelWas.yaw, -0.14, 0.14); this.v0.chest = clampN(C.yaw - this.chestWas.yaw, -0.18, 0.18); for (let i = 0; i < 3; i++) this.v0.at[i] = clampN(P.at[i] - this.pelWas.at[i], -0.03, 0.03); }
