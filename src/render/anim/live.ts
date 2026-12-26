@@ -124,7 +124,7 @@ export class Live {
     const P = S.pose, T = this.T, x = this.x, R = this.rig, W = P.W, id = R.id, hips = P.P[0], G = this.ground.off; vmad(this.lean, vlerp(A, this.d[M.HL], this.d[M.HR], 0.5), vlerp(B, this.v[M.HL], this.v[M.HR], 0.5), 0.12); vadd(this.lean, this.lean, G); if (!this.stirred && len(G) < 4e-4 && len(this.snap) + len(this.twist) < 1e-3) return;
     for (let i = 0; i < M.N; i++) { vadd(x[i], T[i], this.d[i]); vsub(T[i], T[i], G); if (this.into > 0.01) vmad(x[i], x[i], G, -AHEAD[i] * this.into); } // from here on: where he was wanted, and where he is
     // limbs as they were wanted, before the trunk under them moves
-    for (let i = 0; i < 4; i++) { const l = i < 2 ? R.arm[i] : R.leg[i - 2]; vcopy(this.end[i], P.P[l.end]); S.kneeOf(this.mid[i], A, i); if (i < 2) qrel(this.turn[i], S.fore[i], W[l.end]); else qcopy(this.turn[i], W[l.end]); }
+    for (let i = 0; i < 4; i++) { const l = i < 2 ? R.arm[i] : R.leg[i - 2]; vcopy(this.end[i], P.P[l.end]); S.kneeOf(this.mid[i], A, i); if (i < 2) { qrel(this.turn[i], S.fore[i], W[l.end]); vcopy(this.tips[i], P.P[l.mid]); } else qcopy(this.turn[i], W[l.end]); }
     vlerp(A, T[M.HL], T[M.HR], 0.5); vlerp(B, x[M.HL], x[M.HR], 0.5); this.delta(QP, this.frame(QA, T[M.HL], T[M.HR], A, T[M.SP]), this.frame(QB, x[M.HL], x[M.HR], B, x[M.SP])); this.delta(QC, this.frame(QA, T[M.SL], T[M.SR], T[M.SP], T[M.UP]), this.frame(QB, x[M.SL], x[M.SR], x[M.SP], x[M.UP]));
     vsub(A, T[M.HD], T[M.UP]); norm(A); vsub(B, x[M.HD], x[M.UP]); norm(B); qarc(QH, A, B); // the head keeps looking where it looked as well as it can
     if (this.slack > 0.01) { qslerp(QA, QI0, QP, 1 - 0.55 * Math.min(1, this.slack * 1.6)); qcopy(QP, QA); } // a blow to the head bends him from the top: neck, then upper back; the pelvis under it hardly tips
@@ -132,9 +132,14 @@ export class Live {
     vlerp(A, this.d[M.HL], this.d[M.HR], 0.5); vadd(hips, hips, A); vadd(hips, hips, G); this.thrust(P); this.hold(P, planted);
     qcopy(this.head0, W[id.head]);
     for (let i = 0; i < R.n; i++) { const q = this.part[i]; if (q === 3) qcopy(QA, QP); else if (q === 4) qcopy(QA, QC); else if (q === 2) { qslerp(QB, QC, QH, i === id.neck ? 1 : 0.62); qmul(QA, i === id.neck ? QN : QS, QB); } else qslerp(QA, QP, QC, q); qcopy(QI, W[i]); qmul(W[i], QA, QI); if (i === id.neck || i === id.head) this.neck(W[i], W[id.upper], i === id.neck ? 0.6 : 1); else if (q === 2) { qrel(QB, this.head0, QI); qmul(W[i], W[id.head], QB); } if (i) P.fk(i); }
-    for (let i = 0; i < 2; i++) { const b = this.busy[i]; vmad(this.end[i], this.end[i], this.d[M.WL + i], 1 - b); vmad(this.end[i], this.end[i], G, 1 - b * this.reach); if (this.into * b > 0.03) this.leanIn(P, i, this.into * b); this.bend(i, T[M.SL + i], T[M.EL + i], T[M.WL + i], x[M.SL + i], x[M.EL + i], x[M.WL + i]); S.hangArm(i, this.end[i], this.turn[i], this.mid[i]); }
+    for (let i = 0; i < 2; i++) { const b = this.busy[i]; vmad(this.end[i], this.end[i], this.d[M.WL + i], 1 - b); vmad(this.end[i], this.end[i], G, 1 - b * this.reach); if (this.into * b > 0.03) this.leanIn(P, i, this.into * b); this.bend(i, T[M.SL + i], T[M.EL + i], T[M.WL + i], x[M.SL + i], x[M.EL + i], x[M.WL + i]); { const f = this.folded; f[i] = Math.max(this.elbow === i ? b : 0, f[i] - 0.09); if (f[i] > 0) this.fold(P, i, smooth(0, 1, f[i])); } S.hangArm(i, this.end[i], this.turn[i], this.mid[i]); }
     for (let i = 0; i < 2; i++) S.hang(i, this.end[2 + i], this.turn[2 + i], this.mid[2 + i]);
     for (let i = 0; i < M.N; i++) vadd(T[i], T[i], G); S.caps.update();
+  }
+  /** The arm that hits with its elbow, or -1: then that is what has to arrive, and the hand comes along with it. */ elbow = -1; private readonly folded = [0, 0]; private readonly tips = [v3(), v3()];
+  private fold(P: Pose, i: number, w: number): void {
+    const l = this.rig.arm[i], sh = P.P[l.root], T = this.T; vsub(A, T[M.EL + i], T[M.SL + i]); norm(A); vsub(B, this.tips[i], sh); norm(B); qarc(QA, A, B); vsub(C, T[M.WL + i], T[M.EL + i]); qrot(C, QA, C); for (let k = 0; k < 3; k++) C[k] += sh[k] + B[k] * l.a;
+    vlerp(this.end[i], this.end[i], C, w); norm(this.mid[i]); vsub(C, this.end[i], sh); norm(C); if (perp(B, C) > 0.05) { norm(B); vlerp(this.mid[i], this.mid[i], B, w); }
   }
   /** What he hits, when an arm is on its way to it; null when none is. */ aim: Vec | null = null; /** wrist to knuckles where that is known (punch.ts), else 0 */ fist = 0; private readonly gone = v3(); private get going(): boolean { return this.push.going; }
   /**
