@@ -59,7 +59,7 @@ const OQ = q4(), OR = q4(), OS = q4(), NONE = q4(); const V1 = v3(); /** Seconds
 const UP = v3(0, 1, 0), FIST = [1, 1] as const;
 /** When the standing foot of a kick is down, as a share of the time the kick takes to land. */ const PLANT = -0.6; /** A quick kick gives that foot nine ticks, if the leg that kicks still has half of the time. */ const plantAt = (startup: number): number => Math.max(PLANT, Math.min(-0.45, -1 + 9 / startup));
 /** How quickly a shoulder that is behind catches up, ticks. */ const LACKS = 14;
-/** What an elbow opens in a tick at the end of a punch, radians. */ const SLOWLY_OPEN = 0.42, UNFOLDS = 0.6;
+/** What an elbow opens in a tick at the end of a punch, radians. */ const SLOWLY_OPEN = 0.42, UNFOLDS = 0.8;
 /** Fastest a fist gets across the canvas in front of him, m/s. */ const HAND = 11;
 
 /** How far his body may get ahead of the feet in a punch thrown from where he stands before he has to walk, share of his size. */ const LEFT = 0.13;
@@ -689,7 +689,7 @@ export class FighterAnim {
   }
   /** When a straight hand leaves, 0..1 of the time there is: so that it is as fast as it should be when it lands, and has been getting faster all the way. */
   private boxLeaves(p: Punch, T: Vec, from: Vec, b: Beat): number {
-    if (p.round) return p.round[3]; if (this.leftOf !== this.thrown) { this.leftOf = this.thrown; this.left = 0.5; } if (b.past > -2) return this.left; const c = Math.max(0.2, dist(T, from) - 0.06 * this.rig.k); const l = this.rig.arm[0], far = dist(T, this.boxSh) / (l.a + l.b + this.fistLen(0)); this.left = clampN(1 - (2 * c * 60) / (p.fast * mix(1, 0.6, smooth(0.9, 1, far)) /* at the end of his reach the elbow is nearly open: it slows down */ * b.S), 0.15, 0.72); return this.left;
+    if (p.round) return p.round[3]; if (this.leftOf !== this.thrown) { this.leftOf = this.thrown; this.left = 0.5; } if (b.past > -2) return this.left; const c = Math.max(0.2, dist(T, from) - 0.06 * this.rig.k); const l = this.rig.arm[0], far = dist(T, this.boxSh) / (l.a + l.b + this.fistLen(0)); this.left = clampN(1 - (2 * c * 60) / (p.fast * mix(1, 0.9, smooth(0.9, 1, far)) /* at the end of his reach the elbow is nearly open: it slows down */ * b.S), 0.15, 0.72); return this.left;
   }
 
   // ---------------------------------------------------------------------------------------- the whole body (feats.ts)
@@ -925,7 +925,7 @@ export class FighterAnim {
   }
   private unfolds(o: Vec, from: Vec, T: Vec, l: { root: number; a: number; b: number }, left: number): void {
     const P = vadd(D2, this.solver.pose.P[l.root], this.live.ground.off), b = l.b + 0.1 * this.rig.k, S = l.a * l.a + b * b, M = 2 * l.a * b, bend = (d: number): number => Math.acos(clampN((d * d - S) / M, -1, 1)); let by: number;
-    if (left < 0) by = this.bent + 0.36; else { const end = bend(Math.min(Math.max(dist(T, this.boxSh), dist(T, P) - 0.035 * left /* so much nearer it still comes in a tick, not more */), dist(T, P))), open = Math.max(0, bend(dist(from, P)) - end), n = Math.max(3, 1 / (1 - Math.sqrt(1 - Math.min(0.9, UNFOLDS / Math.max(0.1, open))))); by = end + open * (1 - Math.max(0, 1 - left / n) ** 2); }
+    if (left < 0) by = this.bent + 0.36; else { const end = bend(Math.min(Math.max(dist(T, this.boxSh), dist(T, P) - 0.035 * left /* so much nearer it still comes in a tick, not more */), dist(T, P))), open = Math.max(0, bend(dist(from, P)) - end), n = Math.max(2.5, 1 / (1 - Math.sqrt(1 - Math.min(0.9, UNFOLDS / Math.max(0.1, open))))); by = end + open * (1 - Math.max(0, 1 - left / n) ** 2); }
     if (by >= Math.PI) return; const least = Math.sqrt(Math.max(0, S + M * Math.cos(by))), d = dist(o, P); if (d >= least) return; if (left < 0) { vsub(D, o, P); if (norm(D) > 1e-5) vmad(o, P, D, least); return; }
     vsub(C, T, o); const far = norm(C); vsub(D, o, P); const m = dot(D, C); vmad(o, o, C, Math.min(far, Math.sqrt(Math.max(0, m * m + least * least - d * d)) - m));
   } /** how far the elbow of the punching arm was bent when it was last drawn */ private bent = 0;
