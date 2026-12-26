@@ -38,7 +38,7 @@ export interface Kick {
   /** It changes places with the other one first: off, on, how far behind that one it lands and how far out. */ swap?: readonly [off: number, on: number, back: number, out: number];
   /** On a miss it comes down in front of him first: where (forward and out from the foot he stands on), when it is down and when it leaves again. */ across?: readonly [on: number, out: number, down: number, off: number, /** toes turned out, degrees */ turn: number];
   /** The side it comes from as it lands: out, up, forward. */ from: readonly [number, number, number];
-  /** Where on the shin (0 knee, 1 ankle). */ at?: number;
+  /** Where on the shin (0 knee, 1 ankle). */ at?: number; /** The longest step he takes after a man who is far away: about what he needs where the simulation still counts it, or a miss would touch. */ far?: number;
   /** Both hands go with the chest: neither of them swings. */ hang?: boolean;
   /** Everything is over, ticks after a hit, after a miss. */ over: readonly [number, number];
 }
@@ -102,7 +102,7 @@ const drive = (o: Drive & Partial<Kick>): Kick => { const front = o.start > 0; r
 
 export const KICK: Partial<Record<S, Kick>> = {
   [S.RearLowKick]: round({ start: -35, load: -40, turn: 64, back: [20, 30], side: [10, 14], ext: 0.9, stand: 96, heel: 0.35, at: 0.74, ...LOW }),
-  [S.CalfKick]: round({ start: -35, load: -40, turn: 58, back: [18, 28], side: [10, 15], ext: 0.87, stand: 92, heel: 0.3, at: 0.95, ...LOW,
+  [S.CalfKick]: round({ far: 0.17, start: -35, load: -40, turn: 58, back: [18, 28], side: [10, 15], ext: 0.87, stand: 92, heel: 0.3, at: 0.95, ...LOW,
     legs: [[-0.34, 0.28, -0.94, 0.1, 0.08, -0.5, -0.86], [-0.17, 0.32, -0.8, 0.5, 0.46, -0.76, -0.46], [-0.065, 0.12, -0.68, 0.72, 0.6, -0.76, 0.26], [0, -0.06, -0.62, 0.78, 0.28, -0.7, 0.66]] }),
   [S.RearBodyKick]: round({ start: -35, load: -40, turn: 70, back: [32, 40], side: [12, 15], ext: 0.93, stand: 108, heel: 0.45, ...RIBS }),
   [S.RearHeadKick]: late(round({ start: -35, load: -42, turn: 72, back: [42, 54], side: [14, 15], ext: 0.97, stand: 118, heel: 0.6, at: 0.8, ...HEAD }), 0.8),
@@ -208,10 +208,11 @@ export class Kicker {
     if (Number.isNaN(this.step)) { this.step = 0.15 * kk; } const wide = -k.step[2] * kk * (1 + 0.2 * h.vary[4]);
     for (let it = 0; it < (fixed ? 1 : 3); it++) {
       if (!fixed) { this.world(this.to, wide, 0, this.step); vadd(this.to, this.to, this.was); } g.d.set(this.b0); const ball = fixed ? st : { x: this.to[0], z: this.to[2] }; this.body(this.S0, ball, true); S.trunk(g); P.fk(l.root); const root = P.P[l.root];
-      const zone = STRIKES[a.strike].zone, rad = zone === Zone.Head ? 0.085 : zone === Zone.Body ? 0.12 : 0.075, T = vset(D, v.tx, v.ty, v.tz); this.world(N, k.from[0], k.from[1], k.from[2]); norm(N); vmad(T, T, N, rad * kk); vmad(N, N, N, -2); if (opp) { if (h.course()) h.landOn(T, N, zone, a.resolved, opp); else h.passBy(T, N, zone, opp, (k.tip === 'shin' ? 0.12 : 0.1) * kk); } if (it === 0) h.steer(T, v); vcopy(h.tgt, T);
+      const zone = STRIKES[a.strike].zone, rad = zone === Zone.Head ? 0.085 : zone === Zone.Body ? 0.12 : 0.075, T = vset(D, v.tx, v.ty, v.tz); this.world(N, k.from[0], k.from[1], k.from[2]); norm(N); vmad(T, T, N, rad * kk); vmad(N, N, N, -2); if (opp) { /* how far he is out of reach: v.tx goes as far as the simulation lets it */ const c = (zone === Zone.Head ? opp.by.head : opp.by.chest).a, to = Math.hypot(v.tx - v.x, v.tz - v.z), edge = zone === Zone.Head ? 0.15 : k.tip === 'shin' ? 0.18 : 0.27, far = zone === Zone.Legs ? (fixed ? 1 : 0.2) * smooth(1, 1.4, to / kk) : smooth(edge - 0.01, edge + 0.05, Math.hypot(c[0] - v.x, c[2] - v.z) - to);
+        if (h.course() && (fixed || far < 0.7 || zone === Zone.Legs)) h.landOn(T, N, zone, a.resolved, opp); else { h.passBy(T, N, zone, opp, (k.tip === 'shin' ? 0.12 : 0.1) * kk); /* it goes by in front of him, toes and all, and he does not step after it */ const x = T[0] - root[0], z = T[2] - root[2], m = ((k.tip === 'shin' ? 0.32 : 0.2) * kk * far) / Math.max(1e-6, Math.hypot(x, z)); T[0] -= x * m; T[2] -= z * m; } } if (it === 0) h.steer(T, v); vcopy(h.tgt, T);
       // as far as this leg goes with the knee bent as it is written
       this.legs(this.S0); const q = k.tip === 'shin' ? k.at ?? 0.68 : 1; for (let i = 0; i < 3; i++) C[i] = TH[i] * l.a + (k.tip === 'knee' ? TH[i] * 0.055 * kk : SH[i] * (q * l.b + (k.tip === 'shin' ? 0 : 0.1 * kk))); const r = len(C), dy = T[1] - root[1], need = Math.sqrt(Math.max(0.09 * r * r, r * r - dy * dy)), flat = Math.hypot(T[0] - root[0], T[2] - root[2]), miss = flat - need;
-      if (!fixed) { this.step = clampN(this.step + miss, (k.tip === 'knee' ? -0.24 : -0.12) * kk, 0.56 * kk); continue; } const m = clampN(miss, k.tip === 'knee' ? -0.32 : -0.14, 0.24) / Math.max(1e-6, flat); this.shift[0] = (T[0] - root[0]) * m; this.shift[2] = (T[2] - root[2]) * m; this.bend = clampN((miss - m * flat) / 0.3, -0.5, 0.5);
+      if (!fixed) { this.step = clampN(this.step + miss, (k.tip === 'knee' ? -0.24 : -0.12) * kk, (k.far ?? 0.56) * kk); continue; } const m = clampN(miss, k.tip === 'knee' || !h.course() ? -0.32 : -0.14, 0.24) / Math.max(1e-6, flat); this.shift[0] = (T[0] - root[0]) * m; this.shift[2] = (T[2] - root[2]) * m; this.bend = clampN((miss - m * flat) / 0.3, -0.5, 0.5);
     }
     { // his head, where it will be when it lands, against where it can be hit
       h.head(A, v); h.headAt(C); vsub(C, C, A); const c = Math.cos(this.H), n = Math.sin(this.H), e = this.s ? -1 : 1, on = C[0] * n + C[2] * c, out = e * (C[0] * c - C[2] * n), L = 0.0095 * kk; this.lean[0] = clampN(this.lean[0] + (0.5 * on) / L, -8, 8); this.lean[1] = clampN(this.lean[1] - (0.5 * out) / L, -14, 6); }
