@@ -463,7 +463,7 @@ export class FighterAnim {
       vset(E3, -sy * s2 + 0.8 * cy * s3, 0, -cy * s2 - 0.8 * sy * s3); vmul(E3, E3, 0.13 * w); qexp(Q1, E3); qmul(g.chestQ, Q1, g.chestQ); }
 
     // ---------------------------------------------------------------- blow reactions (closed form of react.t)
-    this.keepLegs(held); if (process.env.DBG && feat) console.log('   keep', g.pelvis[1].toFixed(3), held);
+    this.keepLegs(held);
 
     // ---------------------------------------------------------------- head: exactly where the sim hurts it
     qeuler(g.headQ, v.yaw + E * chYaw * 0.18, 0.15 + who.chin * (1 - easy) + 0.06 * this.guardW + 0.03 * n1, 0); const tuck = spec && !kick && !spin ? 0.16 * Math.min(1, peakC) : 0;
