@@ -281,7 +281,7 @@ class Renderer implements MatchRenderer {
     const A = this.arena!; if (this.lands && s.tick >= this.lands) { if (s.tick < this.lands + 6) { this.op.bump(0, -0.75, 0); this.op.shake(0.12); } this.lands = 0; }
     for (const e of ev) {
       if (e.type === 'contact') {
-        if (e.result !== HitResult.Clean && e.result !== HitResult.Partial) continue; { const p = Math.min(1.6, e.power) * (e.result === HitResult.Clean ? 1 : 0.6), k = 0.05 + 0.24 * p * p; this.op.bump(e.dx * k, e.dy * k * 0.5, e.dz * k); if (p > 1) this.op.shake(0.12 * (p - 0.8)); } const v = s.fighters[e.victim];
+        if (e.result === HitResult.Blocked) { const p = Math.min(1.2, e.power), k = 0.02 + 0.13 * p * p; this.op.bump(e.dx * k, e.dy * k * 0.5, e.dz * k); } /* a shin on a pair of forearms is still a shin: he is moved by it, and so is whoever watches, by half as much */ if (e.result !== HitResult.Clean && e.result !== HitResult.Partial) continue; { const p = Math.min(1.6, e.power) * (e.result === HitResult.Clean ? 1 : 0.6), k = 0.05 + 0.24 * p * p; this.op.bump(e.dx * k, e.dy * k * 0.5, e.dz * k); if (p > 1) this.op.shake(0.12 * (p - 0.8)); } const v = s.fighters[e.victim];
         if (e.region === Region.Head) A.drops.burst(e.x, e.y, e.z, e.dx, e.dy, e.dz, e.power, Math.min(1, (flow(v) * 1.1 + (e.cut ? 0.4 : 0)) * (0.3 + 0.7 * Math.min(1, e.power))), e.power > 0.4 && e.result === HitResult.Clean ? this.sweat[e.victim] : 0, e.tick, e.victim);
       } else if (e.type === 'fence') { const f = s.fighters[e.who]; A.cage.hit(f.x, 1.05, f.z, e.power); }
       else if (e.type === 'slam') { this.op.bump(0, -0.35 - 0.55 * e.power, 0); this.op.shake(0.22 * e.power); } else if (e.type === 'knockdown') this.lands = s.tick + Math.round(fallTime(s.fighters[e.who]) * 60);

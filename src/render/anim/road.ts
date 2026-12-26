@@ -41,6 +41,7 @@ interface Want { pose: Pose; lands: Float64Array; /** limbs that are striking: h
 const X = Array.from({ length: 3 }, () => new Float64Array(N1)), W = new Float64Array(N1), P2 = v3(), P3 = v3(), D1 = q4(), D2 = q4(), S1 = v3(), S2 = v3(), S3 = v3();
 /** Something that is a place in the world and nothing else. */
 class Spot { readonly y = v3(); private readonly y2 = v3(); private readonly y3 = v3(); set(p: Vec): void { vcopy(this.y, p); vcopy(this.y2, p); vcopy(this.y3, p); }
+  /** That is where it was drawn in the end. */ is(p: Vec): void { vcopy(this.y, p); }
   /** How far a place wanted in `k` + 1 ticks is from where it would coast to. */ surprise(p: Vec, k: number): number { const y = this.y, z = this.y2, n = k + 1; return Math.hypot(p[0] - y[0] - n * (y[0] - z[0]), p[1] - y[1] - n * (y[1] - z[1]), p[2] - y[2] - n * (y[2] - z[2])); }
   go(at: (k: number) => Vec, w: ArrayLike<number>, top = 9, free = 0): Vec { for (let k = 0; k < N1; k++) { const p = at(k); for (let c = 0; c < 3; c++) X[c][k] = p[c]; } first(U, X, w, this.y, this.y2, this.y3); vsub(U, U, this.y); const h = held(len(U), top, free); for (let c = 0; c < 3; c++) { this.y3[c] = this.y2[c]; this.y2[c] = this.y[c]; this.y[c] += U[c] * h; } return this.y; } }
 /** How a standing foot is turned is a matter between it and the canvas, not of the leg above it. */
@@ -76,6 +77,7 @@ export class Road {
       const t = this.ends[i].go((k) => this.at(at(k).pose, i), W, END * COST.top, at(0).free[i]); this.near[i] += clampN(near - this.near[i], -0.12, 0.5); if (this.near[i] > 0.01) this.bring(i, t, Math.min(1, this.near[i]), i < 2 ? 0.1 : at(0).stands[i - 2] ? 9 : 0.12);
       // the short way from one place to the next may lead through the canvas: no lower than he was wanted
       const c = this.tips[i], mid = sunk(this.mids[i]); if (mid > 5e-4) this.raise(i, mid); const deep = sunk(c); if (deep > 5e-4) { vcopy(LIFT, this.at(O, i)); LIFT[1] += deep; this.bring(i, LIFT, 1, i > 1 && at(0).stands[i - 2] ? 9 : 0.2); const left = sunk(c); if (left > 5e-4) this.raise(i, left, true); /* folded under him: from the knee */ }
+      this.ends[i].is(this.at(O, i)); // while nothing binds it to a place it goes by its joints, and the place goes on from there: else a foot that comes to stand is fetched back to where the place had got to
     }
     return O;
   }
@@ -88,7 +90,7 @@ export class Road {
   /** Bends and turns a limb so that its end comes to `t` (by the share `w`); hand or foot stay turned as they are. */
   private bring(i: number, t: Vec, w: number, /** farther than this it is not pulled: a foot that stands is nailed, a blow is only helped */ most = 9): void {
     const O = this.out, l: LimbDef = i < 2 ? this.rig.arm[i] : this.rig.leg[i - 2], P = O.P; vsub(A1, t, this.at(O, i)); { const far = len(A1) * w; if (most < 9) most *= clampN(dist(P[l.end], P[l.root]) / (0.7 * (l.a + l.b)), 0.05, 1); /* a limb that is folded up turns a long way for a hand's breadth */ if (far > most) w *= most / far; } for (let k = 0; k < 3; k++) A1[k] = P[l.end][k] + A1[k] * w; // where the wrist or ankle has to be
-    vsub(S1, P[l.mid], P[l.root]); vsub(S2, P[l.end], P[l.mid]); vsub(V, A1, P[l.root]); const d = clampN(len(V), Math.abs(l.a - l.b) + 0.02, (l.a + l.b) * 0.9995), was = Math.acos(clampN((S1[0] * S2[0] + S1[1] * S2[1] + S1[2] * S2[2]) / (l.a * l.b), -1, 1)), now = Math.acos(clampN((d * d - l.a * l.a - l.b * l.b) / (2 * l.a * l.b), -1, 1));
+    vsub(S1, P[l.mid], P[l.root]); vsub(S2, P[l.end], P[l.mid]); vsub(V, A1, P[l.root]); const d = clampN(len(V), Math.abs(l.a - l.b) + 0.02, (l.a + l.b) * 0.9995), was = Math.acos(clampN((S1[0] * S2[0] + S1[1] * S2[1] + S1[2] * S2[2]) / (l.a * l.b), -1, 1)), to = Math.acos(clampN((d * d - l.a * l.a - l.b * l.b) / (2 * l.a * l.b), -1, 1)), room = i < 2 ? 0.22 * (1 - clampN((Math.max(was, to) - 0.35) / 0.5, 0, 1)) : 0, now = was + Math.sign(to - was) * Math.max(0, Math.abs(to - was) - room); /* a fist a centimetre deeper or not is nothing to see, but for a straight arm it is the elbow a hand's breadth up or down */
     // about its hinge first, then the whole limb onto the line
     U[0] = S1[1] * S2[2] - S1[2] * S2[1]; U[1] = S1[2] * S2[0] - S1[0] * S2[2]; U[2] = S1[0] * S2[1] - S1[1] * S2[0]; const m = len(U), sure = clampN((m / (l.a * l.b) - 0.05) / 0.15, 0, 1); vset(S3, 1, 0, 0); qrot(S3, l.fLo, S3); qrot(S3, O.W[l.mid], S3); for (let k = 0; k < 3; k++) U[k] = S3[k] * (1 - sure) + (m > 1e-6 ? U[k] / m : 0) * sure; unit(U); /* a straight limb does not show which way it folds: its bone knows */ for (let k = 0; k < 3; k++) U[k] *= now - was; qexp(D2, U); qrot(S2, D2, S2); vadd(S1, S1, S2); qarc(D1, unit(S1), unit(V)); qmul(R1, D1, D2);
     for (let j = 0; j < this.rig.n; j++) { if (this.limb[j] !== i) continue; const q = this.part[j]; if (q < 2) { qmul(Q, q ? R1 : D1, O.W[j]); qcopy(O.W[j], Q); } else if (q === 3) { qslerp(Q, NONE, D1, 0.5); qmul(D2, Q, O.W[j]); qcopy(O.W[j], D2); } O.fk(j); }

@@ -60,16 +60,16 @@ export class Inertia {
     for (let i = 0; i < n; i++) {
       const o = this.o[i]; if (!old) { o.clear(); qcopy(this.want[i], L[i]); continue; }
       qconj(Q, this.want[i]); qmul(Q, L[i], Q); qlog(V, Q); // how far the target turned, in the frame the offset lives in
-      const twice = cue && o.wait === 1 /* a seam right behind a seam: what lay between them was never under way, so its jump is no speed; he goes on as he was going */, fresh = !twice && o.wait > 0; if (twice) o.u.fill(0); if (fresh) { vmad(o.v, o.v, V, -o.wait / dt); this.cap(o.v); o.wait = 0; } // now the new target's speed is known
+      const again = cue && o.wait > 0, fresh = o.wait > 0 && !cue; if (fresh) { vmad(o.v, o.v, V, -o.wait / dt); this.cap(o.v); o.wait = 0; } // now the new target's speed is known; unless this is the next jump already: that is no speed, and the one he had before the first is still in `v`
       o.step(w, dt); if (fresh && !cue) vmul(o.u, V, 1 / dt); else {
-        vmul(U, o.u, dt); qexp(Q, U); vmul(J, V, -1); qexp(R, J); qmul(Q, Q, R); qlog(J, Q); const j = len(J), soft = this.limit[i] > 1e8, free = soft || trust || this.limb[i] >= 0, most = this.limit[i] * (1 + this.jolt * JOLT) * dt * dt + 0.012, part = cue ? (soft || this.limb[i] >= 0 ? 0 : 1) : free || j <= most ? 0 : 1 - most / j;
-        if (part > 0) { if (!cue && j * part > 0.1) this.why = this.rig.names[i]; if (j * part > this.absorbed) this.absorbed = j * part; vmul(J, J, part); qexp(R, J); qexp(Q, o.x); qmul(Q, Q, R); qlog(o.x, Q); vmad(o.v, o.v, o.u, part); this.cap(o.v); o.wait = part; } vmul(o.u, V, 1 / dt);
+        vmul(U, o.u, again ? 0 : dt); qexp(Q, U); vmul(J, V, -1); qexp(R, J); qmul(Q, Q, R); qlog(J, Q); const j = len(J), soft = this.limit[i] > 1e8, free = soft || trust || this.limb[i] >= 0, most = this.limit[i] * (1 + this.jolt * JOLT) * dt * dt + 0.012, part = cue ? (soft || this.limb[i] >= 0 ? 0 : 1) : free || j <= most ? 0 : 1 - most / j;
+        if (part > 0) { if (!cue && j * part > 0.1) this.why = this.rig.names[i]; if (j * part > this.absorbed) this.absorbed = j * part; vmul(J, J, part); qexp(R, J); qexp(Q, o.x); qmul(Q, Q, R); qlog(o.x, Q); if (!again) { vmad(o.v, o.v, o.u, part); this.cap(o.v); o.wait = part; } } vmul(o.u, V, 1 / dt);
       }
       qcopy(this.want[i], L[i]); if (Math.abs(o.x[0]) + Math.abs(o.x[1]) + Math.abs(o.x[2]) > 1e-4) { busy = true; const a = len(o.x); if (a > 2.6) vmul(o.x, o.x, 2.6 / a); qexp(R, o.x); qmul(L[i], R, L[i]); }
     }
     const h = this.hip; if (old) {
-      vsub(V, hips, this.hipWant); const twice = cue && h.wait === 1, fresh = !twice && h.wait > 0; if (twice) h.u.fill(0); if (fresh) { vmad(h.v, h.v, V, -h.wait / dt); h.wait = 0; } h.step(w, dt);
-      if (len(V) > 1.2) h.clear(); else if (!fresh || cue) { vmul(U, h.u, dt); vsub(J, U, V); const j = len(J), most = trust ? 9 : Math.max(0.006, hipSlack * 0.35), part = cue ? 1 : j <= most ? 0 : 1 - most / j; if (part > 0) { if (!cue && j * part > 0.03) this.why = 'hips'; vmad(h.x, h.x, J, part); vmad(h.v, h.v, h.u, part); h.wait = part; } } vmul(h.u, V, 1 / dt); limit(h.u, 4); /* a wish that has jumped for one tick is not a man under way */
+      vsub(V, hips, this.hipWant); const again = cue && h.wait > 0, fresh = h.wait > 0 && !cue; if (fresh) { vmad(h.v, h.v, V, -h.wait / dt); h.wait = 0; } h.step(w, dt);
+      if (len(V) > 1.2) h.clear(); else if (!fresh || cue) { vmul(U, h.u, again ? 0 : dt); vsub(J, U, V); const j = len(J), most = trust ? 9 : Math.max(0.006, hipSlack * 0.35), part = cue ? 1 : j <= most ? 0 : 1 - most / j; if (part > 0) { if (!cue && j * part > 0.03) this.why = 'hips'; vmad(h.x, h.x, J, part); if (!again) { vmad(h.v, h.v, h.u, part); h.wait = part; } } } vmul(h.u, V, 1 / dt); limit(h.u, 4); /* a wish that has jumped for one tick is not a man under way */
       for (let k = 0; k < 3; k++) h.v[k] = clampN(h.v[k], -4, 4);
     } else h.clear();
     vcopy(this.hipWant, hips); if (len(h.x) > 2e-4) busy = true;
@@ -105,7 +105,7 @@ export class LimbSeam {
 type RO3 = ArrayLike<number>;
 /** Step an offset and take in whatever of the target's movement `d` goes beyond `most` more or less than it was moving. */
 export function absorb(o: Offset, d: Vec, w: number, dt: number, cue: boolean, most: number, top: number): void {
-  const twice = cue && o.wait === 1, fresh = !twice && o.wait > 0; if (twice) o.u.fill(0); if (fresh) { vmad(o.v, o.v, d, -o.wait / dt); o.wait = 0; limit(o.v, top); } o.step(w, dt);
-  if (!fresh || cue) { vmul(J, o.u, dt); vsub(J, J, d); const j = len(J), part = most > 1e8 && !cue ? 0 : cue ? 1 : j <= most ? 0 : 1 - most / j; if (part > 0) { vmad(o.x, o.x, J, part); vmad(o.v, o.v, o.u, part); limit(o.v, top); o.wait = part; } } vmul(o.u, d, 1 / dt);
+  const again = cue && o.wait > 0, fresh = o.wait > 0 && !cue; if (fresh) { vmad(o.v, o.v, d, -o.wait / dt); o.wait = 0; limit(o.v, top); } o.step(w, dt);
+  if (!fresh || cue) { vmul(J, o.u, again ? 0 : dt); vsub(J, J, d); const j = len(J), part = most > 1e8 && !cue ? 0 : cue ? 1 : j <= most ? 0 : 1 - most / j; if (part > 0) { vmad(o.x, o.x, J, part); if (!again) { vmad(o.v, o.v, o.u, part); limit(o.v, top); o.wait = part; } } } vmul(o.u, d, 1 / dt);
 }
 const limit = (v: Vec, m: number): void => { const s = len(v); if (s > m) vmul(v, v, m / s); };
