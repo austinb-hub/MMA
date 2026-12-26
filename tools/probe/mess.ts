@@ -1,9 +1,9 @@
 /**
  * The movements of the whole body (feats.ts) in the middle of a brawl, begun from any posture and broken off at any moment: does a man on his feet lurch?
- *   npx tsx tools/probe/mess.ts [--ticks 2500] [--seeds 1,2,3] [--cm 25]
+ *   npx tsx tools/probe/mess.ts [--kicks only kick.ts] [--feats only feats.ts] [--ticks 2500] [--seeds 1,2,3] [--cm 25]
  */
-import { createMatch, stepMatch } from '../../src/sim'; import { cloneState } from '../../src/shared/stateCodec'; import { MatchPhase, StrikeId } from '../../src/shared/ids'; import { MatchAnim } from '../../src/render/anim/match'; import { nodeClips, nodeRig } from '../../src/render/body/loadNode'; import { ROSTER } from '../../src/data/roster'; import { FEATS } from '../../src/render/anim/feats'; import { masher } from './masher';
-const a = process.argv.slice(2), opt = (n: string, d: string): string => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1]; }, clips = nodeClips(), T = +opt('ticks', '2500'), CM = +opt('cm', '25'), ids = Object.keys(FEATS).map(Number), G = new Map<string, { n: number; v: number; at: string }>(); let ticks = 0, last = '';
+import { createMatch, stepMatch } from '../../src/sim'; import { cloneState } from '../../src/shared/stateCodec'; import { MatchPhase, StrikeId } from '../../src/shared/ids'; import { MatchAnim } from '../../src/render/anim/match'; import { nodeClips, nodeRig } from '../../src/render/body/loadNode'; import { ROSTER } from '../../src/data/roster'; import { FEATS } from '../../src/render/anim/feats'; import { KICKS } from '../../src/render/anim/kick'; import { masher } from './masher';
+const a = process.argv.slice(2), opt = (n: string, d: string): string => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1]; }, clips = nodeClips(), T = +opt('ticks', '2500'), CM = +opt('cm', '25'), ids = [...(a.includes('--kicks') ? [] : Object.keys(FEATS)), ...(a.includes('--feats') ? [] : Object.keys(KICKS))].map(Number), G = new Map<string, { n: number; v: number; at: string }>(); let ticks = 0, last = '';
 for (const seed of opt('seeds', '1,2,3').split(',').map(Number)) for (const F of [[0, 1], [2, 3], [4, 5], [6, 7]] as [number, number][]) {
   const s = createMatch({ seed, weightClass: ROSTER[F[0]].weightClass, fighters: F, rounds: 3, roundSeconds: 300, striking: true }), m = [masher(seed), masher(seed + 9)], an = new MatchAnim([nodeRig(F[0]), nodeRig(F[1])], F, clips), H: number[][][] = [[], []]; s.phase = MatchPhase.Fighting;
   for (let t = 0; t < T && s.phase === MatchPhase.Fighting; t++) {
