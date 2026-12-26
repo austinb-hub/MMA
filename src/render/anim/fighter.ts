@@ -554,6 +554,8 @@ export class FighterAnim {
   private waits(s: number, tau: number, plant: number): boolean { const f = this.feet.f[s], o = this.feet.f[1 - s]; return !f.held && tau > -1 && (!o.down && !o.held && tau < plant + 0.18 || !f.down && o.down && tau < plant - 0.1); }
   /** How far on its way the kicking leg is, 0..1, counted from when it left the canvas. */
   private away(u: number): number { return this.leftAt > 0 ? sat((u - this.leftAt) / (1 - this.leftAt)) : u; }
+  /** Over which share of its way it goes from where it stood onto the road of the kick: five ticks at least. One that had to wait for the other foot (out of a punch) has no time for a swing back first, it comes the short way. */
+  private offIn(): number { return this.leftAt > 0.3 ? clampN(5 / ((1 - this.leftAt) * this.B.S), 0.28, 1) : 0.28; }
   private stepIn(v: FView, sp: StrikeSpec, tau: number, foot: number, kick: boolean, s: number): void {
     if (tau < -0.9) { this.stepped = false; return; } if (this.stepped || tau > -0.35 || (sp.spin && (kick || tau > -0.75)) || sp.jump) return; const R = this.rig, l = kick ? R.leg[s] : R.arm[s], dx = v.tx - v.x, dz = v.tz - v.z, far = Math.hypot(dx, dz), sd = STRIKES[v.s.action.strike], rise = Math.abs(v.ty - (kick ? R.legLen + R.ankleH : R.height * 0.81));
     // how far the limb carries across the canvas from the hips, with the turn of the hips or shoulders behind it
@@ -833,7 +835,7 @@ export class FighterAnim {
     const x = (c * c + l.a * l.a - l.b * l.b) / (2 * c), h = Math.sqrt(Math.max(0, l.a * l.a - x * x)); for (let i = 0; i < 3; i++) { up[i] = A[i] * x + B[i] * h; low[i] = A[i] * c - up[i]; } norm(up); norm(low);
   }
   /** Leg set from two directions, off the canvas it left. */
-  private setLeg(s: number, u: number): void { if (this.homing(s)) return; const g = this.g, l = this.rig.leg[s], limb = FL + s, root = this.solver.pose.P[l.root], w = smooth(0, 0.28, this.away(u)); vmad(A, root, this.kUp, l.a); vmad(A, A, this.kLo, l.b); vsub(B, A, root); norm(B); vmul(C, this.kFold, -1); /* the kneecap: where the thigh would point to, had the shin not turned back. Known for a straight leg too */ perp(C, B); vlerp(g.pos[limb], this.feet.f[s].ankle, A, w); vlerp(g.pole[limb], g.pole[limb], C, w); norm(g.pole[limb]); }
+  private setLeg(s: number, u: number): void { if (this.homing(s)) return; const g = this.g, l = this.rig.leg[s], limb = FL + s, root = this.solver.pose.P[l.root], w = smooth(0, this.offIn(), this.away(u)); vmad(A, root, this.kUp, l.a); vmad(A, A, this.kLo, l.b); vsub(B, A, root); norm(B); vmul(C, this.kFold, -1); /* the kneecap: where the thigh would point to, had the shin not turned back. Known for a straight leg too */ perp(C, B); vlerp(g.pos[limb], this.feet.f[s].ankle, A, w); vlerp(g.pole[limb], g.pole[limb], C, w); norm(g.pole[limb]); }
   /** The kick is over and the foot is on its way back to the canvas: footwork has it, not the blow. */ private homing(s: number): boolean { return this.B.past > 0 && !this.feet.f[s].held; }
   /** How the captured leg moves on after contact: a stopped shin gives a little, folds and drops; a missed one swings on through. */
   private after(tc: number, at: number, stopped: boolean): number { const b = this.B; return b.past <= 0 || !stopped ? tc : at + 0.015 * (1 - Math.exp(-b.past / 1.2)) - 0.26 * smooth(0.06, 0.62, b.q); }
