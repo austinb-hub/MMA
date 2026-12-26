@@ -2,6 +2,7 @@
  * OWNER: Agent 1. Feet, hips and head: locomotion, turning, posture, balance. Velocities are real: nothing here sets a
  * position directly except separation and the cage.
  */
+import { OUT_TICKS } from './impact';
 import { LAND_TICKS, landsAway } from './falling';
 import type { InputFrame } from '../../shared/input';
 import { Btn } from '../../shared/input';
@@ -155,8 +156,7 @@ export function separate(s: MatchState, emit: Emit): void {
 }
 
 // ------------------------------------------------------------------------------------------------ head movement
-/** Ticks from neutral to full displacement for a fresh man. The hips drop slower than the shoulders turn. */
-const OUT_TICKS = [0, 7, 7, 8, 10, 10, 10] as const, HOLD_MAX = 30;
+const HOLD_MAX = 30;
 /** Start or continue a slip, pull, duck or roll, and move hx/hy/hz. Also carries the head movement built into strikes. */
 export function stepPosture(s: MatchState, who: number, inp: InputFrame): void {
   const f = s.fighters[who], a = f.action, def = ROSTER[f.def], at = def.attr;

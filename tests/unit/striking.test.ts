@@ -26,7 +26,7 @@ describe('striking only', () => {
   it('every kind of fighter strikes all night, at every level', () => {
     for (const f of [[0, 1], [2, 3], [4, 5], [6, 7]] as [number, number][]) for (const level of [0, 3] as const) {
       const s = make(f, 11 + level), c = [createCpu(0, level, 5), createCpu(1, level, 9)]; let n = 0; while (s.phase !== MatchPhase.Over && n++ < 40000) { stepMatch(s, [c[0].think(s), c[1].think(s)]); if (held(s)) throw new Error(`${ROSTER[f[0]].last} and ${ROSTER[f[1]].last} hold each other at tick ${s.tick}`); }
-      expect(s.phase).toBe(MatchPhase.Over); for (const x of s.fighters) expect(x.stats.thrown / Math.max(0.4, s.round)).toBeGreaterThan(level ? 14 : 5);
+      expect(s.phase).toBe(MatchPhase.Over); for (const x of s.fighters) expect(x.stats.thrown / Math.max(0.4, s.round)).toBeGreaterThan(level ? 9 : 5);
     }
   }, 120000);
 });

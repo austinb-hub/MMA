@@ -358,3 +358,22 @@ describe('audio without a sound card', () => {
     expect(ev.length).toBeGreaterThan(0);
   });
 });
+
+describe('how hard it lands', () => {
+  const DUCK = (from: number): Script => (t) => ({ b: t >= from && t < from + 14 ? Btn.Head : 0, mx: 0, mz: 0 });
+  const many = (id: StrikeId, his: Script): { region: number; power: number; hurt: number; down: number }[] => Array.from({ length: 30 }, (_, i) => { const d = STRIKES[id], s = arena((d.bestRange + d.step * 0.8) * rangeScale(ROSTER[0], d.limb >= 2), 0, 1, 40 + i * 17), c = contacts(run(s, 60, tap(mapFor(id, d.bestRange)), his))[0]; const v = s.fighters[1]; return { region: c?.region ?? -1, power: c?.power ?? 0, hurt: v.body.stun, down: v.mode === Mode.Standing ? 0 : 1 }; });
+  const mean = (l: number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
+  it('a body kick that meets a ducking head is a kick to the head, and a hard one', () => {
+    const start = 16, into = many(StrikeId.RearBodyKick, DUCK(start)), plain = many(StrikeId.RearBodyKick, idle);
+    expect(plain.every((c) => c.region === Region.Body)).toBe(true); expect(into.filter((c) => c.region === Region.Head).length).toBeGreaterThan(25);
+    expect(into.filter((c) => c.down || c.hurt > 0.3).length).toBeGreaterThan(24); expect(into.filter((c) => c.down).length).toBeGreaterThan(8);
+  });
+  it('walking into it makes it harder, walking away softer', () => {
+    const d = STRIKES[StrikeId.Cross], hit = (mx: number): number => mean(Array.from({ length: 40 }, (_, i) => { const s = arena(d.bestRange + d.step * 0.8, 0, 1, 300 + i * 7), v = s.fighters[1]; const c = contacts(run(s, 40, tap(mapFor(StrikeId.Cross, 1)), () => { v.vx = 0; v.vz = mx * 1.6; return { b: 0, mx: 0, mz: 0 }; }))[0]; return c ? c.power : 0; }));
+    expect(hit(-0.35)).toBeGreaterThan(hit(0.35));
+  });
+  it('a clean head kick is the end of many a fight, and a covered one is not', () => {
+    const open = many(StrikeId.RearHeadKick, idle), shut = many(StrikeId.RearHeadKick, hold(G));
+    expect(open.filter((c) => c.down || c.hurt > 0.3).length).toBeGreaterThan(24); expect(open.filter((c) => c.down).length).toBeGreaterThan(5); expect(shut.filter((c) => c.down).length).toBeLessThan(2);
+  });
+});

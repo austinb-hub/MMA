@@ -80,7 +80,7 @@ export function standingRows(s: MatchState, me: number): HintRow[] {
   else if (f.body.stun > 0.45) urgent.push(row('Cover up', Btn.Guard, { hold: true, urgent: true }), ...(hold ? [row('Tie him up', Btn.Grapple, { urgent: true })] : []));
   // From the third strike on Commit is something else, and that is worth a colour.
   const a = f.action, end = a.kind === ActionKind.Strike && f.offbeat === 0 && seqLength(a.seq) >= 2 && [0, 1, 2, 3].some((l) => canEnd(a.seq, l)), on = (b: number): boolean => (f.prevButtons & b) !== 0;
-  return [...urgent, ...(d > FAR ? [near] : []), row('Aim low', Btn.Body, { hold: true, next: on(Btn.Body) }), row('Technique', Btn.Mod, { hold: true, next: on(Btn.Mod) }), row(end ? 'Special finish' : 'Commit', Btn.Power, { hold: true, special: end, next: on(Btn.Power) }),
+  return [...urgent, ...(d > FAR ? [near] : []), row('Aim low', Btn.Body, { hold: true, next: on(Btn.Body) }), row('Technique', Btn.Mod, { hold: true, next: on(Btn.Mod) }), row(end ? 'Special finish' : 'Commit', Btn.Power, { hold: true, special: end, next: on(Btn.Power) }), ...(end ? [] : [row('Spin', Btn.Mod | Btn.Power, { hold: true, next: on(Btn.Mod) && on(Btn.Power) })]),
     ...(urgent.length > 1 ? [] : [row('Guard', Btn.Guard, { hold: true })]), ...(hold ? [row('Double leg', Btn.Body | Btn.Grapple)] : []), ...(hold && d < 1.12 && urgent.length < 2 ? [row('Tie him up', Btn.Grapple)] : [])];
 }
 

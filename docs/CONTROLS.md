@@ -24,6 +24,7 @@ The right hand rests on J K L ; and does not have to move. The left thumb owns g
 | X / Y | Lead / rear punch | A / B | Lead / rear kick |
 | LT (hold) | Aim at the body | RT (hold) | Guard |
 | LB (hold) | Technique | RB (hold) | Commit |
+| LB + RB (hold) | Spin or jump, with any strike | | |
 | R3 | Grapple | L3 | Explode |
 | D-pad up | Submission | D-pad down | Switch stance |
 | D-pad right | Disengage, feint | Start | Pause |
@@ -64,7 +65,7 @@ Change sides with every press: `J` or `U`, then `K` or `I`, then `J` or `U` agai
 ## The ten things to learn first
 1. `J` `J` `K`: jab, jab, cross. Everything starts here.
 2. `;` + `J`: hook, or an elbow when you are close.
-3. `I`: low kick. `L` + `I`: body kick. `Q` + `I`: head kick.
+3. `I`: low kick. `L` + `I`: body kick. `Q` + `I`: head kick. `;` + `Q` with any of the four: spinning backfist, superman punch, flying knee, spinning heel kick (with `L` as well: spinning back kick).
 4. Hold `Space` to cover. Tap it just as a straight punch arrives to parry.
 5. `Shift` + `W` or `S`: slip. Hit back at once; he is open.
 6. `Space` + `U`: lift the shin into a low kick.

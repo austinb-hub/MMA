@@ -10,12 +10,13 @@ import { clamp, clamp01, dcos, dsin, wrapAngle, yawTo } from '../../shared/math'
 import { chance, rand, randRange } from '../../shared/rng';
 import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
 import { STRIKES, isLegStrike } from './strikes';
+import { bite, cuts, shakes } from './impact';
 import { limbSide, strikePoint, vec3 } from './body';
 
 /** Every global dial in one place. tools/balance.ts sweeps these; nothing else writes them. */
 export const TUNE = {
   /** Head impact (after chin, trauma, fatigue) needed to buzz / rock / take the legs without dropping him / drop / switch off. */
-  buzz: 0.95, rock: 1.51, wobble: 1.93, drop: 2.35, ko: 2.86,
+  buzz: 0.95, rock: 1.51, wobble: 2, drop: 2.45, ko: 3.05,
   /** Seeded spread on head impact, +-. */
   noise: 0.13,
   /** What finding the button is worth. */
@@ -213,7 +214,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
   const side = o.side ?? (def.arcSide > 0.15 ? -wside : 0);
 
   // --- energy delivered
-  let e = def.damage * lerpAttr(leg ? da.attr.kickPower : da.attr.handPower, 0.62, 1.28) * wc.power * (0.84 + 0.32 * power) * quality * (o.boost ?? 1);
+  let e = def.damage * bite(def, zone) * lerpAttr(leg ? da.attr.kickPower : da.attr.handPower, 0.62, 1.28) * wc.power * (0.84 + 0.32 * power) * quality * (o.boost ?? 1);
   e *= (1 - 0.52 * fatigueOf(a)) * (1 - (leg ? 0.32 : 0.5) * limbDamage(a, def.limb)) * (a.body.stunTicks > 0 ? 0.75 : 1);
   if (leg) e *= 1 - 0.2 * limbDamage(a, def.limb === Limb.LeadLeg ? Limb.RearLeg : Limb.LeadLeg); // nothing to stand on
   else e *= 1 - 0.2 * legDamage(a, false) - 0.08 * legDamage(a, true); // punches are thrown with the back leg
@@ -273,7 +274,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
     v.bruises[struck] = clamp01(v.bruises[struck] + impact * (zone === Zone.Legs ? 0.13 : 0.1) * fresh(v.bruises[struck]));
     if (zone === Zone.Head) {
       outcome = headShot(s, attacker, victim, def, impact, o.unseen === true, result === HitResult.Clean && chance(s, o.flush ?? 0.05), grappling, emit);
-      const p = def.cutting * impact * (def.weapon === Weapon.Elbow ? 0.17 : 0.075) * (struck === Spot.Forehead || struck === Spot.LeftEye || struck === Spot.RightEye ? 1.35 : 0.6) * (1 + v.swelling[struck]);
+      const p = cuts(def) * impact * (def.weapon === Weapon.Elbow ? 0.17 : 0.075) * (struck === Spot.Forehead || struck === Spot.LeftEye || struck === Spot.RightEye ? 1.35 : 0.6) * (1 + v.swelling[struck]);
       if (landed && chance(s, Math.min(0.6, p))) {
         cut = true; v.cuts[struck] = clamp01(v.cuts[struck] + randRange(s, 0.18, 0.42)); b.bleed = clamp01(b.bleed + v.cuts[struck] * 0.55);
       } else if (v.cuts[struck] > 0) { v.cuts[struck] = clamp01(v.cuts[struck] + impact * 0.05); b.bleed = clamp01(b.bleed + impact * 0.05); }
@@ -298,7 +299,7 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
   else strikePoint(s, victim, zone, pt, zone === Zone.Legs ? def.height : 0);
 
   // --- visible reaction: a tap never hides the punch that is still snapping the head back
-  const mag = result === HitResult.Blocked ? clamp(e * 0.35, 0.05, 0.7) : result === HitResult.Checked ? 0.3 : clamp(impact * 0.62 + (outcome >= StrikeOutcome.Rocked ? 0.4 : 0), 0.04, 1.5);
+  const mag = result === HitResult.Blocked ? clamp(e * 0.35, 0.05, 0.7) : result === HitResult.Checked ? 0.3 : clamp(shown(impact * 0.62 + (outcome >= StrikeOutcome.Rocked ? 0.4 : 0)), 0.04, 1.5);
   const r = v.react, live = r.t < r.dur ? r.mag * (1 - r.t / r.dur) : 0;
   if (result !== HitResult.Parried && mag >= live) {
     r.t = 0; r.dur = Math.round(14 + 26 * mag); r.region = region; r.spot = spot; r.strike = strike; r.result = result; r.mag = mag; r.dx = dx; r.dy = dy; r.dz = dz;
@@ -311,6 +312,8 @@ export function applyStrike(s: MatchState, attacker: number, strike: number, o: 
   return outcome;
 }
 
+/** A neck gives way so fast and no faster, however hard the kick. */
+const shown = (m: number): number => (m < 1 ? m : 1 + (m - 1) * 0.4);
 /** Underneath somebody on the floor. */
 const onCanvas = (s: MatchState, who: number): boolean => s.grapple.pos >= Pos.FullGuard && s.grapple.top !== who;
 function wearGuard(s: MatchState, who: number, absorbed: number, emit: Emit): void {
@@ -343,7 +346,7 @@ function countUnanswered(s: MatchState, by: number, who: number, def: StrikeDef,
 
 function headShot(s: MatchState, attacker: number, victim: number, def: StrikeDef, impact: number, unseen: boolean, flush: boolean, grappling: boolean, emit: Emit): StrikeOutcome {
   const v = s.fighters[victim], b = v.body, at = ROSTER[v.def].attr, wc = WEIGHT_CLASSES[s.weightClass];
-  const conc = impact * Math.max(0.45, def.concussive) * (flush ? TUNE.flush : 1);
+  const conc = impact * shakes(def) * (flush ? TUNE.flush : 1);
   const mass = wc.chin;
   const resist = (TUNE.chinBase + TUNE.chinSlope * at.chin) * mass;
   const vuln = (1 + 1.15 * b.trauma) * (1 + 0.45 * b.stun) * (1 + TUNE.tiredChin * fatigueOf(v)) * (unseen ? 1.22 : 1) * (1 + 0.15 * (1 - v.balance)) * (1 + UNANSWERED.open * Math.min(UNANSWERED.openMost, v.taken));

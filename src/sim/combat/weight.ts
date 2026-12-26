@@ -24,7 +24,7 @@ const p06 = (x: number): number => { const r = Math.sqrt(x); return r * (0.84 + 
 /** Newton seconds a clean one carries. `load` 0.5 plain .. 1 with everything behind it. */
 export function momentumOf(f: FighterState, d: StrikeDef, load: number): number {
   const at = ROSTER[f.def].attr, w = d.weapon, leg = w === Weapon.Shin || w === Weapon.Foot || w === Weapon.Heel || w === Weapon.Knee;
-  const base = w === Weapon.Fist ? 10 + 17 * d.damage : w === Weapon.Elbow ? 8 + 13 * d.damage : w === Weapon.Knee ? 18 + 24 * d.damage : w === Weapon.Shin ? 18 + 30 * d.damage : w === Weapon.Foot ? (d.zone === Zone.Body ? 58 + 40 * d.damage : 28 + 20 * d.damage) : d.zone === Zone.Body ? 38 + 32 * d.damage : 25 + 20 * d.damage;
+  const base = w === Weapon.Fist ? 10 + 17 * d.damage : w === Weapon.Elbow ? 8 + 13 * d.damage : w === Weapon.Knee ? 18 + 24 * d.damage : w === Weapon.Shin ? 18 + 30 * Math.min(1.6, d.damage) /* a kick to the head hurts more and pushes no more */ : w === Weapon.Foot ? (d.zone === Zone.Body ? 58 + 40 * d.damage : 28 + 20 * d.damage) : d.zone === Zone.Body ? 38 + 32 * d.damage : 25 + 20 * d.damage;
   return base * p06(massOf(f) / REF_MASS) * (0.8 + 0.4 * (leg ? at.kickPower : at.handPower) * 0.01) * (0.86 + 0.28 * load);
 }
 /** A man who is hit also gives ground by himself: he ends up further back than a sack of his weight would. */ const GIVES = 1.6;

@@ -5,6 +5,8 @@ import type { Emit, FighterState, MatchState } from '../../shared/state';
 import { ActionKind, MatchPhase, Mode, Phase, Spot } from '../../shared/ids';
 import { ROSTER } from '../../data/roster';
 import { clearAction, stepCondition } from './condition';
+import { remark } from './impact';
+import { buildVolumes } from './body';
 import { effortOf, resolveContact, stepAction, stepHurt, stepInput } from './fight';
 import { fenceGap, separate, stepMovement, stepPosture } from './move';
 
@@ -61,6 +63,7 @@ function strikingOnly(s: MatchState, inputs: readonly [InputFrame, InputFrame]):
 
 /** One tick of the fight while the fighters are apart. Order: hurt, input, feet, posture, strikes, contact, breath. */
 export function stepCombat(s: MatchState, inputs: readonly [InputFrame, InputFrame], emit: Emit): void {
+  for (let i = 0; i < 2; i++) { buildVolumes(s.fighters[i]); remark(i); }
   const live = s.phase === MatchPhase.Fighting; if (live && s.rules.striking) inputs = strikingOnly(s, inputs);
   for (let i = 0; i < 2; i++) {
     const f = s.fighters[i], a = f.action; f.modeT++;

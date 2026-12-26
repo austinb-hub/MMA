@@ -11,7 +11,8 @@ Four strike buttons, four modifiers, one idea each:
 | `Body` | go to the body |
 | `Mod` | bend the limb: hooks and elbows, teeps and knees |
 | `Power` | commit: more damage, slower, dearer, worse when it misses |
-| `Burst` | leave your feet, or spin |
+| `Mod`+`Power` | spin, or leave your feet. On a controller both shoulder buttons. The second and third finger may be 4 ticks late (`LATE` in `fight.ts`) |
+| `Burst` | the loaded hook, the front kick to the face |
 
 **Distance picks the tool.** `Mod`+punch is a hook at arm's length and an elbow in the pocket. `Mod`+kick is a teep at range and a knee up close. The plain rear low kick becomes a calf kick from the outside.
 
@@ -23,13 +24,12 @@ Four strike buttons, four modifiers, one idea each:
 | `Body`+`Mod` | Lead body hook | Rear body hook | as `Mod` | as `Mod` |
 | `Power` | Lead uppercut | Overhand | Lead head kick | Rear head kick |
 | `Power`+`Body` | Lead uppercut | Rear uppercut | loaded body kick | loaded body kick |
-| `Power`+`Mod` | loaded lead hook | loaded rear hook | Front kick to the face (close: loaded lead knee) | Front kick to the face (close: loaded rear knee) |
-| `Power`+`Body`+`Mod` | loaded body hook | loaded body hook | as `Power`+`Mod` | as `Power`+`Mod` |
-| `Burst` | Spinning backfist (close: **Spinning elbow**) | Superman punch | Flying knee | Spinning back kick |
-| `Burst`+`Power` | as `Burst` | as `Burst` | as `Burst` | Spinning heel kick |
+| `Power`+`Mod` | Spinning backfist (close: **Spinning elbow**) | Superman punch | Flying knee | Spinning heel kick |
+| `Power`+`Body`+`Mod` | loaded body hook | loaded body hook | Flying knee | Spinning back kick |
+| `Burst` | loaded lead hook | loaded rear hook | Front kick to the face (close: loaded lead knee) | Front kick to the face (close: loaded rear knee) |
 
 - Plain punches thrown out of a **duck** are uppercuts.
-- `Burst` has to be held when the strike button goes down. A strike thrown out of a dash that has already started is the plain strike, so stepping in behind a jab never turns into a spin.
+- `Burst` has to be held when the strike button goes down. A strike thrown out of a dash that has already started is the plain strike, so stepping in behind a jab never turns into something else.
 - Switch distances (centre to centre, average fighter, scaled by reach or leg length): elbow < 0.84 m, spinning elbow < 0.95 m, knee < 1.00 m, calf kick > 1.30 m.
 - The table is data: `STRIKE_MAP` in `strikemap.ts`. UI, AI and tests read it; nobody copies it.
 
@@ -60,9 +60,15 @@ Knocked down: hold `Guard` to cover, kick to upkick, move or `Disengage` to get 
 1. **Press.** Starts on the same tick if he is free, else it waits in a 13-tick buffer (pressing `Guard` afterwards cancels it). `Guard` itself works from 35 to 75% of a strike's recovery on, sooner after small strikes. Out of a strike's recovery it starts at the *flow point* if the two go together (below): 30% for the other hand, 36% into the opposite leg, about 60% otherwise. A chained strike starts 13% faster. During a strike two presses wait in line (`buffer`, `next`), so a one-two-three typed fast comes out as one.
 2. **Startup.** The target point follows the opponent for 60% of startup, then locks with an aim error (accuracy, fatigue, blood and swelling in the eyes, being rocked). Leaving the line after the lock beats it.
 3. **Active.** The weapon is swept along `weaponPath` against capsules for head, torso, shoulders, thighs and shins. Those follow `hx, hy, hz`.
-4. **Contact.** Quality = how central x range falloff x repetition. Under 0.17 it is a miss. Multipliers: closing speed, counters (scaled by what the other man had committed), unseen angles beyond 66 degrees, ducking into something rising, fence behind.
+4. **Contact.** What counts is what it hits, not what it was thrown at: a head that has come down in front of a body kick, a teep, a knee or a low kick is what they hit, anywhere along the shin (`inTheWay`). Quality = how central x range falloff x repetition. Under 0.17 it is a miss. Multipliers: the speed at which they meet (below), counters (scaled by what the other man had committed), unseen angles beyond 66 degrees, ducking into something rising, fence behind.
 5. **Defence.** Check, parry, catch, then arm coverage. The remainder goes to `applyStrike`.
 6. **Miss.** Extra recovery, lost balance and carried rotation, all scaled by `commit`.
+
+**How hard (`impact.ts`).** damage = what the strike is worth (table) x (speed at which they meet / its usual speed)² x quality x power, freshness and health of the man who throws x what his arms do not take.
+- Usual speeds: punches 7 to 11 m/s, round kicks 12 to 16.5, turning kicks 18, knees 8 (`speedOf`). Hand and kick speed of the fighter move them by up to a tenth.
+- Speed at which they meet: the strike's, plus how fast the part it hits is coming towards it (or getting away), plus half of what the thrower walks in with beyond a step. A duck counts with the speed of the whole movement until just after its end. Limits 0.6 and 1.6 times, so 0.36 to 2.6 times the damage.
+- `bite`: the table is written for the part a strike usually goes to. On a head a shin meant for the ribs counts 1.8 times as much, and a head kick that finds the ribs that much less.
+- Measured, 300 each: rear head kick on a man standing still: rocked 45%, down 35, out 19 (before: 13, 1, 0). Body kick into a head that ducks into it: every one of them hurts, more than half end on the canvas (before: none). On a high guard a head kick still rocks one in four and drops one in a hundred. In CPU fights the speed term is 1.0 on average, so ordinary punches do what they did.
 
 `applyStrike` is the only place damage happens. Head impact is divided by chin, multiplied by trauma, stun and fatigue, spread by +-13%, and compared with five thresholds (`TUNE.buzz / rock / wobble / drop / ko`). Between `wobble` and `drop` the legs go but he stays up (`ActionKind.Stumble`), carried the way he was hit. A clean shot has a small chance to find the button (x1.6): 1.5 to 6.5% cold, up to about 25% on a well-timed counter.
 
@@ -70,7 +76,7 @@ Other consequences: legs lose mobility, kick power and balance, and at 1.0 the l
 
 **The guard bar.** `guardWear` runs from 0 (full) to 1 (broken); constants in `GUARD`, `condition.ts`. Every blow the raised arms take adds wear by its weight, never more than 0.3 for one, more on a tired man, double underneath somebody on the floor, less with good `blocking`. Parries and slips add nothing. At 1 it breaks: event `guardBreak`, `guardOut` counts 58 to 74 ticks in which holding Guard does nothing and blows land clean, then it is back half full. It refills 45 ticks after the last blow: 0.3 a second with the arms down, 0.08 behind them, 0.03 covering on the floor. A one-two never breaks it. `tests/unit/guard-bar.test.ts`.
 
-**A tired chin.** An empty tank adds up to about half to every blow on the head (`TUNE.tiredChin` 0.45 x `fatigueOf`). The five thresholds went up by about 4.5% at the same time, so that fights did not all get shorter.
+**A tired chin.** An empty tank adds up to about half to every blow on the head (`TUNE.tiredChin` 0.45 x `fatigueOf`). The five thresholds went up by about 4.5% at the same time, and the upper three by another 5% when kicks to the head became what they are, so that fights did not all get shorter.
 
 **Momentum (`weight.ts`).** Every blow has Newton seconds: weapon, technique, the thrower's mass (to the power 0.6), his power, how much is loaded. A cross of a 70 kg man carries about 26 to 30 Ns (measured: 2.9 kg at 9.1 m/s, Walilko et al. 2005), a body kick about 60 (estimate; no agreed figure exists), a teep about 90. It goes into whoever stops it, on the chin or on the gloves: a block takes 15% of the push and most of the damage. What it does to him is divided by his own mass, more when he is tired or off balance. `kx, kz` in the state is the part of his velocity that came from blows: he works it off with his legs in under a second, and his own walking is unaffected, so controls answer as before. Hooks and round kicks push to the side. The kicker gets 40% back, the puncher 25%. A miss carries a man on by what he had put into it, and after a power punch his head and shoulders are over his front knee for a third of a second (`stepPosture`). A man who is knocked down or out goes with the blow.
 Nothing in it knows weight classes: mass comes from the `FighterDef`, any body from 57 to 120 kg.

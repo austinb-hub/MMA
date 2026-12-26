@@ -39,7 +39,7 @@ export function controlsScreen(input: InputManager, back: () => void): Screen {
       move('Advance, pass, trip or escape', K('grapple'), '(with a direction)'), move('The second option that way', K('mod', 'grapple'), '(with a direction)'), move('The same, all out', K('burst'), '(with a direction)'),
       move('Start or squeeze a submission', K('sub')), move('Let go, break or stand up', K('disengage')), move('Hand fight and frame', K('guard'), '(hold)'),
     ]),
-    table('With any strike', [move('More power', comboKeys(look, Power), '(hold)'), move('To the body', comboKeys(look, Body), '(hold)'), move('Hooks and teeps', comboKeys(look, Mod), '(hold)')]));
+    table('With any strike', [move('More power', comboKeys(look, Power), '(hold)'), move('To the body', comboKeys(look, Body), '(hold)'), move('Hooks and teeps', comboKeys(look, Mod), '(hold)'), move('Spin or jump', comboKeys(look, Mod | Power), '(hold both)')]));
 
   /** The rule as buttons, a few that show it, and the twelve special ends where their buttons are. */
   const combos = (): HTMLElement => {

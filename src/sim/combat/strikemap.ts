@@ -3,7 +3,8 @@
  * tutorial, the AI and the tests all read the same truth as the simulation. Documented for players in docs/COMBAT.md.
  *
  * One idea per modifier:  Body = go to the body.  Mod = bend the limb (hook/elbow, teep/knee).
- *                         Power = commit.          Burst = leave your feet or spin.
+ *                         Power = commit.          Mod and Power together = spin, or leave your feet.
+ *                         Burst = the loaded hook, the front kick to the face.
  * And distance picks the tool: the same Mod+punch is a hook at arm's length and an elbow in the pocket.
  */
 import { Btn } from '../../shared/input';
@@ -38,12 +39,12 @@ export const STRIKE_MAP: readonly StrikeMapEntry[] = [
   { button: RP, mods: P, strike: S.Overhand },
   { button: LP, mods: P | B, strike: S.LeadUppercut },
   { button: RP, mods: P | B, strike: S.RearUppercut },
-  { button: LP, mods: P | M, strike: S.LeadHook },
-  { button: RP, mods: P | M, strike: S.RearHook },
+  { button: LP, mods: P | M, strike: S.SpinningBackfist, close: S.SpinningElbow, closeUnder: SPIN_ELBOW_RANGE },
+  { button: RP, mods: P | M, strike: S.SupermanPunch },
   { button: LP, mods: P | B | M, strike: S.LeadBodyHook },
   { button: RP, mods: P | B | M, strike: S.RearBodyHook },
-  { button: LP, mods: X, strike: S.SpinningBackfist, close: S.SpinningElbow, closeUnder: SPIN_ELBOW_RANGE },
-  { button: RP, mods: X, strike: S.SupermanPunch },
+  { button: LP, mods: X, strike: S.LeadHook },
+  { button: RP, mods: X, strike: S.RearHook },
 
   { button: LK, mods: 0, strike: S.LeadLowKick },
   { button: RK, mods: 0, strike: S.RearLowKick, far: S.CalfKick, farOver: CALF_RANGE },
@@ -55,11 +56,12 @@ export const STRIKE_MAP: readonly StrikeMapEntry[] = [
   { button: RK, mods: P | B, strike: S.RearBodyKick },
   { button: LK, mods: M, strike: S.LeadTeep, close: S.LeadKnee, closeUnder: KNEE_RANGE },
   { button: RK, mods: M, strike: S.RearTeep, close: S.RearKnee, closeUnder: KNEE_RANGE },
-  { button: LK, mods: M | P, strike: S.FrontKickHead, close: S.LeadKnee, closeUnder: KNEE_RANGE },
-  { button: RK, mods: M | P, strike: S.FrontKickHead, close: S.RearKnee, closeUnder: KNEE_RANGE },
-  { button: LK, mods: X, strike: S.FlyingKnee },
-  { button: RK, mods: X, strike: S.SpinningBackKick },
-  { button: RK, mods: X | P, strike: S.SpinningHeelKick },
+  { button: LK, mods: P | M, strike: S.FlyingKnee },
+  { button: RK, mods: P | M, strike: S.SpinningHeelKick },
+  { button: LK, mods: P | B | M, strike: S.FlyingKnee },
+  { button: RK, mods: P | B | M, strike: S.SpinningBackKick },
+  { button: LK, mods: X, strike: S.FrontKickHead, close: S.LeadKnee, closeUnder: KNEE_RANGE },
+  { button: RK, mods: X, strike: S.FrontKickHead, close: S.RearKnee, closeUnder: KNEE_RANGE },
 ];
 export const STRIKE_BUTTONS = LP | RP | LK | RK;
 
@@ -90,7 +92,7 @@ export function mapStrike(button: number, buttons: number, dist: number, ducked:
   if (e.far !== undefined && dist > e.farOver!) return e.far;
   return e.strike;
 }
-/** The buttons for a strike, without Burst and with as little else as possible. */
+/** The buttons for a strike, without Burst where there is a way, and with as little else as possible. */
 export function buttonsFor(step: S): number {
-  const own = STRIKE_MAP.find((e) => e.strike === step && !(e.mods & X)) ?? STRIKE_MAP.find((e) => (e.close === step || e.far === step) && !(e.mods & X)); return own ? own.button | own.mods : endingButtons(step);
+  const own = STRIKE_MAP.find((e) => e.strike === step && !(e.mods & X)) ?? STRIKE_MAP.find((e) => (e.close === step || e.far === step) && !(e.mods & X)) ?? STRIKE_MAP.find((e) => e.strike === step); return own ? own.button | own.mods : endingButtons(step);
 }

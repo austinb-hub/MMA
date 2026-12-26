@@ -15,9 +15,10 @@ import type { GrappleEntry } from '../grapple';
 import { hipsTake } from '../grapple/sprawl';
 import { STRIKES, isFinisher, isKick, isLegStrike } from './strikes';
 import { NEW_ATTACK, OFFBEAT, SPENT, alone, flowPoint, flowsInto } from './chain';
-import { LONGEST, addToSeq, canEnd, endingFor, seqLength } from './comboBook';
+import { meeting, speedFactor } from './impact';
+import { LIMB_BUTTON, LONGEST, addToSeq, canEnd, endingFor, seqLength } from './comboBook';
 import { STRIKE_BUTTONS, mapStrike } from './strikemap';
-import { Vol, buildVolumes, isDown, limbSide, rangeScale, strikePoint, sweep, sweepVolume, vec3, volRadius, weaponPath, weaponRadius } from './body';
+import { Vol, buildVolumes, isDown, limbSide, rangeScale, strikePoint, sweep, sweepVolume, vec3, volRadius, weaponOrigin, weaponPath, weaponRadius } from './body';
 import { BURST_TICKS, FEINT_DIR, fenceGap, lockTick, pocket, wantsStanceChange } from './move';
 import { StrikeOutcome, applyStrike, armDamage, clearAction, fatigueOf, knockDown, legDamage, resolveStrikeTiming, setHitAction, spendStamina, staleness, stumble, vision, lastHit, remember, repeats, REPEAT_MEMORY } from './condition';
 import type { StrikeOpts } from './condition';
@@ -35,8 +36,8 @@ const beaten = (a: FighterState['action']): boolean => a.kind === ActionKind.Str
 const timing = { startup: 0, active: 0, recovery: 0 };
 const pa = vec3(), pb = vec3(), tp = vec3();
 
-/** Strikes whose button already includes Power; everything else thrown with Power held is the loaded version. */
-const POWER_IS_THE_TECHNIQUE = new Set<number>([StrikeId.LeadUppercut, StrikeId.RearUppercut, StrikeId.Overhand, StrikeId.LeadHeadKick, StrikeId.RearHeadKick, StrikeId.FrontKickHead, StrikeId.SpinningHeelKick]);
+/** Strikes whose buttons already include Power or Burst; everything else thrown with one of them held is the loaded version. */
+const POWER_IS_THE_TECHNIQUE = new Set<number>([StrikeId.SpinningBackfist, StrikeId.SpinningElbow, StrikeId.SupermanPunch, StrikeId.FlyingKnee, StrikeId.SpinningBackKick, StrikeId.LeadUppercut, StrikeId.RearUppercut, StrikeId.Overhand, StrikeId.LeadHeadKick, StrikeId.RearHeadKick, StrikeId.FrontKickHead, StrikeId.SpinningHeelKick]);
 
 function startStrike(s: MatchState, who: number, id: StrikeId, load: number, chained: boolean, emit: Emit): void {
   const f = s.fighters[who], a = f.action, d = STRIKES[id], combo = chained ? a.combo + 1 : 0;
@@ -68,6 +69,10 @@ function clampReach(f: FighterState, d: StrikeDef, o: FighterState): void {
   const dx = a.tx - f.x, dz = a.tz - f.z, l = Math.sqrt(dx * dx + dz * dz);
   if (l > max) { a.tx = f.x + (dx / l) * max; a.tz = f.z + (dz / l) * max; }
 }
+
+/** Most of the effort of a strike is in the part that was not thrown, and nobody remembers it. */
+function takeBack(f: FighterState): void { const id = f.action.strike; f.stamina = Math.min(f.staminaMax, f.stamina + STRIKES[id].stamina * 0.9); if (f.repeatId === id && f.repeatN > 0) f.repeatN--; else if (f.repeatId2 === id && f.repeatN2 > 0) f.repeatN2--; }
+/** How many ticks late the second and third finger may be. */ const LATE = 4, SPIN = Btn.Mod | Btn.Power;
 
 /** Which technique a button gives right now. Shared by the sim, the AI and the on-screen hints. */
 export function strikeFor(s: MatchState, who: number, button: number, buttons: number): StrikeId {
@@ -116,6 +121,11 @@ export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emi
   } else if (down & Btn.Guard) { f.bufferT = 0; f.next = 0; } // changed his mind: cover up, do not swing first
   else if (f.bufferT > 0 && !waits(f) && --f.bufferT === 0) f.next = 0;
 
+  // Three fingers never come down on the same tick: Mod and Power a moment behind the strike button still make it the spin.
+  if (a.kind === ActionKind.Strike && a.phase === Phase.Startup && a.t <= LATE && a.combo === 0 && f.mode === Mode.Standing && down & SPIN && (inp.b & SPIN) === SPIN) {
+    const id = strikeFor(s, who, LIMB_BUTTON[STRIKES[a.strike].limb], inp.b & MODS);
+    if (id !== a.strike && POWER_IS_THE_TECHNIQUE.has(id)) { takeBack(f); f.stats.thrown--; f.stats.aggression--; startStrike(s, who, id, 0.5, false, emit); }
+  }
   stepGuard(s, who, inp);
 
   if (f.mode === Mode.KnockedDown) {
@@ -126,9 +136,7 @@ export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emi
 
   // Pull it: showing a shot is a weapon of its own.
   if (down & Btn.Disengage && a.kind === ActionKind.Strike && a.phase === Phase.Startup && a.t <= lockTick(a.startup)) {
-    // Most of the effort of a strike is in the part that was not thrown.
-    f.stamina = Math.min(f.staminaMax, f.stamina + STRIKES[a.strike].stamina * 0.9); if (f.repeatId === a.strike && f.repeatN > 0) f.repeatN--; else if (f.repeatId2 === a.strike && f.repeatN2 > 0) f.repeatN2--;
-    clearAction(f); f.balance = Math.max(0, f.balance - 0.03); return; }
+    takeBack(f); clearAction(f); f.balance = Math.max(0, f.balance - 0.03); return; }
   // Hips back and chest down before he gets there: the answer to a shot you read rather than one you feel.
   if (down & Btn.Disengage && (a.kind === ActionKind.None || a.kind === ActionKind.Burst || a.kind === ActionKind.Parry)) { f.bufferT = 0; begin(f, ActionKind.Sprawl, hipsTake(f), 12, 13); spendStamina(s, who, 0.012); return; }
   if (f.bufferT <= 0) return;
@@ -141,7 +149,7 @@ export function stepInput(s: MatchState, who: number, inp: InputFrame, emit: Emi
     }
     const flows = a.phase === Phase.Recovery ? inCombination(s, who, button, mods) : null, id = flows ?? strikeFor(s, who, button, mods);
     if (id === StrikeId.None) { f.bufferT = 0; return; }
-    const load = mods & Btn.Power && !POWER_IS_THE_TECHNIQUE.has(id) && !isFinisher(id) ? 1 : 0.5;
+    const load = mods & (Btn.Power | Btn.Burst) && !POWER_IS_THE_TECHNIQUE.has(id) && !isFinisher(id) ? 1 : 0.5;
     let ok = false, chained = false;
     if (a.kind === ActionKind.None) ok = f.offbeat === 0;
     else if (a.kind === ActionKind.Burst) ok = a.t >= 2 && f.offbeat === 0;
@@ -209,8 +217,8 @@ function stepGuard(s: MatchState, who: number, inp: InputFrame): void {
 
 // ------------------------------------------------------------------------------------------------ running actions
 /** Contacts found this tick. Written and consumed inside one stepCombat call; never carries anything across ticks. */
-interface Hit { on: boolean; vol: number; q: number; x: number; y: number; z: number }
-const hits: [Hit, Hit] = [0, 1].map(() => ({ on: false, vol: 0, q: 0, x: 0, y: 0, z: 0 })) as [Hit, Hit];
+interface Hit { on: boolean; vol: number; q: number; x: number; y: number; z: number; /** speed at which the two met besides the strike itself */ closing: number }
+const hits: [Hit, Hit] = [0, 1].map(() => ({ on: false, vol: 0, q: 0, x: 0, y: 0, z: 0, closing: 0 })) as [Hit, Hit];
 
 /** Advance clocks, track targets, sweep weapons. Fills hits[] but changes nothing on the opponent, so trades are honest. */
 export function stepAction(s: MatchState, who: number, emit: Emit): void {
@@ -255,6 +263,14 @@ function testVolume(h: Hit, v: number, rw: number, pref: number): void {
   if (v === Vol.Head && c < near) near = c;
   if (q * pref > bestQ && q > 0.07) { bestQ = q * pref; h.vol = v; h.q = Math.min(1, q); h.x = sweep.x; h.y = sweep.y; h.z = sweep.z; }
 }
+/** Is his head in front of a strike that was meant for something else? A kick is as long as a shin, and a head that has come down to it meets some part of that. */
+function inTheWay(f: FighterState, h: Hit, o: FighterState, d: StrikeDef, rw: number): boolean {
+  if (o.hy > -0.12) return false; const near_ = o.hy < -0.2 ? 0.1 : 0.05; // a man who has gone down in front of it is bent over, not only lower
+  testVolume(h, Vol.Head, rw + near_, 1);
+  if (d.weapon === Weapon.Shin) { weaponOrigin(f, d, tp); const ax = pa.x, ay = pa.y, az = pa.z, bx = pb.x, by = pb.y, bz = pb.z; for (const k of SHIN) { pa.x = lerp(tp.x, ax, k); pa.y = lerp(tp.y, ay, k); pa.z = lerp(tp.z, az, k); pb.x = lerp(tp.x, bx, k); pb.y = lerp(tp.y, by, k); pb.z = lerp(tp.z, bz, k); testVolume(h, Vol.Head, rw + near_, 1); } pa.x = ax; pa.y = ay; pa.z = az; pb.x = bx; pb.y = by; pb.z = bz; }
+  if (h.vol >= 0 && h.q >= 0.25) return true; bestQ = 0; h.vol = -1; return false;
+}
+/** Further up the leg, as shares of the way from the hip. */ const SHIN = [0.9, 0.8, 0.7] as const;
 function sweepStrike(s: MatchState, who: number, h: Hit): void {
   const f = s.fighters[who], o = s.fighters[1 - who], a = f.action, d = STRIKES[a.strike], k = a.t - a.startup;
   const u0 = k === 0 ? 0.5 : 1 + 0.13 * (k - 1), u1 = k === 0 ? 1 : 1 + 0.13 * k;
@@ -263,11 +279,13 @@ function sweepStrike(s: MatchState, who: number, h: Hit): void {
   const rw = weaponRadius(d.weapon), zone = aimZone(s, who, d);
   bestQ = 0; near = 9; h.vol = -1;
   if (zone === Zone.Head) { testVolume(h, Vol.Head, rw, 1); if (h.vol < 0) { testVolume(h, Vol.Shoulders, rw, 0.4); if (d.arcUp >= 0.3) testVolume(h, Vol.Torso, rw, 0.4); } }
-  else if (zone === Zone.Body) { testVolume(h, Vol.Torso, rw, 1); if (o.hy < -0.2) testVolume(h, Vol.Head, rw + 0.07, 2.4); /* a face coming down meets the knee half way */ if (h.vol < 0) testVolume(h, Vol.LeadThigh, rw, 0.5); }
+  // Whatever it was thrown at, a head that has come down in front of it is what it hits.
+  else if (inTheWay(f, h, o, d, rw)) { /* that is it */ }
+  else if (zone === Zone.Body) { testVolume(h, Vol.Torso, rw, 1); if (h.vol < 0) testVolume(h, Vol.LeadThigh, rw, 0.5); }
   else { testVolume(h, Vol.LeadThigh, rw, 1); testVolume(h, Vol.LeadShin, rw, 1.02); testVolume(h, Vol.RearThigh, rw, 0.8); testVolume(h, Vol.RearShin, rw, 0.8); }
   // action.dir = 1 remembers a near miss on the head until the strike is written off as slipped.
   if (near < 0.34) a.dir = 1;
-  h.on = h.vol >= 0;
+  h.on = h.vol >= 0; if (h.on) h.closing = isDown(o) ? 0 : meeting(f, 1 - who, o, h.vol, pa);
 }
 
 function whiff(s: MatchState, who: number, emit: Emit): void {
@@ -342,14 +360,14 @@ export function resolveContact(s: MatchState, who: number, emit: Emit): void {
   let quality = h.q * (downed ? 1 : rangeQuality(d, pocket(dist) / rangeScale(ROSTER[f.def], isLegStrike(d)))) * (1 - 0.07 * staleness(f, d));
   if (f.stance !== ROSTER[f.def].stance) quality *= 0.92; // the other side is never quite as good
   if (quality < 0.17) return; // brushed him: that is a miss, and costs what a miss costs
-  const closing = (f.vx - v.vx) * nx + (f.vz - v.vz) * nz;
-  let boost = 1 + clamp(closing * 0.1, -0.2, 0.3), unseen = Math.abs(bearing) > 1.15, flush = 0.015 + 0.05 * ROSTER[f.def].attr.accuracy * 0.01;
+  // How fast they met is most of it: see impact.ts.
+  let boost = speedFactor(f, d, h.closing), unseen = Math.abs(bearing) > 1.15, flush = 0.015 + 0.05 * ROSTER[f.def].attr.accuracy * 0.01;
   if (v.mode === Mode.Standing) {
     if (va.kind === ActionKind.Strike && (va.phase !== Phase.Recovery || va.resolved <= HitResult.Miss || va.resolved >= HitResult.Checked)) flush += 0.05 + 0.2 * STRIKES[va.strike].commit; // timed: the more he put into his, the more yours is worth
     if (va.kind === ActionKind.Strike) boost *= va.phase !== Phase.Recovery ? 1.13 + 0.38 * STRIKES[va.strike].commit : va.resolved >= HitResult.Checked ? 1.2 + 0.36 * STRIKES[va.strike].commit : va.resolved <= HitResult.Miss ? 1.08 + 0.34 * STRIKES[va.strike].commit : 1.05;
     else if (va.kind === ActionKind.Shoot || va.kind === ActionKind.TieUp) boost *= 1.25;
     else if (va.kind === ActionKind.SwitchStance) boost *= 1.15;
-    if (d.arcUp >= 0.3 && zone === Zone.Head && v.hy < -0.2) { boost *= d.zone === Zone.Body ? 1.3 : 1.25; unseen = true; quality = Math.max(quality, 0.85); flush += 0.08; } // ducked into it
+    if (zone === Zone.Head && v.hy < -0.2 && (d.arcUp >= 0.3 || d.zone !== Zone.Head)) { unseen = true; quality = Math.max(quality, 0.85); flush += 0.08; if (d.arcUp >= 0.3) boost *= 1.2; } // ducked into it; what comes from below finds the chin
     if (fenceGap(v) < 0.12 && zone !== Zone.Legs) boost *= 1.07; // nowhere for the head to go
   }
   if (unseen) flush += 0.12;

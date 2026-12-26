@@ -244,7 +244,7 @@ describe('disconnects', () => {
     const c = new Machine(f.w, net(40), 'Clara'); void c.lobby.join(f.code, 'Clara'); await f.w.until(() => c.lobby.view?.stage === 'select', 5000, 'new opponent');
   });
   it('pausing over and over runs out of grace', async () => {
-    const f = await fight(net(40), 51, { rounds: 5, roundSeconds: 120 });
+    const f = await fight(net(40), 57, { rounds: 5, roundSeconds: 120 });
     for (let i = 0; i < 12 && f.a.lobby.view!.stage === 'fighting'; i++) { await f.w.run(2000); f.b.unplugged = true; await f.w.run(6000); f.b.unplugged = false; await f.w.run(8000); }
     expect(f.a.lobby.view!.lastResult).toMatchObject({ finish: Finish.Disconnect, winner: 0 });
   });

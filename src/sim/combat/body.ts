@@ -157,4 +157,7 @@ export function sweepVolume(p: Vec3, q: Vec3, k: number): number {
   sweep.d = Math.sqrt(ex * ex + ey * ey + ez * ez); sweep.s = s; sweep.x = px; sweep.y = py; sweep.z = pz;
   return sweep.d;
 }
+/** The middle of a volume. */
+export const volCentre = (k: number, out: Vec3): void => { const i = k * 7; out.x = (vol[i] + vol[i + 3]) / 2; out.y = (vol[i + 1] + vol[i + 4]) / 2; out.z = (vol[i + 2] + vol[i + 5]) / 2; };
+export const isLegVolume = (k: number): boolean => k >= Vol.LeadThigh;
 export const volRadius = (k: number): number => vol[k * 7 + 6];

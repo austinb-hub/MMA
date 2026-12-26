@@ -18,8 +18,8 @@ export function pressFor(id: S, scaled: number, load: boolean): number {
   for (const e of STRIKE_MAP) {
     if (e.strike !== id && e.close !== id && e.far !== id) continue;
     if (mapStrike(e.button, e.mods, scaled, false) !== id) continue;
-    if (!found || ((e.mods & Btn.Power) !== 0) === load) found = e.button | e.mods;
-    if (!load && (e.mods & Btn.Power) === 0) break;
+    if (!found || ((e.mods & (Btn.Power | Btn.Burst)) !== 0) === load) found = e.button | e.mods;
+    if (!load && (e.mods & (Btn.Power | Btn.Burst)) === 0) break;
   }
   return found;
 }
