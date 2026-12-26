@@ -224,7 +224,7 @@ class Renderer implements MatchRenderer {
       this.sweat[i] = Math.max(this.sweat[i], Math.min(1, 0.17 + (1 - f.stamina) * 0.5 + (1 - f.staminaMax) * 0.9 + (curr.round - 1) * 0.2 + Math.min(1, curr.tick / 10800) * 0.33 + f.body.wind * 0.2));
       { const r = an.f[i].mood.act?.roar ?? 0; if (r > 0) { const F = an.face[i]; F.gape = Math.max(F.gape, 0.8 * r); F.lips = Math.max(F.lips, 0.5 * r); } } this.meshes[i].update(p, dt, f, { sweat: this.sweat[i], flush: Math.min(1, 0.15 + (1 - f.stamina) * 0.6 + f.body.wind * 0.4), since: an.v[i].reactT }, an.face[i]); { const c = view.conf ?? view.curr; this.meshes[i].remember(c.fighters[i], c.tick, this.night, i); this.meshes[i].pressed(an.contacts, an.contactCount, i, !!D); this.meshes[i].dents.update(D?.on ? D.skin[i].drawn : null); }
     }
-    this.ref!.update(prev, curr, alpha, dt, an.head, an.wrists, an.grips); this.refFace.update(this.ref!.solver.pose, null, 0, dt, this.eyesOn(an), 0); this.refFace.gape = this.ref!.says; this.refMesh!.update(this.ref!.solver.pose, dt, null, { sweat: 0.1, flush: 0.1 }, this.refFace);
+    this.ref!.draw(now.prev, now.curr, alpha, again ? dt * TAKES[again.take].speed : dt, an.head, an.wrists, an.grips); this.refFace.update(this.ref!.pose, null, 0, dt, this.eyesOn(an), 0); this.refFace.gape = this.ref!.says; this.refMesh!.update(this.ref!.pose, dt, null, { sweat: 0.1, flush: 0.1 }, this.refFace);
     const op = this.op, mx = (this.sub[0].x + this.sub[1].x) / 2, mz = (this.sub[0].z + this.sub[1].z) / 2, tick = curr.tick - 1 + alpha; op.take = again?.take ?? -1; op.update(dt, this.sub, local, again ? late.curr : curr, ground, view.alpha);
     for (let i = 0; i < 2; i++) { const p = an.f[i].pose, id = p.rig.id; for (const [k, b, r] of [[0, 'upper', 0.15], [1, 'hips', 0.16]] as const) A.cage.lean(i * 2 + k, p.P[id[b]][0], p.P[id[b]][1], p.P[id[b]][2], r * p.rig.k, op.cutNow ? 1 : dt); }
     A.drops.update(night, tick, (x, z) => this.wound(an, curr, x, z));
@@ -256,7 +256,7 @@ class Renderer implements MatchRenderer {
    * sooner or later he walks between a lens and the fight: there he is faded rather than allowed to cover it.
    */
   private clearOfLens(dt: number, local: 0 | 1, curr: number): number {
-    const c = this.op.cam.position, r = this.ref!.solver.pose.P[this.refMesh!.a.rig.id.hips], a = this.sub[0], b = this.sub[1]; let want = 1;
+    const c = this.op.cam.position, r = this.ref!.pose.P[this.refMesh!.a.rig.id.hips], a = this.sub[0], b = this.sub[1]; let want = 1;
     if (this.op.mode === 'overhead' || this.op.open || this.op.onRef) want = 1;
     else if (this.op.mode !== 'broadcast') { const q = this.sub[this.op.who >= 0 ? this.op.who : local], far = Math.hypot(q.x - c.x, q.z - c.z), ux = (q.x - c.x) / far, uz = (q.z - c.z) / far, deep = (r[0] - c.x) * ux + (r[2] - c.z) * uz, off = Math.abs((r[0] - c.x) * uz - (r[2] - c.z) * ux); want = deep < far * 0.92 && (deep < 1 || off < 0.75) ? 0 : 1; if (curr === MatchPhase.Decision) want = 1; } // close shots are framed for one man
     else {
@@ -304,7 +304,7 @@ class Renderer implements MatchRenderer {
   /** For the offline tools. */
   get debug(): { gl: THREE.WebGLRenderer; op: Operator; anim: MatchAnim | null; scene: THREE.Scene } { return { gl: this.gl, op: this.op, anim: this.anim, scene: this.scene }; }
   /** How far each man and the referee stick out of their skeletons as drawn, metres. See Photographer.overhang. */
-  overhang(): number[] { const an = this.again ?? this.anim, m = this.refMesh; return !an || !m || !this.ref ? [] : [...this.meshes.map((x, i) => this.photo.overhang(x, an.f[i].pose)), this.refFade > 0.5 ? this.photo.overhang(m, this.ref.solver.pose) : 0]; }
+  overhang(): number[] { const an = this.again ?? this.anim, m = this.refMesh; return !an || !m || !this.ref ? [] : [...this.meshes.map((x, i) => this.photo.overhang(x, an.f[i].pose)), this.refFade > 0.5 ? this.photo.overhang(m, this.ref.pose) : 0]; }
   dispose(): void { this.dead = true; this.probe.dispose(); this.desk?.dispose(); for (const l of this.people.values()) for (const m of l) m.dispose(); this.arena?.dispose(); for (const m of this.hands.values()) m.dispose(); this.refMesh?.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
 }
 export const createRenderer = (canvas: HTMLCanvasElement, opts: RendererOptions): MatchRenderer => new Renderer(canvas, opts);

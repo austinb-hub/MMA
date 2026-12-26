@@ -19,15 +19,22 @@ export { AHEAD };
 /** Fastest a joint turns when it is not striking, radians a tick, and a hand, a foot, his hips get about, metres a tick. Beyond two thirds of it more and more is held back; what is held back is made up afterwards. */
 const TOPS: [RegExp, number][] = [[/^thigh/, 0.15], [/^(shin|foot)/, 0.21], [/^(uarm|delt)/, 0.17], [/^(farm|hand)/, 0.23], [/^(head|neck)/, 0.1], [/^hips/, 0.13], [/^(spine|chest|upper|clav|glute)/, 0.06]], END = 0.11, HIPS = 0.075;
 /** What is left of a step of size `m`. */ const held = (m: number, top: number, /** a limb that is striking has more */ free: number): number => { top *= 1 + COST.whip * free; const a = top * 0.66; return m <= a ? 1 : (a + (top - a) * Math.tanh((m - a) / (top - a))) / m; };
-const N1 = AHEAD + 1, M = new Float64Array(N1 * N1), B = new Float64Array(N1), Q = q4(), R = q4(), V = v3(), U = v3(), A1 = v3();
-/** The first step of the road: `x` wanted now and ahead, `w` how much it matters, `p` where it was one, two and three ticks ago. */
-export function first(x: ArrayLike<number>, w: ArrayLike<number>, p1: number, p2: number, p3: number): number {
-  M.fill(0); for (let i = 0; i < N1; i++) { M[i * N1 + i] = w[i]; B[i] = w[i] * x[i]; }
-  const put = (c: readonly number[], k: number, cost: number): void => { const at = (j: number): number => k - j; let past = 0; for (let j = 0; j < c.length; j++) { const q = at(j); if (q < 0) past += c[j] * (q === -1 ? p1 : q === -2 ? p2 : p3); } for (let j = 0; j < c.length; j++) { const q = at(j); if (q < 0) continue; B[q] -= cost * c[j] * past; for (let l = 0; l < c.length; l++) { const r = at(l); if (r >= 0) M[q * N1 + r] += cost * c[j] * c[l]; } } };
-  for (let k = 0; k < N1; k++) { put(ACC, k, COST.acc); put(JERK, k, COST.jerk); }
-  for (let i = N1 - 1; i > 0; i--) for (let r = 0; r < i; r++) { const f = M[r * N1 + i] / M[i * N1 + i]; for (let c = 0; c <= i; c++) M[r * N1 + c] -= f * M[i * N1 + c]; B[r] -= f * B[i]; } return B[0] / M[0];
+const N1 = AHEAD + 1, M = new Float64Array(N1 * N1), B3 = new Float64Array(N1 * 3), Q = q4(), R = q4(), V = v3(), U = v3(), A1 = v3();
+/** What the equations are for costs of one: how the ticks ahead hang together, and what the three ticks before have to do with it. */
+const LINK = new Float64Array(N1 * N1), PAST = new Float64Array(N1 * 3); let made = '';
+function make(): void {
+  const key = `${COST.acc} ${COST.jerk}`; if (key === made) return; made = key; LINK.fill(0); PAST.fill(0);
+  for (const [c, cost] of [[[1, -2, 1], COST.acc], [[1, -3, 3, -1], COST.jerk]] as const) for (let k = 0; k < N1; k++) for (let j = 0; j < c.length; j++) for (let l = 0; l < c.length; l++) { const q = k - j, r = k - l; if (q < 0) continue; if (r >= 0) LINK[q * N1 + r] += cost * c[j] * c[l]; else PAST[q * 3 - r - 1] += cost * c[j] * c[l]; }
 }
-const ACC = [1, -2, 1], JERK = [1, -3, 3, -1];
+/** The first step of the road, for three numbers at once: `x` wanted now and ahead, `w` how much it matters, `p` where they were one, two and three ticks ago. */
+export function first(o: Vec, x: readonly ArrayLike<number>[], w: ArrayLike<number>, p1: ArrayLike<number>, p2: ArrayLike<number>, p3: ArrayLike<number>): void {
+  make(); M.set(LINK); for (let i = 0; i < N1; i++) M[i * N1 + i] += w[i];
+  // from the far end back to now
+  for (let c = 0; c < 3; c++) for (let i = 0; i < N1; i++) B3[c * N1 + i] = w[i] * x[c][i] - PAST[i * 3] * p1[c] - PAST[i * 3 + 1] * p2[c] - PAST[i * 3 + 2] * p3[c];
+  for (let i = N1 - 1; i > 0; i--) for (let r = 0; r < i; r++) { const f = M[r * N1 + i] / M[i * N1 + i]; for (let c = 0; c <= i; c++) M[r * N1 + c] -= f * M[i * N1 + c]; for (let c = 0; c < 3; c++) B3[c * N1 + r] -= f * B3[c * N1 + i]; }
+  for (let c = 0; c < 3; c++) o[c] = B3[c * N1] / M[0];
+}
+const ZERO = [0, 0, 0];
 
 /** One tick as it was wanted. `lands`: how much each limb belongs to a blow that is landing; `stands`: which feet stand. */
 interface Want { pose: Pose; lands: Float64Array; /** limbs that are striking: however fast they go, that is the technique */ free: Float64Array; stands: [number, number]; /** the picture cuts here */ cut: boolean; /** 0..1 a blow has just hit him: heads and trunks then really are thrown about */ hit: number }
@@ -35,10 +42,10 @@ const X = Array.from({ length: 3 }, () => new Float64Array(N1)), W = new Float64
 /** Something that is a place in the world and nothing else. */
 class Spot { readonly y = v3(); private readonly y2 = v3(); private readonly y3 = v3(); set(p: Vec): void { vcopy(this.y, p); vcopy(this.y2, p); vcopy(this.y3, p); }
   /** How far a place wanted in `k` + 1 ticks is from where it would coast to. */ surprise(p: Vec, k: number): number { const y = this.y, z = this.y2, n = k + 1; return Math.hypot(p[0] - y[0] - n * (y[0] - z[0]), p[1] - y[1] - n * (y[1] - z[1]), p[2] - y[2] - n * (y[2] - z[2])); }
-  go(at: (k: number) => Vec, w: ArrayLike<number>, top = 9, free = 0): Vec { for (let k = 0; k < N1; k++) { const p = at(k); for (let c = 0; c < 3; c++) X[c][k] = p[c]; } for (let c = 0; c < 3; c++) U[c] = first(X[c], w, this.y[c], this.y2[c], this.y3[c]) - this.y[c]; const h = held(len(U), top, free); for (let c = 0; c < 3; c++) { this.y3[c] = this.y2[c]; this.y2[c] = this.y[c]; this.y[c] += U[c] * h; } return this.y; } }
+  go(at: (k: number) => Vec, w: ArrayLike<number>, top = 9, free = 0): Vec { for (let k = 0; k < N1; k++) { const p = at(k); for (let c = 0; c < 3; c++) X[c][k] = p[c]; } first(U, X, w, this.y, this.y2, this.y3); vsub(U, U, this.y); const h = held(len(U), top, free); for (let c = 0; c < 3; c++) { this.y3[c] = this.y2[c]; this.y2[c] = this.y[c]; this.y[c] += U[c] * h; } return this.y; } }
 /** How a standing foot is turned is a matter between it and the canvas, not of the leg above it. */
 class Spin { readonly y = q4(); private readonly y2 = q4(); private readonly y3 = q4(); set(q: Quat): void { qcopy(this.y, q); qcopy(this.y2, q); qcopy(this.y3, q); }
-  go(at: (k: number) => Quat, w: ArrayLike<number>): Quat { for (let k = 0; k < N1; k++) { log(V, this.y, at(k)); X[0][k] = V[0]; X[1][k] = V[1]; X[2][k] = V[2]; } log(P2, this.y, this.y2); log(P3, this.y, this.y3); for (let k = 0; k < 3; k++) U[k] = first(X[k], w, 0, P2[k], P3[k]); qexp(Q, U); qcopy(this.y3, this.y2); qcopy(this.y2, this.y); qmul(R1, this.y, Q); qnorm(R1); qcopy(this.y, R1); return this.y; } }
+  go(at: (k: number) => Quat, w: ArrayLike<number>): Quat { for (let k = 0; k < N1; k++) { log(V, this.y, at(k)); X[0][k] = V[0]; X[1][k] = V[1]; X[2][k] = V[2]; } log(P2, this.y, this.y2); log(P3, this.y, this.y3); first(U, X, w, ZERO, P2, P3); qexp(Q, U); qcopy(this.y3, this.y2); qcopy(this.y2, this.y); qmul(R1, this.y, Q); qnorm(R1); qcopy(this.y, R1); return this.y; } }
 export class Road {
   private readonly ring: Want[]; private n = 0; private readonly L: Quat[][]; private readonly hips = new Spot(); private readonly ends = [new Spot(), new Spot(), new Spot(), new Spot()]; private readonly soles = [new Spin(), new Spin()]; /** which limb a bone belongs to, -1 none; 0 upper part, 1 lower, 2 the end and what hangs on it, 3 the muscle at its root */ private readonly limb: Int8Array; private readonly part: Int8Array;
   private readonly tops: Float64Array; /** The last step was a cut: nothing is to be drawn between it and the one before. */ jumped = false; readonly out: Pose; private readonly toe: number[];
@@ -56,7 +63,7 @@ export class Road {
     for (let k = 0; k < N1; k++) W[k] = 1 / Math.max(1, this.hips.surprise(at(k).pose.P[0], k) / (COST.go * (k + 1) * (1 + 3 * at(k).hit))); vcopy(O.P[0], this.hips.go((k) => at(k).pose.P[0], W, HIPS * COST.top)); const [a, b, c] = this.L;
     for (let i = 0; i < R.n; i++) {
       const p = R.parent[i], l = this.limb[i]; log(P2, a[i], b[i]); log(P3, a[i], c[i]); for (let k = 0; k < N1; k++) { const s = at(k).pose; if (p < 0) qcopy(Q, s.W[i]); else qrel(Q, s.W[p], s.W[i]); log(V, a[i], Q); X[0][k] = V[0]; X[1][k] = V[1]; X[2][k] = V[2]; W[k] = l < 0 ? 1 + COST.hit * at(k).hit : 1 + COST.land * at(k).lands[l]; const f = l < 0 ? at(k).hit : at(k).free[l], n = k + 1, s1 = Math.hypot(V[0] + n * P2[0], V[1] + n * P2[1], V[2] + n * P2[2]) / (COST.turn * n); if (s1 > 1 && f < 1) W[k] *= f + (1 - f) / s1; }
-      for (let k = 0; k < 3; k++) U[k] = first(X[k], W, 0, P2[k], P3[k]); { const h = held(len(U), this.tops[i] * COST.top, l < 0 ? 0 : at(0).free[l]); for (let k = 0; k < 3; k++) U[k] *= h; } qexp(Q, U); qcopy(c[i], b[i]); qcopy(b[i], a[i]); qmul(R1, a[i], Q); qnorm(R1); qcopy(a[i], R1);
+      first(U, X, W, ZERO, P2, P3); { const h = held(len(U), this.tops[i] * COST.top, l < 0 ? 0 : at(0).free[l]); for (let k = 0; k < 3; k++) U[k] *= h; } qexp(Q, U); qcopy(c[i], b[i]); qcopy(b[i], a[i]); qmul(R1, a[i], Q); qnorm(R1); qcopy(a[i], R1);
       if (p < 0) qcopy(O.W[i], a[i]); else { qmul(O.W[i], O.W[p], a[i]); qnorm(O.W[i]); O.fk(i); }
     }
     for (let i = 0; i < 4; i++) {

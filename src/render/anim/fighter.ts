@@ -509,7 +509,7 @@ export class FighterAnim {
     const a = v.s.action, sp = a.kind === ActionKind.Strike ? PAIR_SPECS[a.strike as StrikeId] ?? SPECS[a.strike as StrikeId] : undefined; if (!sp) return false;
     const sd = STRIKES[a.strike], kick = sd.limb >= Limb.LeadLeg, rearLimb = sd.limb === Limb.RearHand || sd.limb === Limb.RearLeg, lead = v.s.stance === 0 ? 0 : 1, s = rearLimb ? 1 - lead : lead, e = s ? -1 : 1, limb = kick ? FL + s : HL + s, g = this.g, S = this.solver, P = S.pose, k = this.rig.k, l = kick ? this.rig.leg[s] : this.rig.arm[s];
     const tau = v.t < a.startup ? -1 + v.t / a.startup : v.t < a.startup + a.active ? 0 : sat((v.t - a.startup - a.active) / Math.max(1, a.recovery)), c = smooth(-0.5, -0.03, tau) * (1 - smooth(0.06, 0.6, tau)), cock = smooth(-1, -0.55, tau) * (1 - smooth(0.2, 0.9, tau)), T = this.tgt; vset(T, v.tx, v.ty, v.tz);
-    vsub(D, T, P.P[l.root]); D[1] = 0; if (norm(D) < 0.05) { vset(D, 0, 0, 1); qrot(D, g.chestQ, D); D[1] = 0; norm(D); } qaxis(QH, 0, 1, 0, Math.atan2(D[0], D[2]));
+    this.stooped = smooth(-1, -0.02, tau) * (1 - smooth(0.06, 1, tau)); vsub(D, T, P.P[l.root]); D[1] = 0; if (norm(D) < 0.05) { vset(D, 0, 0, 1); qrot(D, g.chestQ, D); D[1] = 0; norm(D); } qaxis(QH, 0, 1, 0, Math.atan2(D[0], D[2]));
     // the shoulders wind and unwind behind it
     vset(E3, 0, 1, 0); qrot(E3, g.chestQ, E3); const tw = e * ((sp.chest ? sp.chest[0] : 0.2) * c - 0.28 * cock * (1 - c)) * (kick ? -0.4 : 1); qaxis(Q1, E3[0], E3[1], E3[2], -tw); qmul(g.chestQ, Q1, g.chestQ); S.trunk(g);
     const root = P.P[l.root]; if (kick) { vset(A, e * 0.1, -0.35, -0.1); qrot(A, QH, A); vadd(A, A, root); vset(B, e * 0.3, 0.2, 1); qrot(B, QH, B); } else { vset(A, e * 0.2 * k, sd.arcUp > 0.3 ? -0.3 * k : -0.04 * k, 0.1 * k); qrot(A, g.chestQ, A); vadd(A, A, root); vset(B, e * (sp.pole ? sp.pole[0] : 0.75), sp.pole ? sp.pole[1] : -0.45, sp.pole ? sp.pole[2] : -0.5); qrot(B, g.chestQ, B); norm(B); } // chambered in front of the shoulder, elbow down and back: taken up past the ear the shoulder goes through its blind spot and the arm flips on the way down
@@ -521,7 +521,7 @@ export class FighterAnim {
   }
 
   /** 0..1: arms swinging free of the guard; hips thrown back in a sprawl. */ private loosen = 0; private sprawl = 0;
-  private stepped = false;
+  private stepped = false; /** 0..1 on his way down to a man who lies there: hips take the whole blow for that */ private stooped = 0;
   /** How this throw differs from the last one like it: five numbers -1..1 drawn from how many he has thrown, so both players see the same. */ private readonly vary = [0, 0, 0, 0, 0]; private thrown = -1;
   private redraw(n: number, strike: number): void { if (n === this.thrown) return; this.thrown = n; for (let i = 0; i < 5; i++) { const x = Math.sin(n * 91.7 + strike * 17.3 + i * 43.1 + this.seed) * 43758.5453; this.vary[i] = (x - Math.floor(x)) * 2 - 1; } }
   /** How far his hips are from what he hits when an arm lands on it, along the canvas; and how far they still have to go. */
@@ -861,7 +861,7 @@ export class FighterAnim {
       // A target beyond the limb is reached with the hips, and hips take the whole extension to get there. Left to the
       // exact pass below they would cover the distance in the one frame in which the blow lands.
       const root = P.P[l.root]; vsub(C, T, root); const short = norm(C) - (l.a + l.b + (kick ? 0.1 : 0.07) * R.k) * 0.985;
-      if (short > 0.004) { const mv = Math.min(short, kick ? 0.45 : 0.3) * Math.sqrt(c); g.pelvis[0] += C[0] * mv; g.pelvis[2] += C[2] * mv; g.pelvis[1] += C[1] * mv * 0.5; }
+      if (short > 0.004) { const mv = Math.min(short, kick ? 0.45 : 0.3) * (standing ? Math.sqrt(c) : this.stooped); g.pelvis[0] += C[0] * mv; g.pelvis[2] += C[2] * mv; g.pelvis[1] += C[1] * mv * 0.5; }
     }
     for (let it = 0; it < 8; it++) {
       if (standing && it) this.keepLegs(kick ? s : -1); S.trunk(g); if (it === 0) S.caps.update(); two(); if (!kick) { this.fistTurn(sp, s, c); two(); } else { this.kickFoot(sp, s, limb, 1); two(); }
