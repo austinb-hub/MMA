@@ -78,7 +78,7 @@ export const FEATS: Partial<Record<S, Feat>> = {
     away: [[-1, 0, 0], [-0.4, 0, 0.05], [-0.18, 0.3, 0.45], [0, 0.55, 0.95], [4, 0.5, 0.9], [12, 0.1, 0.25], [20, 0, 0]], foot: [[-1, 0, 0], [-0.74, 0.8, 0], [-0.4, 1.9, 0.6], [0, 3, 3.2], [6, 3.7, 4], [14, 5.5, 5.9], [20, TAU, TAU]],
     legR: [[-0.55, 0.1, -0.86, -0.1, ...UP], [-0.28, 0.1, -0.44, 0.12, 0.15, 0.2, 1], [-0.13, 0.1, -0.24, -0.3, 0.15, -0.5, 0.8], [0, 0.17, 0.12, -0.96, 0.25, -1, 0.1], [2, 0.17, 0.1, -0.95, 0.25, -1, 0.1], [8, 0.16, -0.42, -0.2, 0.3, -0.2, 1], [14, 0.15, -0.82, 0, 0.2, 0.1, 1], [20, 0.1, -0.9, 0, 0.2, 0, 1]], rear: [{ off: -0.5, on: 19, to: 'home', air: true }] }),
   // the heel kick again, but both feet are off when it lands
-  [S.TornadoKick]: turnKick({ jump: { at: -0.36, v: 2.2, dip: 0.12 }, lead: [{ off: -0.97, on: -0.7, to: { spot: [-0.05, 0.24] } }, { off: -0.36, on: 0, to: 'home', air: true }], rear: [{ off: -0.46, on: 4, to: 'home', air: true }],
+  [S.TornadoKick]: turnKick({ jump: { at: -0.36, v: 2.2, dip: 0.12 }, lead: [{ off: -0.97, on: -0.7, to: { spot: [-0.05, 0.24] } }, { off: -0.36, on: 0, to: 'home', air: true }], rear: [{ off: -0.46, on: 6, to: 'home', air: true }],
     legL: [[-0.36, 0.05, -0.97, 0, ...UP], [-0.15, 0.06, -0.72, 0.02, 0, 0.3, 1], [0, 0.08, -0.62, -0.06, 0, 0.3, 1], [6, 0.08, -0.74, 0, 0, 0.3, 1], [13, 0.08, -0.9, 0.05, ...UP], [30, 0.08, -0.9, 0.05, ...UP]] }),
 };
 /** The time of a key in ticks after the press. */ export const when = (at: number, startup: number, slow: number): number => (at <= 0 ? startup * (1 + at) : startup + at * slow);
