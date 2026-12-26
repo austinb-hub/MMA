@@ -87,6 +87,16 @@ Last in every tick, for whoever is drawn (`MatchAnim.weigh`): pose with its weig
 
 `tools/probe/body.ts` measures all three on people who mash (`tools/probe/masher.ts`) and on the computer. Look at mashers first: the computer keeps its distance and hides everything. `tools/assets/combo.ts` draws strips of combinations or of any moment the probe names.
 
+## The smooth road: what is drawn in the end
+All layers above decide where a body should be, and each of them can change its mind from one tick to the next. Measured (`tools/probe/jumps.ts`), some place on a man went more than 3 cm off its way for a single picture and came back 2.7 times a second against the computer and 6.8 times when somebody mashes: a quarter each from the plan, the muscles and the push of the other body. So none of them is drawn. `anim/road.ts` takes the finished pose of every tick and draws the smooth road through where he is wanted now and in the next `AHEAD` (2) ticks, going on from how he was moving: joint by joint, the way with the least jerk, first step of it drawn, the rest thrown away. 0.2 and 0.45 a second are left, nearly all of them fists and shins that go out and come back.
+- **Blows and feet.** A limb that is landing counts sixty times as much, a foot that stands twelve times, and both are put where they belong in the world afterwards (`bring`). Off by about 1 cm at contact.
+- **Top speeds** (`TOPS`): a limb that is not striking turns no faster than a person's; what is held back is made up afterwards. Striking limbs have three times as much.
+- **Cuts** stay cuts: nothing is drawn between the last picture before and the first after.
+- **Two ticks late.** Everything that has to meet the picture is as late: `shared/lag.ts` gives sound, sparks, camera, blood and the referee's face the state the picture has got to (`FightView.late`). The simulation, input, HUD and network know nothing of it. `FighterAnim.solver.pose` is what is wanted now, `MatchAnim.pose(i)` what is drawn: layers feed on the first, pictures on the second.
+- The referee goes the same way (`RefAnim.draw`), worked out once a tick like the fighters.
+- More weight for the trunk or a limit on its acceleration were tried here and make it chase its road and overshoot, two ticks are too few to brake in. Hips and heads that go too far have to be put right where they are planned: who hits downwards stays low between two blows (`stoop` in `grapple/blows.ts`), a blow on its way keeps to what it goes for (`steer` in `fighter.ts`).
+- Tuning: `npx tsx tools/probe/road.ts --record`, then with other costs. `tests/unit/road.test.ts` holds it.
+
 ## Joints
 `anim/anatomy.ts` is the one table of what a human joint can do, and reads a drawn body in the same terms (flexion, abduction, rotation). The solver keeps to it with soft stops, the falling body has hinges for elbows and knees and end stops for shoulders and hips, and `anim/joints.ts` runs after every other layer on both fighters as the last net: it moves the neighbours (blade, trunk, pelvis, foot) before it gives up the hand or foot. The referee does not pass through it. `npx tsx tools/probe/joints.ts` measures everything the bodies ever do, `tests/unit/joints.test.ts` a sample.
 

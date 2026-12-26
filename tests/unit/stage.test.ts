@@ -5,6 +5,7 @@ import { cloneState } from '../../src/shared/stateCodec';
 import { MatchPhase, Mode } from '../../src/shared/ids';
 import { BREAK, INTRO, DECISION } from '../../src/sim/match/timing';
 import { Btn } from '../../src/shared/input';
+import { AHEAD } from '../../src/shared/lag';
 import { ROSTER } from '../../src/data/roster';
 import { MatchAnim } from '../../src/render/anim/match';
 import { nodeClips, nodeRig } from '../../src/render/body/loadNode';
@@ -25,7 +26,7 @@ function watch(F: [number, number], phase: 'intro' | 'won' | 'cards'): Seen {
 function intoTheFight(F: [number, number], intro: boolean, skip: boolean): { hands: number; jump: number; where: string; moving: number } {
   const s = createMatch({ seed: 5, weightClass: F[0] > 3 ? 1 : 0, fighters: F, rounds: 3, roundSeconds: 300, intro }), an = new MatchAnim([nodeRig(F[0]), nodeRig(F[1])], F, clips), r = { hands: 0, jump: 0, where: '', moving: 0 }, parts = ['handL', 'handR', 'footL', 'footR'], tap = { b: Btn.Guard, mx: 0, mz: 0 }; if (!intro) { s.phase = MatchPhase.Fighting; s.clock = 10; }
   const old: number[][] = [[], []], bell = [0, 0]; let after = 0, cut = 0; for (let t = 0; t < 2400 && after < 60; t++) {
-    const p = cloneState(s), i = skip && s.phase !== MatchPhase.Fighting && s.phaseT > 200 && s.phaseT < 300 && t % 2 ? tap : none; stepMatch(s, [i, i]); an.update(p, s, 1, 1 / 60); if (s.phase === p.phase && s.phaseT > p.phaseT + 2) cut = 2; if (s.phase === MatchPhase.Fighting && (intro || s.round > 1)) after++;
+    const p = cloneState(s), i = skip && s.phase !== MatchPhase.Fighting && s.phaseT > 200 && s.phaseT < 300 && t % 2 ? tap : none; stepMatch(s, [i, i]); an.update(p, s, 1, 1 / 60); if (s.phase === p.phase && s.phaseT > p.phaseT + 2) cut = 2 + AHEAD; if (s.phase === MatchPhase.Fighting && (intro || s.round > 1)) after++;
     const seen = after > 0 || (intro ? s.phaseT > INTRO.centre : s.phase === MatchPhase.RoundBreak && (s.phaseT > BREAK.up - 60 || s.phaseT < 88)); for (let m = 0; m < 2; m++) { const P = an.pose(m), now = parts.flatMap((n) => [...P.P[P.rig.id[n]]]), h = (now[1] + now[4]) / 2; if (after === 1) { bell[m] = h; r.moving = Math.abs(s.fighters[m].vz); } if (after === 59) r.hands = Math.max(r.hands, Math.abs(h - bell[m])); if (seen && !cut && old[m].length) for (let k = 0; k < 4; k++) { const d = Math.hypot(now[k * 3] - old[m][k * 3], now[k * 3 + 1] - old[m][k * 3 + 1], now[k * 3 + 2] - old[m][k * 3 + 2]); if (d > r.jump) { r.jump = d; r.where = `${ROSTER[F[m]].last} ${parts[k]} phase ${s.phase} tick ${s.phaseT}`; } } old[m] = now; } if (cut) cut--; }
   return r;
 }

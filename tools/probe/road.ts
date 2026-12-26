@@ -26,6 +26,6 @@ export function run(label: string, on: boolean): void {
     } } }
   const per = (c: number): string => ((J.filter((x) => x > c).length / bodies) * 60).toFixed(3).padStart(7);
   const r = (l: number[], c: number): string => ((l.filter((x) => x > c).length / bodies) * 60).toFixed(2);
-  console.log(`${label.padEnd(30)} jumps >3 ${per(3)} >6 ${per(6)} | blow off p50 ${pct(miss, 0.5).toFixed(1)} p90 ${pct(miss, 0.9).toFixed(1)} max ${pct(miss, 1).toFixed(0)} | foot p99 ${pct(slide, 0.99).toFixed(1)} | rush >9 ${r(rush, 9)} >13 ${r(rush, 13)} | hips lurch >8 ${r(lurch[0], 8)} >15 ${r(lurch[0], 15)} head >12 ${r(lurch[1], 12)} >25 ${r(lurch[1], 25)} | off p50 ${pct(off, 0.5).toFixed(1)} p99 ${pct(off, 0.99).toFixed(0)}`);
+  console.log(`${label.padEnd(30)} jumps >3 ${per(3)} >6 ${per(6)} | blow off p50 ${pct(miss, 0.5).toFixed(1)} p90 ${pct(miss, 0.9).toFixed(1)} max ${pct(miss, 1).toFixed(0)} | foot mean ${(slide.reduce((a, b) => a + b, 0) / slide.length).toFixed(2)} p99 ${pct(slide, 0.99).toFixed(1)} | rush >9 ${r(rush, 9)} >13 ${r(rush, 13)} | hips lurch >8 ${r(lurch[0], 8)} >15 ${r(lurch[0], 15)} head >12 ${r(lurch[1], 12)} >25 ${r(lurch[1], 25)} | off p50 ${pct(off, 0.5).toFixed(1)} p99 ${pct(off, 0.99).toFixed(0)}`);
 }
 const START = { ...COST }; run('as it is', false); for (const spec of (process.argv[2]?.includes('=') ? process.argv[2] : 'jerk=6').split('/')) { Object.assign(COST, START, Object.fromEntries(spec.split(',').map((e) => [e.split('=')[0], +e.split('=')[1]]))); run(spec, true); }
