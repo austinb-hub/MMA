@@ -5,6 +5,7 @@ import { HitResult, MatchPhase, Mode } from '../shared/ids';
 import { secs } from '../shared/constants';
 import { cloneState } from '../shared/stateCodec';
 import { BREAK, INTRO } from '../sim/match';
+import { Lag } from '../shared/lag';
 import type { Hands } from '../input';
 import type { GameAudio } from './deps';
 
@@ -31,7 +32,7 @@ export class FightRunner {
   private camera: CameraMode | null = null;
   /** Milliseconds between 3D pictures. 0 draws every frame. Raised only by tests on machines that draw in software. */
   drawGap = 0;
-  private drawn = -1e9; private undrawn: SimEvent[] = []; private owed = 0;
+  private readonly lag = new Lag(); private drawn = -1e9; private undrawn: SimEvent[] = []; private owed = 0;
   constructor(readonly session: MatchSession, /** Null while a lost picture is being rebuilt: the fight goes on without one. */ public renderer: MatchRenderer | null, /** One player, or two at the same screen. */ private readonly input: Hands, private readonly second: Hands | null, private readonly audio: () => GameAudio | null, private readonly hooks: FightHooks) {}
 
   frame(nowMs: number, dt: number): void {
@@ -46,7 +47,7 @@ export class FightRunner {
       p.mirror = p !== input;
     }
     session.update(nowMs, input.sample);
-    const v = session.view(), events = session.drainEvents(), cam = cameraFor(v.curr);
+    const v = session.view(), fresh = session.drainEvents(), late = this.lag.take(v), events = this.lag.events(fresh, v.curr), cam = cameraFor(late.curr); v.late = late;
     if (!renderer) this.camera = null; else if (cam !== this.camera) { this.camera = cam; renderer.setCamera(cam); }
     this.owed += dt;
     if (!renderer) { this.owed = 0; this.undrawn = []; }
@@ -55,8 +56,8 @@ export class FightRunner {
     else this.undrawn.push(...events);
     const waits = this.waits(v.curr); if (waits !== this.waited) { this.waited = waits; this.hooks.onWait?.(waits); }
     const audio = this.audio(); if (audio) audio.night = session.night;
-    audio?.update(v.prev, v.curr, events, dt, me);
-    this.feel(events, me, input); if (this.second) this.feel(events, 1 - me, this.second); this.hooks.onFrame(v.curr, events, dt);
+    audio?.update(late.prev, late.curr, events, dt, me);
+    this.feel(events, me, input); if (this.second) this.feel(events, 1 - me, this.second); this.hooks.onFrame(v.curr, fresh, dt);
     if (!this.over && v.curr.phase === MatchPhase.Over) { this.over = true; this.hooks.onOver(cloneState(v.curr)); }
   }
   /** What a blow is like in the hands: taking one is heavy, landing one is a tick. Only the strongest thing of a moment. */

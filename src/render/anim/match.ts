@@ -13,13 +13,14 @@ import { type Vec, smooth, v3, vlerp, vset } from '../core/q';
 import type { Rig } from '../body/rig';
 import type { ClipLibrary } from './clips';
 import { FighterAnim, type FView, newView } from './fighter';
-import { type CapsuleSet, Pose } from './solver';
+import { CapsuleSet, Pose } from './solver';
 import { Face } from './face';
 import type { Blow } from './live';
 import { GrappleLayer } from './grapple/layer';
 import { Steady } from './grapple/steady';
 import { HEARING, INTROS, LISTENING, LOOSEN, LOSSES, WAITING, WINS, newAct, play, tended, drinking } from './stage';
 import { Flesh } from './flesh';
+import { Road } from './road';
 import { Contacts, type SkinContact } from './grapple/contact';
 
 const lerpA = (a: number, b: number, t: number): number => a + (b - a - 2 * Math.PI * Math.round((b - a) / (2 * Math.PI))) * t;
@@ -38,7 +39,7 @@ export class MatchAnim {
   readonly f: [FighterAnim, FighterAnim]; readonly v: [FView, FView] = [newView(), newView()];
   readonly head: [Vec, Vec] = [v3(), v3()]; private readonly lx = [0, 0]; private readonly lz = [0, 0]; private readonly blow = [0, 0]; private readonly seam = [0, 0]; private started = false; private readonly pair: GrappleLayer; private n = 0;
   /** `keep`: this one is still the same man as in the pair before. He goes on breathing where he was; only the other is new. */
-  constructor(rigs: [Rig, Rig], readonly roster: [number, number], lib: ClipLibrary, keep?: { from: MatchAnim; who: 0 | 1 }) { const one = (i: 0 | 1): FighterAnim => (keep?.who === i ? keep.from.f[i] : new FighterAnim(rigs[i], roster[i], lib)); this.f = [one(0), one(1)]; for (const i of [0, 1]) this.f[i].foe = { k: rigs[1 - i].k, height: rigs[1 - i].height }; this.was = [new Pose(rigs[0]), new Pose(rigs[1])]; if (keep) { const { from: o, who: w } = keep; this.was[w] = o.was[w]; this.face[w] = o.face[w]; this.lx[w] = o.lx[w]; this.lz[w] = o.lz[w]; this.v[w] = o.v[w]; vset(this.head[w], o.head[w][0], o.head[w][1], o.head[w][2]); this.acts[w] = o.acts[w]; this.greet[w] = o.greet[w]; this.menu = o.menu; this.set = o.set; this.shift = o.shift; this.tick = o.tick; this.started = o.started; this.fresh[1 - w] = true; } this.pair = new GrappleLayer(this.f); this.touch = new Contacts([this.f[0].solver, this.f[1].solver]); this.flesh = new Flesh([this.f[0].solver, this.f[1].solver]); } /** Nobody is inside anybody. */ private readonly flesh: Flesh;
+  constructor(rigs: [Rig, Rig], readonly roster: [number, number], lib: ClipLibrary, keep?: { from: MatchAnim; who: 0 | 1 }) { const one = (i: 0 | 1): FighterAnim => (keep?.who === i ? keep.from.f[i] : new FighterAnim(rigs[i], roster[i], lib)); this.f = [one(0), one(1)]; for (const i of [0, 1]) this.f[i].foe = { k: rigs[1 - i].k, height: rigs[1 - i].height }; this.was = [new Pose(rigs[0]), new Pose(rigs[1])]; this.road = [new Road(rigs[0]), new Road(rigs[1])]; if (keep) { const { from: o, who: w } = keep; this.was[w] = o.was[w]; this.road[w] = o.road[w]; this.face[w] = o.face[w]; this.lx[w] = o.lx[w]; this.lz[w] = o.lz[w]; this.v[w] = o.v[w]; vset(this.head[w], o.head[w][0], o.head[w][1], o.head[w][2]); this.acts[w] = o.acts[w]; this.greet[w] = o.greet[w]; this.menu = o.menu; this.set = o.set; this.shift = o.shift; this.tick = o.tick; this.started = o.started; this.fresh[1 - w] = true; } this.pair = new GrappleLayer(this.f); this.touch = new Contacts([this.f[0].solver, this.f[1].solver]); this.flesh = new Flesh([this.f[0].solver, this.f[1].solver]); } /** Nobody is inside anybody. */ private readonly flesh: Flesh;
   /** Expressions, blinking and gaze. Bearded mouths move less: the beard is a separate shell. */ readonly face: [Face, Face] = [new Face(1), new Face(2)];
   private readonly touch: Contacts;
   /** Put into the picture beside a man who was already there: he starts in his place, the other does not start again. */ private readonly fresh = [false, false];
@@ -78,6 +79,7 @@ export class MatchAnim {
   warm(n: number): void { for (let i = 0; i < n; i++) this.pair.prepare(); }
   /** Where the skin of the two gives way to each other, for the picture (dent.ts). Null for bodies that have not been measured. */ dent(dt?: number): Dents | null { if (this.dents === undefined) this.dents = this.f.every((f) => f.pose.rig.skin) ? new Dents(this.f[0], this.f[1]) : null; this.dents?.update(dt); return this.dents; } private dents: Dents | null | undefined;
   pose(i: number): Pose { return this.f[i].pose; }
+  private readonly drawnCaps: (CapsuleSet | null)[] = [null, null]; /** The body as it is drawn, in simple volumes, for the light. */ caps(i: number): CapsuleSet { const p = this.f[i].pose, c = this.drawnCaps[i] ??= new CapsuleSet(p); c.update(); return c; }
   /**
    * One picture. The bodies are solved once for every tick of the simulation, from the states both screens share, and only the finished
    * poses are interpolated to the moment of the picture. So nothing that has a memory (steps, seams, blinking) ever learns how fast
@@ -95,10 +97,11 @@ export class MatchAnim {
       if (anew && GrappleLayer.active(c)) for (let k = 0; k < SETTLE; k++) this.step(c, c, 1);
       this.tick = c.tick; this.past = cloneState(c);
     }
-    const a = frozen ? 1 : alpha; for (let i = 0; i < 2; i++) { const f = this.f[i]; (f.drawn ??= new Pose(f.rig)).between(this.was[i], f.solver.pose, a); if (!frozen) { fillView(this.v[i], p, c, i, alpha); this.besides(i); } f.headCentre(this.head[i], f.drawn); }
-    for (const i of [0, 1]) if (this.grips[i] > 0) { const f = this.f[i], P = f.pose, n = f.mood.lifted ? 'R' : 'L'; vlerp(this.wrists[i], P.P[P.rig.id['hand' + n]], P.P[P.rig.id['farm' + n]], 0.12); }
+    const a = frozen ? 1 : alpha; for (let i = 0; i < 2; i++) { const f = this.f[i]; (f.drawn ??= new Pose(f.rig)).between(this.was[i], this.road[i].out, a); if (!frozen) { fillView(this.v[i], p, c, i, alpha); this.besides(i); } f.headCentre(this.head[i], f.drawn); }
+    for (const i of [0, 1]) if (this.grips[i] > 0) { const f = this.f[i], P = f.solver.pose, n = f.mood.lifted ? 'R' : 'L'; vlerp(this.wrists[i], P.P[P.rig.id['hand' + n]], P.P[P.rig.id['farm' + n]], 0.12); }
   }
-  private tick = -1; private owed = 0; private past: MatchState | null = null; private readonly was: [Pose, Pose];
+  private tick = -1; private owed = 0; private past: MatchState | null = null; private readonly was: [Pose, Pose]; /** What is drawn: everything below decides where a body should be, this is how it gets there. */ readonly road: [Road, Road];
+  /** Everything else in the picture is as far behind as the bodies: where they stand and what they are doing, for whoever draws it. */ look(p: MatchState, c: MatchState, alpha: number): void { for (const i of [0, 1]) { fillView(this.v[i], p, c, i, alpha); this.besides(i); } }
   private readonly aside: [Vec, Vec] = [v3(), v3()]; private readonly face2 = [0, 0];
   private besides(i: number): void { const v = this.v[i], a = this.aside[i], d = Math.hypot(a[0], a[2]); if (d < 1e-4) return; v.x += a[0]; v.z += a[2]; v.yaw = lerpA(v.yaw, this.face2[i], Math.min(1, d / 0.25)); }
   /** The simulation lets a standing man walk onto one who is down. Drawn, he stands beside the body and looks at it. */
@@ -129,7 +132,7 @@ export class MatchAnim {
   /** The blow that landed in this tick, for the body to feel in the next. */ private readonly due: [Blow, Blow] = [{ m: 0, region: 0, spot: 0, result: 0, n: v3() }, { m: 0, region: 0, spot: 0, result: 0, n: v3() }];
   /** One tick for both men. */
   private step(p: MatchState, c: MatchState, alpha: number): void {
-    const dt = DT; for (let i = 0; i < 2; i++) this.was[i].copy(this.f[i].solver.pose);
+    const dt = DT; for (let i = 0; i < 2; i++) this.was[i].copy(this.road[i].out);
     for (let i = 0; i < 2; i++) { fillView(this.v[i], p, c, i, alpha); this.standClear(c, i, dt); }
     for (const w of this.v) w.ahead = this.shift; if (this.shift) { for (const w of this.v) w.tick += this.shift; if (!this.menu) this.shift = Math.abs(this.shift) < 1 ? 0 : this.shift - Math.sign(this.shift) * 0.5; } const skipped = c.phase === p.phase && c.phase !== MatchPhase.Intro && c.phaseT - p.phaseT > c.tick - p.tick + 1; /* both agreed to go on: the picture cuts, also when a man happens to stand near where he is wanted next */ const cut = [0, 1].map((i) => !this.started || this.fresh[i] || skipped || Math.hypot(this.v[i].x - this.lx[i], this.v[i].z - this.lz[i]) > 0.5);
     for (let i = 0; i < 2; i++) { const f = this.f[i], w = this.v[i]; if (!this.started || this.fresh[i]) vset(this.head[i], w.x, 1.6 * f.rig.k, w.z); else f.headCentre(this.head[i], f.solver.pose); }
@@ -145,7 +148,7 @@ export class MatchAnim {
     this.weigh(c, held, cut);
     for (let i = 0; i < 2; i++) this.face[i].update(this.f[i].solver.pose, c, i, dt, this.head[1 - i], this.v[i].reactT, /full|goatee|moustache/.test(this.f[i].def.look.beard) ? 0.45 : 1);
     if (cut[0] || cut[1]) this.touch.clear(); this.touch.update(c, dt);
-    for (let i = 0; i < 2; i++) if (cut[i]) this.was[i].copy(this.f[i].solver.pose);
+    for (let i = 0; i < 2; i++) { const f = this.f[i], r = c.fighters[i].react; if (!this.started || this.fresh[i]) this.road[i].clear(); this.road[i].step(f.solver.pose, f.lands, f.stands, cut[i], r.t < 5 ? Math.min(1, r.mag * 1.5) : 0); if (this.road[i].jumped) this.was[i].copy(this.road[i].out); }
     this.started = true; this.fresh.fill(false);
   }
 }

@@ -4,6 +4,7 @@ import { ROSTER, WEIGHT_CLASSES } from '../../data/roster';
 import { ActionKind, HitResult, MatchPhase, Mode, Region, Spot } from '../../shared/ids';
 import type { CameraMode, FightView, MatchRenderer, MenuShot, PortraitKind, Quality, StudioView } from '../../shared/renderer';
 import type { MatchState, SimEvent } from '../../shared/state';
+import { Lag } from '../../shared/lag';
 import { cloneState } from '../../shared/stateCodec';
 import { matMatrix } from '../../shared/menuShots';
 import { createMatch } from '../../sim';
@@ -213,8 +214,9 @@ class Renderer implements MatchRenderer {
     while (ms > EASY * 1.8 && this.q !== 'low') { this.setQuality(this.q === 'high' ? 'medium' : 'low'); ms = this.time(); }
   }
   frame(view: FightView, events: SimEvent[], dt: number, local: 0 | 1): void {
-    const A = this.arena; if (!this.anim || !A) return; const menu = this.menu !== null && view.prev === this.menu.a; if (!menu) this.enter(view.curr); A.cage.hush = !menu ? null : this.shown === 'face' ? 'most' : this.shown === 'top' ? 'near' : null; /* asked at every picture: a fight begins without the menus saying goodbye */ if (!menu && this.wary) { this.wary = false; this.seen = 0; this.probe.on = true; } if (this.probe.on && this.seen++ >= CHECKED) { this.probe.on = false; this.note('first pictures checked', { things: this.probe.draws }); } this.gl.info.reset(); if (!this.skipDraw && !this.probe.left('portraits')) { this.photo.take(this.meshes, (view.conf ?? view.curr).fighters, this.op.cam, A.key, () => { this.probe.at('portraits'); return !this.probe.fell; }); } const night = this.night ?? this.keepNight(view.curr, events); this.onEvents(events, view.curr); if (!view.reel && !menu) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, { prev, curr, alpha } = again ?? view;
-    if (again) this.anim.update(view.prev, view.curr, view.alpha, dt); an.update(prev, curr, alpha, again ? dt * TAKES[again.take].speed : dt);
+    const A = this.arena; if (!this.anim || !A) return; const menu = this.menu !== null && view.prev === this.menu.a; if (!menu) this.enter(view.curr); A.cage.hush = !menu ? null : this.shown === 'face' ? 'most' : this.shown === 'top' ? 'near' : null; /* asked at every picture: a fight begins without the menus saying goodbye */ if (!menu && this.wary) { this.wary = false; this.seen = 0; this.probe.on = true; } if (this.probe.on && this.seen++ >= CHECKED) { this.probe.on = false; this.note('first pictures checked', { things: this.probe.draws }); } this.gl.info.reset(); if (!this.skipDraw && !this.probe.left('portraits')) { this.photo.take(this.meshes, (view.conf ?? view.curr).fighters, this.op.cam, A.key, () => { this.probe.at('portraits'); return !this.probe.fell; }); } const night = this.night ?? this.keepNight(view.curr, events); const late = view.late ?? this.lag.take(view); this.onEvents(events, late.curr); if (!view.reel && !menu) this.tape.record(view.curr); const again = this.replayView(view), an = again ? this.again! : this.anim, now = again ?? view, alpha = now.alpha;
+    if (again) this.anim.update(view.prev, view.curr, view.alpha, dt); an.update(now.prev, now.curr, alpha, again ? dt * TAKES[again.take].speed : dt);
+    /* from here on: what the picture has got to */ const { prev, curr } = again ? this.lagAgain.take(again) : late; an.look(prev, curr, alpha);
     let ground = 0; const D = this.skipDraw || this.q === 'lite' ? null : an.dent(dt);
     for (let i = 0; i < 2; i++) {
       const f = curr.fighters[i], a = an.f[i], s = this.sub[i], p = a.pose, id = p.rig.id, v = an.v[i]; let top = p.P[id.head][1] + 0.2; for (const n of ['upper', 'shinL', 'shinR', 'handL', 'handR']) top = Math.max(top, p.P[id[n]][1]);
@@ -223,12 +225,12 @@ class Renderer implements MatchRenderer {
       { const r = an.f[i].mood.act?.roar ?? 0; if (r > 0) { const F = an.face[i]; F.gape = Math.max(F.gape, 0.8 * r); F.lips = Math.max(F.lips, 0.5 * r); } } this.meshes[i].update(p, dt, f, { sweat: this.sweat[i], flush: Math.min(1, 0.15 + (1 - f.stamina) * 0.6 + f.body.wind * 0.4), since: an.v[i].reactT }, an.face[i]); { const c = view.conf ?? view.curr; this.meshes[i].remember(c.fighters[i], c.tick, this.night, i); this.meshes[i].pressed(an.contacts, an.contactCount, i, !!D); this.meshes[i].dents.update(D?.on ? D.skin[i].drawn : null); }
     }
     this.ref!.update(prev, curr, alpha, dt, an.head, an.wrists, an.grips); this.refFace.update(this.ref!.solver.pose, null, 0, dt, this.eyesOn(an), 0); this.refFace.gape = this.ref!.says; this.refMesh!.update(this.ref!.solver.pose, dt, null, { sweat: 0.1, flush: 0.1 }, this.refFace);
-    const op = this.op, mx = (this.sub[0].x + this.sub[1].x) / 2, mz = (this.sub[0].z + this.sub[1].z) / 2, tick = curr.tick - 1 + alpha; op.take = again?.take ?? -1; op.update(dt, this.sub, local, again ? view.curr : curr, ground, view.alpha);
+    const op = this.op, mx = (this.sub[0].x + this.sub[1].x) / 2, mz = (this.sub[0].z + this.sub[1].z) / 2, tick = curr.tick - 1 + alpha; op.take = again?.take ?? -1; op.update(dt, this.sub, local, again ? late.curr : curr, ground, view.alpha);
     for (let i = 0; i < 2; i++) { const p = an.f[i].pose, id = p.rig.id; for (const [k, b, r] of [[0, 'upper', 0.15], [1, 'hips', 0.16]] as const) A.cage.lean(i * 2 + k, p.P[id[b]][0], p.P[id[b]][1], p.P[id[b]][2], r * p.rig.k, op.cutNow ? 1 : dt); }
     A.drops.update(night, tick, (x, z) => this.wound(an, curr, x, z));
     A.hall.focus = op.soft; A.hall.bright = op.bright; if (curr.rounds !== this.billed) this.bill(curr.rounds); A.update(op.cutNow ? 1 : dt, curr, tick, op.cam, mx, mz, night, op.open, op.dim, an.head, [an.f[0].pose, an.f[1].pose]);
     this.refMesh!.remember(null, 0, this.night, 2); this.refMesh!.fade = this.refFade = menu ? 0 : this.clearOfLens(dt, local, curr.phase); for (const i of [0, 1]) this.meshes[i].group.visible = !(menu && this.empty[i]);
-    this.governor(dt); /* before drawing: a change of resolution wipes the canvas, and wiping it afterwards showed an empty picture */ if (this.skipDraw) return; A.before(op.cam, menu ? [0, 1].filter((i) => !this.empty[i]).map((i) => an.f[i].solver.caps) : [an.f[0].solver.caps, an.f[1].solver.caps, this.ref!.solver.caps], mx, mz, op.open); this.lit(op.cam, op.cutNow ? 1 : dt); this.gl.render(this.scene, op.cam);
+    this.governor(dt); /* before drawing: a change of resolution wipes the canvas, and wiping it afterwards showed an empty picture */ if (this.skipDraw) return; A.before(op.cam, menu ? [0, 1].filter((i) => !this.empty[i]).map((i) => an.caps(i)) : [an.caps(0), an.caps(1), this.ref!.solver.caps], mx, mz, op.open); this.lit(op.cam, op.cutNow ? 1 : dt); this.gl.render(this.scene, op.cam);
   }
   private billed = 0;
   /** The people's own lamps hang round whoever is in the picture, and reach as far as those people stand apart. */
@@ -272,7 +274,7 @@ class Renderer implements MatchRenderer {
   /** Which frame of which take follows from the fight's clock (tape.ts), so there is nothing here to start or keep in step. */
   private replayView(view: FightView): Showing | null {
     const v = this.op.mode === 'replay' && this.pair ? this.tape.view(view.curr, view.alpha, view.reel) : null; if (!v) { if (this.again) this.op.cut(); this.again = null; this.take = -1; return null; }
-    if (v.take !== this.take) { this.take = v.take; const L = this.anim!; this.again = new MatchAnim([L.f[0].rig, L.f[1].rig], this.pair!, this.clips!); this.again.others = [this.ref!.solver.caps]; /* the same run-up on every screen, so both men are in the same stride when the picture cuts to them */ const c = view.curr, reel = view.reel; if (reel) for (let t = c.tick - c.phaseT + TAKES[v.take].from - 20; t <= v.prev.tick; t++) { const p = reel.at(t - 1), q = reel.at(t); if (p && q) this.again.update(p, q, 1, 1 / 60); } this.op.cut(); } return v;
+    if (v.take !== this.take) { this.take = v.take; this.lagAgain = new Lag(); const L = this.anim!; this.again = new MatchAnim([L.f[0].rig, L.f[1].rig], this.pair!, this.clips!); this.again.others = [this.ref!.solver.caps]; /* the same run-up on every screen, so both men are in the same stride when the picture cuts to them */ const c = view.curr, reel = view.reel; if (reel) for (let t = c.tick - c.phaseT + TAKES[v.take].from - 20; t <= v.prev.tick; t++) { const p = reel.at(t - 1), q = reel.at(t); if (p && q) this.again.update(p, q, 1, 1 / 60); } this.op.cut(); } return v;
   }
   /** Tick at which a man who has just been knocked down meets the canvas. */ private lands = 0;
   private onEvents(ev: SimEvent[], s: MatchState): void {
@@ -285,7 +287,7 @@ class Renderer implements MatchRenderer {
       else if (e.type === 'slam') { this.op.bump(0, -0.35 - 0.55 * e.power, 0); this.op.shake(0.22 * e.power); } else if (e.type === 'knockdown') this.lands = s.tick + Math.round(fallTime(s.fighters[e.who]) * 60);
     }
   }
-  private readonly pace: Governor;
+  private readonly lag = new Lag(); private lagAgain = new Lag(); private readonly pace: Governor;
   private governor(dt: number): void { const n = this.auto ? this.pace.frame(dt) : null; if (n) { this.scale = n.scale; this.level(n.quality); } }
   night: Night | null = null;
   private readonly photo: Photographer; portrait(who: 0 | 1, kind: PortraitKind, into: HTMLCanvasElement, done?: (j: Joints) => void): void { this.photo.ask(who, kind, into, done); }

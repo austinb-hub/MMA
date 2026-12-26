@@ -15,6 +15,8 @@ export interface FightView {
   conf?: MatchState;
   /** The last seconds of confirmed ticks, for replays. */
   reel?: Reel;
+  /** What the picture has got to (shared/lag.ts): everything but the two bodies is drawn from this. Missing in tools: worked out here. */
+  late?: { prev: MatchState; curr: MatchState };
 }
 /** Confirmed states by tick. Read only, reused: copy what must outlive the frame. */
 export interface Reel {
