@@ -98,7 +98,7 @@ export function tryEnterGrapple(s: MatchState, who: number, entry: GrappleEntry,
   resetPair(g);
   g.pos = pos; g.top = who; g.t = 0;
   // Which leg or side: the one nearer to where the attacker is coming from.
-  g.side = wrapAngle(yawTo(b.x, b.z, a.x, a.z) - b.yaw) > 0 ? 1 : 0;
+  g.side = entry === 'caughtKick' && b.action.kind === ActionKind.Strike ? ((STRIKES[b.action.strike].limb === Limb.LeadLeg) === (b.stance === 0) ? 1 : 0) /* he holds the leg that kicked */ : wrapAngle(yawTo(b.x, b.z, a.x, a.z) - b.yaw) > 0 ? 1 : 0;
   g.yaw = yawTo(a.x, a.z, b.x, b.z);
   // The frame is laid down so that the one being tackled is already where they belong and the other has to travel.
   const r = POSITIONS[pos].bottom, bx = g.side === 1 ? -r.x : r.x, sn = dsin(g.yaw), cs = dcos(g.yaw);
