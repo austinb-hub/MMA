@@ -91,7 +91,7 @@ export class FighterAnim {
   /** Where the balls of his feet were drawn in the last tick. */ private readonly shown = [v3(), v3()];
   /** A foot comes down where it is seen to be. If the other man's leg has held it off until now, it is not suddenly on the far side of that leg because it stands. */
   private touchDown(leg: number): void {
-    if (this.grounded || this.walks) return; const S = this.solver, P = S.pose, l = S.rig.leg[leg], p = P.P[S.rig.id[leg ? 'toeR' : 'toeL']], q = this.shown[leg], x = q[0] - p[0], z = q[2] - p[2], d = Math.hypot(x, z); if (d < 0.1 || d > 0.7) return; const k = (d - 0.08) / d;
+    if (this.grounded || this.walks) return; const S = this.solver, P = S.pose, l = S.rig.leg[leg], p = P.P[S.rig.id[leg ? 'toeR' : 'toeL']], q = this.shown[leg], x = q[0] - p[0], z = q[2] - p[2], d = Math.hypot(x, z), near = this.feat?.kick ? 0.004 /* it stays where it is seen to come down */ : 0.08; if (d < near * 1.25 || d > 0.7) return; const k = (d - near) / d;
     vcopy(this.pinAt, P.P[l.end]); qcopy(this.pinQ, P.W[l.end]); this.pinAt[0] += x * k; this.pinAt[2] += z * k; S.kneeOf(this.axis, BALL, 2 + leg); S.hang(leg, this.pinAt, this.pinQ, this.axis); this.muscles.adopt(2 + leg);
   }
   /** Where the footwork has the balls of his feet, before muscles and the other man have had their say. */ private readonly free = [v3(), v3()]; /** and where muscles have brought them */ private readonly brought = [v3(), v3()];
