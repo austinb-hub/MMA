@@ -15,7 +15,7 @@
  */
 import { StrikeId as S, HitResult, Zone } from '../../shared/ids';
 import { STRIKES } from '../../sim/combat/strikes';
-import { type Quat, type Vec, clampN, dist, dot, len, mix, norm, perp, q4, qarc, qaxis, qcopy, qeuler, qmul, qrot, qslerp, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vset, vsub } from '../core/q';
+import { type Quat, type Vec, clampN, dist, dot, len, mix, norm, perp, q4, qarc, qaxis, qconj, qcopy, qeuler, qmul, qrot, qslerp, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
 import type { Feet, StanceSpot } from './feet';
 import { CLAV, FL, type Goals, HUNCH, L_QW, TOE, lo } from './goals';
@@ -145,13 +145,15 @@ function curve(o: Float64Array, K: readonly Row[], T: (i: number) => number, t: 
   }
 }
 /** How much of its way a stepping foot has done: it is over its place before it is down on it. */ const there = (u: number): number => { const x = Math.min(1, u / 0.86); return x * x * (3 - 2 * x); };
+interface Ebb { p: Vec; pel: Quat; chest: Quat; t: number; span: number }
+const ebbs = (): Ebb => ({ p: v3(), pel: q4(), chest: q4(), t: 9, span: 0.2 });
 /** One flight of a foot: from where, and to where. */ interface Fly { id: number; x: number; y: number; z: number; yaw: number }
 
 export class Kicker {
   constructor(private readonly h: Host) {}
   private k!: Kick; private s = 0; private S0 = 1; private past = 0; private slow = 1; private hit = false; private H = 0; private n = -1; private t0 = 0;
   /** Where the foot he stands on goes, and how far that is forward from where it stood. */ private readonly to = v3(); private step = 0; private readonly was = v3(); private readonly back = v3();
-  private readonly fly: [Fly, Fly] = [{ id: -1, x: 0, y: 0, z: 0, yaw: 0 }, { id: -1, x: 0, y: 0, z: 0, yaw: 0 }]; /** 0..1 the leg goes where the kick has it, not where the canvas is */ private air = 0; private readonly shift = v3(); private readonly struck = v3(); private readonly toe = v3(); private readonly bP = v3(); private readonly bP2 = q4(); private readonly bC = q4(); private readonly goal = v3(); private goalYaw = 0; private bend = 0; /** What his chest leans further, back and aside, so that his head is where the simulation has it to be hit, degrees. */ private readonly lean = [0, 0];
+  private readonly fly: [Fly, Fly] = [{ id: -1, x: 0, y: 0, z: 0, yaw: 0 }, { id: -1, x: 0, y: 0, z: 0, yaw: 0 }]; /** 0..1 the leg goes where the kick has it, not where the canvas is */ private air = 0; private readonly shift = v3(); private readonly struck = v3(); private readonly toe = v3(); private readonly bP = v3(); private readonly bP2 = q4(); private readonly bC = q4(); private readonly goal = v3(); private goalYaw = 0; private bend = 0; private anew = false; /** What his chest leans further, back and aside, so that his head is where the simulation has it to be hit, degrees. */ private readonly lean = [0, 0];
   /** Time of a row in ticks from the press. */ private at(x: number): number { return x <= 0 ? this.S0 * (1 + x) : this.S0 + x * this.slow; }
   private read(w: Way, t: number): Float64Array {
     const S0 = this.S0, I = w.in, l = I.length - 1, end = (c: number): number => ((w.end ?? 1) * (I[l][c] - I[l - 1][c])) / Math.max(1e-6, S0 * (I[l][0] - I[l - 1][0])); if (t <= S0) { curve(U, I, (i) => this.at(I[i][0]), t, null, end); return U; }
@@ -160,7 +162,7 @@ export class Kicker {
   /** Out, up, forward along the kick, in the world. */ private world(o: Vec, x: number, y: number, z: number): Vec { const c = Math.cos(this.H), n = Math.sin(this.H), e = this.s ? -1 : 1; return vset(o, e * x * c + z * n, y, -e * x * n + z * c); }
   /** The clock of this kick, and where it goes. */
   private begin(v: FView, k: Kick, s: number): void {
-    const a = v.s.action, h = this.h, d = STRIKES[a.strike]; if (this.n !== v.s.stats.thrown || v.t < this.t0) { this.n = v.s.stats.thrown; h.redraw(v); this.fly[0].id = this.fly[1].id = -1; this.shift.fill(0); this.step = NaN; const f = h.feet.f[1 - s]; vset(this.was, f.down || Number.isNaN(f.gx) ? f.x : f.x, 0, f.z); this.bend = 0; this.air = 0; this.lean[0] = this.lean[1] = 0; } this.t0 = v.t;
+    const a = v.s.action, h = this.h, d = STRIKES[a.strike]; if (this.n !== v.s.stats.thrown || v.t < this.t0) { this.n = v.s.stats.thrown; this.anew = true; h.redraw(v); this.fly[0].id = this.fly[1].id = -1; this.shift.fill(0); this.step = NaN; const f = h.feet.f[1 - s]; vset(this.was, f.down || Number.isNaN(f.gx) ? f.x : f.x, 0, f.z); this.bend = 0; this.air = 0; this.lean[0] = this.lean[1] = 0; } this.t0 = v.t;
     this.k = k; this.s = s; this.S0 = Math.max(1, a.startup); this.past = v.t - this.S0; this.hit = a.resolved > 0 && a.resolved !== HitResult.Slipped; const whole = k.over[this.hit || !k.across ? 0 : 1], left = a.active + a.recovery + (a.resolved < 0 ? d.whiff * 1.23 : 0) - 1; this.slow = clampN(left / whole, 0.55, 1.12);
     const hx = v.tx - v.x, hz = v.tz - v.z; this.H = v.yaw + (hx * hx + hz * hz > 0.04 ? clampN(wrap(Math.atan2(hx, hz) - v.yaw), -0.6, 0.6) : 0) * (1 - smooth(6, 22, this.past));
   }
@@ -217,7 +219,15 @@ export class Kicker {
   /** Thigh and shin as written for tick `t`, in the world. */
   private legs(t: number): void { const r = this.read(this.k.leg, t); this.world(TH, r[0], r[1], r[2]); this.world(SH, r[3], r[4], r[5]); norm(TH); norm(SH); }
 
-  hips(v: FView, opp: CapsuleSet | undefined): void {
+  /** Where a kick had hips and chest, seen from his stance, and how long ago (s). Broken off in the middle, or gone on from with the next blow, he stands on one leg with his hips over it: they come back as the foot does, not at a stroke. */
+  private readonly gone = ebbs(); /** the same of the one before */ private readonly old = ebbs(); private readonly raw = ebbs();
+  private back1(o: Ebb, dt: number): void { if (o.t >= o.span) return; const g = this.h.g; o.t += dt; const w = 1 - smooth(0, 1, o.t / o.span); vmad(g.pelvis, g.pelvis, o.p, w); qslerp(Q1, ID, o.pel, w); qmul(Q2, Q1, g.pelvisQ); qcopy(g.pelvisQ, Q2); qslerp(Q1, ID, o.chest, w); qmul(Q2, Q1, g.chestQ); qcopy(g.chestQ, Q2); }
+  /** He is doing something else by now. */ ebb(dt: number): void { if (this.gone.t === 0) for (const f of this.h.feet.f) if (!f.down && !f.held && f.free && f.t < 0.03) f.dur = Math.min(f.dur, 0.05 + 0.9 * f.y); /* a foot that has hardly left the canvas is down again at once */ this.back1(this.gone, dt); }
+  hips(v: FView, opp: CapsuleSet | undefined, dt: number): void {
+    const g = this.h.g, b = this.raw, o = this.gone, was = this.old; if (this.anew) { this.anew = false; vcopy(was.p, o.p); qcopy(was.pel, o.pel); qcopy(was.chest, o.chest); was.t = o.t; was.span = o.span; } vcopy(b.p, g.pelvis); qcopy(b.pel, g.pelvisQ); qcopy(b.chest, g.chestQ); this.back1(was, dt); this.pose(v, opp);
+    vsub(o.p, g.pelvis, b.p); qconj(Q1, b.pel); qmul(o.pel, g.pelvisQ, Q1); qconj(Q1, b.chest); qmul(o.chest, g.chestQ, Q1); o.t = 0; o.span = 0.16 + 0.6 * Math.min(0.5, Math.hypot(o.p[0], o.p[2])) + 0.12 * Math.min(2, 2 * Math.acos(Math.min(1, Math.abs(o.pel[3]))));
+  }
+  private pose(v: FView, opp: CapsuleSet | undefined): void {
     const st = this.h.feet.f[1 - this.s], t = v.t; if (this.past <= (this.hit ? 0 : 2)) { if (t > this.at(this.k.step[1])) this.aim(v, opp); }
     this.body(t, t < this.at(this.k.step[1]) ? { x: this.to[0], z: this.to[2] } : st, false);
   }

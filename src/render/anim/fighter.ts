@@ -432,7 +432,7 @@ export class FighterAnim {
     qeuler(g.pelvisQ, v.yaw + E * pelYaw, pelPitch, -0.45 * Y.side); qeuler(g.chestQ, v.yaw + E * chYaw, chPitch, E * chRoll - Y.side);
     d[HUNCH] = 0.2 - 0.17 * easy + 0.14 * crouch + who.round * (1 - easy) * (1 - 0.7 * envC) + 0.12 * this.guardW + 0.03 * breathe * bAmp + 0.08 * heavy; for (let i = 0; i < 2; i++) { d[CLAV + i * 2] = 0.16 - 0.15 * easy + 0.08 * this.guardW; d[CLAV + i * 2 + 1] = (i === lead ? 0.08 : 0.05) * (1 - 1.2 * easy) + who.shrug[i === lead ? 0 : 1] * (1 - easy) * (1 - 0.6 * heavy) + (0.045 + 0.07 * this.hot) * breathe * bAmp + 0.1 * this.guardW - 0.05 * heavy + I.shrug[i === lead ? 0 : 1]; I.hand[i === lead ? 0 : 1][1] += Y.hands * k; I.hand[i === lead ? 0 : 1][2] += (i === lead ? 1 : -0.6) * Y.swing * k; }
 
-    if (!feat && !spec?.jump) this.hop.step(dt, 0.02 * k); g.pelvis[1] += this.hop.y; if (feat) this.featHips(v, feat, lead, e, opp); else if (Math.abs(this.wind) > 0.004) { this.wind *= Math.exp(-dt * 11); this.turnAll(this.wind, this.wind, this.wind); } else this.wind = 0; // broken off in the middle of a turn he comes round to his man the short way
+    if (!feat && !spec?.jump) this.hop.step(dt, 0.02 * k); g.pelvis[1] += this.hop.y; if (!feat?.kick) this.kicker.ebb(dt); if (feat) this.featHips(v, feat, lead, e, opp); else if (Math.abs(this.wind) > 0.004) { this.wind *= Math.exp(-dt * 11); this.turnAll(this.wind, this.wind, this.wind); } else this.wind = 0; // broken off in the middle of a turn he comes round to his man the short way
     // heading of the strike: straight at the point it is going to
     let H = v.yaw; if (spec) { const hx = v.tx - v.x, hz = v.tz - v.z; if (hx * hx + hz * hz > 0.04) H = v.yaw + clampN(wrap(Math.atan2(hx, hz) - v.yaw), -0.5, 0.5) * smooth(-0.9, -0.3, tau) * (1 - smooth(0.4, 1, tau)); }
     qaxis(QH, 0, 1, 0, H);
@@ -640,7 +640,7 @@ export class FighterAnim {
     const q = read(KB, K, t, v.s.action.startup, this.actSlow), sd = i ? -1 : 1, l = arm ? this.rig.armLen : this.rig.legLen, P = this.solver.pose, c = arm ? 1 : 0; vset(o, sd * q[0] * l, q[1] * l, q[2] * l); vset(pole, sd * q[3 + c], q[4 + c], q[5 + c]);
     if (arm) { qrot(o, this.g.chestQ, o); qrot(pole, this.g.chestQ, pole); } else { qaxis(Q1, 0, 1, 0, this.actH + this.actPel); qrot(o, Q1, o); qrot(pole, Q1, pole); } norm(pole); vadd(o, o, P.P[arm ? this.rig.arm[i].root : this.rig.leg[i].root]); return arm ? q[3] : 1;
   }
-  private featHips(v: FView, feat: Feat, lead: number, e: number, opp: CapsuleSet | undefined): void { if (feat.kick) { this.kicker.hips(v, opp); return; }
+  private featHips(v: FView, feat: Feat, lead: number, e: number, opp: CapsuleSet | undefined): void { if (feat.kick) { this.kicker.hips(v, opp, this.lastDt); return; }
     const g = this.g, S = this.solver, P = S.pose, R = this.rig, k = R.k, a = v.s.action, sp = SPECS[a.strike as StrikeId]!, sd = STRIKES[a.strike], t = v.t, S0 = a.startup, rearLimb = sd.limb === Limb.RearHand || sd.limb === Limb.RearLeg, s = rearLimb ? 1 - lead : lead, kick = sd.limb >= Limb.LeadLeg, l = kick ? R.leg[s] : R.arm[s], joint = sp.tip === 'knee' || sp.tip === 'elbow', J = feat.jump;
     { const hx = v.tx - v.x, hz = v.tz - v.z; this.actH = v.yaw + (hx * hx + hz * hz > 0.04 ? clampN(wrap(Math.atan2(hx, hz) - v.yaw), -0.5, 0.5) * smooth(0, 0.5 * S0, t) * (1 - smooth(S0 + 6, S0 + 18, t)) : 0); }
     const stopped = a.resolved > 0 && a.resolved !== HitResult.Slipped;
