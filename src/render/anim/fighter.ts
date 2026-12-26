@@ -1030,6 +1030,15 @@ export class FighterAnim {
       const q = smooth(0.4, 1, d / c.r); vmul(L3, L3, q / Math.max(1e-6, d)); vmad(L3, L3, dir, -(1 - q)); norm(L3); vmad(L1, L2, L3, c.r);
     }
     vlerp(T, T, L1, 1 - smooth(0.35, 0.6, Math.abs(best))); // it goes for where he is drawn from the start: not past him and then back
+    if (this.box && !stopped && zone === Zone.Head && Math.abs(best) < 0.35) this.between(T, dir, by.head, opp.arms);
+  }
+  /** A punch that gets through goes between his gloves or over them, not onto one that is held in front of the face. */
+  private between(T: Vec, dir: Vec, head: { a: Vec; b: Vec; r: number }, arms: readonly { a: Vec; b: Vec; r: number }[]): void {
+    const k = this.rig.k, room = 0.05 * k; for (let n = 0; n < 3; n++) {
+      let near = 9; for (const c of arms) { vsub(L2, c.b, c.a); vsub(L3, T, c.a); const l = dot(L2, L2), u = l > 1e-9 ? sat(dot(L2, L3) / l) : 0; vmad(L2, c.a, L2, u); vsub(L3, T, L2); const d = len(L3) - c.r; if (d < near) { near = d; vcopy(L1, L3); } }
+      if (near >= room) return; vmad(L1, L1, dir, -dot(L1, dir)); L1[1] += 0.03 * k; if (norm(L1) < 1e-6) vset(L1, 0, 1, 0); vmad(T, T, L1, 0.7 * (room - near)); // aside, rather up than down, as seen along the blow
+      vsub(L2, head.b, head.a); vsub(L3, T, head.a); const l = dot(L2, L2), u = l > 1e-9 ? sat(dot(L2, L3) / l) : 0; vmad(L2, head.a, L2, u); vsub(L3, T, L2); vmad(L3, L3, dir, -0.35 * head.r); norm(L3); vmad(T, L2, L3, head.r); // and back onto the skin, on the side the blow comes from
+    }
   }
   /** What the simulation is not going to count is not allowed to touch him either: it stops short of the place it was meant for, or passes in front of it. */
   private passBy(T: Vec, dir: Vec, zone: number, opp: CapsuleSet, clear: number): void {
