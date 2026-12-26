@@ -478,7 +478,7 @@ export class FighterAnim {
     const nh = neutralHeadY(this.def), nf = neutralHeadForward(this.def), sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), bob = k * 0.017 * bounce * beat + k * Y.head + (0.006 + 0.004 * this.hot) * breathe * bAmp - 0.35 * I.sink;
     const ni = nf + (0.004 * this.into + Y.ahead) * k, al = Y.aside * k; vset(D, v.x + sy * (ni + v.hz) - cy * (v.hx - al), nh + v.hy + bob + this.hop.y, v.z + cy * (ni + v.hz) + sy * (v.hx - al));
     { const w = this.quiet * (1 - this.relax), side = clampN((0.3 * I.sway * E + 0.22 * I.roll * E) * k, -0.035, 0.035) * w, on = clampN(0.3 * I.sway + 0.35 * I.pitch + 0.75 * I.rock, -0.04, 0.04) * k * w; D[0] += cy * side + sy * on; D[2] += cy * on - sy * side; } // the head rides on the sway while nobody is hitting at it
-    if (box) { S.trunk(g); this.headCentre(A, S.pose); vlerp(D, D, A, 0.45 * this.boxW); }
+    if (box) { S.trunk(g); this.headCentre(A, S.pose); vlerp(D, D, A, 0.36 * this.boxW); }
     if (!feat) this.placeHead(D, (this.wind ? 0.35 : 1) * (1 - 0.8 * sprawlW) * (spin ? 1 - 0.75 * env : kick ? 1 - 0.35 * env : 1) * (1 - easy), spec && !kick ? 0.8 * (this.rig.legLen + this.rig.ankleH) : 0);
     this.reactTrunk(v, true); this.reactHead(true); this.keepLegs(held); // on top of where he holds himself, so that nothing tries to correct it
 
