@@ -24,6 +24,7 @@ import { Pile, linear } from './kit3';
 import type { Prints } from './mat';
 import type { People } from './people';
 import { Shade, Stains, WHEN } from './stains';
+import { CASTS } from '../people/cast';
 
 export { FENCE_H } from './cage';
 export { FLOOR_DROP } from './hall';
@@ -43,7 +44,7 @@ export class Arena {
     const bg = new Pile(); for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283 + 0.2, g = new THREE.CylinderGeometry(0.16, 1.5, 6.6, 14, 1, true); g.translate(0, -3.3, 0); g.rotateX(-0.42); g.rotateY(a); bg.add(g, new THREE.Matrix4().makeTranslation(Math.sin(a) * 4.5, 6.8, Math.cos(a) * 4.5), linear(0xffffff)); }
     this.beams = new THREE.Mesh(keep(bg.build()), keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, vertexShader: 'varying vec3 vN, vV; varying float vY; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -m.xyz; vY = position.y; gl_Position = projectionMatrix * m; }', fragmentShader: 'varying vec3 vN, vV; varying float vY; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(1., .96, .88) * pow(f, 3.) * smoothstep(.6, 6.8, vY) * .020, 1.); }' }))); this.beams.renderOrder = 8; G.add(this.beams); this.rig.name = 'rig'; this.lamps.name = 'rig-lamps'; this.beams.name = 'rig-beams'; this.drops.mesh.name = 'drops'; this.lens.mesh.name = 'lens'; for (const o of [this.rig, this.lamps, this.beams]) o.frustumCulled = false;
     // ---- light
-    const key = (this.key = new THREE.SpotLight(0xfff3e4, 485, 0, 0.66, 0.9, 2)); key.position.set(-1.1, 8.7, -0.8); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 5; key.shadow.camera.far = 10.5; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.018; key.shadow.radius = 3.4; key.shadow.intensity = 0.82;
+    const key = (this.key = new THREE.SpotLight(0xfff3e4, 485, 0, 0.66, 0.9, 2)); key.position.set(-1.1, 8.7, -0.8); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 5; key.shadow.camera.far = 10.5; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.018; key.shadow.radius = 3.4; key.shadow.intensity = 0.82; key.shadow.camera.layers.enable(CASTS);
     G.add(key, key.target, this.sky); for (const l of [this.front, this.fill, this.rimL, this.rimR]) G.add(l, l.target); if (isLite()) { this.env = keep(new THREE.Texture()); this.front.visible = this.fill.visible = this.rimR.visible = false; key.castShadow = false; this.sky.intensity = 2.1; this.rimL.intensity = 1.3; } else { this.env = keep(environment(gl)); scene.environment = this.env; scene.environmentIntensity = 0.34; } scene.add(G);
   }
   bill(b: Bill): void { this.hall.bill(b); this.drops.clear(); }

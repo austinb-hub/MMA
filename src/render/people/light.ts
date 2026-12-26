@@ -23,25 +23,28 @@ export class PeopleLight {
   /** The package has two ways to use its lamp in front: soft, as in its creator, or hard from above, as over a cage. */
   set cage(on: boolean) { (this.u.uLampHow.value as THREE.Vector4).w = on ? 1 : 0; }
   /** What is looked at, and how far round it people stand, metres. */ readonly middle = new THREE.Vector3(0, 0.9, 0); reach = 2.2;
-  private lamps: LampData[] = []; private readonly dark = new THREE.Scene(); private readonly cams = [new THREE.PerspectiveCamera(), new THREE.PerspectiveCamera()]; private readonly maps: (THREE.WebGLRenderTarget | null)[] = [null, null]; private readonly twins = new Map<FighterMesh, { of: THREE.Mesh; twin: THREE.Mesh }[]>(); private size = 0;
+  private lamps: LampData[] = []; private readonly dark = new THREE.Scene(); private readonly cams = [new THREE.PerspectiveCamera(), new THREE.PerspectiveCamera()]; private readonly maps: (THREE.WebGLRenderTarget | null)[] = [null, null]; private readonly twins = new Map<FighterMesh, THREE.Mesh>(); private size = 0;
   private readonly right = new THREE.Vector3(); private readonly near = new THREE.Vector3(); private readonly at = [new THREE.Vector3(), new THREE.Vector3()]; private readonly M = new THREE.Matrix4();
   /** Points along the side of a shadow map; 0: nobody throws a shadow on anybody. Below 1500 only the lamp in front throws any. */
   set detail(n: number) { if (n === this.size) return; this.size = n; for (const k of [0, 1] as const) { this.maps[k]?.dispose(); this.maps[k] = null; this.u[`uLampS${k}`].value = null; } }
   add(m: FighterMesh): void {
     if (!this.lamps.length) { this.lamps = m.a.person.kit.data.lamps as LampData[]; this.lamps.forEach(([hex, , energy], i) => { const c = new THREE.Color(`#${hex}`); (this.u.uLampHue.value as THREE.Vector3[])[i].set(c.r, c.g, c.b).multiplyScalar(energy * Math.PI); }); }
-    const list = m.casters().map(({ of, depth }) => { const twin = new THREE.Mesh(of.geometry, depth); twin.frustumCulled = false; twin.matrixAutoUpdate = false; if (of.morphTargetInfluences) twin.morphTargetInfluences = of.morphTargetInfluences; this.dark.add(twin); return { of, twin }; }); this.twins.set(m, list);
+    if (!m.cast) return; const twin = new THREE.Mesh(m.cast.geometry, m.castFor!); twin.name = 'cast'; twin.matrixAutoUpdate = twin.matrixWorldAutoUpdate = false; twin.frustumCulled = false; this.dark.add(twin); this.twins.set(m, twin);
   }
-  remove(m: FighterMesh): void { for (const { twin } of this.twins.get(m) ?? []) this.dark.remove(twin); this.twins.delete(m); }
+  remove(m: FighterMesh): void { const t = this.twins.get(m); if (t) this.dark.remove(t); this.twins.delete(m); }
   /** Once for every picture, before it is drawn. `shadows`: false for a second small picture, which does without. */
   follow(cam: THREE.Camera, shadows = true): void {
     cam.updateMatrixWorld(); const far = Math.max(1, this.reach / 2.2), A = this.u.uLampAt.value as THREE.Vector3[], how = this.u.uLampHow.value as THREE.Vector4; this.right.setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize(); this.near.crossVectors(this.right, UP); const view = cam.matrixWorldInverse;
     this.lamps.forEach(([, [x, y, z]], i) => { this.at[i].copy(this.middle).addScaledVector(this.right, x * far).addScaledVector(this.near, z * far); this.at[i].y += y * far; A[i].copy(this.at[i]).applyMatrix4(view); });
     how.x = shadows && this.maps[0] ? 1 : 0; how.y = shadows && this.maps[1] ? 1 : 0; if (!shadows) return; const back = this.M.copy(cam.matrixWorld); this.cams.forEach((c, i) => { if (this.maps[i]) (this.u.uLampM.value as THREE.Matrix4[])[i].copy(BIAS).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse).multiply(back); });
   }
+  /** The lamps only light so far round the middle: whoever stands outside of that throws his shadow where the map does not reach. */
+  private inReach(m: FighterMesh): boolean { return !m.where(this.spot) || Math.hypot(this.spot.x - this.middle.x, this.spot.z - this.middle.z) < this.reach * 1.5 + 1.3; }
+  private readonly spot = new THREE.Vector3();
   /** Draws the shadows as the lamps hang for this camera, then `follow`. */
   draw(gl: THREE.WebGLRenderer, cam: THREE.Camera): void {
     this.follow(cam, false); if (this.size && this.lamps.length) {
-      const was = gl.getRenderTarget(), auto = gl.autoClear, sh = gl.shadowMap.autoUpdate; gl.autoClear = true; gl.shadowMap.autoUpdate = false; for (const [m, l] of this.twins) { const on = m.throws; for (const { of, twin } of l) twin.visible = on && of.visible; }
+      const was = gl.getRenderTarget(), auto = gl.autoClear, sh = gl.shadowMap.autoUpdate; gl.autoClear = true; gl.shadowMap.autoUpdate = false; for (const [m, t] of this.twins) t.visible = m.throws && this.inReach(m);
       for (const i of [0, 1] as const) {
         if (i && this.size < 1500) continue; const c = this.cams[i], d = this.at[i].distanceTo(this.middle); c.position.copy(this.at[i]); c.up.copy(UP); c.lookAt(this.middle); c.aspect = 1; c.fov = (2 * Math.asin(Math.min(0.9, this.reach / d)) * 180) / Math.PI; c.near = Math.max(0.5, d - this.reach - 1); c.far = d + this.reach + 1; c.updateProjectionMatrix(); c.updateMatrixWorld();
         let t = this.maps[i]; if (!t) { t = this.maps[i] = new THREE.WebGLRenderTarget(this.size, this.size); const z = (t.depthTexture = new THREE.DepthTexture(this.size, this.size, THREE.UnsignedIntType)); z.compareFunction = THREE.LessEqualCompare; z.minFilter = z.magFilter = THREE.LinearFilter; this.u[`uLampS${i}`].value = z; }

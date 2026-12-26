@@ -19,6 +19,7 @@ import { personOf } from './look';
 import { Fitter } from './fit';
 import { quickRoots } from './roots';
 import { wear } from './worn';
+import { learnCast } from './cast';
 import type { PersonAssets } from './mesh';
 
 export const PEOPLE = `${import.meta.env.BASE_URL}people/`;
@@ -61,7 +62,7 @@ let open: Promise<Studio> | null = null;
 export function loadStudio(): Promise<Studio> {
   if (open) return open;
   remember(); const p = (open = (async () => {
-    const [kit, raw, shared, points, lays] = await Promise.all([openKit(), json<Skin['raw']>('contact/skin.json'), bin('contact/shared.bin'), bin('contact/points.bin'), bin('contact/lays.bin')]);
+    const [kit, raw, shared, points, lays, cast] = await Promise.all([openKit(), json<Skin['raw']>('contact/skin.json'), bin('contact/shared.bin'), bin('contact/points.bin'), bin('contact/lays.bin'), bin('contact/cast.bin')]); learnCast(cast);
     let o = 0; const cut = (n: number): ArrayBuffer => shared.slice(o, (o += n)), S: Skin = { raw, index: new Uint16Array(cut(raw.tris * 6)), of: new Uint16Array(cut(raw.verts * 2)), uv: new Uint16Array(cut(raw.verts * 4)), bi: new Uint8Array(cut(raw.verts * 4)), bw: new Uint8Array(cut(raw.verts * 4)) }, base = new BaseSkin(new Uint16Array(points), S);
     const fitter = new Fitter(base); fitter.learn(lays); return { kit, fitter };
   })()); p.catch(() => { if (open === p) open = null; }); return p;
