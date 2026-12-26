@@ -22,6 +22,7 @@ import { v3, vset } from '../core/q';
 import type { FighterAssets } from './assets';
 import { FighterMesh } from './fighterMesh';
 import { PeopleLight } from '../people/light';
+import { CASTS } from '../people/cast';
 import { type Shared, loadShared } from './assets';
 import { loadStudio, makeFighter } from '../people/load';
 import { freshSpec } from '../../shared/custom';
@@ -65,7 +66,7 @@ export class Studio implements StudioView {
   constructor(private readonly gl: THREE.WebGLRenderer, private readonly quality: () => Quality) {
     const lite = quality() === 'lite';
     // he is lit by the package's own lamps (people/light.ts); this one only throws his shadow on the floor
-    const k = new THREE.DirectionalLight(0xffffff, 1), c = k.shadow.camera; k.position.set(-2.4, 4.4, 3.2); k.castShadow = !lite; k.shadow.mapSize.set(1024, 1024); c.left = -1.4; c.right = 1.4; c.top = 1.4; c.bottom = -1.4; c.near = 1; c.far = 10; k.shadow.bias = -0.0004; k.shadow.radius = 4; k.target.position.set(0, 1, 0); this.scene.add(k, k.target);
+    const k = new THREE.DirectionalLight(0xffffff, 1), c = k.shadow.camera; k.position.set(-2.4, 4.4, 3.2); k.castShadow = !lite; k.shadow.mapSize.set(1024, 1024); c.left = -1.4; c.right = 1.4; c.top = 1.4; c.bottom = -1.4; c.near = 1; c.far = 10; k.shadow.bias = -0.0004; k.shadow.radius = 4; c.layers.enable(CASTS); k.target.position.set(0, 1, 0); this.scene.add(k, k.target);
     this.floor = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.3 })); this.floor.receiveShadow = true; this.scene.add(this.floor); this.marks = heightMarks(); this.scene.add(this.marks);
   }
   /** Somebody stands here before anybody asks, so that the first visit is no slower than the second. */
