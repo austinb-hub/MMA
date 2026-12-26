@@ -65,7 +65,7 @@ export class Live {
       for (let i = 0; i < 2; i++) { const s = V[M.SL + i], drop = smooth(0.25, 0.9, m); for (const [q, part, down] of [[M.EL + i, 0.8, 0.7], [M.WL + i, 0.72, 1.7]] as const) { V[q][0] += s[0] * part; V[q][2] += s[2] * part; V[q][1] -= down * m * drop * (i === 0 ? 1 : 0.8); } }
       this.slack = Math.min(1, Math.max(this.slack, 0.72 * m));
     } else if (b.region === Region.Body) { // the middle goes, head, shoulders and hands are left where they were
-      const g = b.big; push(M.SP, mix(2.1, 3.1, g)); push(M.HL, mix(0.9, 1.7, g)); push(M.HR, mix(0.9, 1.7, g)); push(M.UP, mix(1.6, 0.7, g)); push(M.HD, mix(0.9, -0.7, g)); push(M.WL, mix(0, -0.8, g)); push(M.WR, mix(0, -0.8, g)); /* one that does not fold him moves him as a whole */ if (flat > 0.2) spin(-side * 0.7); this.slack = Math.min(1, Math.max(this.slack, 0.5 * m));
+      const g = b.big; push(M.SP, mix(2.9, 3.1, g)); push(M.HL, mix(1.15, 1.7, g)); push(M.HR, mix(1.15, 1.7, g)); push(M.UP, mix(2.2, 0.7, g)); push(M.HD, mix(0.7, -0.7, g)); push(M.WL, mix(0, -0.8, g)); push(M.WR, mix(0, -0.8, g)); /* one that does not fold him moves him as a whole */ if (flat > 0.2) spin(-side * 1.1); this.slack = Math.min(1, Math.max(this.slack, 0.5 * m));
     } else if (b.region === Region.LeftLeg || b.region === Region.RightLeg) { // the support goes from under him and the rest follows late
       const i = b.region === Region.LeftLeg ? M.HL : M.HR, s = b.result === HitResult.Checked ? 0.5 : 1; push(i, 1.9 * s); push(i === M.HL ? M.HR : M.HL, 1.1 * s); push(M.SP, 0.35 * s); push(M.HD, -0.5 * s); V[i][1] -= 0.55 * m * s; this.slack = Math.min(1, Math.max(this.slack, 0.3 * m));
     } else { // on the arms: they are driven into him and he goes with them
@@ -73,7 +73,10 @@ export class Live {
     }
   }
   /** What hitting somebody does to the man who hits: the arm is stopped, the shoulder behind it is not. */
-  recoil(s: number, n: Vec, m: number): void { vmad(this.v[M.EL + s], this.v[M.EL + s], n, -1.5 * m); vmad(this.v[M.SL + s], this.v[M.SL + s], n, -0.7 * m); vmad(this.v[M.UP], this.v[M.UP], n, -0.3 * m); }
+  recoil(s: number, n: Vec, m: number, /** it was a leg */ leg = false): void {
+    const V = this.v, back = (i: M, w: number): void => { vmad(V[i], V[i], n, -w * m); }; if (leg) { back(M.HL + s, 0.95); back(M.HR - s, 0.45); back(M.SP, 0.3); back(M.UP, -0.25); return; } // the hip behind the shin is held up, what is above it goes on
+    back(M.EL + s, 2.1); back(M.SL + s, 1.15); back(M.UP, 0.4); back(M.HD, 0.2); V[M.EL + s][1] += 0.5 * m; // the elbow gives, then the shoulder; the chest behind it hardly
+  }
 
   /** Take in the pose the muscles want this tick, and give the masses what they miss of its changes of speed. */
   begin(p: Pose): void {

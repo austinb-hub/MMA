@@ -70,10 +70,10 @@ export class Shock {
 
   private hit(f: FighterState, m: number, yaw: number): void {
     this.jolt = 1; const r = f.react, part = r.result === HitResult.Partial ? 0.8 : 1, big = folds(m * part, r.spot); vset(N, r.dx, r.dy, r.dz); const l = len(N); if (l < 1e-4) return; vmul(N, N, 1 / l); m *= part * this.gives * (1 + 0.35 * f.body.stun + 0.35 * sat((0.6 - f.stamina) / 0.6) + 0.35 * (1 - f.balance)); /* a tired man, a hurt man and one who is caught off balance have less to hold it with */ const w = this.blow; w.m = m; w.region = r.region; w.spot = r.spot; w.result = r.result; w.big = big; vset(w.n, N[0], N[1], N[2]); this.fresh = w;
-    if (r.region === Region.Head) this.head(r.spot, m, yaw);
+    if (r.region === Region.Head) this.head(r.spot, m, yaw, r.strike ? STRIKES[r.strike].arcSide : 0);
     else if (r.region === Region.Body) {
       // the belly goes with the blow, chest and head stay behind: he closes over it, to the side it came from
-      vset(A, N[0], 0, N[2]); cross(C, UP, A); vmad(this.hips.v, this.hips.v, A, 0.4 * m); vmad(this.trunk.v, this.trunk.v, C, mix(0.5, -1.5, big) * m); this.giveV += mix(0.15, 0.6, big) * m;
+      vset(A, N[0], 0, N[2]); cross(C, UP, A); vmad(this.hips.v, this.hips.v, A, 0.55 * m); vmad(this.trunk.v, this.trunk.v, C, mix(-0.35, -1.5, big) * m); this.giveV += mix(0.4, 0.6, big) * m; /* short of folding he gives round it by a hand's breadth, for a moment */
       if (m * 0.62 > this.ache * (1 - smooth(this.keep, this.keep + 0.5, this.since))) { this.ache = Math.min(0.85, 0.62 * m); this.want = this.ache * mix(0.08, 1, big); this.keep = 0.12 + 0.34 * m; this.since = 0; vmul(this.over, C, -1); // mostly forward whatever side it came from: ribs do not bend far sideways
         A[0] = Math.cos(yaw); A[2] = -Math.sin(yaw); vmul(this.over, this.over, 0.6); this.over[0] += A[0] * 0.6; this.over[2] += A[2] * 0.6; const q = Math.max(0.5, len(this.over)); vmul(this.over, this.over, 1 / q); this.side = r.spot === Spot.LeftRibs ? 1 : r.spot === Spot.RightRibs || r.spot === Spot.Liver ? -1 : 0; }
     } else if (r.region === Region.LeftLeg || r.region === Region.RightLeg) {
@@ -85,8 +85,8 @@ export class Shock {
       const i = r.region === Region.LeftArm ? 0 : 1; for (let q = 0; q < 2; q++) vmad(this.arm[q].v, this.arm[q].v, N, (q === i ? 2.4 : 1.2) * m); vset(A, N[0], 0, N[2]); cross(C, UP, A); vmad(this.trunk.v, this.trunk.v, C, 2.3 * m); vmad(this.hips.v, this.hips.v, A, 0.24 * m); vmad(this.neck.v, this.neck.v, C, 4.4 * m); this.giveV += 0.45 * m;
     }
   }
-  private head(spot: number, m: number, yaw: number): void {
-    const s = HEAD_SPOTS[spot] ?? HEAD_SPOTS[Spot.Nose]; vset(R, s[0], s[1] + 0.03, s[2]); const c = Math.cos(yaw), q = Math.sin(yaw), x = R[0]; R[0] = x * c + R[2] * q; R[2] = R[2] * c - x * q; cross(T, R, N); // torque about the top of the neck
+  private head(spot: number, m: number, yaw: number, /** 0..1 how far round the blow comes (strikes.ts) */ round = 0): void {
+    const s = HEAD_SPOTS[spot] ?? HEAD_SPOTS[Spot.Nose], c = Math.cos(yaw), q = Math.sin(yaw), w = Math.min(1, Math.max(0, round) * 1.6); vset(R, s[0] * (1 - w), s[1] + 0.03 - 0.03 * w, mix(s[2], 0.1, w)); const x = R[0]; R[0] = x * c + R[2] * q; R[2] = R[2] * c - x * q; vset(A, q, 0, c); const on = N[0] * A[0] + N[2] * A[2]; vmad(A, N, A, -0.6 * w * on); const l = len(A); vmul(A, A, l > 1e-4 ? 1 / l : 1); cross(T, R, A); // torque about the top of the neck. What comes round the side takes the chin along: that is what turns a head, and what puts men to sleep
     T[1] *= 1.7; /* a head turns easier than it tips */ vmad(this.neck.v, this.neck.v, T, 280 * m);
     vset(A, N[0], 0, N[2]); vmad(this.hips.v, this.hips.v, A, 0.1 * m); cross(C, UP, A); vmad(this.trunk.v, this.trunk.v, C, 2.6 * m * Math.min(1, m / 0.5)); if (m > 0.4) this.giveV += 0.9 * (m - 0.4); // shoulders go after the head, and a hard one gets as far as the knees
   }
