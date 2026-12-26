@@ -16,7 +16,7 @@ import { STRIKES } from '../../sim/combat/strikes';
 import { STRIKE_BUTTONS } from '../../sim/combat/strikemap';
 import { LIMB_BUTTON, goesOn } from '../../sim/combat/comboBook';
 import { REF_MASS } from '../../sim/combat/weight';
-import { type Quat, type Vec, clampN, cross, dist, dot, len, mix, norm, perp, q4, qarc, qaxis, qconj, qcopy, qeuler, qexp, qlog, qmul, qnorm, qrel, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
+import { type Quat, type Vec, clampN, cross, dist, dot, len, mix, norm, perp, q4, qangle, qarc, qaxis, qconj, qcopy, qeuler, qexp, qlog, qmul, qnorm, qrel, qrot, qrotInv, qslerp, sat, smooth, v3, vadd, vcopy, vlerp, vmad, vmul, vset, vsub } from '../core/q';
 import type { Rig } from '../body/rig';
 import type { Clip, ClipLibrary } from './clips';
 import { DT } from '../../shared/constants';
@@ -203,10 +203,17 @@ export class FighterAnim {
   onWay(dt: number): boolean {
     this.noFlips(dt, this.over || !this.layAt); if (this.over && this.lastDt > 0) this.depart(); this.over = false; const on = this.overT < this.overFor; this.goOver(dt); { const id = this.rig.id, o = this.solver.pushed, m = this.solver.moved; [id.head, id.upper, id.hips].forEach((b, i) => { for (let k = 0; k < 3; k++) { o[i][k] = this.layAt > 1 ? this.last.P[b][k] - this.plain.P[b][k] : 0; m[i][k] = this.layAt > 1 ? this.last.P[b][k] - this.lay1.P[b][k] : 0; } }); } this.lay2.copy(this.lay1); this.lay1.copy(this.solver.pose); this.layAt++; return on;
   }
+  private sinceHeld = 9; private readonly hipAim = q4(); private readonly legBone = (i: number): boolean => /^(glute|thigh|shin|foot|toe)/.test(this.rig.names[i]);
+  /** Caught in the middle of a kick his hips are turned right away from the man who has him. They come round as fast as hips do, `most` radians a tick, and the trunk with them; legs stay as they are wanted. */
+  private hipsRound(P: Pose, most: number): void {
+    qrel(OQ, P.W[0], this.hipAim); if (OQ[3] < 0) for (let k = 0; k < 4; k++) OQ[k] *= -1; qlog(V1, OQ); const a = len(V1); if (a <= most) { qcopy(this.hipAim, P.W[0]); return; } vmul(V1, V1, (a - most) / a); qexp(OQ, V1); qmul(OR, P.W[0], OQ); qcopy(this.hipAim, OR); qconj(OS, P.W[0]); qmul(OQ, OR, OS); // back by what is too much
+    for (let i = 0; i < this.rig.n; i++) { if (!this.legBone(i)) { qmul(OR, OQ, P.W[i]); qcopy(P.W[i], OR); } if (i) P.fk(i); }
+  }
   private finishHeld(v: FView, dt: number, key: number): void {
     if (this.laid) { this.holding = false; this.key = key; this.lastT = 0; this.inertia.reset(); this.landWas = this.landW; this.solver.aboveCanvas(false, true); this.solver.caps.update(); this.plain.copy(this.solver.pose); this.last2.copy(this.last); this.last.copy(this.solver.pose); this.lastDt = dt; return; }
-    this.layAt = 0; for (const q of this.solver.pushed) q.fill(0); this.solver.bare = false; const S = this.solver, R = this.rig, P = this.solver.pose, L = S.loose, W = this.wound, A1 = this.axis, w = this.inertia.rate, up = R.id.upper, jumped = key !== this.key; this.key = key; this.lastT = 0; let busy = false;
+    this.layAt = 0; for (const q of this.solver.pushed) q.fill(0); this.solver.bare = false; const S = this.solver, R = this.rig, P = this.solver.pose, L = S.loose, W = this.wound, A1 = this.axis, up = R.id.upper, jumped = key !== this.key; this.key = key; this.lastT = 0; let busy = false;
     const read = (h: HeldLimb, i: number, p: Pose, raw: boolean): void => { const arm = i < 2, l = arm ? R.arm[i] : R.leg[i - 2]; vsub(h.end, p.P[l.end], p.P[l.root]); vsub(h.knee, p.P[l.mid], p.P[l.root]); vcopy(A1, h.end); norm(A1); if (raw) S.kneeOf(h.knee, A1, i); else if (perp(h.knee, A1) < 0.004) vset(h.knee, 0, 0, 1); if (arm) { qrotInv(h.end, p.W[up], vcopy(BALL, h.end)); qrotInv(h.knee, p.W[up], vcopy(BALL, h.knee)); qrel(h.turn, raw ? S.fore[i] : p.W[l.mid], p.W[l.end]); } else qcopy(h.turn, p.W[l.end]); };
+    this.sinceHeld = this.holding ? this.sinceHeld + dt : 0; if (this.sinceHeld === 0) qcopy(this.hipAim, this.last.W[0]); if (this.sinceHeld < 0.5 && this.lastDt > 0) this.hipsRound(P, 0.17); const w = this.inertia.rate;
     if (!this.holding) { this.holding = true; if (this.lastDt > 0) this.inertia.seed(this.last, this.last2, dt); for (let i = 0; i < 4; i++) { W[i].clear(); read(W[i], i, this.last, false); W[i].update(w, dt, false, false, false, null); } }
     const walks = this.walks, changed = walks !== this.walked; this.walked = walks; if (changed && !walks) for (let i = 2; i < 4; i++) { W[i].clear(); read(W[i], i, this.last, false); W[i].update(w, dt, false, false, false, null); }
     for (let i = 0; i < 4; i++) {
