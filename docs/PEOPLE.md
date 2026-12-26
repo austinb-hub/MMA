@@ -55,3 +55,13 @@ Worked out beforehand and written down, because it never changes. After a new pa
 
 ## Sixteen pictures
 A graphics card takes 16 pictures at once in one surface (Direct3D 11, most phones); the software renderer of the build machine takes 32. One more and the surface is not drawn at all on a real card, without any error on ours. The face of the package brings its own, the two shadows of the lamps come on top. `people.test.ts` counts in the text, `tests/e2e/units.mjs` in the running game.
+
+## How a hip bends
+
+The package's own weights keep the front of the pelvis stiff to 10-13 cm below the hip joint, and standing it carries two thirds of the thigh in front of the bone. Raised 30-40 degrees, as the lead leg of a stance is, that broke the thigh in its middle and left a bulge under the shorts. The joint angles were never the problem (`tests/unit/joints.test.ts`). Three things put it right, for skin and cloth alike:
+
+- `fit.ts`, `GROIN` and `hipFold`: pelvis, glute (turns half way) and thigh share the skin along the line of the groin.
+- `flesh.ts`, `uGroin.zw`: the flesh of a raised thigh settles round its bone (up to 2.9 cm in front, 1.3 behind).
+- `flesh.ts`, `uGroin.xy`: from 30 degrees on the groin presses in, so a high knee makes a crease and no shelf.
+
+After any change to `ourWeights` or `hipFold` run `npx tsx tools/lays.ts`: the points that collide carry the same weights. The two shapes in `flesh.ts` are drawn only; collision does not know them.

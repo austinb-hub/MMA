@@ -45,7 +45,7 @@ const ours = new WeakSet<object>(), theirs = new WeakMap<object, THREE.BufferAtt
 /** Numbers the package hands to everybody of a model go to the card once. What it has worked out for one man alone comes in an array of its own, and stays his. */
 function common(a: THREE.BufferAttribute): THREE.BufferAttribute { const had = theirs.get(a.array); if (had) { ours.add(had); return had; } theirs.set(a.array, a); ours.add(a); return a; }
 /** Bones and weights of one of his meshes: his own, in our bones. */
-function weights(l: Layer, a: PersonAssets): [Uint8Array, Uint8Array] { const n = l.pos.length / 3, bi = new Uint8Array(n * 4), bw = new Uint8Array(n * 4), own = ourWeights(l.mesh, a.rig.rest, a.rig.id), sum = new Map<number, number>(); for (let i = 0; i < n; i++) { own(i, l.pos[i * 3 + 1], sum); four(sum, bi, bw, i); } return [bi, bw]; }
+function weights(l: Layer, a: PersonAssets): [Uint8Array, Uint8Array] { const n = l.pos.length / 3, bi = new Uint8Array(n * 4), bw = new Uint8Array(n * 4), own = ourWeights(l.mesh, a.rig.rest, a.rig.id), sum = new Map<number, number>(); for (let i = 0; i < n; i++) { own(i, l.pos[i * 3], l.pos[i * 3 + 1], l.pos[i * 3 + 2], sum); four(sum, bi, bw, i); } return [bi, bw]; }
 const packed = (at: ArrayLike<number>, part: ArrayLike<number>, n: number): Float32Array => { const o = new Float32Array(n * 4); for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) o[i * 4 + c] = at[i * 3 + c]; o[i * 4 + 3] = Math.round(part[i * 3] * 255) + Math.round(part[i * 3 + 1] * 255) / 256; } return o; };
 const attr = (a: ArrayLike<number> & ArrayBufferView, n: number, norm = false): THREE.BufferAttribute => new THREE.BufferAttribute(a as unknown as Float32Array, n, norm);
 const ease = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -60,7 +60,7 @@ export class FighterMesh {
     const P = (n: string): [number, number, number] => { const i = rig.id[n] * 3; return [rig.rest[i], rig.rest[i + 1], rig.rest[i + 2]]; }, up = P('upper'), be = P('spine3');
     this.u = {
       dqT: { value: this.bones.tex }, dentT: { value: this.dents.tex }, uDent: this.dents.on,
-      uFlexAt: { value: this.muscles(P) }, uFlex: { value: still() }, uFlexLeg: { value: new THREE.Vector2() }, uPress: { value: Array.from({ length: 10 }, still) }, uPressN: { value: Array.from({ length: 10 }, still) }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
+      uFlexAt: { value: this.muscles(P) }, uFlex: { value: still() }, uFlexLeg: { value: new THREE.Vector2() }, uHip: { value: new THREE.Vector4(...P('thighL'), 0.436 / Math.hypot(...P('thighL').map((v, c) => v - P('shinL')[c]))) }, uGroin: { value: new THREE.Vector4() }, uPress: { value: Array.from({ length: 10 }, still) }, uPressN: { value: Array.from({ length: 10 }, still) }, uBreath: { value: [new THREE.Vector4(0, up[1] - 0.06, up[2] + 0.12, 0), new THREE.Vector4(0, be[1] - 0.02, be[2] + 0.12, 0)] },
       uFade: { value: 1 }, uLids: { value: new THREE.Vector2() }, uSkull: { value: new THREE.Vector3(0, P('eyeL')[1], P('head')[2]) }, uGrow: { value: p.scene.scale.x }, uHang: { value: new THREE.Matrix4() }, ...light.u,
     };
     if (def && a.spec) p.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined; if (m?.name === 'gloves') m.uniforms.color.value = new THREE.Color(hex(a.spec!.gloves)); });
@@ -146,7 +146,7 @@ export class FighterMesh {
   update(p: Pose, dt: number, f: FighterState | null, look: Look, face: Face): void {
     this.bones.update(p); this.clock += dt; this.pose = p; const u = this.u, me = this.a.person; const sweat = Math.pow(Math.min(1, Math.max(0, (look.sweat - 0.14) / 0.8)), 1.25); /* he walks in dry */ for (const m of me.skins) m.uniforms.sweat.value = sweat;
     let sl = 0, sr = 0; const br = Math.sin(((f?.breath ?? this.clock * 0.25) % 1) * 6.283), hard = f ? Math.min(1, 0.25 + f.body.wind + (1 - f.stamina) * 0.8) : 0.25, B = u.uBreath.value as THREE.Vector4[]; B[0].w = 0.0045 * hard * br + 0.002; B[1].w = 0.007 * hard * -br;
-    if (f) { for (const s of this.swells) if (s.update(f) && s === this.lidSwell) this.lashes!.follow(s); sl = shut(f.swelling[Spot.LeftEye]); sr = shut(f.swelling[Spot.RightEye]); this.flex(p); }
+    if (f) { for (const s of this.swells) if (s.update(f) && s === this.lidSwell) this.lashes!.follow(s); sl = shut(f.swelling[Spot.LeftEye]); sr = shut(f.swelling[Spot.RightEye]); this.flex(p); } this.fold(p);
     me.update(Math.max(dt, 1e-4)); if (f) this.shake(f, look.since ?? f.react.t); this.sink(); const l = Math.max(face.lidL - 0.16, 0, sl * 0.95), r = Math.max(face.lidR - 0.16, 0, sr * 0.95), open = Math.min(1, face.gape * 1.1 + face.blow * 0.25), grit = Math.min(1, face.lips * 1.1 + face.pain * 0.45), angry = Math.min(1, face.brow * 0.9 + face.pain * 0.5);
     (u.uLids.value as THREE.Vector2).set(l, r); for (const [k, v] of [['blink', 1], ['open', open], ['grit', grit * (1 - open * 0.6)], ['angry', angry * (1 - face.raise)], ['swell', 0]] as const) { me.shape(k, v); const i = me.kit.data.grown.indexOf(k); if (i >= 0) for (const m of me.strands) m.uniforms.face.value[i] = k === 'blink' ? 0 : v; }
     for (const m of me.teeth) m.uniforms.apart.value = Math.min(1, Math.max(0, (open + grit - 0.08) / 0.27)); me.face.uniforms.pull.value.set(Math.max(0, (angry - 0.3) / 0.7), Math.max(0, (grit - 0.3) / 0.7));
@@ -160,6 +160,10 @@ export class FighterMesh {
   private shake(f: FighterState, since: number): void {
     const was = this.since, r = f.react; this.since = since; if (!(since >= 0 && since < 12) || (since >= was && was < 900 && was >= 0) || r.mag <= 0 || !this.marks) return; const s = this.a.rig.body.spots[r.spot]; if (!s) return;
     const force = (r.result === HitResult.Clean ? 1 : r.result === HitResult.Partial ? 0.6 : 0.2) * Math.min(1, 0.25 + 0.5 * r.mag) * (r.region === Region.Head ? 0.8 : 0.55); this.a.person.dent({ place: this.marks.at(r.spot), way: [-s.n[0], -s.n[1], -s.n[2]], force, wide: r.region >= Region.LeftArm || r.region === Region.Head ? 0.04 : 0.05, ago: since / 60 });
+  }
+  /** How far each thigh is raised in front of the pelvis: its flesh settles round the bone, and from 30 degrees on the groin folds under it. */
+  private fold(p: Pose): void {
+    const R = p.rig, h = p.W[R.id.hips], a = [0, 1].map((i) => { const A = p.P[R.leg[i].root], B = p.P[R.leg[i].mid]; V.set(B[0] - A[0], B[1] - A[1], B[2] - A[2]).applyQuaternion(Q.set(-h[0], -h[1], -h[2], h[3])); const up = Math.atan2(V.z, -V.y), k = ease(0.25, 0.65, Math.hypot(V.y, V.z) / (V.length() || 1)); return [0.5 * k * ease(0.55, 1.5, up < -2 ? 3 : up), k * ease(0.05, 0.5, up < -2 ? 3 : up)]; }); (this.u.uGroin.value as THREE.Vector4).set(a[0][0], a[1][0], a[0][1], a[1][1]);
   }
   /** Muscles shorten and stand out when the joint they work closes (biceps) or locks (triceps, thigh). */
   private flex(p: Pose): void {
