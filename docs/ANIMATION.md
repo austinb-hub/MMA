@@ -70,6 +70,13 @@ Order for one tick: key poses (solved once per couple, `poseStore.ts`) are blend
 ### Grapple pose conventions
 See the header of `anim/grapple/poseSpec.ts`. `at` for a hand is the palm centre, for a foot the ankle joint. Offsets are in the bone's bind frame.
 
+## Punches and elbows (`anim/punch.ts`)
+Every punch thrown standing, and every elbow that does not spin, is a row in `PUNCHES`: turn of hips and chest, lean, sink, how far the hips go, share of the weight on the front foot when it lands, the step, heels, the hand's road. Times are shares of the startup before the blow (-1 pressed, 0 lands) and ticks after it. The simulation's timing is never touched.
+- **It is solved backwards.** `boxTrunk` works out the body as it will be when the blow lands: how near the hips have to be for the elbow to be still bent (a straight arm has stopped), and where the weight should be. Too near for his weight to come over the front knee, he sits up behind it; too low or too high, his legs see to it; his legs late, he bends after it.
+- **Feet.** The front foot is down before a straight one lands (`step`), the back one is drawn after a long step, and nobody steps further than he has time for.
+- **`Flow`** keeps hips and chest as the difference from his stance. The next punch starts from wherever they are: the end of a cross is the load of a hook. What nobody uses dies away in `rest`.
+- Look at one with `tools/probe/punches.ts` (tick by tick, two cameras), measure all with `tools/probe/form.ts`.
+
 ## From one thing to the next, and two men in one place
 Last in every tick, for whoever is drawn (`MatchAnim.weigh`): pose with its weight -> joints -> muscles -> flesh -> joints once more.
 
