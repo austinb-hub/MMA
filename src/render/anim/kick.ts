@@ -183,7 +183,7 @@ export class Kicker {
       else if (t >= off && t < on) {
         if (q.id !== 1) this.leave(s, 1); this.set = sat((t - on + (c ? 8 : 11)) / (c ? 8 : 11)); if (c) { this.world(OFF, c[1] * kk, 0, c[0] * kk); const g2 = F.f[st]; this.clear(OFF, g2.x, g2.z); ground(g2.x + OFF[0], g2.z + OFF[2], this.H - e * c[4] * R); } else home(Math.min(0.2, (on - t) / 60), this.set); F.carry(s, f.x, f.y, f.z, f.yaw, dt);
         this.air = 1; this.lift = smooth(-0.5, Math.min(6, 0.45 * (this.S0 - off) + 1), t - off); }
-      else if (c && t >= this.at(c[3]) && t < this.at(c[3]) + 13) { if (q.id !== 2) this.leave(s, 2); home(0.1, (t - this.at(c[3])) / 13); const u = sat((t - this.at(c[3])) / 13), w = there(u); F.carry(s, mix(q.x, this.goal[0], w), (0.05 + 0.08 * Math.hypot(this.goal[0] - q.x, this.goal[2] - q.z)) * kk * Math.sin(Math.PI * u), mix(q.z, this.goal[2], w), q.yaw + wrap(this.goalYaw - q.yaw) * w, dt); }
+      else if (c && t >= this.at(c[3]) && t < this.at(c[3]) + 13) { if (q.id !== 2) this.leave(s, 2); home(0.1, (t - this.at(c[3])) / 13); const u = sat((t - this.at(c[3])) / 13), w = there(sat((u - 0.14) / 0.86)) /* up first, then back */; F.carry(s, mix(q.x, this.goal[0], w), (0.05 + 0.08 * Math.hypot(this.goal[0] - q.x, this.goal[2] - q.z)) * kk * Math.sin(Math.PI * Math.pow(u, 0.7)), mix(q.z, this.goal[2], w), q.yaw + wrap(this.goalYaw - q.yaw) * w, dt); }
       else if (f.held) F.put(s); }
     return !F.f[0].down && !F.f[1].down && !!k.swap;
   }
