@@ -387,7 +387,7 @@ export class FighterAnim {
       if (kick) { const sup = 1 - limbSide; this.heel[sup] = mix(0.05, 0.3, smooth(-0.6, -0.1, tau) * (1 - smooth(0.1, 0.5, tau))); this.pivot[sup] = (sup ? -1 : 1) * (spec.support ?? 0) * smooth(-0.85, -0.12, tau) * (1 - smooth(0.25, 0.95, tau)); }
     }
     this.lame[0] = f.body.leftLeg; this.lame[1] = f.body.rightLeg;
-    const checking = a.kind === ActionKind.CheckKick, checkW = checking ? smooth(0, 5, v.t) * (1 - smooth(a.startup + a.active + a.recovery - 7, a.startup + a.active + a.recovery, v.t)) : 0;
+    const checking = a.kind === ActionKind.CheckKick, checkW = checking ? smooth(-1, 6, v.t) * (1 - smooth(a.startup + a.active + a.recovery - 8, a.startup + a.active + a.recovery - 0.5, v.t)) : 0; if (checking) this.heel[rear] = Math.max(this.heel[rear], 0.42 * checkW);
     if (spec?.jump) { // a hop behind a punch or a kick: thrown up, and gravity does the rest; the blow lands as he comes down
       const up = 0.05 * k, u0 = Math.sqrt(2 * GRAV * spec.jump * k), at0 = Math.max(6, a.startup - 0.68 * Hop.flight(up, u0, 0.02 * k) * 60); if (v.t < 2) this.hop.clear(); if (v.t < at0 || v.t < at0 + 1.5 || this.hop.free) { this.hop.go(v.t, at0 - 6, at0, 0.03 * k, up, u0, dt); if (v.t > at0 && this.hop.y <= 0.02 * k && this.hop.v < 0) this.hop.free = false; } else this.hop.step(dt, 0.02 * k); }
     const airborne = spec?.jump && this.hop.free ? smooth(0.035 * k, 0.1 * k, this.hop.y) : 0;
@@ -456,7 +456,7 @@ export class FighterAnim {
     } else this.loosen *= Math.exp(-dt * 7);
     if (f.guardOut > 0) this.loosen = Math.max(this.loosen, 0.9 * smooth(0, 14, f.guardOut)); // his guard is beaten open: the arms hang until he has them back
     if (sprawlW > 0) { const back = 0.34 * sprawlW; g.pelvis[0] -= Math.sin(v.yaw) * back * k; g.pelvis[2] -= Math.cos(v.yaw) * back * k; g.pelvis[1] = mix(g.pelvis[1], 0.43 * k, sprawlW); qeuler(Q1, v.yaw, 1.12, 0); qslerp(g.chestQ, g.chestQ, Q1, sprawlW); qeuler(Q1, v.yaw, 0.82, 0); qslerp(g.pelvisQ, g.pelvisQ, Q1, sprawlW); }
-    if (checking) { g.pelvis[1] += 0.02 * checkW; const sf = this.feet.f[rear]; g.pelvis[0] += (sf.x - g.pelvis[0]) * 0.45 * checkW; g.pelvis[2] += (sf.z - g.pelvis[2]) * 0.45 * checkW; }
+    if (checking) this.kicker.brace(v, lead, checkW);
     if (f.crumpleT > 0 || (a.kind === ActionKind.Stunned && a.dir < 0)) { const w = a.kind === ActionKind.Stunned ? smooth(0, 9, v.t) * (1 - smooth(a.recovery * 0.6, a.recovery, v.t)) : 0; d[HUNCH] += 0.35 * w; g.pelvis[1] -= 0.09 * w * k; qeuler(Q1, v.yaw + E * chYaw, 0.75, 0); qslerp(g.chestQ, g.chestQ, Q1, w); }
     if (this.stunW > 0.01) { // hurt: one knee gives and is caught, then the other; hips and shoulders go different ways and the head comes after them
       const w = this.stunW, s1 = drift(time * 3.4, 31 + this.roster), s2 = drift(time * 2.3, 57 + this.roster), s3 = drift(time * 1.9, 83 + this.roster), cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), gives = smooth(0.15, 0.85, Math.abs(s1)); g.pelvis[1] -= (0.025 + 0.065 * gives) * w * k; g.pelvis[0] += (0.105 * s2 * cy + 0.06 * s3 * sy) * w; g.pelvis[2] += (-0.105 * s2 * sy + 0.06 * s3 * cy) * w; const q = s1 > 0 ? lead : rear; vmad(this.shock.knee[q].v, this.shock.knee[q].v, vset(A, -cy * (lead ? -1 : 1), 0, sy * (lead ? -1 : 1)), 0.5 * w * gives); /* he sways, he does not bend: what folds a man is a blow to the body (shock.ts) */
@@ -749,10 +749,7 @@ export class FighterAnim {
     }
     void v;
   }
-  private check(v: FView, lead: number, w: number): void {
-    const g = this.g, l = FL + lead, sd = lead ? -1 : 1; vset(A, sd * 0.2, 0.36, 0.3); qaxis(Q1, 0, 1, 0, v.yaw); qrot(A, Q1, A); vset(B, g.pelvis[0] + A[0] * this.rig.k, 0.36 * this.rig.k, g.pelvis[2] + A[2] * this.rig.k); vlerp(g.pos[l], this.feet.f[lead].ankle, B, w);
-    vset(A, sd * 0.75, 0.55, 0.75); qrot(A, Q1, A); vlerp(g.pole[l], g.pole[l], A, w); qeuler(Q2, v.yaw + sd * 0.35, 0.1, 0); qslerp(g.q[l], g.q[l], Q2, w); vset(A, sd * 0.02, -0.12, 0.05); qrot(A, Q1, A); vmad(g.pos[lead], g.pos[lead], A, w);
-  }
+  private check(v: FView, lead: number, w: number): void { this.kicker.shield(v, lead, w); }
 
   // ------------------------------------------------------------------ strikes
   /** The clock of the blow being thrown. */ private B: Beat = IDLE;

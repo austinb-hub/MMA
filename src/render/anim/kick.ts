@@ -252,6 +252,20 @@ export class Kicker {
   }
   private readonly dir = v3(); /** The leg as it stood when it left the canvas. */ private readonly th0 = v3(); private readonly sh0 = v3(); private lift = 0; private set = 0;
   /** Ankle and turn of the kicking foot when it is put down with its ball at (x, z). */ private lay(o: Vec, x: number, z: number, yaw: number, q: Quat): void { const r = this.h.rig, s = this.s, a = r.leg[s].end * 3, t = r.id[s ? 'toeR' : 'toeL'] * 3, T = r.rest; qeuler(q, yaw, 0.3, 0); vset(o, T[a] - T[t], T[a + 1] - T[t + 1], T[a + 2] - T[t + 2]); qrot(o, q, o); o[0] += x; o[1] += T[t + 1]; o[2] += z; }
+  // ---------------------------------------------------------------------------------------------- a kick stopped with the shin
+  /** All of him goes onto the back leg, he comes up on the ball of it, the hip of the leg that is lifted opens and rises, and the ribs on that side come down to it: elbow to knee, nothing open between them. `w` how far it is up. */
+  brace(v: FView, lead: number, w: number): void {
+    const g = this.h.g, k = this.h.rig.k, sf = this.h.feet.f[1 - lead], e = lead ? -1 : 1, a = v.s.action, c = Math.cos(v.yaw), n = Math.sin(v.yaw), end = a.startup + a.active + a.recovery, r = v.s.react, hit = r.result === HitResult.Checked && r.t < 20 ? (1 - Math.exp(-r.t / 1.5)) * Math.exp(-r.t / 6) : 0, down = Math.sin(Math.PI * sat((v.t - end + 7) / 9));
+    g.pelvis[0] += (sf.x + 0.05 * n * k - g.pelvis[0]) * 0.8 * w; g.pelvis[2] += (sf.z + 0.05 * c * k - g.pelvis[2]) * 0.8 * w; g.pelvis[1] += (0.06 * w - 0.03 * down) * k; g.pelvis[0] -= n * 0.05 * hit * k; g.pelvis[2] -= c * 0.05 * hit * k;
+    const turn = (q: Quat, yaw: number, back: number, up: number): void => { qaxis(Q1, 0, 1, 0, e * yaw * w); qmul(Q2, Q1, q); qaxis(Q1, c, 0, -n, -back * w); qmul(q, Q1, Q2); qaxis(Q1, n, 0, c, e * up * w); qmul(Q2, Q1, q); qcopy(q, Q2); }; turn(g.pelvisQ, 0.28, 0.16 + 0.08 * hit, 0.2); turn(g.chestQ, 0.16, -0.06 + 0.12 * hit, -0.2);
+  }
+  /** Knee out and up to the elbow, the shin upright in front of it and turned out, toes pulled up so that it is hard. What hits it drives it back into him a little. */
+  shield(v: FView, lead: number, w: number): void {
+    const h = this.h, g = h.g, k = h.rig.k, l = FL + lead, sd = lead ? -1 : 1, r = v.s.react, hit = r.result === HitResult.Checked && r.t < 20 ? (1 - Math.exp(-r.t / 1.2)) * Math.exp(-r.t / 5) : 0; qaxis(Q1, 0, 1, 0, v.yaw);
+    vset(A, sd * (0.29 - 0.05 * hit), 0, 0.33 - 0.12 * hit); qrot(A, Q1, A); vset(B, g.pelvis[0] + A[0] * k, (0.44 + 0.03 * hit) * k, g.pelvis[2] + A[2] * k); vlerp(g.pos[l], h.feet.f[lead].ankle, B, w);
+    vset(A, sd * 0.7, 0.7, 0.75); qrot(A, Q1, A); vlerp(g.pole[l], g.pole[l], A, w); qeuler(Q2, v.yaw + sd * 0.5, -0.3, 0); qslerp(g.q[l], g.q[l], Q2, w);
+    vset(A, sd * 0.05, -0.2, 0.0); qrot(A, Q1, A); vmad(g.pos[lead], g.pos[lead], A, w * k); vset(A, sd * 0.35, -1, 0.1); qrot(A, Q1, A); vlerp(g.pole[lead], g.pole[lead], A, 0.8 * w); norm(g.pole[lead]);
+  }
   /** How far it was from where it should have landed. */ error(s: number): number { this.h.tip(A, this.k.tip, s, this.k.at ?? 0.68); return dist(A, this.h.tgt); }
 }
 const NONE_: Omit<Feat, 'kick'> = { way: 0, lead: [], rear: [] };
