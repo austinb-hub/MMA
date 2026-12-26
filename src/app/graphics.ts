@@ -40,7 +40,7 @@ export class Graphics {
   constructor(private readonly shelf: Shelf | null, private readonly look: () => Card = readCard) {
     try {
       const v = JSON.parse(shelf?.getItem(STORE) ?? '{}') as Partial<Memory>, q = (x: unknown): Quality | null => (ORDER.includes(x as Quality) ? (x as Quality) : null);
-      this.m = { best: q(v.best), cap: q(v.cap) ?? 'high', trying: q(v.trying), strikes: Number(v.strikes) || 0, hopeless: Number(v.hopeless) || 0, skip: Array.isArray(v.skip) ? v.skip.filter((x) => typeof x === 'string') : [] };
+      this.m = { best: q(v.best), cap: q(v.cap) ?? 'high', trying: q(v.trying), strikes: Number(v.strikes) || 0, hopeless: Number(v.hopeless) || 0, skip: Array.isArray(v.skip) ? v.skip.filter((x) => typeof x === 'string' && x !== 'hall-boards' /* stopped many a driver, and is drawn another way since */) : [] };
     } catch { /* unreadable: start afresh */ }
     if (this.m.trying) this.failed(this.m.trying);
   }

@@ -22,26 +22,43 @@ export function boardSheet(b: Bill): THREE.CanvasTexture {
   return canvasTexture(c, true, true);
 }
 
-/** Boards: where they hang, which part of the sheet they show. `kind` 1 ribbon, 2 card with clock, 3 clock alone, 4 plain lamp, 5 a photographer's flash. */
+/**
+ * Boards: where they hang, which part of the sheet they show. `kind` 1 ribbon, 2 card, 3 a sign of the clock, 4 plain light, 5 a photographer's flash, 6 a sign of the clock in amber.
+ * Every sign of a clock is a surface of its own, chosen where its corners are placed. One surface for all of them, which looked up seven signs in seven branches at every point, stopped the graphics driver of Intel's plain chips.
+ */
 export class BoardGeometry {
   private readonly p: number[] = []; private readonly u: number[] = []; private readonly k: number[] = []; private readonly t: number[] = []; private readonly i: number[] = [];
   quad(a: number[], b: number[], c: number[], d: number[], uv: [number, number, number, number], kind: number, tint = [1, 1, 1]): void { const o = this.p.length / 3; this.p.push(...a, ...b, ...c, ...d); this.u.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]); for (let q = 0; q < 4; q++) { this.k.push(kind); this.t.push(...tint); } this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); }
-  /** An upright board centred at x, y, z whose face looks along `yaw`. */
-  board(x: number, y: number, z: number, w: number, h: number, yaw: number, kind: number, tint?: number[], tilt = 0): void { const c = Math.cos(yaw), s = Math.sin(yaw), t = Math.sin(tilt) * h / 2, P = (e: number, f: number): number[] => [x + (e * w / 2) * c + s * t * -f, y + (f * h) / 2 * Math.cos(tilt), z - (e * w / 2) * s + c * t * -f]; this.quad(P(-1, -1), P(1, -1), P(1, 1), P(-1, 1), [0, 0, 1, 1], kind, tint); }
+  /** An upright board centred at x, y, z whose face looks along `yaw`: 2 a card with its clock, 3 a clock alone, 5 a flash. */
+  board(x: number, y: number, z: number, w: number, h: number, yaw: number, kind: 2 | 3 | 5, tint?: number[], tilt = 0): void {
+    const c = Math.cos(yaw), s = Math.sin(yaw), ct = Math.cos(tilt), st = Math.sin(tilt);
+    /** e across, f up, both -1 to 1; d in front of the face, metres */
+    const P = (e: number, f: number, d = 0): number[] => { const back = st * (h / 2) * -f + d * ct; return [x + ((e * w) / 2) * c + s * back, y + ((f * h) / 2) * ct + d * st, z - ((e * w) / 2) * s + c * back]; };
+    const part = (l: number, b: number, r: number, t: number, d: number, uv: [number, number, number, number], k: number, col?: number[]): void => { const X = (v: number): number => v * 2 - 1; this.quad(P(X(l), X(b), d), P(X(r), X(b), d), P(X(r), X(t), d), P(X(l), X(t), d), uv, k, col); };
+    if (kind === 5) { part(0, 0, 1, 1, 0, [0, 0, 1, 1], 5, tint); return; } const near = w * 0.004, card = kind === 2, L = card ? 0.27 : 0, B = card ? 0.07 : 0, W = card ? 0.46 : 1, H = card ? 0.21 : 1;
+    if (card) part(0, 0, 1, 1, 0, [0, 0, 1, 1], 2); part(L, B, L + W, B + H, card ? near : 0, [0, 0, 1, 1], 4, card ? [0.015, 0.015, 0.015] : [0.0125, 0.0125, 0.0125]);
+    // the round, then minutes and seconds: where in sixths of the width, which of `uClock`, and how much of the sign's own cell
+    for (const [at, which, l, r] of [[0, 0, 0, 0.92], [0.85, 1, 0.08, 1], [2.3, 2, 0, 1], [3.02, 3, 0.3, 0.7], [3.74, 4, 0, 0.96], [4.66, 5, 0.04, 1]]) part(L + (W * (at + l)) / 6, B, L + (W * (at + r)) / 6, B + H, near * 2, [l, 0, r, 1], card ? 3 : 6, [which, 0, 0]);
+  }
   build(): THREE.BufferGeometry { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2)); g.setAttribute('kind', new THREE.BufferAttribute(new Float32Array(this.k), 1)); g.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(this.t), 3)); g.setIndex(this.i); return g; }
 }
-export const BOARD_VERT = 'attribute float kind; attribute vec3 tint; varying vec2 vU; varying float vK; varying vec3 vT, vP; void main(){ vU = uv; vK = kind; vT = tint; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
-/** uClock: minutes, tens, ones, round. uCall: 0 the usual ribbons, up to 1 both flash for the corner in uFor. */
-export const BOARD_FRAG = /* glsl */`
-uniform sampler2D uSheet; uniform vec4 uClock; uniform float uT, uCall, uFor, uGain, uFlash; varying vec2 vU; varying float vK; varying vec3 vT, vP;
-vec3 digit(float n, vec2 u){ if (u.x < 0. || u.x > 1. || u.y < 0. || u.y > 1.) return vec3(0.); return texture2D(uSheet, vec2((n + mix(.08, .92, u.x)) / 12., mix(.0, .1875, u.y))).rgb; }
-vec3 clock(vec2 u){ float x = u.x * 6.; vec3 c = digit(11., vec2(x, u.y)) + digit(uClock.w, vec2(x - .85, u.y)); x -= 2.3; c += digit(uClock.x, vec2(x, u.y)) + digit(10., vec2(x - .72, u.y)) + digit(uClock.y, vec2(x - 1.44, u.y)) + digit(uClock.z, vec2(x - 2.36, u.y)); return c; }
+/** uClock: minutes, tens, ones, round. uCall: 0 the usual ribbons, up to 1 both flash for the corner in uFor. All choices are made here, four times a board; what is left for a point is one look at the sheet. */
+export const BOARD_VERT = /* glsl */`
+attribute float kind; attribute vec3 tint; uniform vec4 uClock; uniform float uT, uCall, uGain, uFlash; varying vec2 vU; varying vec3 vP, vM, vA, vF;
 void main(){
-  vec3 c;
-  if (vK < 1.5) { float row = step(.5, fract(uT / 24.)), x = vU.x - uT * .035; c = texture2D(uSheet, vec2(fract(x), 1. - .125 * (row + 1.) + .125 * vU.y)).rgb; vec3 hot = mix(vec3(.12, .34, 1.), vec3(1., .08, .10), uFor); c = mix(c, hot * (.35 + 1.1 * step(.5, fract(vU.x * 6. - uT * 1.6))), uCall); }
-  else if (vK < 2.5) { c = texture2D(uSheet, vec2(vU.x, mix(.1875, .75, vU.y))).rgb; vec2 q = (vU - vec2(.27, .07)) / vec2(.46, .21); if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) c = clock(q) + .012; }
-  else if (vK < 3.5) c = clock(vU) * vec3(1., .75, .25) + .01;
-  else if (vK < 4.5) c = vT;
-  else { float n = floor(uT * 9.), e = length((vU - .5) * vec2(1.4, 1.)); c = vec3(16., 17., 19.) * step(1. - .006 - uFlash * 14., fract(sin(vT.x * 91.7 + n * 12.9898) * 43758.5453)) * exp(-6. * fract(uT * 9.) - e * e * 16.); if (c.r < .05) discard; }
-  gl_FragColor = vec4(c * (vK < 3.5 ? uGain : 1.), 1.);
+  vP = position; vU = vec2(0.); vM = vec3(uGain); vA = vec3(0.); vF = vec3(0.); vec3 at = position;
+  if (kind < 1.5) { float row = step(.5, fract(uT / 24.)); vU = vec2(uv.x - fract(uT * .035), 1. - .125 * (row + 1.) + .125 * uv.y); vF = vec3(uv.x * 6. - mod(uT * 1.6, 6.), uCall, 0.); }
+  else if (kind < 2.5) vU = vec2(uv.x, mix(.1875, .75, uv.y));
+  else if (kind < 3.5 || kind > 5.5) { float n = tint.x < .5 ? 11. : tint.x < 1.5 ? uClock.w : tint.x < 2.5 ? uClock.x : tint.x < 3.5 ? 10. : tint.x < 4.5 ? uClock.y : uClock.z; vU = vec2((n + mix(.08, .92, uv.x)) / 12., mix(.0, .1875, uv.y)); if (kind > 5.5) vM *= vec3(1., .75, .25); }
+  else if (kind < 4.5) { vM = vec3(0.); vA = tint; }
+  else { float n = floor(uT * 9.), on = step(1. - .006 - uFlash * 14., fract(sin(tint.x * 91.7 + n * 12.9898) * 43758.5453)); vM = vec3(0.); vA = vec3(16., 17., 19.) * exp(-6. * fract(uT * 9.)); vF = vec3((uv - .5) * vec2(5.6, 4.), 1.); if (on < .5) at = vec3(0.); }
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.);
+}`;
+/** vF: along a ribbon and how much of it calls a corner, or, with 1 last, where in a flash. */
+export const BOARD_FRAG = /* glsl */`
+uniform sampler2D uSheet; uniform float uFor, uGain; varying vec2 vU; varying vec3 vP, vM, vA, vF;
+void main(){
+  vec3 c = texture2D(uSheet, vU).rgb * vM, hot = mix(vec3(.12, .34, 1.), vec3(1., .08, .10), uFor) * (.35 + 1.1 * step(.5, fract(vF.x))) * uGain;
+  c = mix(c, hot, vF.y * (1. - vF.z)) + vA * mix(1., exp(-dot(vF.xy, vF.xy)), vF.z);
+  gl_FragColor = vec4(haze(c, vP), 1.);
 }`;

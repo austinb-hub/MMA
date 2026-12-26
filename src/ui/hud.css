@@ -33,7 +33,7 @@
 .cond { font-size: 0.88rem; font-weight: 620; line-height: 1.1; min-height: 1.1em; white-space: nowrap; } .cond.soft { font-weight: 450; }
 
 .refsays { position: absolute; top: 1.1rem; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--chalk); font-weight: 700; font-size: 1.3rem; padding: 0.4rem 1.1rem 0.46rem; opacity: 0; transition: opacity 0.12s; } .refsays.on { opacity: 1; }
-.net { position: absolute; left: 1.5rem; top: 1.2rem; background: var(--chalk); font-size: 0.84rem; font-weight: 560; padding: 0.16rem 0.55rem; } .net:empty { display: none; } .net.bad { background: var(--red); color: #fff; }
+.speeds { position: absolute; left: 1.5rem; top: 1.2rem; display: flex; gap: 0.3rem; } .speeds p { background: var(--chalk); font-size: 0.84rem; font-weight: 560; padding: 0.16rem 0.55rem; } .speeds p:empty { display: none; } .speeds .net.bad { background: var(--red); color: #fff; }
 .prompt { position: absolute; right: 1.5rem; top: 1.2rem; background: var(--chalk); padding: 0.5rem 0.9rem; font-weight: 560; visibility: hidden; } .prompt.on { visibility: visible; } .prompt .gloves { display: block; margin-bottom: 0.4rem; }
 
 /* A plain tag, as on television: without it the fight seems to have jumped back in time. */
@@ -107,3 +107,5 @@
 /* The gym adds a partner and a starting position to the menu: beside the buttons, not under them. */
 .overlay .box:has(.grid2) { width: 48rem; } .overlay:has(.grid2) { padding-left: 4rem; }
 .box:has(.grid2) > .stack { display: grid; grid-template-columns: 17rem 1fr; gap: 0.5rem 2rem; align-items: start; } .box:has(.grid2) > .stack > .stack { grid-column: 2; grid-row: 1 / span 8; }
+/* A lesson has the corner to itself. */
+main:has(.lesson:not(.band)) .speeds { left: 27.5rem; } main:has(.lesson.band) .speeds { display: none; }

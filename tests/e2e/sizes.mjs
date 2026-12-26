@@ -40,7 +40,7 @@ const SAFE = { top: 0.09, bottom: 0.14, side: 0.42 };
 const graphics = (S) => p.evaluate((S) => {
   const bad = [], H = innerHeight, W = innerWidth, seen = (e) => e && !e.hidden && getComputedStyle(e).visibility !== 'hidden' && e.getClientRects().length > 0 && e.getBoundingClientRect().width > 0;
   const q = (x) => { const e = document.querySelector(x); return seen(e) ? e.getBoundingClientRect() : null; }, name = (x) => x.slice(1), hit = (a, b) => a && b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-  const parts = Object.fromEntries(['.bug:not(.away)', '.hints', '.groundpad', '.third.on', '.breakpanel', '.prompt.on', '.net', '.soon.on'].map((x) => [x, q(x)]));
+  const parts = Object.fromEntries(['.bug:not(.away)', '.hints', '.groundpad', '.third.on', '.breakpanel', '.prompt.on', '.speeds', '.soon.on'].map((x) => [x, q(x)]));
   for (const [k, r] of Object.entries(parts)) if (r && (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1)) bad.push(`${name(k)} runs off the screen`);
   // In the middle of the picture, where the two men are, the strip stays below the line the camera keeps their feet above.
   for (const x of ['.bug .mid', '.man .info']) for (const e of document.querySelectorAll(x)) if (seen(e) && parts['.bug:not(.away)'] && e.getBoundingClientRect().top < H * (1 - S.bottom) - 1) bad.push(`${x} rises to ${(1 - e.getBoundingClientRect().top / H).toFixed(3)} of the height`);

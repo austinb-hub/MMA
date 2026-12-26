@@ -20,13 +20,14 @@ export const FLOOR_DROP = 1.25;
 const TAU = Math.PI * 2, F = -FLOOR_DROP, SEATS = { from: 10.3, rows: 6, pitch: 0.95 }, LOWER = { from: 17, rows: 10, pitch: 0.86, y: -0.25, rise: 0.355 }, UPPER = { from: 26.9, rows: 12, pitch: 0.86, y: 5.35, rise: 0.56 }, RIBBON = { r: 26, y0: 4.35, y1: 5.15 };
 /** Direction of the walk-out ramp (yaw convention) and its half width. */
 export const RAMP = { yaw: 2.2, half: 1.6, from: 7.2, to: 19.5 };
+const HAZE = /* glsl */`vec3 haze(vec3 c, vec3 p){ float d = distance(p, uEye), k = 1. - exp(-d * .021); return mix(c, vec3(.0085, .0115, .020) * (.6 + uHouse) + uGlow * .004, k); }`;
 const LIGHT = /* glsl */`
 uniform float uHouse, uShow; uniform vec3 uGlow; uniform vec3 uEye;
 // spill from the rig over the cage, what the house leaves on, light from behind the stands, and the ribbon's glow
 vec3 hallLight(vec3 p, vec3 n, float ao){ vec3 d = vec3(0., 5.5, 0.) - p; float r = length(p.xz), l = length(d); d /= l; float spill = 26. / (l * l) * smoothstep(34., 7., r) * (max(0., dot(n, d)) * .8 + .2);
   vec3 o = normalize(vec3(p.x, 0., p.z) + 1e-4); float back = pow(max(0., dot(n, normalize(o * .8 + vec3(0., .75, 0.)))), 1.6);
   return ao * (vec3(1., .93, .84) * spill + uHouse * vec3(.045, .06, .10) * (.55 + .45 * n.y)) + uHouse * vec3(.16, .22, .42) * back * .5 + uGlow * .05 * smoothstep(9., 2., abs(p.y - 4.6)) * smoothstep(10., 24., r); }
-vec3 haze(vec3 c, vec3 p){ float d = distance(p, uEye), k = 1. - exp(-d * .021); return mix(c, vec3(.0085, .0115, .020) * (.6 + uHouse) + uGlow * .004, k); }`;
+${HAZE}`;
 
 export class Hall {
   /** Drawn behind everything in the main picture. */ readonly backdrop: THREE.Mesh;
@@ -58,7 +59,8 @@ export class Hall {
     }));
     this.all = seats.n; this.crowd = new THREE.InstancedMesh(card, cm, seats.n); this.crowd.instanceMatrix = new THREE.InstancedBufferAttribute(seats.m, 16); this.crowd.frustumCulled = false; this.scene.add(this.crowd);
     // ---- boards, screens and lamps
-    this.boards = keep(new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...this.u, uSheet: { value: null as THREE.Texture | null } }, vertexShader: BOARD_VERT, fragmentShader: BOARD_FRAG.replace('void main(){', `${LIGHT.replace('uniform float uHouse, uShow; ', 'uniform float uHouse; ')} void main(){`).replace(/gl_FragColor = vec4\((.*), 1\.\);\n}$/, 'gl_FragColor = vec4(haze($1, vP), 1.);\n}') })); this.scene.add(Object.assign(new THREE.Mesh(keep(signs()), this.boards), { name: 'hall-boards' }));
+    this.boards = keep(new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...this.u, uSheet: { value: null as THREE.Texture | null } }, vertexShader: BOARD_VERT, fragmentShader: `uniform float uHouse; uniform vec3 uGlow, uEye;
+${HAZE}${BOARD_FRAG}` })); this.scene.add(Object.assign(new THREE.Mesh(keep(signs()), this.boards), { name: 'hall-signs' }));
     // ---- coloured beams that sweep the house before the fight and after it
     const P = new Pile(); for (let k = 0; k < 14; k++) { const a = (k / 14) * TAU, g = new THREE.CylinderGeometry(0.12, 1.5, 17, 10, 1, true); g.translate(0, -8.5, 0); g.rotateX(-0.75 - 0.12 * (k % 3)); g.rotateY(a); P.add(g, new THREE.Matrix4().setPosition(Math.sin(a) * 10, 14, Math.cos(a) * 10), k % 2 ? linear(0x3a66ff) : linear(0xff4a3a), 0); }
     this.beams = new THREE.Mesh(keep(P.build()), keep(new THREE.ShaderMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, uniforms: this.u, vertexShader: 'varying vec3 vC, vN, vV; varying float vY; uniform float uT; void main(){ float a = .16 * sin(uT * .5 + floor(atan(position.x, position.z) * 2.2)); vec3 p = position; p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz; vec4 m = modelViewMatrix * vec4(p, 1.); vC = color; vN = normalMatrix * normal; vV = -m.xyz; vY = position.y; gl_Position = projectionMatrix * m; }', fragmentShader: 'varying vec3 vC, vN, vV; varying float vY; uniform float uShow; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vC * pow(f, 2.5) * smoothstep(-1., 14., vY) * .09 * uShow, 1.); }' }))); this.scene.add(this.beams); this.crowd.name = 'crowd'; this.beams.name = 'hall-beams'; this.beams.renderOrder = 3; for (const o of this.scene.children) o.frustumCulled = false;

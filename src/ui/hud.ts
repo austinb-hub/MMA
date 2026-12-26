@@ -43,7 +43,7 @@ export class Hud {
   private readonly players: { who: 0 | 1; input: Hands; box: HTMLElement; key: string; wait: number; alarm: string; pad: ReturnType<typeof padView> }[];
   private readonly third = h('section', { class: 'third' }); private thirdKey = '';
   private readonly panel = h('section', { class: 'breakpanel', hidden: true }); private panelKey = '';
-  private readonly net = h('p', { class: 'net num' }); private readonly netText = live(this.net);
+  private readonly fps = h('p', { class: 'num' }); private readonly fpsText = live(this.fps); private pictures = 0; private since = 0; private readonly net = h('p', { class: 'net num' }); private readonly netText = live(this.net);
   private readonly link = h('section', { class: 'linkdown', role: 'alert', hidden: true }); private linkKey = '';
   private readonly prompt = h('p', { class: 'prompt' }); private promptKey = '';
 
@@ -60,7 +60,7 @@ export class Hud {
     });
     const bug = h('div', { class: 'bug' }, cards[0], mid, cards[1]);
     this.bugHidden = toggler(bug, 'away');
-    this.el = h('div', { class: `hud ${o.second ? 'pair' : ''}` }, bug, this.ref, this.soon, this.again, this.players.map((p) => [p.box, p.pad.el]), this.third, this.panel, this.prompt, this.net, this.link);
+    this.el = h('div', { class: `hud ${o.second ? 'pair' : ''}` }, bug, this.ref, this.soon, this.again, this.players.map((p) => [p.box, p.pad.el]), this.third, this.panel, this.prompt, h('div', { class: 'speeds' }, this.fps, this.net), this.link);
   }
 
   update(s: MatchState, events: SimEvent[], dt: number): void {
@@ -86,7 +86,7 @@ export class Hud {
     this.lowerThird(s);
     this.between(s);
     this.ready(s);
-    this.connection();
+    this.rate(); this.connection();
   }
 
   private readonly notes = ['', ''];
@@ -201,6 +201,8 @@ const all = (bits: number, who = this.players): (HTMLElement | string | false)[]
     this.prompt.replaceChildren(h('span', {}, hand, say));
   }
 
+  /** Pictures a second, twice a second. */
+  private rate(): void { const now = performance.now(), t = now - this.since; this.pictures++; if (t < 500) return; if (t < 2000) this.fpsText(`${Math.round((this.pictures * 1000) / t)} FPS`); this.pictures = 0; this.since = now; }
   private connection(): void {
     const st = this.session.status;
     if (!st.online) return;
