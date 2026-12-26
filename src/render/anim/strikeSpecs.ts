@@ -69,7 +69,7 @@ export const SPECS: Partial<Record<S, StrikeSpec>> = {
   [S.ShovelHook]: { clip: 'leadBody', tip: 'fist', palm: 'up', pel: [0, 0.04, -0.14], chest: [-0.05, 0.02, -0.4], leadHeel: 0.5, leadPivot: 0.6, load: 0.38, dip: 0.2, drop: 0.12, pole: [0.45, -1, -0.5], over: 0.16 },
   [S.FallingOverhand]: { clip: 'overhand', tip: 'fist', palm: 'chop', pel: [0.12, 0.24, 0.08], chest: [0.2, 0.48, 0.4], jump: 0.07, load: 0.45, dip: 0.14, pole: [0.9, 0.5, -0.2], over: 0.3 },
   [S.RisingElbow]: { clip: 'rearUpper', tip: 'elbow', pel: [-0.05, -0.08, 0], chest: [0.05, -0.22, 0.06], rearHeel: 1, rearPivot: 0.8, load: 0.32, dip: 0.16, fold: [-0.1, 0.12, -1], over: 0.24 },
-  [S.LeapingElbow]: { clip: 'leadHook', tip: 'elbow', pel: [-0.2, 0.16, 0], chest: [-0.4, 0.42, 0.1], jump: 0.075, load: 0.4, dip: 0.18, fold: [-0.62, 0.1, -0.74], over: 0.25 },
+  [S.LeapingElbow]: { clip: 'leadHook', tip: 'elbow', pel: [-0.2, 0.16, 0], chest: [-0.4, 0.42, 0.1], jump: 0.075, load: 0.4, dip: 0.05, fold: [-0.62, 0.1, -0.74], over: 0.25 },
   [S.QuestionMarkKick]: { clip: 'roundR', tip: 'shin', tilt: 0.5, feint: -0.85, pel: [0, -0.22, 0], chest: [0, -0.38, 0.12], support: 1.95, armSwing: [0.42, -0.44, -0.18], over: 0.4 },
   [S.SwitchKick]: { clip: 'roundL', tip: 'shin', tilt: 0.42, pel: [0, -0.08, 0], chest: [0, -0.18, 0.08], jump: 0.13, dip: 0.12, support: 1.5, armSwing: [0.46, -0.46, -0.2], over: 0.35 },
   [S.AxeKick]: { clip: 'frontL', tip: 'heel', feint: 0.95, pel: [0.1, -0.5, 0], chest: [0.05, -0.3, 0], support: 0.7, armSwing: [0.34, -0.3, -0.12], over: 0.3 },
