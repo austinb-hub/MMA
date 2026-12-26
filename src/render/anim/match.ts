@@ -148,7 +148,7 @@ export class MatchAnim {
     this.weigh(c, held, cut);
     for (let i = 0; i < 2; i++) this.face[i].update(this.f[i].solver.pose, c, i, dt, this.head[1 - i], this.v[i].reactT, /full|goatee|moustache/.test(this.f[i].def.look.beard) ? 0.45 : 1);
     if (cut[0] || cut[1]) this.touch.clear(); this.touch.update(c, dt);
-    for (let i = 0; i < 2; i++) { const f = this.f[i], r = c.fighters[i].react; if (!this.started || this.fresh[i]) this.road[i].clear(); this.road[i].step(f.solver.pose, f.lands, f.stands, cut[i], r.t < 5 ? Math.min(1, r.mag * 1.5) : 0); if (this.road[i].jumped) this.was[i].copy(this.road[i].out); }
+    for (let i = 0; i < 2; i++) { const f = this.f[i], r = c.fighters[i].react; if (!this.started || this.fresh[i]) this.road[i].clear(); this.road[i].step(f.solver.pose, f.lands, f.stands, cut[i], r.t < 5 ? Math.min(1, r.mag * 1.5) : 0, f.free4()); if (this.road[i].jumped) this.was[i].copy(this.road[i].out); }
     this.started = true; this.fresh.fill(false);
   }
 }

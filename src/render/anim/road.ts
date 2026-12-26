@@ -15,7 +15,10 @@ import { AHEAD } from '../../shared/lag';
 import { Pose } from './solver';
 
 export { AHEAD };
-/** What a change of speed and a jerk cost against being away from the wanted place. */ export const COST = { acc: 0.5, jerk: 6, land: 60, stand: 12, hit: 6 };
+/** What a change of speed and a jerk cost against being away from the wanted place. */ export const COST = { acc: 0.5, jerk: 6, land: 60, stand: 12, hit: 6, /** a wanted place this far (radians, metres) from where he would coast to in a tick is a surprise: he goes there with the strength he has, not at once */ turn: 0.12, go: 0.02, /** scales every top speed */ top: 1, whip: 2.2 };
+/** Fastest a joint turns when it is not striking, radians a tick, and a hand, a foot, his hips get about, metres a tick. Beyond two thirds of it more and more is held back; what is held back is made up afterwards. */
+const TOPS: [RegExp, number][] = [[/^thigh/, 0.15], [/^(shin|foot)/, 0.21], [/^(uarm|delt)/, 0.17], [/^(farm|hand)/, 0.23], [/^(head|neck)/, 0.1], [/^hips/, 0.13], [/^(spine|chest|upper|clav|glute)/, 0.06]], END = 0.11, HIPS = 0.075;
+/** What is left of a step of size `m`. */ const held = (m: number, top: number, /** a limb that is striking has more */ free: number): number => { top *= 1 + COST.whip * free; const a = top * 0.66; return m <= a ? 1 : (a + (top - a) * Math.tanh((m - a) / (top - a))) / m; };
 const N1 = AHEAD + 1, M = new Float64Array(N1 * N1), B = new Float64Array(N1), Q = q4(), R = q4(), V = v3(), U = v3(), A1 = v3();
 /** The first step of the road: `x` wanted now and ahead, `w` how much it matters, `p` where it was one, two and three ticks ago. */
 export function first(x: ArrayLike<number>, w: ArrayLike<number>, p1: number, p2: number, p3: number): number {
@@ -27,38 +30,39 @@ export function first(x: ArrayLike<number>, w: ArrayLike<number>, p1: number, p2
 const ACC = [1, -2, 1], JERK = [1, -3, 3, -1];
 
 /** One tick as it was wanted. `lands`: how much each limb belongs to a blow that is landing; `stands`: which feet stand. */
-interface Want { pose: Pose; lands: Float64Array; stands: [number, number]; /** the picture cuts here */ cut: boolean; /** 0..1 a blow has just hit him: heads and trunks then really are thrown about */ hit: number }
+interface Want { pose: Pose; lands: Float64Array; /** limbs that are striking: however fast they go, that is the technique */ free: Float64Array; stands: [number, number]; /** the picture cuts here */ cut: boolean; /** 0..1 a blow has just hit him: heads and trunks then really are thrown about */ hit: number }
 const X = Array.from({ length: 3 }, () => new Float64Array(N1)), W = new Float64Array(N1), P2 = v3(), P3 = v3(), D1 = q4(), D2 = q4(), S1 = v3(), S2 = v3();
 /** Something that is a place in the world and nothing else. */
 class Spot { readonly y = v3(); private readonly y2 = v3(); private readonly y3 = v3(); set(p: Vec): void { vcopy(this.y, p); vcopy(this.y2, p); vcopy(this.y3, p); }
-  go(at: (k: number) => Vec, w: ArrayLike<number>): Vec { for (let k = 0; k < N1; k++) { const p = at(k); for (let c = 0; c < 3; c++) X[c][k] = p[c]; } for (let c = 0; c < 3; c++) { const n = first(X[c], w, this.y[c], this.y2[c], this.y3[c]); this.y3[c] = this.y2[c]; this.y2[c] = this.y[c]; this.y[c] = n; } return this.y; } }
+  /** How far a place wanted in `k` + 1 ticks is from where it would coast to. */ surprise(p: Vec, k: number): number { const y = this.y, z = this.y2, n = k + 1; return Math.hypot(p[0] - y[0] - n * (y[0] - z[0]), p[1] - y[1] - n * (y[1] - z[1]), p[2] - y[2] - n * (y[2] - z[2])); }
+  go(at: (k: number) => Vec, w: ArrayLike<number>, top = 9, free = 0): Vec { for (let k = 0; k < N1; k++) { const p = at(k); for (let c = 0; c < 3; c++) X[c][k] = p[c]; } for (let c = 0; c < 3; c++) U[c] = first(X[c], w, this.y[c], this.y2[c], this.y3[c]) - this.y[c]; const h = held(len(U), top, free); for (let c = 0; c < 3; c++) { this.y3[c] = this.y2[c]; this.y2[c] = this.y[c]; this.y[c] += U[c] * h; } return this.y; } }
 /** How a standing foot is turned is a matter between it and the canvas, not of the leg above it. */
 class Spin { readonly y = q4(); private readonly y2 = q4(); private readonly y3 = q4(); set(q: Quat): void { qcopy(this.y, q); qcopy(this.y2, q); qcopy(this.y3, q); }
   go(at: (k: number) => Quat, w: ArrayLike<number>): Quat { for (let k = 0; k < N1; k++) { log(V, this.y, at(k)); X[0][k] = V[0]; X[1][k] = V[1]; X[2][k] = V[2]; } log(P2, this.y, this.y2); log(P3, this.y, this.y3); for (let k = 0; k < 3; k++) U[k] = first(X[k], w, 0, P2[k], P3[k]); qexp(Q, U); qcopy(this.y3, this.y2); qcopy(this.y2, this.y); qmul(R1, this.y, Q); qnorm(R1); qcopy(this.y, R1); return this.y; } }
 export class Road {
   private readonly ring: Want[]; private n = 0; private readonly L: Quat[][]; private readonly hips = new Spot(); private readonly ends = [new Spot(), new Spot(), new Spot(), new Spot()]; private readonly soles = [new Spin(), new Spin()]; /** which limb a bone belongs to, -1 none; 0 upper part, 1 lower, 2 the end and what hangs on it, 3 the muscle at its root */ private readonly limb: Int8Array; private readonly part: Int8Array;
-  /** The last step was a cut: nothing is to be drawn between it and the one before. */ jumped = false; readonly out: Pose; private readonly toe: number[];
+  private readonly tops: Float64Array; /** The last step was a cut: nothing is to be drawn between it and the one before. */ jumped = false; readonly out: Pose; private readonly toe: number[];
   constructor(private readonly rig: Rig) {
-    this.ring = Array.from({ length: N1 }, () => ({ pose: new Pose(rig), lands: new Float64Array(4), stands: [0, 0] as [number, number], cut: false, hit: 0 })); this.out = new Pose(rig); this.L = [0, 1, 2].map(() => Array.from({ length: rig.n }, () => q4()));
+    this.ring = Array.from({ length: N1 }, () => ({ pose: new Pose(rig), lands: new Float64Array(4), free: new Float64Array(4), stands: [0, 0] as [number, number], cut: false, hit: 0 })); this.out = new Pose(rig); this.L = [0, 1, 2].map(() => Array.from({ length: rig.n }, () => q4()));
     const side = (s: string): number => (s.endsWith('R') ? 1 : 0); this.limb = Int8Array.from(rig.names, (s) => (/^(delt|uarm|farm|hand|f[1-5])/.test(s) ? side(s) : /^(glute|thigh|shin|foot|toe)/.test(s) ? 2 + side(s) : -1)); this.part = Int8Array.from(rig.names, (s) => (/^(uarm|thigh)/.test(s) ? 0 : /^(farm|shin)/.test(s) ? 1 : /^(delt|glute)/.test(s) ? 3 : 2));
-    this.toe = [rig.id.toeL, rig.id.toeR];
+    this.tops = Float64Array.from(rig.names, (n) => TOPS.find((t) => t[0].test(n))?.[1] ?? 9); this.toe = [rig.id.toeL, rig.id.toeR];
   }
   /** Nothing before this counts: the picture cuts. */ clear(): void { this.n = 0; }
   /** Takes in what is wanted this tick; leaves in `out` what is drawn, `AHEAD` ticks behind. */
-  step(pose: Pose, lands: ArrayLike<number>, stands: readonly boolean[], cut = false, hit = 0): Pose {
-    const R = this.rig, O = this.out, r = this.ring; const w0 = r.shift()!; r.push(w0); w0.pose.copy(pose); for (let i = 0; i < 4; i++) w0.lands[i] = lands[i]; w0.stands[0] = stands[0] ? 1 : 0; w0.stands[1] = stands[1] ? 1 : 0; w0.cut = cut; w0.hit = hit; this.jumped = false;
+  step(pose: Pose, lands: ArrayLike<number>, stands: readonly boolean[], cut = false, hit = 0, free: ArrayLike<number> = NOBODY): Pose {
+    const R = this.rig, O = this.out, r = this.ring; const w0 = r.shift()!; r.push(w0); w0.pose.copy(pose); for (let i = 0; i < 4; i++) { w0.lands[i] = lands[i]; w0.free[i] = free[i]; } w0.stands[0] = stands[0] ? 1 : 0; w0.stands[1] = stands[1] ? 1 : 0; w0.cut = cut; w0.hit = hit; this.jumped = false;
     if (this.n === 0) { for (let k = 0; k < N1 - 1; k++) { r[k].pose.copy(pose); r[k].lands.set(w0.lands); r[k].stands = [w0.stands[0], w0.stands[1]]; r[k].cut = false; } w0.cut = false; this.set(pose); this.n = 1; this.jumped = true; return O; }
     if (r[0].cut) { r[0].cut = false; this.set(r[0].pose); this.jumped = true; return O; } /* the road ends at a cut: what is behind it is another place */ let end = N1; for (let k = 1; k < end; k++) if (r[k].cut) end = k; const at = (k: number): Want => r[Math.min(k, end - 1)];
-    W.fill(1); vcopy(O.P[0], this.hips.go((k) => at(k).pose.P[0], W)); const [a, b, c] = this.L;
+    for (let k = 0; k < N1; k++) W[k] = 1 / Math.max(1, this.hips.surprise(at(k).pose.P[0], k) / (COST.go * (k + 1) * (1 + 3 * at(k).hit))); vcopy(O.P[0], this.hips.go((k) => at(k).pose.P[0], W, HIPS * COST.top)); const [a, b, c] = this.L;
     for (let i = 0; i < R.n; i++) {
-      const p = R.parent[i], l = this.limb[i]; for (let k = 0; k < N1; k++) { const s = at(k).pose; if (p < 0) qcopy(Q, s.W[i]); else qrel(Q, s.W[p], s.W[i]); log(V, a[i], Q); X[0][k] = V[0]; X[1][k] = V[1]; X[2][k] = V[2]; W[k] = l < 0 ? 1 + COST.hit * at(k).hit : 1 + COST.land * at(k).lands[l]; }
-      log(P2, a[i], b[i]); log(P3, a[i], c[i]); for (let k = 0; k < 3; k++) U[k] = first(X[k], W, 0, P2[k], P3[k]); qexp(Q, U); qcopy(c[i], b[i]); qcopy(b[i], a[i]); qmul(R1, a[i], Q); qnorm(R1); qcopy(a[i], R1);
+      const p = R.parent[i], l = this.limb[i]; log(P2, a[i], b[i]); log(P3, a[i], c[i]); for (let k = 0; k < N1; k++) { const s = at(k).pose; if (p < 0) qcopy(Q, s.W[i]); else qrel(Q, s.W[p], s.W[i]); log(V, a[i], Q); X[0][k] = V[0]; X[1][k] = V[1]; X[2][k] = V[2]; W[k] = l < 0 ? 1 + COST.hit * at(k).hit : 1 + COST.land * at(k).lands[l]; const f = l < 0 ? at(k).hit : at(k).free[l], n = k + 1, s1 = Math.hypot(V[0] + n * P2[0], V[1] + n * P2[1], V[2] + n * P2[2]) / (COST.turn * n); if (s1 > 1 && f < 1) W[k] *= f + (1 - f) / s1; }
+      for (let k = 0; k < 3; k++) U[k] = first(X[k], W, 0, P2[k], P3[k]); { const h = held(len(U), this.tops[i] * COST.top, l < 0 ? 0 : at(0).free[l]); for (let k = 0; k < 3; k++) U[k] *= h; } qexp(Q, U); qcopy(c[i], b[i]); qcopy(b[i], a[i]); qmul(R1, a[i], Q); qnorm(R1); qcopy(a[i], R1);
       if (p < 0) qcopy(O.W[i], a[i]); else { qmul(O.W[i], O.W[p], a[i]); qnorm(O.W[i]); O.fk(i); }
     }
     for (let i = 0; i < 4; i++) {
       let near = 0; for (let k = 0; k < N1; k++) { const s = at(k), f = i < 2 ? s.lands[i] : Math.max(s.lands[i], s.stands[i - 2]); W[k] = 1 + COST.land * s.lands[i] + (i > 1 ? COST.stand * s.stands[i - 2] : 0); near = Math.max(near, f * (k === 0 ? 1 : k === 1 ? 0.7 : 0.35)); }
       if (i > 1) { const f = this.rig.leg[i - 2].end, q = this.soles[i - 2].go((k) => at(k).pose.W[f], W); if (this.near[i] > 0.01) { qrel(D2, O.W[f], O.W[this.toe[i - 2]]); qslerp(Q, O.W[f], q, Math.min(1, this.near[i])); qcopy(O.W[f], Q); qmul(O.W[this.toe[i - 2]], Q, D2); O.fk(this.toe[i - 2]); } }
-      const t = this.ends[i].go((k) => this.at(at(k).pose, i), W); this.near[i] += clampN(near - this.near[i], -0.12, 0.34); if (this.near[i] > 0.01) this.bring(i, t, Math.min(1, this.near[i]));
+      const t = this.ends[i].go((k) => this.at(at(k).pose, i), W, END * COST.top, at(0).free[i]); this.near[i] += clampN(near - this.near[i], -0.12, 0.34); if (this.near[i] > 0.01) this.bring(i, t, Math.min(1, this.near[i]));
     }
     return O;
   }
@@ -74,5 +78,5 @@ export class Road {
     for (let j = 0; j < this.rig.n; j++) { if (this.limb[j] !== i) continue; const q = this.part[j]; if (q < 2) { qmul(Q, q ? R1 : D1, O.W[j]); qcopy(O.W[j], Q); } else if (q === 3) { qslerp(Q, NONE, D1, 0.5); qmul(D2, Q, O.W[j]); qcopy(O.W[j], D2); } O.fk(j); }
   }
 }
-const NONE = q4(), R1 = q4(), LQ = q4(); const unit = (v: Vec): Vec => { const m = len(v) || 1; v[0] /= m; v[1] /= m; v[2] /= m; return v; };
+const NOBODY = [0, 0, 0, 0], NONE = q4(), R1 = q4(), LQ = q4(); const unit = (v: Vec): Vec => { const m = len(v) || 1; v[0] /= m; v[1] /= m; v[2] /= m; return v; };
 function log(o: Vec, from: Quat, to: Quat): void { qrel(LQ, from, to); if (LQ[3] < 0) for (let k = 0; k < 4; k++) LQ[k] *= -1; qlog(o, LQ); }
