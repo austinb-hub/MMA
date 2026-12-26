@@ -44,7 +44,7 @@ const B: Partial<Record<S, Blow>> = {
 export const BLOWS: Readonly<Partial<Record<S, Blow>>> = B;
 /** Going out: from rest at half of the time there is, evenly faster until it lands. */ const flung = (tau: number, /** an elbow or a knee brings the rest of the limb with it, and that has to get there too */ fold: boolean): number => { const x = sat((tau + 0.54) / 0.54); return fold ? x * x * (2.1 - 1.1 * x) : x * x * (1.15 - 0.15 * x); };
 /** How far the trunk winds up the other way first, as a share of how far it turns into the blow. */ const WIND = 0.7;
-/** Over somebody he straightens up for it, by this share of how far he is bent over him: a blow from up there has all of him in it. */ const POSTURE = 0.62;
+/** Over somebody he straightens up for it, by this share of how far he is bent over him: a blow from up there has all of him in it. */ const POSTURE = 0.62; /** The way an elbow comes round that goes down at somebody: out and over, not along the canvas. */ const OVER = [0.9, 0.4, 0.4];
 const RADIUS: Record<Tip, number> = { fist: 0.035, hammer: 0.045, elbow: 0.035, knee: 0.055, heel: 0.03 };
 const W0 = v3(), VIA = v3(), A = v3(), C = v3(), D = v3(), N = v3(), T = v3(), H = v3(), K = v3(), U = v3(), F = v3(), W = v3(), W1 = v3(), W2 = v3(), X = v3(), Y = v3(), Q: Quat = q4();
 
@@ -133,7 +133,7 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
   const a = v.s.action; let b = a.kind === ActionKind.Strike ? B[a.strike as S] : undefined; const bowed = this.stoop(f, floor, dt, !!b, clear); if (!b || STRIKES[a.strike].limb < Limb.LeadLeg) this.risen = this.risenV = 0; if (!b) { if (this.home(f, dt, -1) || bowed) { this.limbs(f, opp, -1); this.keep(f); } return false; }
   const d = STRIKES[a.strike], leg = d.limb >= Limb.LeadLeg, lead = v.s.stance === 0 ? 0 : 1, s = d.limb === Limb.RearHand || d.limb === Limb.RearLeg ? 1 - lead : lead, e = s ? -1 : 1, limb = leg ? FL + s : s, g = f.g, S0 = f.solver, P = S0.pose, R = f.rig, l = leg ? R.leg[s] : R.arm[s], L = l.a + l.b;
   const tau = v.t < a.startup ? -1 + v.t / a.startup : v.t < a.startup + a.active ? 0 : sat((v.t - a.startup - a.active) / Math.max(1, a.recovery));
-  const able = leg ? legs : 1, cock = able * smooth(-1, -0.42, tau) * (1 - smooth(0.3, 1, tau)), back = 1 - smooth(0, 0.42, tau), /* it is still getting faster when it lands, and it is brought back at once */ c = able * (tau < 0 ? flung(tau, !!b.fold) : 1) * back, /* the trunk is on its way before the arm has left, and has nearly done its part when that lands */ b0 = able * smooth(-0.72, 0.06, tau) * back, up = g.chestQ, base = leg ? g.pelvisQ : g.chestQ;
+  const able = leg ? legs : 1, cock = able * smooth(-1, -0.42, tau) * (1 - smooth(0.3, 1, tau)), back = 1 - smooth(0, leg ? 0.62 : 0.42, tau), /* it is still getting faster when it lands, and it is brought back at once */ c = able * (tau < 0 ? flung(tau, !!b.fold) : 1) * back, /* the trunk is on its way before the arm has left, and has nearly done its part when that lands */ b0 = able * smooth(-0.72, 0.06, tau) * back, up = g.chestQ, base = leg ? g.pelvisQ : g.chestQ;
   vcopy(OFF, S0.pushed[leg ? 2 : 1]);
   // trunk: wound the other way first, then turned and dropped onto the blow
   const root = P.P[l.root], from = v3(), place = (o: Vec, q: readonly number[]): Vec => { vset(o, e * q[0], q[1], q[2]); return qrot(o, base, o); }; if (b.on) place(from, b.on); const side = b.on ? from : undefined, tr = this.tr[limb], fresh = tr.strike !== a.strike || v.t < tr.t - 0.5;
@@ -170,7 +170,7 @@ play(f: FighterAnim, v: FView, opp: BodySolver, floor: boolean, dt: number, /** 
     place(C, b.chamber); vmul(C, C, L); vadd(C, C, root); if (leg && C[1] < 0.08) C[1] = 0.08;
     // from the grip to the chamber by way of the space in front of him, wherever the grip was
     place(W, leg ? [0.25, -0.8, 0.3] : [0.3, -0.3, 0.5]); vmul(W, W, L); vadd(W, W, root); ahead(VIA, limb, base); swing(W1, H, W, root, cock, VIA); swing(W2, W, C, root, cock, VIA); swing(C, W1, W2, root, cock, VIA); swing(g.pos[limb], C, A, root, c, VIA);
-    place(F, b.pole); norm(F); vlerp(g.pole[limb], K, F, cock); norm(g.pole[limb]); if (ease) vcopy(U, eased); place(Y, leg ? [0.3, 0.1, 1] : [0.45, -0.6, 0.66]); vcopy(X, g.pole[limb]); norm(U); between(g.pole[limb], X, U, Y, c); // never through nothing: from out behind him to across his chest an elbow goes round by the front
+    place(F, b.pole); norm(F); vlerp(g.pole[limb], K, F, cock); norm(g.pole[limb]); if (ease) vcopy(U, eased); place(Y, leg ? [0.3, 0.1, 1] : b.fold && onto ? OVER : [0.45, -0.6, 0.66]); vcopy(X, g.pole[limb]); norm(U); between(g.pole[limb], X, U, Y, c); // never through nothing: from out behind him to across his chest an elbow goes round by the front
     if (!leg && b.palm) { place(F, b.palm === 'in' ? [-1, 0, 0] : b.palm === 'up' ? [0, 0.6, -0.8] : [0, -1, -0.2]); vsub(Y, P.P[l.end], P.P[l.mid]); norm(Y); vcopy(X, Y); handFromPalm(Q, R, s, F, X); if (cock > 0.5) { g.q[s].set(Q); g.d[lo(s) + L_QW] = smooth(0.5, 0.9, cock); } }
     S0.loose[limb] = true; S0.through = tau < 0.35 && cock > 0.25 ? limb : -1; if (leg) S0.plant[s] = false; this.limbs(f, opp, limb); let bent = false;
     if (c > 0.02) { // a socket that has run out: first the elbow or knee swings round the line to the target, then the trunk turns with the limb
